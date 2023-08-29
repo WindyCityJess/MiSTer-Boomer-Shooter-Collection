@@ -87,10 +87,10 @@ private:
 	void OnScrollTimerExpired();
 	void UpdateTextClipping();
 
-	void move(int steps, bool ctrl, bool shift);
+	void Move(int steps, bool ctrl, bool shift);
 	bool InsertText(int pos, const std::string& str);
-	void backspace();
-	void del();
+	void Backspace();
+	void Del();
 	int GetCharacterIndex(double x);
 	int FindNextBreakCharacter(int pos);
 	int FindPreviousBreakCharacter(int pos);
