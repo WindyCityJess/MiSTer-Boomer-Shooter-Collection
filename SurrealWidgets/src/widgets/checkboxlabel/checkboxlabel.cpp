@@ -145,7 +145,7 @@ void CheckboxLabel::OnKeyUp(InputKey key)
 void CheckboxLabel::Toggle()
 {
 	bool oldchecked = checked;
-	checked = radiostyle? true : !checked;
+	checked = !checked;
 	Update();
 	if (checked != oldchecked && FuncChanged) FuncChanged(checked);
 }
