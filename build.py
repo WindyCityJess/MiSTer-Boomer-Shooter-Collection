@@ -16,7 +16,6 @@ SYSTEMS = [
     ("GAMEBOY", "Game Boy / Color", "games/GAMEBOY", ["GAMEBOY"]),
     ("GBA", "Game Boy Advance", "games/GBA", ["GBA"]),
     ("N64", "Nintendo 64", "games/N64", ["N64"]),
-    ("SMS", "Master System", "games/SMS", ["SMS"]),
     ("MegaDrive", "Genesis / Mega Drive", "games/MegaDrive", ["MegaDrive"]),
     ("MegaCD", "Sega CD", "games/MegaCD", ["MegaCD"]),
     ("S32X", "32X", "games/S32X", ["S32X"]),
