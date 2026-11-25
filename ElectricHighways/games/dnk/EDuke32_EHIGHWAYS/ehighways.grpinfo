@@ -1,0 +1,10 @@
+grpinfo
+{
+    name "Electric Highways"
+    scriptname "GAME.CON"
+    defname "duke3d.def"
+    size 21959668
+    crc 0xAD3328BD
+    flags GAMEFLAG_DUKE
+    dependency 0
+}

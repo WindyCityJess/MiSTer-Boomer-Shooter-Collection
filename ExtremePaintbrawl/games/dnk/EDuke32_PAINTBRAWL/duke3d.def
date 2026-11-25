@@ -1,0 +1,9 @@
+// MiSTer (make_pbmister.py): the arenas' sky, tile 80, is Duke's MOONSKY1, the outer-space sky that
+// kills a player under it; DEFS.CON moves that name away, this keeps the sky's four-panel layout
+multipsky 80 { lognumtiles 3 horizfrac 32768 tile 1 2 tile 2 3 tile 4 2 tile 6 1 }
+multipsky 84 { lognumtiles 3 horizfrac 32768 tile 5 1 tile 6 2 tile 7 3 tile 2 4 }
+// the title sequence draws the game's lettering (DUKENUKEM) under TITLEPAL, the 3D Realms screen
+// under DREALMSPAL: LOOKUP.DAT's 3rd and 4th base palettes, which the exe never used for them
+// (the lettering came out in negative-looking colors). Both are the normal palette here.
+basepalette 3 { copy 0 }
+basepalette 4 { copy 0 }

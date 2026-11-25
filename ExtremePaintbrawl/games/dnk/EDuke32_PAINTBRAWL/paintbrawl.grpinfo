@@ -1,0 +1,9 @@
+grpinfo
+{
+    name "Extreme Paintbrawl"
+    scriptname "PAINT.CON"
+    size 20704495
+    crc 0xB44A89DE
+    flags GAMEFLAG_DUKE
+    dependency 0
+}

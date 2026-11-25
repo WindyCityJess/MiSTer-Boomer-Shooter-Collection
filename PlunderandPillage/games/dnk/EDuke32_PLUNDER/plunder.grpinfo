@@ -1,0 +1,9 @@
+grpinfo
+{
+    name "Plunder & Pillage"
+    scriptname "GAME.CON"
+    size 25984854
+    crc 0x01A4C223
+    flags GAMEFLAG_DUKE
+    dependency 0
+}

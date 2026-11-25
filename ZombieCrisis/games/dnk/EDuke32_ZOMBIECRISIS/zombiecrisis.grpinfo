@@ -1,0 +1,9 @@
+grpinfo
+{
+    name "Zombie Crisis"
+    scriptname "GAME.CON"
+    size 7082784
+    crc 0x5CA58B1F
+    flags GAMEFLAG_DUKE
+    dependency 0
+}

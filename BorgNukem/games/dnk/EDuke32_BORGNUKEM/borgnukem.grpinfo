@@ -1,0 +1,9 @@
+grpinfo
+{
+    name "Borg Nukem"
+    scriptname "GAME.CON"
+    size 51607951
+    crc 0x33153FD9
+    flags GAMEFLAG_DUKE
+    dependency 0
+}

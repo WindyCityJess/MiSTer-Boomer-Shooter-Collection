@@ -1,0 +1,3662 @@
+diff --git a/Common.mak b/Common.mak
+index d8303ab43..0904ced69 100644
+--- a/Common.mak
++++ b/Common.mak
+@@ -1015,7 +1015,12 @@ ifeq ($(PLATFORM),WINDOWS)
+ else ifeq ($(PLATFORM),WII)
+     LIBS += -laesnd_tueidj -lfat -lwiiuse -lbte -lwiikeyboard -logc
+ else ifeq ($(SUBPLATFORM),LINUX)
+-    LIBS += -lrt -latomic
++    ifneq (0,$(MISTER_HYBRID))
++        # linked in: the MiSTer's Linux has no libatomic.so.1
++        LIBS += -lrt -l:libatomic.a
++    else
++        LIBS += -lrt -latomic
++    endif
+ endif
+ 
+ ifeq (,$(filter $(PLATFORM),WINDOWS WII))
+diff --git a/source/build/include/build.h b/source/build/include/build.h
+index b94b6afd4..576fdc52f 100644
+--- a/source/build/include/build.h
++++ b/source/build/include/build.h
+@@ -622,9 +622,18 @@ EXTERN spritesmooth_t *spritesmooth;
+ EXTERN wallext_t *wallext;
+ # endif
+ 
+-EXTERN sectortype *sector;
+-EXTERN walltype *wall;
+-EXTERN spritetype *sprite;
++#ifdef MISTER_HYBRID
++// Thread-local: the game's thread reads the engine's arrays through these,
++// the renderer's thread (duke3d/src/mister_port.cpp) a copy of its own that
++// the game's thread fills before each view, so that the renderer sees the
++// world of one moment while the game moves on.
++# define MISTER_WORLD_THREAD __thread
++#else
++# define MISTER_WORLD_THREAD
++#endif
++EXTERN MISTER_WORLD_THREAD sectortype *sector;
++EXTERN MISTER_WORLD_THREAD walltype *wall;
++EXTERN MISTER_WORLD_THREAD spritetype *sprite;
+ EXTERN tspriteptr_t tsprite;
+ #else
+ EXTERN spriteext_t spriteext[MAXSPRITES+MAXUNIQHUDID];
+@@ -633,9 +642,22 @@ EXTERN spritesmooth_t spritesmooth[MAXSPRITES+MAXUNIQHUDID];
+ EXTERN wallext_t wallext[MAXWALLS];
+ # endif
+ 
++#ifdef MISTER_HYBRID
++// The world: the arrays, and the pointers each thread reads them through.
++// The game's thread reads the arrays themselves; the renderer's thread
++// (duke3d/src/mister_port.cpp) a copy of its own, filled before each view it
++// draws, so that it sees the world of one moment while the game moves on.
++EXTERN sectortype sectorStorage[MAXSECTORS + M32_FIXME_SECTORS];
++EXTERN walltype wallStorage[MAXWALLS + M32_FIXME_WALLS];
++EXTERN spritetype spriteStorage[MAXSPRITES];
++extern __thread sectortype *sector;
++extern __thread walltype *wall;
++extern __thread spritetype *sprite;
++#else
+ EXTERN sectortype sector[MAXSECTORS + M32_FIXME_SECTORS];
+ EXTERN walltype wall[MAXWALLS + M32_FIXME_WALLS];
+ EXTERN spritetype sprite[MAXSPRITES];
++#endif
+ EXTERN tspritetype tsprite[MAXSPRITESONSCREEN];
+ #endif
+ 
+@@ -888,9 +910,17 @@ extern int16_t pskybits_override;
+ // (or -1 if freelist is empty):
+ EXTERN int16_t tailspritefree;
+ 
++#ifdef MISTER_HYBRID
++// the sector lists with the world (above); the status lists are the game's
++EXTERN int16_t headspritesectStorage[MAXSECTORS+1], headspritestat[MAXSTATUS+1];
++EXTERN int16_t prevspritesectStorage[MAXSPRITES], prevspritestat[MAXSPRITES];
++EXTERN int16_t nextspritesectStorage[MAXSPRITES], nextspritestat[MAXSPRITES];
++extern __thread int16_t *headspritesect, *prevspritesect, *nextspritesect;
++#else
+ EXTERN int16_t headspritesect[MAXSECTORS+1], headspritestat[MAXSTATUS+1];
+ EXTERN int16_t prevspritesect[MAXSPRITES], prevspritestat[MAXSPRITES];
+ EXTERN int16_t nextspritesect[MAXSPRITES], nextspritestat[MAXSPRITES];
++#endif
+ 
+ EXTERN vec2_16_t tilesiz[MAXTILES];
+ 
+diff --git a/source/build/include/cache1d.h b/source/build/include/cache1d.h
+index 7c1825fe4..91fe1dc7c 100644
+--- a/source/build/include/cache1d.h
++++ b/source/build/include/cache1d.h
+@@ -41,6 +41,11 @@ public:
+     void    reset(void);
+ 
+     int numBlocks(void) { return m_numBlocks; }
++#ifdef MISTER_HYBRID
++    // MISTER_HYBRID_CACHELOG=1: a statistics line every 2 seconds (ageBlocks)
++    void    misterLog(void);
++    int32_t misterAllocs{};   // allocateBlock() calls since the last line
++#endif
+     cacheindex_t const * getIndex(void) { return m_index; }
+ 
+ private:
+diff --git a/source/build/include/mister.h b/source/build/include/mister.h
+index 35a474a10..093bad9e3 100644
+--- a/source/build/include/mister.h
++++ b/source/build/include/mister.h
+@@ -88,7 +88,7 @@ uint32_t misterField(void);
+ // (sdlayer.cpp). MISTER_PROF_SCOPE(part) times the rest of the block; its
+ // lines are in #ifdef MISTER_PROFILE.
+ #ifdef MISTER_PROFILE
+-enum { MPROF_TICS, MPROF_DRAWROOMS, MPROF_ROOMS, MPROF_MASKS, MPROF_SPRITEANIM, MPROF_HUD, MPROF_COPY, MPROF_PRESENT, MPROF_NUM };
++enum { MPROF_TICS, MPROF_DRAWROOMS, MPROF_ROOMS, MPROF_MASKS, MPROF_SPRITEANIM, MPROF_HUD, MPROF_COPY, MPROF_PRESENT, MPROF_RWAIT, MPROF_RTHREAD, MPROF_NUM };
+ void misterProfAdd(int part, uint64_t ns);
+ uint64_t misterProfNow(void);
+ struct MisterProfScope
+@@ -100,6 +100,18 @@ struct MisterProfScope
+ #define MISTER_PROF_SCOPE(part) MisterProfScope misterProfScope_##part(part)
+ #endif
+ 
++// The game's thread and the renderer's (duke3d/src/mister_port.cpp) both read
++// files (tiles, sounds) and take blocks of the cache: one at a time (vfs.cpp,
++// cache1d.cpp). The thread that holds it may take it again.
++void misterIoLock(void);
++void misterIoUnlock(void);
++struct MisterIoGuard
++{
++    MisterIoGuard() { misterIoLock(); }
++    ~MisterIoGuard() { misterIoUnlock(); }
++};
++#define MISTER_IO_GUARD MisterIoGuard misterIoGuard_
++
+ // The game's clock is the core's field counter (timer.cpp): 6.25MHz /
+ // (400 * 262) = 59.64 fields per second.
+ #define MISTER_FIELD_NUM 262
+diff --git a/source/build/include/pathcache.h b/source/build/include/pathcache.h
+new file mode 100644
+index 000000000..b8cd0d544
+--- /dev/null
++++ b/source/build/include/pathcache.h
+@@ -0,0 +1,179 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++// MiSTer hybrid core: a cache of what findfrompath() (vfs.cpp) found.
++//
++// Every file the game opens is first looked for on disk, in the current
++// folder and in every search path, in the name's own, lower and upper case:
++// three stat() calls a folder, and on the MiSTer's exFAT card a name that is
++// not there costs a scan of the folder every time (the kernel keeps no
++// negative entries for a case-insensitive file system). Ion Fury's files are
++// nearly all in fury.grp, so nearly every one of these searches finds
++// nothing, the same names again and again (sounds, maps, music, the "mod
++// folder" try before each). The cache keeps the answer for a name:
++//   - not found: the search is skipped until the cache is flushed;
++//   - found: the path, checked with one stat() before it is used.
++// It is flushed whenever the game itself creates, deletes or renames a file
++// or a folder, changes folder or its search paths (vfs.h, vfs.cpp), and when
++// a map is loaded; so a file the game wrote is found the next time. A file
++// put there by another program while the game runs is seen after the next
++// flush. MISTER_HYBRID_PATHCACHE=0 in the environment switches it off.
++//
++// Header only, no engine types, so that it is tested on its own
++// (EDuke32_MiSTer: tools/test_pathcache.cpp).
++
++#ifndef pathcache_h_
++#define pathcache_h_
++
++#include <pthread.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <string.h>
++
++#define PATHCACHE_BUCKETS 1024 // a power of two
++#define PATHCACHE_MAX 8192     // entries; flushed when full
++
++struct pathcache_entry
++{
++    pathcache_entry *next;
++    uint32_t hash;
++    char *where; // the path found, NULL: not found
++    char mode;   // pathsearchmode of the search
++    char name[1];
++};
++
++struct pathcache_stats_t
++{
++    uint32_t lookups, negative, positive, stale, flushes;
++};
++
++static pathcache_entry *pathcache_tab[PATHCACHE_BUCKETS];
++static int pathcache_num;
++static int pathcache_on = -1;
++static pathcache_stats_t pathcache_stats;
++static pthread_mutex_t pathcache_lock = PTHREAD_MUTEX_INITIALIZER;
++
++static inline int pathcache_enabled(void)
++{
++    if (pathcache_on < 0)
++    {
++        const char *env = getenv("MISTER_HYBRID_PATHCACHE");
++        pathcache_on = !(env && env[0] == '0');
++    }
++    return pathcache_on;
++}
++
++// FNV-1a, the name as it was asked for: its case decides what is tried
++static inline uint32_t pathcache_hash(const char *name, int mode)
++{
++    uint32_t h = 2166136261u ^ (uint32_t)(mode != 0);
++
++    for (; *name; name++)
++        h = (h ^ (uint8_t)*name) * 16777619u;
++    return h;
++}
++
++static inline void pathcache_flush_locked(void)
++{
++    if (!pathcache_num)
++        return;
++    for (pathcache_entry *&head : pathcache_tab)
++    {
++        for (pathcache_entry *e = head, *next; e; e = next)
++        {
++            next = e->next;
++            free(e->where);
++            free(e);
++        }
++        head = NULL;
++    }
++    pathcache_num = 0;
++    pathcache_stats.flushes++;
++}
++
++static inline void pathcache_flush(void)
++{
++    pthread_mutex_lock(&pathcache_lock);
++    pathcache_flush_locked();
++    pthread_mutex_unlock(&pathcache_lock);
++}
++
++// 0: not in the cache. 1: known not to be there. 2: found before, a copy of
++// its path in *where (the caller's to free()).
++static inline int pathcache_get(const char *name, int mode, char **where)
++{
++    uint32_t const h = pathcache_hash(name, mode);
++    int result = 0;
++
++    pthread_mutex_lock(&pathcache_lock);
++    pathcache_stats.lookups++;
++    for (pathcache_entry *e = pathcache_tab[h & (PATHCACHE_BUCKETS - 1)]; e; e = e->next)
++    {
++        if (e->hash != h || e->mode != (mode != 0) || strcmp(e->name, name))
++            continue;
++        if (e->where == NULL)
++            result = 1;
++        else if ((*where = strdup(e->where)) != NULL)
++            result = 2;
++        break;
++    }
++    pthread_mutex_unlock(&pathcache_lock);
++    return result;
++}
++
++// Forgets one name (a path of the cache that is no longer there)
++static inline void pathcache_drop(const char *name, int mode)
++{
++    uint32_t const h = pathcache_hash(name, mode);
++
++    pthread_mutex_lock(&pathcache_lock);
++    for (pathcache_entry **link = &pathcache_tab[h & (PATHCACHE_BUCKETS - 1)]; *link; link = &(*link)->next)
++    {
++        pathcache_entry *e = *link;
++
++        if (e->hash != h || e->mode != (mode != 0) || strcmp(e->name, name))
++            continue;
++        *link = e->next;
++        free(e->where);
++        free(e);
++        pathcache_num--;
++        pathcache_stats.stale++;
++        break;
++    }
++    pthread_mutex_unlock(&pathcache_lock);
++}
++
++// Remembers the answer for a name: where it was found, or NULL
++static inline void pathcache_put(const char *name, int mode, const char *where)
++{
++    uint32_t const h = pathcache_hash(name, mode);
++    size_t const len = strlen(name);
++    pathcache_entry *e;
++
++    pthread_mutex_lock(&pathcache_lock);
++    for (e = pathcache_tab[h & (PATHCACHE_BUCKETS - 1)]; e; e = e->next)
++        if (e->hash == h && e->mode == (mode != 0) && !strcmp(e->name, name))
++            break;
++    if (e)
++    {
++        // asked for twice at once: the newer answer
++        free(e->where);
++        e->where = where ? strdup(where) : NULL;
++    }
++    else
++    {
++        if (pathcache_num >= PATHCACHE_MAX)
++            pathcache_flush_locked();
++        if ((e = (pathcache_entry *)malloc(sizeof(pathcache_entry) + len)) != NULL)
++        {
++            e->hash = h;
++            e->mode = mode != 0;
++            e->where = where ? strdup(where) : NULL;
++            memcpy(e->name, name, len + 1);
++            e->next = pathcache_tab[h & (PATHCACHE_BUCKETS - 1)];
++            pathcache_tab[h & (PATHCACHE_BUCKETS - 1)] = e;
++            pathcache_num++;
++        }
++    }
++    pthread_mutex_unlock(&pathcache_lock);
++}
++
++#endif
+diff --git a/source/build/include/pragmas.h b/source/build/include/pragmas.h
+index ae0109e86..351d3eba6 100644
+--- a/source/build/include/pragmas.h
++++ b/source/build/include/pragmas.h
+@@ -109,6 +109,24 @@ static inline uint64_t divideu64_branchfree(uint64_t const n, uint64_t const d)
+ }
+ 
+ #if defined MISTER_HYBRID && defined __arm__
++// A 32-bit division on the FPU too: libgcc's __udivsi3 is a loop (125ns),
++// the double division with the fix-up 81ns. A 32-bit value is exact in a
++// double, so the quotient is off by one at most and the remainder tells.
++static inline uint32_t misterdivideu32(uint32_t const n, uint32_t const d)
++{
++    if (d > 0x7fffffffu)
++        return n >= d;
++
++    uint32_t q = (uint32_t)((double)n / (double)d);
++    uint32_t const r = n - q * d;
++
++    if ((int32_t)r < 0)
++        q--;
++    else if (r >= d)
++        q++;
++    return q;
++}
++
+ // The MiSTer's Cortex-A9 has no integer division: a 64-bit one is a loop in
+ // libgcc, and libdivide's divider for a new divisor (on 32 bits) takes two or
+ // more of them, 1.5us. The FPU's double division gives the quotient of most
+@@ -120,7 +138,7 @@ static inline int64_t misterdivide64(int64_t const n, int64_t const d)
+     uint64_t q;
+ 
+     if (((un | ud) >> 32) == 0)
+-        q = (uint32_t)un / (uint32_t)ud;
++        q = misterdivideu32((uint32_t)un, (uint32_t)ud);
+     else
+     {
+         double const dq = ((double)(uint32_t)(un >> 32) * 4294967296.0 + (double)(uint32_t)un)
+@@ -163,9 +181,12 @@ static inline int32_t tabledivide32(int32_t const n, int32_t const d)
+     using namespace libdivide;
+ 
+ #if defined MISTER_HYBRID && defined __arm__
+-    // libgcc's 32-bit division is quicker than a new divider (MiSTer)
++    // the FPU's division is quicker than a new divider or libgcc's loop (MiSTer)
+     if (!((uint32_t)d < DIVTABLESIZE))
+-        return n / d;
++    {
++        uint32_t const q = misterdivideu32(n < 0 ? 0u - (uint32_t)n : (uint32_t)n, d < 0 ? 0u - (uint32_t)d : (uint32_t)d);
++        return ((n ^ d) < 0) ? -(int32_t)q : (int32_t)q;
++    }
+ #else
+     if ((d != lastd_s32) & !((uint32_t)d < DIVTABLESIZE))
+         divtable32[0] = libdivide_s32_gen((lastd_s32 = d));
+diff --git a/source/build/include/vfs.h b/source/build/include/vfs.h
+index 4862820b9..35b3fb854 100644
+--- a/source/build/include/vfs.h
++++ b/source/build/include/vfs.h
+@@ -154,6 +154,28 @@ static FORCE_INLINE int buildvfs_isdir(char const *path)
+ }
+ #define buildvfs_unlink(path) unlink(path)
+ 
++#ifdef MISTER_HYBRID
++// The cache of findfrompath()'s answers (pathcache.h) is flushed whenever the
++// game creates or deletes a file or a folder, or changes folder: what it
++// wrote is found by the next search.
++void vfs_pathcache_flush(void);
++void vfs_pathcache_report(void);
++# undef buildvfs_fopen_write
++# undef buildvfs_fopen_write_text
++# undef buildvfs_fopen_append
++# undef buildvfs_open_write
++# undef buildvfs_chdir
++# undef buildvfs_mkdir
++# undef buildvfs_unlink
++# define buildvfs_fopen_write(fn) (vfs_pathcache_flush(), fopen((fn), "wb"))
++# define buildvfs_fopen_write_text(fn) (vfs_pathcache_flush(), fopen((fn), "w"))
++# define buildvfs_fopen_append(fn) (vfs_pathcache_flush(), fopen((fn), "ab+"))
++# define buildvfs_open_write(fn) (vfs_pathcache_flush(), open((fn), O_BINARY|O_TRUNC|O_CREAT|O_WRONLY, S_IREAD|S_IWRITE))
++# define buildvfs_chdir(dir) (vfs_pathcache_flush(), chdir(dir))
++# define buildvfs_mkdir(dir, x) (vfs_pathcache_flush(), Bmkdir(dir, x))
++# define buildvfs_unlink(path) (vfs_pathcache_flush(), unlink(path))
++#endif
++
+ #endif
+ 
+ #define MAYBE_FCLOSE_AND_NULL(fileptr) do { \
+@@ -283,6 +305,10 @@ extern int32_t kpzbufloadfil(buildvfs_kfd);
+ 
+ #ifdef WITHKPLIB
+ int32_t cache1d_file_fromzip(buildvfs_kfd fil);
++#ifdef MISTER_HYBRID
++// the handle is a deflated zip entry: seeking it inflates from its start
++int32_t cache1d_file_deflated(buildvfs_kfd fil);
++#endif
+ #endif
+ 
+ enum {
+diff --git a/source/build/src/baselayer.cpp b/source/build/src/baselayer.cpp
+index dff7397e6..711f60e51 100644
+--- a/source/build/src/baselayer.cpp
++++ b/source/build/src/baselayer.cpp
+@@ -196,7 +196,9 @@ bool g_useLogCallback = true;
+ 
+ void engineLogCallback(void *user_data, const loguru::Message &message)
+ {
+-    if (!g_useLogCallback)
++    // MiSTer: nothing to write to once the console is freed (OSD_Cleanup()
++    // comes before uninitgroupfile() in G_Shutdown(), and that logs a line)
++    if (!g_useLogCallback || osd == nullptr)
+         return;
+ 
+     if (startwin_isopen())
+diff --git a/source/build/src/cache1d.cpp b/source/build/src/cache1d.cpp
+index c8db16184..38a6483b5 100644
+--- a/source/build/src/cache1d.cpp
++++ b/source/build/src/cache1d.cpp
+@@ -117,8 +117,18 @@ void cache1d::inc_and_check_cacnum(void)
+     }
+ }
+ 
++#ifdef MISTER_HYBRID
++# include "mister.h"
++#else
++# define MISTER_IO_GUARD ((void)0)
++#endif
++
+ void cache1d::allocateBlock(intptr_t *newhandle, int32_t newbytes, char *newlockptr)
+ {
++    MISTER_IO_GUARD;
++#ifdef MISTER_HYBRID
++    misterAllocs++;
++#endif
+     int i, z, zz, bestz=0, daval, bestval, besto=0, o1, o2, sucklen, suckz;
+ 
+     newbytes = ((newbytes+15)& ~15);
+@@ -250,8 +260,49 @@ void cache1d::allocateBlock(intptr_t *newhandle, int32_t newbytes, char *newlock
+ //        }
+ //}
+ 
++#ifdef MISTER_HYBRID
++int32_t g_misterTileLoads;   // tiles.cpp: tileLoad() calls that read data
++
++void cache1d::misterLog(void)
++{
++    static int enabled = -1;
++    static uint32_t last;
++    if (enabled < 0)
++    {
++        char const *env = getenv("MISTER_HYBRID_CACHELOG");
++        enabled = env ? atoi(env) != 0 : 0;
++    }
++    if (!enabled)
++        return;
++    uint32_t now = timerGetTicks();
++    if (now - last < 2000)
++        return;
++    last = now;
++
++    int64_t lockedBytes = 0, unlockedBytes = 0, freeBytes = 0, biggestFree = 0;
++    int locked = 0, unlocked = 0, freeb = 0;
++    for (int i = 0; i < m_numBlocks; i++)
++    {
++        unsigned char const l = *m_index[i].lock;
++        int32_t const len = m_index[i].leng;
++        if (l == 0 || l == 1) { freeb++; freeBytes += len; if (len > biggestFree) biggestFree = len; }
++        else if (l >= CACHE1D_LOCKED) { locked++; lockedBytes += len; }
++        else { unlocked++; unlockedBytes += len; }
++    }
++    LOG_F(INFO, "mister: cache %d MB: locked %d blocks %d MB, unlocked %d blocks %d MB, free %d blocks %d MB (largest %d KB); %d tile loads, %d allocations in 2 s",
++          m_totalSize >> 20, locked, (int)(lockedBytes >> 20), unlocked, (int)(unlockedBytes >> 20), freeb, (int)(freeBytes >> 20), (int)(biggestFree >> 10),
++          g_misterTileLoads, misterAllocs);
++    g_misterTileLoads = 0;
++    misterAllocs = 0;
++}
++#endif
++
+ void cache1d::ageBlocks(void)
+ {
++    MISTER_IO_GUARD;
++#ifdef MISTER_HYBRID
++    misterLog();
++#endif
+     static int agecount;
+ 
+     if (agecount >= m_numBlocks)
+diff --git a/source/build/src/colmatch.cpp b/source/build/src/colmatch.cpp
+index 7705495cc..ffc565530 100644
+--- a/source/build/src/colmatch.cpp
++++ b/source/build/src/colmatch.cpp
+@@ -67,17 +67,18 @@ void paletteInitClosestColorGrid(void)
+         coldist[i] = FASTPALCOLDIST-i;
+ }
+ 
+-#define COLRESULTSIZ 4096
++// Direct-mapped cache of (r,g,b) -> index. A key is the 24-bit color; the
++// empty key is ~0, which no color equals.
++#define COLRESULTSIZ 16384
+ 
+-static uint32_t colmatchresults[COLRESULTSIZ];
+-static int32_t numcolmatchresults;
++static uint32_t colmatchkeys[COLRESULTSIZ];
++static uint8_t colmatchvals[COLRESULTSIZ];
+ static int32_t cache_lastokcol = 255;
+ static uint32_t cache_blacklist[8];
+ 
+ void paletteFlushClosestColor(void)
+ {
+-    Bmemset(colmatchresults, 0, COLRESULTSIZ * sizeof(uint32_t));
+-    numcolmatchresults = 0;
++    Bmemset(colmatchkeys, 0xff, sizeof(colmatchkeys));
+ }
+ 
+ // Finds a color index in [0 .. lastokcol] closest to (r, g, b).
+@@ -123,40 +124,18 @@ int32_t paletteGetClosestColorWithBlacklist(int32_t const r, int32_t const g, in
+     }
+ 
+     uint32_t const col = r | (g<<8) | (b<<16);
++    uint32_t const slot = (col * 2654435761u) >> (32 - 14);  // 14 bits: COLRESULTSIZ
+ 
+-    int mindist = -1;
+-
+-    int const k = (numcolmatchresults > COLRESULTSIZ) ? COLRESULTSIZ : numcolmatchresults;
+-
+-    if (!numcolmatchresults) goto skip;
+-
+-    if (col == (colmatchresults[(numcolmatchresults-1) & (COLRESULTSIZ-1)] & 0x00ffffff))
+-        return colmatchresults[(numcolmatchresults-1) & (COLRESULTSIZ-1)]>>24;
+-
+-    int i;
+-
+-    for (i = 0; i <= k-4; i+=4)
+-    {
+-        if (col == (colmatchresults[i]   & 0x00ffffff)) { mindist = i; break; }
+-        if (col == (colmatchresults[i+1] & 0x00ffffff)) { mindist = i+1; break; }
+-        if (col == (colmatchresults[i+2] & 0x00ffffff)) { mindist = i+2; break; }
+-        if (col == (colmatchresults[i+3] & 0x00ffffff)) { mindist = i+3; break; }
+-    }
+-
+-    if (mindist == -1)
+-    for (; i < k; i++)
+-        if (col == (colmatchresults[i] & 0x00ffffff)) { mindist = i; break; }
+-
+-    if (mindist != -1)
++    if (colmatchkeys[slot] == col)
+     {
+-        uint32_t const idx = colmatchresults[mindist]>>24;
++        uint32_t const idx = colmatchvals[slot];
+         if (idx <= (unsigned)lastokcol && (blacklist == nullptr || !bitmap_test(blacklist, idx)))
+             return idx;
+     }
+ 
+-skip:
+-    i = paletteGetClosestColorWithBlacklistNoCache(r, g, b, lastokcol, blacklist);
+-    colmatchresults[numcolmatchresults++ & (COLRESULTSIZ-1)] = col | (i << 24);
++    int const i = paletteGetClosestColorWithBlacklistNoCache(r, g, b, lastokcol, blacklist);
++    colmatchkeys[slot] = col;
++    colmatchvals[slot] = i;
+     return i;
+ }
+ 
+diff --git a/source/build/src/defs.cpp b/source/build/src/defs.cpp
+index 5b55a33f0..b3db487b5 100644
+--- a/source/build/src/defs.cpp
++++ b/source/build/src/defs.cpp
+@@ -146,6 +146,37 @@ static const char *skyfaces[6] =
+ 
+ static int32_t defsparser(scriptfile *script);
+ 
++#ifdef MISTER_HYBRID
++// Voxels off in settings.cfg (r_voxels "0", the menu's Voxels: Off): the voxel
++// models are not loaded. Ion Fury defines 260; reading them and matching
++// their colors takes ~16 s on the MiSTer, for models nothing draws.
++static int misterVoxelsOff(void)
++{
++    static int off = -1;
++    if (off >= 0)
++        return off;
++    off = 0;
++    buildvfs_FILE fp = buildvfs_fopen_read("settings.cfg");
++    if (fp)
++    {
++        char line[256];
++        while (buildvfs_fgets(line, sizeof(line), fp))
++        {
++            if (Bstrncmp(line, "r_voxels", 8))
++                continue;
++            char const *p = line + 8;
++            while (*p == ' ' || *p == '\t' || *p == '"')
++                p++;
++            off = (*p == '0');
++        }
++        buildvfs_fclose(fp);
++    }
++    if (off)
++        LOG_F(INFO, "mister: voxels are off in settings.cfg: the voxel models are not loaded");
++    return off;
++}
++#endif
++
+ static void defsparser_include(const char *fn, const scriptfile *script, const char *cmdtokptr)
+ {
+     scriptfile *included;
+@@ -1970,6 +2001,13 @@ static int32_t defsparser(scriptfile *script)
+                 break;
+             }
+ 
++#ifdef MISTER_HYBRID
++            if (misterVoxelsOff())
++            {
++                script->textptr = voxelend + 1;
++                break;
++            }
++#endif
+             if (EDUKE32_PREDICT_FALSE(qloadkvx(nextvoxid, fn)))
+             {
+                 LOG_F(ERROR, "voxel: failed loading %s",fn);
+diff --git a/source/build/src/engine.cpp b/source/build/src/engine.cpp
+index f6de25008..eecccff80 100644
+--- a/source/build/src/engine.cpp
++++ b/source/build/src/engine.cpp
+@@ -31,6 +31,15 @@
+ #include "vfs.h"
+ #include "mister.h"
+ 
++#ifdef MISTER_HYBRID
++// The sector sprite lists as each thread reads them (build.h): the arrays
++// for every thread but the renderer's, which points these at its copy
++// (mister_port.cpp), as it does sector, wall and sprite
++__thread int16_t *headspritesect = headspritesectStorage;
++__thread int16_t *prevspritesect = prevspritesectStorage;
++__thread int16_t *nextspritesect = nextspritesectStorage;
++#endif
++
+ #ifdef USE_OPENGL
+ # include "glad/glad.h"
+ # include "glsurface.h"
+@@ -1819,6 +1828,10 @@ static void classicScanSector(int16_t startsectnum)
+         {
+             auto const spr = (uspriteptr_t)&sprite[i];
+ 
++#ifdef MISTER_HYBRID
++            if (spr->sectnum != sectnum)  // moved or deleted by the game's thread meanwhile
++                continue;
++#endif
+             if (((spr->cstat & 0x8000) && !showinvisibility) || spr->xrepeat == 0 || spr->yrepeat == 0)
+                 continue;
+ 
+@@ -1873,6 +1886,14 @@ static void classicScanSector(int16_t startsectnum)
+                         ((uint64_t)tempint+262144) < 524288)  // BXY_MAX?
+                         if (mulscale5(tempint,tempint) <= (x2-x1)*(x2-x1)+(y2-y1)*(y2-y1))
+                         {
++                            if (sectorbordercnt >= (int32_t)ARRAY_SIZE(sectorborder))
++                            {
++                                // a scan gone wrong (MiSTer: the world changing under the renderer) stops here
++                                static int said;
++                                if (!said++)
++                                    LOG_F(ERROR, "!!sectorborder: %d sectors to scan from sector %d", sectorbordercnt, startsectnum);
++                                return;
++                            }
+                             sectorborder[sectorbordercnt++] = nextsectnum;
+                             bitmap_set(gotsector, nextsectnum);
+                         }
+@@ -5483,7 +5504,8 @@ static void classicDrawSprite(int32_t snum)
+     auto const tspr = tspriteptr[snum];
+     const int32_t sectnum = tspr->sectnum;
+ 
+-    if (sectnum < 0 || bad_tspr(tspr))
++    // >= MAXSECTORS: deleted while the renderer's thread copied it (MiSTer)
++    if ((unsigned)sectnum >= MAXSECTORS || bad_tspr(tspr))
+         return;
+ 
+     int32_t x1, y1, x2, y2, i, j, k, x;
+@@ -7751,16 +7773,41 @@ static int32_t clippoly4(int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2)
+ //  ret_yxaspect, ret_xyaspect: out
+ #ifdef MISTER_HYBRID
+ int32_t rotatesprite_mister_yofs;
++// set by the game around draws laid out for 200 lines while its draw_yxaspect
++// says 240 (AWOL's weapon hands, EVENT_DISPLAYWEAPON): those keep the plain aspect
++int32_t mister2DForcePlain;
++// set by the game around a 2D draw that must be laid out as on a PC (the classic
++// xdim/320 by ydim/200 of RS_AUTO): the rolled view drawn from TILE_TILT over the screen
++int32_t mister2DClassic;
++static int32_t misterRotPicnum;  // the tile of the 2D draw being placed (MISTER_HYBRID_2DLOG)
+ 
+ // The core shows every mode 4:3 (mister.h): 2D art is drawn from 320x200 with
+ // each of its rows one line and each column xdim/320 pixels, never stretched
+ // down the screen; with 240 lines its 200 are in the middle, and what is drawn
+ // while rotatesprite_mister_yofs is set (the HUD) moves by that many lines.
++// MISTER_HYBRID_2DASPECT=0: the game's draw_yxaspect is ignored and the 2D
++// space is the plain 320x200 (AWOL lays its HUD out for 200 lines but sets
++// the aspect of a 240-line space, which the squeeze below then lifts off the
++// bottom and shrinks)
++static int32_t mister2DAspect(void)
++{
++    static int honor = -1;
++    if (honor < 0)
++    {
++        char const *env = getenv("MISTER_HYBRID_2DASPECT");
++        honor = env ? atoi(env) != 0 : 1;
++        if (!honor)
++            LOG_F(INFO, "mister: the game's 2D aspect is ignored, the 2D space is 320x200 (MISTER_HYBRID_2DASPECT=0)");
++    }
++    return honor ? rotatesprite_yxaspect : 65536;
++}
++
+ static void dorotspr_mister(int32_t *sxptr, int32_t *syptr, int32_t *z, int32_t dastat,
+                             int32_t cx1_plus_cx2, int32_t cy1_plus_cy2,
+                             int32_t *ret_yxaspect, int32_t *ret_xyaspect)
+ {
+     int32_t const yx2d = divscale16(320, xdim), xy2d = divscale16(xdim, 320);
++    int32_t const rotatesprite_yxaspect = mister2DForcePlain ? 65536 : mister2DAspect();
+ 
+     if ((dastat & RS_AUTO) == 0)
+     {
+@@ -7769,6 +7816,15 @@ static void dorotspr_mister(int32_t *sxptr, int32_t *syptr, int32_t *z, int32_t
+         return;
+     }
+ 
++    // The game's 2D space is 320 wide and 200 lines high, or as high as
++    // draw_yxaspect makes it (Ion Fury: 240, its art laid out for a 4:3
++    // screen of square pixels, and right at 240 lines). Where the screen has
++    // fewer lines than that (Ion Fury at 200 lines), the draws are scaled
++    // down by the ratio around the center, so that the picture of the taller
++    // mode is squeezed to the screen and nothing falls off the bottom.
++    int32_t const vh     = rotatesprite_yxaspect == 65536 ? 200 : divscale16(200, rotatesprite_yxaspect);
++    int32_t const vscale = mulscale16(rotatesprite_yxaspect, divscale16(min(ydim, vh), vh));
++
+     int32_t const sx = *sxptr, sy = *syptr + rotatesprite_y_offset;
+     int32_t const normxofs = sx-(320<<15), normyofs = sy-(200<<15);
+     int32_t zoomsc;
+@@ -7776,13 +7832,13 @@ static void dorotspr_mister(int32_t *sxptr, int32_t *syptr, int32_t *z, int32_t
+     if (!(dastat & RS_NOCLIP))
+     {
+         // in the view's window, scaled as it is
+-        zoomsc = mulscale16(scale(xdimen, yx2d, 320), rotatesprite_yxaspect);
++        zoomsc = mulscale16(scale(xdimen, yx2d, 320), vscale);
+         *sxptr = ((cx1_plus_cx2+2)<<15) + scale(normxofs, xdimen, 320);
+         *syptr = ((cy1_plus_cy2+2)<<15) + mulscale16(normyofs, zoomsc);
+     }
+     else
+     {
+-        zoomsc = mulscale16(scale(xdim, yx2d, 320), rotatesprite_yxaspect);
++        zoomsc = mulscale16(scale(xdim, yx2d, 320), vscale);
+         *sxptr = (xdim<<15)+32768 + scale(normxofs, xdim, 320);
+         *syptr = (ydim<<15)+32768 + mulscale16(normyofs, zoomsc);
+         if (dastat & RS_CENTERORIGIN)
+@@ -7791,8 +7847,27 @@ static void dorotspr_mister(int32_t *sxptr, int32_t *syptr, int32_t *z, int32_t
+ 
+     *syptr += rotatesprite_mister_yofs<<16;
+     *z = mulscale16(*z, zoomsc);
+-    *ret_yxaspect = mulscale16(yx2d, rotatesprite_yxaspect);
+-    *ret_xyaspect = divscale16(xy2d, rotatesprite_yxaspect);
++    *ret_yxaspect = mulscale16(yx2d, vscale);
++    *ret_xyaspect = divscale16(xy2d, vscale);
++
++    static int log2d = -1;
++    if (log2d < 0)
++        log2d = getenv("MISTER_HYBRID_2DLOG") ? atoi(getenv("MISTER_HYBRID_2DLOG")) : 0;
++    static int logtile = -1, logtile2 = -1;
++    if (logtile < 0)
++    {
++        // one tile, or a range "first-last"
++        char const *env = getenv("MISTER_HYBRID_2DLOGTILE");
++        logtile = env ? atoi(env) : 0;
++        logtile2 = (env && strchr(env, '-')) ? atoi(strchr(env, '-') + 1) : logtile;
++    }
++    if (log2d > 0 && (logtile == 0 || (misterRotPicnum >= logtile && misterRotPicnum <= logtile2) || (logtile < 0 && ydim > 0)))
++    {
++        log2d--;
++        LOG_F(INFO, "mister 2d: tile %d in %d,%d stat %x aspect %d yofs %d vh %d vscale %d -> out %d,%d z %d (screen %dx%d, window y %d..%d) size %dx%d",
++              misterRotPicnum, sx >> 16, sy >> 16, dastat, rotatesprite_yxaspect, rotatesprite_mister_yofs, vh, vscale,
++              *sxptr >> 16, *syptr >> 16, *z, xdim, ydim, windowxy1.y, windowxy2.y, tilesiz[misterRotPicnum].x, tilesiz[misterRotPicnum].y);
++    }
+ }
+ #endif
+ 
+@@ -7801,7 +7876,7 @@ void dorotspr_handle_bit2(int32_t *sxptr, int32_t *syptr, int32_t *z, int32_t da
+                           int32_t *ret_yxaspect, int32_t *ret_xyaspect)
+ {
+ #ifdef MISTER_HYBRID
+-    if (MH_IsOpen())
++    if (MH_IsOpen() && !mister2DClassic)
+     {
+         dorotspr_mister(sxptr, syptr, z, dastat, cx1_plus_cx2, cy1_plus_cy2, ret_yxaspect, ret_xyaspect);
+         return;
+@@ -8046,6 +8121,12 @@ static void dorotatesprite(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t
+     cosang = sintable[(a+512)&2047];
+     sinang = sintable[a&2047];
+ 
++    #ifdef MISTER_HYBRID
++
++    misterRotPicnum = picnum;
++
++    #endif
++
+     dorotspr_handle_bit2(&sx, &sy, &z, dastat, cx1+cx2, cy1+cy2, &ouryxaspect, &ourxyaspect);
+ 
+     xv = mulscale14(cosang,z);
+@@ -8072,6 +8153,55 @@ static void dorotatesprite(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t
+     nrx1[1] = nrx1[0] + xv2*xsiz;
+     nrx1[3] = nrx1[0] - yv2*ysiz;
+     nrx1[2] = nrx1[1]+nrx1[3]-nrx1[0];
++#ifdef MISTER_HYBRID
++    // MISTER_HYBRID_2DCLAMP=first-last: a draw of a tile in the range is kept inside the clip
++    // rectangle (moved left / up when its right / bottom edge would fall past it; one wider
++    // than the rectangle is scaled down). A.W.O.L.'s comic captions, drawn larger to be read.
++    {
++        static int clampFirst = -2, clampLast = -2;
++        if (clampFirst == -2)
++        {
++            char const *env = getenv("MISTER_HYBRID_2DCLAMP");
++            clampFirst = env ? atoi(env) : -1;
++            clampLast = (env && strchr(env, '-')) ? atoi(strchr(env, '-') + 1) : clampFirst;
++        }
++        if (picnum >= clampFirst && picnum <= clampLast)
++        {
++            int32_t minx = nrx1[0], maxx = nrx1[0], miny = nry1[0], maxy = nry1[0];
++            for (int k = 1; k < 4; k++)
++            {
++                minx = min(minx, nrx1[k]); maxx = max(maxx, nrx1[k]);
++                miny = min(miny, nry1[k]); maxy = max(maxy, nry1[k]);
++            }
++            int32_t const limx = (cx2+1)<<16, limy = (cy2+1)<<16;
++            if (maxx - minx > limx - (cx1<<16) || maxy - miny > limy - (cy1<<16))
++            {
++                // wider or taller than the rectangle: scaled down to fit, about its origin
++                int32_t const fx = divscale16(limx - (cx1<<16), maxx - minx), fy = divscale16(limy - (cy1<<16), maxy - miny);
++                int32_t const f = min(fx, fy) - 256;
++                xv = mulscale16(xv, f); yv = mulscale16(yv, f); xv2 = mulscale16(xv2, f); yv2 = mulscale16(yv2, f);
++                nry1[0] = sy - (yv*xoff + xv*yoff);
++                nry1[1] = nry1[0] + yv*xsiz;
++                nry1[3] = nry1[0] + xv*ysiz;
++                nry1[2] = nry1[1]+nry1[3]-nry1[0];
++                nrx1[0] = sx - (xv2*xoff - yv2*yoff);
++                nrx1[1] = nrx1[0] + xv2*xsiz;
++                nrx1[3] = nrx1[0] - yv2*ysiz;
++                nrx1[2] = nrx1[1]+nrx1[3]-nrx1[0];
++                minx = maxx = nrx1[0]; miny = maxy = nry1[0];
++                for (int k = 1; k < 4; k++)
++                {
++                    minx = min(minx, nrx1[k]); maxx = max(maxx, nrx1[k]);
++                    miny = min(miny, nry1[k]); maxy = max(maxy, nry1[k]);
++                }
++            }
++            if (maxx > limx && minx - (maxx - limx) >= (cx1<<16))
++                for (int k = 0; k < 4; k++) nrx1[k] -= maxx - limx;
++            if (maxy > limy && miny - (maxy - limy) >= (cy1<<16))
++                for (int k = 0; k < 4; k++) nry1[k] -= maxy - limy;
++        }
++    }
++#endif
+     i = (cx1<<16); if ((nrx1[0]<i) && (nrx1[1]<i) && (nrx1[2]<i) && (nrx1[3]<i)) return;
+     i = (cx2<<16); if ((nrx1[0]>i) && (nrx1[1]>i) && (nrx1[2]>i) && (nrx1[3]>i)) return;
+ 
+@@ -11166,6 +11296,12 @@ int32_t engineLoadBoard(const char *filename, char flags, vec3_t *dapos, int16_t
+     flags &= 3;
+ 
+     buildvfs_kfd fil;
++
++#ifdef MISTER_HYBRID
++    // a new level: what the file lookup cache knows is looked up afresh
++    // (files another program put there since)
++    vfs_pathcache_flush();
++#endif
+     if ((fil = kopen4load(filename,flags)) == buildvfs_kfd_invalid)
+         { mapversion = 7; return -1; }
+ 
+diff --git a/source/build/src/kplib.cpp b/source/build/src/kplib.cpp
+index 42897b83c..8f6bcc43d 100644
+--- a/source/build/src/kplib.cpp
++++ b/source/build/src/kplib.cpp
+@@ -2386,7 +2386,14 @@ int32_t wildmatch(const char *match, const char *wild)
+ //...
+ #define KZHASHINITSIZE 8192
+ static char *kzhashbuf = 0;
+-static int32_t kzhashead[256], kzhashpos, kzlastfnam = -1, kzhashsiz, kzdirnamhead = -1;
++#ifdef MISTER_HYBRID
++// Ion Fury's fury.grp is a ZIP of thousands of files: with 256 chains every
++// lookup compared the name with dozens of others
++# define KZHASHHEADS 4096
++#else
++# define KZHASHHEADS 256
++#endif
++static int32_t kzhashead[KZHASHHEADS], kzhashpos, kzlastfnam = -1, kzhashsiz, kzdirnamhead = -1;
+ 
+ static int32_t kzcheckhashsiz(int32_t siz)
+ {
+diff --git a/source/build/src/loguru.cpp b/source/build/src/loguru.cpp
+index 226e33edd..fd32e3228 100644
+--- a/source/build/src/loguru.cpp
++++ b/source/build/src/loguru.cpp
+@@ -2041,6 +2041,15 @@ namespace loguru
+ 		write_to_stderr("Caught signal: ");
+ 		write_to_stderr(signal_name);
+ 		write_to_stderr("\n");
++#if defined(MISTER_HYBRID) && LOGURU_STACKTRACES
++		// MiSTer: the return addresses, for addr2line against the unstripped build
++		{
++			void* bt[48];
++			int const n = backtrace(bt, 48);
++			write_to_stderr("Backtrace (addr2line -e eduke32.debug -f -C):\n");
++			backtrace_symbols_fd(bt, n, 2);
++		}
++#endif
+ 		if (g_colorlogtostderr && s_terminal_has_color) {
+ 			write_to_stderr(terminal_reset());
+ 		}
+diff --git a/source/build/src/sdlayer.cpp b/source/build/src/sdlayer.cpp
+index b50ce3e31..53159c5fe 100644
+--- a/source/build/src/sdlayer.cpp
++++ b/source/build/src/sdlayer.cpp
+@@ -109,7 +109,7 @@ static uint64_t profFrame[MPROF_NUM], profSum[MPROF_NUM], profMax[MPROF_NUM];
+ static uint64_t profWorkSum, profWorkMax, profLastShown;
+ static int profTics, profFrames, profMissed, profFieldsMissed;
+ static uint32_t profLastField;
+-static char const *const profNames[MPROF_NUM] = { "tics", "drawrooms", "rooms", "masks", "spriteanim", "hud", "copy", "present" };
++static char const *const profNames[MPROF_NUM] = { "tics", "drawrooms", "rooms", "masks", "spriteanim", "hud", "copy", "present", "rwait", "rthread" };
+ 
+ void misterProfAdd(int part, uint64_t ns)
+ {
+@@ -2791,6 +2791,17 @@ void handleevents_updatemousestate(uint8_t state)
+ //   returns !0 if there was an important event worth checking (like quitting)
+ //
+ 
++#ifdef MISTER_HYBRID
++// MISTER_HYBRID_PADLOG=1: log every joystick button and trigger edge (the pad test)
++static int misterPadLog(void)
++{
++    static int on = -1;
++    if (on < 0)
++        on = getenv("MISTER_HYBRID_PADLOG") ? atoi(getenv("MISTER_HYBRID_PADLOG")) : 0;
++    return on;
++}
++#endif
++
+ int32_t handleevents_sdlcommon(SDL_Event *ev)
+ {
+     switch (ev->type)
+@@ -2900,6 +2911,19 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
+             if (appactive && ev->jaxis.axis < joystick.numAxes)
+             {
+                 joystick.pAxis[ev->jaxis.axis] = ev->jaxis.value;
++#ifdef MISTER_HYBRID
++                // MISTER_HYBRID_PADLOG=1: the trigger axes (4, 5) as pressed/released, for the pad test
++                if (misterPadLog() && ev->jaxis.axis >= 4 && ev->jaxis.axis < 8)
++                {
++                    static int misterAxisDown[8];
++                    int const down = ev->jaxis.value > 16384;
++                    if (down != misterAxisDown[ev->jaxis.axis])
++                    {
++                        misterAxisDown[ev->jaxis.axis] = down;
++                        initprintf("mister pad: joystick axis %d %s\n", ev->jaxis.axis, down ? "pressed" : "released");
++                    }
++                }
++#endif
+             }
+             break;
+ 
+@@ -2943,6 +2967,10 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
+                     joystick.bits |= 1 << ev->jbutton.button;
+                 else
+                     joystick.bits &= ~(1 << ev->jbutton.button);
++#ifdef MISTER_HYBRID
++                if (misterPadLog())
++                    initprintf("mister pad: joystick button %d %s\n", ev->jbutton.button, ev->jbutton.state == SDL_PRESSED ? "down" : "up");
++#endif
+ 
+ #ifdef GEKKO
+                 if (ev->jbutton.button == 0) // WII_A
+@@ -3272,6 +3300,20 @@ int32_t handleevents(void)
+         {
+             auto dorumble = [](uint16_t const low, uint16_t const high, uint32_t const time)
+             {
++#ifdef MISTER_HYBRID
++                // straight to the library: SDL skips a request equal to the
++                // last one and stops on its own timer, which left rumbles unheard
++                if (MH_IsOpen())
++                {
++                    int const any = MH_Rumble(low >> 8, high >> 8);
++                    static int logged = -1;
++                    if (logged < 0)
++                        logged = getenv("MISTER_HYBRID_RUMBLELOG") != NULL;
++                    if (logged)
++                        LOG_F(INFO, "mister: rumble %d/%d to the pads: %s", low >> 8, high >> 8, any ? "a pad with rumble" : "no pad with rumble");
++                    return;
++                }
++#endif
+                 if (controller)
+                     SDL_GameControllerRumble(controller, low, high, time);
+                 else
+diff --git a/source/build/src/tiles.cpp b/source/build/src/tiles.cpp
+index c40075d2d..4083af870 100644
+--- a/source/build/src/tiles.cpp
++++ b/source/build/src/tiles.cpp
+@@ -428,6 +428,38 @@ void artReadManifest(buildvfs_kfd const fil, artheader_t * const local)
+     DO_FREE_AND_NULL(tilesizy);
+ }
+ 
++#ifdef MISTER_HYBRID
++// ART inside a GRP is normally read whole at startup and kept LZ4-compressed
++// in memory, since a deflated zip cannot be seeked cheaply. The MiSTer's
++// fury.grp is stored uncompressed, so its tiles are read on demand like loose
++// ART files: ~9 s less startup and ~150 MB less memory with Ion Fury.
++// MISTER_HYBRID_ARTPRELOAD=1 restores the preload (needed for a deflated GRP).
++static int misterArtPreload(void)
++{
++    static int preload = -1;
++    if (preload < 0)
++    {
++        char const *env = getenv("MISTER_HYBRID_ARTPRELOAD");
++        preload = env ? atoi(env) != 0 : 0;
++        LOG_F(INFO, "mister: ART tiles in the GRP are %s", preload ? "preloaded into memory (MISTER_HYBRID_ARTPRELOAD=1)"
++                                                                   : "read on demand (MISTER_HYBRID_ARTPRELOAD=0)");
++    }
++    return preload;
++}
++
++// A deflated ART entry cannot be seeked cheaply (kzseek() inflates from the
++// start of the entry, and every read of another file in the zip loses the
++// place): it is preloaded whatever MISTER_HYBRID_ARTPRELOAD says. AWOL's and
++// DukePlus' GRPs are zips with a deflated ART.
++static int misterArtDeflated(buildvfs_kfd fil, char const *fn)
++{
++    if (!cache1d_file_deflated(fil))
++        return 0;
++    LOG_F(INFO, "mister: %s is a deflated zip entry: preloaded into memory", fn);
++    return 1;
++}
++#endif
++
+ void artPreloadFile(buildvfs_kfd const fil, artheader_t * const local)
+ {
+     char *buffer = NULL;
+@@ -549,7 +581,11 @@ static int32_t artReadIndexedFile(int32_t tilefilei)
+         artReadManifest(fil, &local);
+ 
+ #ifndef USE_PHYSFS
+-        if (cache1d_file_fromzip(fil))
++        if (cache1d_file_fromzip(fil)
++#ifdef MISTER_HYBRID
++            && (permap || misterArtPreload() || misterArtDeflated(fil, fn))
++#endif
++            )
+ #else
+         if (1)
+ #endif
+@@ -643,6 +679,9 @@ bool tileLoad(int16_t tileNum)
+         g_cache.allocateBlock(&waloff[tileNum], dasiz, &walock[tileNum]);
+     }
+ 
++#ifdef MISTER_HYBRID
++    { extern int32_t g_misterTileLoads; g_misterTileLoads++; }
++#endif
+     tileLoadData(tileNum, dasiz, (char *) waloff[tileNum]);
+ 
+ #ifdef USE_OPENGL
+diff --git a/source/build/src/vfs.cpp b/source/build/src/vfs.cpp
+index a6b36170f..e1902aeba 100644
+--- a/source/build/src/vfs.cpp
++++ b/source/build/src/vfs.cpp
+@@ -15,6 +15,18 @@
+ #include "vfs.h"
+ #include "cache1d.h"
+ 
++#ifdef MISTER_HYBRID
++// Two threads read files (mister.h): the tables of open files, the group
++// files' positions and kplib's one open zip entry are shared
++# include <pthread.h>
++# include "mister.h"
++static pthread_mutex_t misterIoMutex = PTHREAD_RECURSIVE_MUTEX_INITIALIZER_NP;
++void misterIoLock(void) { pthread_mutex_lock(&misterIoMutex); }
++void misterIoUnlock(void) { pthread_mutex_unlock(&misterIoMutex); }
++#else
++# define MISTER_IO_GUARD ((void)0)
++#endif
++
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
+@@ -97,6 +109,9 @@ int32_t numgroupfiles;
+ 
+ void uninitgroupfile(void)
+ {
++#ifdef MISTER_HYBRID
++    vfs_pathcache_report();
++#endif
+     PHYSFS_deinit();
+ }
+ 
+@@ -146,6 +161,9 @@ char *listsearchpath(int32_t initp)
+ 
+ int32_t addsearchpath_user(const char *p, int32_t user)
+ {
++#ifdef MISTER_HYBRID
++    vfs_pathcache_flush();
++#endif
+     struct Bstat st;
+     char *s;
+     searchpath_t *srch;
+@@ -195,6 +213,9 @@ int32_t addsearchpath_user(const char *p, int32_t user)
+ 
+ int32_t removesearchpath(const char *p)
+ {
++#ifdef MISTER_HYBRID
++    vfs_pathcache_flush();
++#endif
+     searchpath_t *srch;
+     char *s;
+     char *path = (char *)Xmalloc(Bstrlen(p) + 2);
+@@ -246,6 +267,9 @@ int32_t removesearchpath(const char *p)
+ 
+ void removesearchpaths_withuser(int32_t usermask)
+ {
++#ifdef MISTER_HYBRID
++    vfs_pathcache_flush();
++#endif
+     searchpath_t *next;
+ 
+     for (searchpath_t *srch = searchpathhead; srch; srch = next)
+@@ -277,7 +301,67 @@ void removesearchpaths_withuser(int32_t usermask)
+     }
+ }
+ 
++#ifdef MISTER_HYBRID
++// The cache of these searches' answers: pathcache.h
++# include "pathcache.h"
++
++void vfs_pathcache_flush(void)
++{
++    pathcache_flush();
++}
++
++void vfs_pathcache_report(void)
++{
++    pathcache_stats_t const &st = pathcache_stats;
++
++    if (!pathcache_enabled())
++        LOG_F(INFO, "File lookup cache: off (MISTER_HYBRID_PATHCACHE=0).");
++    else if (st.lookups)
++        LOG_F(INFO, "File lookup cache: %u lookups, %u answered \"not on disk\" and %u \"found\" from the cache "
++                    "(%u%%), %u flushes.", st.lookups, st.negative, st.positive,
++                    (unsigned)((uint64_t)(st.negative + st.positive) * 100 / st.lookups), st.flushes);
++}
++
++static int32_t findfrompath_search(const char *fn, char **where);
++
++int32_t findfrompath(const char *fn, char **where)
++{
++    if (!fn || !fn[0])
++        return -1;
++    if (!pathcache_enabled())
++        return findfrompath_search(fn, where);
++
++    char *cached = NULL;
++    int const known = pathcache_get(fn, pathsearchmode, &cached);
++
++    if (known == 1)
++    {
++        pathcache_stats.negative++;
++        return -1;
++    }
++    if (known == 2)
++    {
++        // still there? One stat() in place of the whole search
++        if (buildvfs_exists(cached))
++        {
++            pathcache_stats.positive++;
++            *where = Xstrdup(cached);
++            free(cached);
++            return 0;
++        }
++        free(cached);
++        pathcache_drop(fn, pathsearchmode);
++    }
++
++    int32_t const result = findfrompath_search(fn, where);
++    pathcache_put(fn, pathsearchmode, result < 0 ? NULL : *where);
++    return result;
++}
++
++static int32_t findfrompath_search(const char *fn, char **where)
++#else
+ int32_t findfrompath(const char *fn, char **where)
++#endif
+ {
+     // pathsearchmode == 0: tests current dir and then the dirs of the path stack
+     // pathsearchmode == 1: tests fn without modification, then like for pathsearchmode == 0
+@@ -477,6 +561,17 @@ int32_t cache1d_file_fromzip(buildvfs_kfd fil)
+ {
+     return (filegrp[fil] == GRP_ZIP);
+ }
++
++#ifdef MISTER_HYBRID
++int32_t cache1d_file_deflated(buildvfs_kfd fil)
++{
++    if (filegrp[fil] != GRP_ZIP)
++        return 0;
++    // make the handle the one kplib has open, then ask kplib
++    klseek(fil, 0, BSEEK_CUR);
++    return kzfs.comptyp != 0;
++}
++#endif
+ #endif
+ 
+ static int32_t kopen_internal(const char *filename, char **lastpfn, char searchfirst, char checkcase, char tryzip, int32_t newhandle, uint8_t *arraygrp, intptr_t *arrayhan, int32_t *arraypos);
+@@ -658,6 +753,9 @@ int initgroupfile(const char *filename)
+ 
+ void uninitgroupfile(void)
+ {
++#ifdef MISTER_HYBRID
++    vfs_pathcache_report();
++#endif
+     int32_t i;
+ 
+     for (i=numgroupfiles-1; i>=0; i--)
+@@ -844,6 +942,7 @@ char const * kfileparent(int32_t const handle)
+ 
+ buildvfs_kfd kopen4load(const char *filename, char searchfirst)
+ {
++    MISTER_IO_GUARD;
+     int32_t newhandle = MAXOPENFILES-1;
+ 
+     if (filename==NULL)
+@@ -1034,22 +1133,27 @@ void kclose_internal(int32_t handle, const uint8_t *arraygrp, intptr_t *arrayhan
+ 
+ int32_t kread(int32_t handle, void *buffer, int32_t leng)
+ {
++    MISTER_IO_GUARD;
+     return kread_internal(handle, buffer, leng, filegrp, filehan, filepos);
+ }
+ int32_t klseek(int32_t handle, int32_t offset, int32_t whence)
+ {
++    MISTER_IO_GUARD;
+     return klseek_internal(handle, offset, whence, filegrp, filehan, filepos);
+ }
+ int32_t kfilelength(int32_t handle)
+ {
++    MISTER_IO_GUARD;
+     return kfilelength_internal(handle, filegrp, filehan, filepos);
+ }
+ int32_t ktell(int32_t handle)
+ {
++    MISTER_IO_GUARD;
+     return ktell_internal(handle, filegrp, filehan, filepos);
+ }
+ void kclose(int32_t handle)
+ {
++    MISTER_IO_GUARD;
+     return kclose_internal(handle, filegrp, filehan);
+ }
+ 
+diff --git a/source/duke3d/src/actors.cpp b/source/duke3d/src/actors.cpp
+index 89097b9c1..514b03c51 100644
+--- a/source/duke3d/src/actors.cpp
++++ b/source/duke3d/src/actors.cpp
+@@ -4236,6 +4236,7 @@ ACTOR_STATIC void G_MoveActors(void)
+ 
+     while (spriteNum >= 0)
+     {
++        MISTER_RENDER_POLL();
+         int const  nextSprite = nextspritestat[spriteNum];
+         auto const pSprite    = &sprite[spriteNum];
+         int const  sectNum    = pSprite->sectnum;
+@@ -6431,6 +6432,7 @@ ACTOR_STATIC void G_MoveEffectors(void)   //STATNUM 3
+ #endif
+     while (spriteNum >= 0)
+     {
++        MISTER_RENDER_POLL();
+         int const  nextSprite = nextspritestat[spriteNum];
+         auto const pSprite    = &sprite[spriteNum];
+         int32_t    playerDist;
+@@ -9343,6 +9345,8 @@ void G_MoveWorld(void)
+     VM_OnEvent(EVENT_PREWORLD);
+     G_DoEventGame(EVENT_PREGAME, false);
+     G_RecordOldSpritePos();
++    MISTER_RENDER_POLL();
++    MISTER_TRACE(mainWorldPhase, 1);
+ 
+     {
+         MICROPROFILE_SCOPEI("MoveWorld", "MoveZombieActors", MP_YELLOW2);
+@@ -9363,6 +9367,8 @@ void G_MoveWorld(void)
+         MICROPROFILE_SCOPEI("MoveWorld", "MovePlayers", MP_YELLOW);
+         G_MovePlayers();  //ST 10
+     }
++    MISTER_RENDER_POLL();
++    MISTER_TRACE(mainWorldPhase, 2);
+ 
+     // Must be called here to fix a problem where SE7 Transports and Touchplates do not activate concurrently
+     G_RecordOldSpritePosForStatnum(STAT_PLAYER);
+@@ -9376,6 +9382,8 @@ void G_MoveWorld(void)
+         MICROPROFILE_SCOPEI("MoveWorld", "MoveMisc", MP_YELLOW3);
+         G_MoveMisc();  //ST 5
+     }
++    MISTER_RENDER_POLL();
++    MISTER_TRACE(mainWorldPhase, 3);
+ 
+     double actorsTime = timerGetFractionalTicks();
+     auto framecnt2 = g_frameCounter;
+@@ -9384,6 +9392,8 @@ void G_MoveWorld(void)
+         MICROPROFILE_SCOPEI("MoveWorld", "MoveActors", MP_YELLOW4);
+         G_MoveActors();  //ST 1
+     }
++    MISTER_RENDER_POLL();
++    MISTER_TRACE(mainWorldPhase, 4);
+ 
+     actorsTime = timerGetFractionalTicks() - actorsTime;
+ 
+@@ -9402,18 +9412,26 @@ void G_MoveWorld(void)
+         MICROPROFILE_SCOPEI("MoveWorld", "MoveEffectors", MP_YELLOW);
+         G_MoveEffectors();  //ST 3
+     }
++    MISTER_RENDER_POLL();
++    MISTER_TRACE(mainWorldPhase, 5);
+ 
+     {
+         MICROPROFILE_SCOPEI("MoveWorld", "MoveStandables", MP_YELLOW2);
+         G_MoveStandables();  //ST 6
+     }
++    MISTER_RENDER_POLL();
++    MISTER_TRACE(mainWorldPhase, 6);
+ 
+     VM_OnEvent(EVENT_WORLD);
++    MISTER_RENDER_POLL();
++    MISTER_TRACE(mainWorldPhase, 7);
+ 
+     G_DoEventGame(EVENT_GAME);
+ 
+     G_RefreshLights();
+     G_DoSectorAnimations();
++    MISTER_RENDER_POLL();
++    MISTER_TRACE(mainWorldPhase, 8);
+ 
+     {
+         MICROPROFILE_SCOPEI("MoveWorld", "MoveFX", MP_YELLOW3);
+diff --git a/source/duke3d/src/cheats.cpp b/source/duke3d/src/cheats.cpp
+index 9aa6058f2..0a68f4ddb 100644
+--- a/source/duke3d/src/cheats.cpp
++++ b/source/duke3d/src/cheats.cpp
+@@ -253,6 +253,19 @@ static void end_cheat(DukePlayer_t * const pPlayer)
+ int g_cheatBufLen;
+ static int8_t cheatbuf[MAXCHEATLEN];
+ 
++// MiSTer: the game refuses the cheats at Damn I'm Good ("too good to be cheating");
++// MISTER_HYBRID_CHEATS_ANYSKILL=1 in the set's eduke32_env.sh lifts that (patch_anyskill.py)
++int G_CheatsRefused(void)
++{
++    static int anyskill = -1;
++    if (anyskill < 0)
++    {
++        char const *env = getenv("MISTER_HYBRID_CHEATS_ANYSKILL");
++        anyskill = (env && *env == '1');
++    }
++    return !FURY && ud.player_skill == 4 && !anyskill;
++}
++
+ void G_DoCheats(void)
+ {
+     auto const pPlayer = g_player[myconnectindex].ps;
+@@ -263,7 +276,7 @@ void G_DoCheats(void)
+     {
+         cheatNum = osdcmd_cheatsinfo_stat.cheatnum;
+ 
+-        if (!FURY && ud.player_skill == 4)
++        if (G_CheatsRefused())
+         {
+             switch (cheatNum)
+             {
+@@ -732,7 +745,7 @@ void G_DoCheats(void)
+         {
+             if (pPlayer->cheat_phase == -1)
+             {
+-                if (!FURY && ud.player_skill == 4)
++                if (G_CheatsRefused())
+                 {
+                     P_DoQuote(QUOTE_CHEATS_DISABLED, pPlayer);
+                     pPlayer->cheat_phase = 0;
+diff --git a/source/duke3d/src/cheats.h b/source/duke3d/src/cheats.h
+index 62f14cedc..f0ab8d8b3 100644
+--- a/source/duke3d/src/cheats.h
++++ b/source/duke3d/src/cheats.h
+@@ -27,6 +27,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #define NUMCHEATCODES (int32_t) ARRAY_SIZE(CheatStrings)
+ 
+ void G_DoCheats(void);
++int G_CheatsRefused(void); // MiSTer: the top skill's refusal, unless MISTER_HYBRID_CHEATS_ANYSKILL=1
+ void G_SetupCheats(void);
+ extern int g_cheatBufLen;
+ 
+diff --git a/source/duke3d/src/common_game.h b/source/duke3d/src/common_game.h
+index 27bfbdc1b..46b1379a1 100644
+--- a/source/duke3d/src/common_game.h
++++ b/source/duke3d/src/common_game.h
+@@ -40,7 +40,8 @@ extern int g_useCwd;
+ #define GAMEFLAG_STANDALONE 0x00000100
+ #define GAMEFLAG_NOCLASSIC  0x00000200
+ #define GAMEFLAG_NOPOLYMER  0x00000400
+-#define GAMEFLAGMASK        0x000007FF // flags allowed from grpinfo
++#define GAMEFLAG_AWOL       0x00000800 // MiSTer: A.W.O.L. (its awol.grpinfo: DUKE|FURY|AWOL)
++#define GAMEFLAGMASK        0x00000FFF // flags allowed from grpinfo
+ 
+ extern struct grpfile_t const *g_selectedGrp;
+ 
+@@ -55,6 +56,7 @@ extern int     g_addonNum;
+ #define SHAREWARE           (g_gameType & GAMEFLAG_SHAREWARE)
+ #define DUKEBETA            ((g_gameType & GAMEFLAG_DUKEBETA) == GAMEFLAG_DUKEBETA)
+ #define FURY                (g_gameType & GAMEFLAG_FURY)
++#define AWOL                (g_gameType & GAMEFLAG_AWOL)
+ 
+ // statements using STANDALONE_EVAL(false, ...) are expected to be optimized away entirely in EDUKE32_STANDALONE builds
+ #ifdef EDUKE32_STANDALONE
+diff --git a/source/duke3d/src/config.cpp b/source/duke3d/src/config.cpp
+index 1c6470318..1aff50f6f 100644
+--- a/source/duke3d/src/config.cpp
++++ b/source/duke3d/src/config.cpp
+@@ -267,8 +267,14 @@ void CONFIG_SetDefaults(void)
+     ud.config.MasterVolume    = 255;
+     ud.config.FXVolume        = 255;
+     ud.config.VoiceVolume     = 255;
++#ifdef MISTER_HYBRID
++    // MiSTer: a gamepad game; weighted aiming and view centering all the way
++    ud.config.JoystickAimWeight = 8;
++    ud.config.JoystickViewCentering = 8;
++#else
+     ud.config.JoystickAimWeight = 4;
+     ud.config.JoystickViewCentering = 4;
++#endif
+     ud.config.JoystickAimAssist = 1;
+     ud.config.MouseBias       = 0;
+     ud.config.MusicDevice     = ASS_AutoDetect;
+@@ -288,10 +294,18 @@ void CONFIG_SetDefaults(void)
+     ud.crosshairscale         = 50;
+     ud.default_skill          = 1;
+     ud.democams               = 1;
++#ifdef MISTER_HYBRID
++    ud.detail                 = 2;  // MiSTer: the 3D view drawn at half size and doubled
++#else
+     ud.detail                 = 0;
++#endif
+     ud.display_bonus_screen   = 1;
+     ud.drawweapon             = 1;
++#ifdef MISTER_HYBRID
++    ud.fov                    = 120; // MiSTer: the widest the menu allows
++#else
+     ud.fov                    = 90;
++#endif
+     ud.fta_on                 = 1;
+     ud.god                    = 0;
+     ud.hudontop               = 0;
+@@ -331,6 +345,14 @@ void CONFIG_SetDefaults(void)
+     ud.weaponscale            = 100;
+     ud.weaponsway             = 1;
+     ud.weaponswitch           = 3;  // new+empty
++    // MiSTer: A.W.O.L.'s options at its defaults (ADS toggles, subtitles on,
++    // weather normal, particles on, text speed normal, 3D models on)
++    ud.adsmode                = 0;
++    ud.subtitles              = 1;
++    ud.weather                = 2;
++    ud.particles              = 1;
++    ud.text_speed             = 2;
++    ud.perf_mdl               = 1;
+ 
+     Bstrcpy(ud.rtsname, G_DefaultRtsFile());
+ 
+@@ -656,9 +678,25 @@ void CONFIG_SetGameControllerDefaults()
+     for (auto const & digitalAxis : misterAxes)
+         digitalAxis.apply();
+ 
++    // A.W.O.L. names its own functions (awol_tokens.con): R2 aims down the sights (12,
++    // Fire stays on R) and L3 applies a bandage (35), where Duke's Fire and AutoRun were.
++    // g_gameType is known at the second CONFIG_ReadSetup, after the groups are loaded.
++    if (AWOL)
++    {
++        GameControllerDigitalAxisSetting const awolR2 = { CONTROLLER_AXIS_TRIGGERRIGHT, 1, 12 };
++        awolR2.apply();
++        GameControllerButtonSetting const awolL3 = { (GameControllerButton)MISTER_CB_L3, 35 };
++        awolL3.apply();
++    }
++
+     ud.config.JoystickAimAssist     = 1;
++#ifdef MISTER_HYBRID
++    ud.config.JoystickAimWeight     = 8;
++    ud.config.JoystickViewCentering = 8;
++#else
+     ud.config.JoystickAimWeight     = 4;
+     ud.config.JoystickViewCentering = 4;
++#endif
+     ud.config.controllerRumble = 1;
+     return;
+ #endif
+@@ -716,8 +754,13 @@ void CONFIG_SetGameControllerDefaults()
+         digitalAxis.apply();
+ 
+     ud.config.JoystickAimAssist     = 1;
++#ifdef MISTER_HYBRID
++    ud.config.JoystickAimWeight     = 8;
++    ud.config.JoystickViewCentering = 8;
++#else
+     ud.config.JoystickAimWeight     = 4;
+     ud.config.JoystickViewCentering = 4;
++#endif
+     ud.config.controllerRumble = 1;
+ }
+ 
+diff --git a/source/duke3d/src/game.cpp b/source/duke3d/src/game.cpp
+index f4d835aa6..aaa87bac0 100644
+--- a/source/duke3d/src/game.cpp
++++ b/source/duke3d/src/game.cpp
+@@ -248,6 +248,40 @@ void G_HandleSpecialKeys(void)
+ #endif
+ }
+ 
++#ifdef MISTER_HYBRID
++// The most game ticks run before a frame is drawn (MISTER_HYBRID_MAXTICS,
++// default 2, 0: no limit). A tick that takes longer than its 33ms otherwise
++// makes the loop fall further behind with every frame, and frames stop.
++// "auto": paced by the renderer on the other CPU (mister_port.cpp): one tick,
++// and a second only while the last view is still being drawn.
++static int misterAutoTics;
++
++static int misterMaxTics(void)
++{
++    static int maxTics = -1;
++    if (maxTics < 0)
++    {
++        char const *env = getenv("MISTER_HYBRID_MAXTICS");
++        misterAutoTics = env && Bstrcasecmp(env, "auto") == 0;
++        maxTics = misterAutoTics ? 2 : env ? max(atoi(env), 0) : 2;
++        if (misterAutoTics)
++            LOG_F(INFO, "mister: game tics a frame paced by the renderer, at most %d (MISTER_HYBRID_MAXTICS=auto)", maxTics);
++        else
++            LOG_F(INFO, "mister: at most %d game tics a frame (MISTER_HYBRID_MAXTICS)", maxTics);
++    }
++    return maxTics;
++}
++
++// Another tick before the frame, `done` run so far
++static int misterMoreTics(int done)
++{
++    int const cap = misterMaxTics();
++    if (misterAutoTics)
++        return done < 1 || (done < cap && MiSTer_RenderBusy());
++    return cap == 0 || done < cap;
++}
++#endif
++
+ #ifdef MISTER_HYBRID
+ // The core is gone: quit without the end screens, which wait for a key
+ static void G_MiSTerCoreGone(void)
+@@ -331,8 +365,19 @@ void app_exit(int returnCode)
+     Bexit(EXIT_SUCCESS);
+ }
+ 
++#ifdef MISTER_PGO_GEN
++extern "C" void __gcov_dump(void);
++#endif
+ void G_GameExit(const char *msg)
+ {
++#ifdef MISTER_PGO_GEN
++    // profile-guided build, training run: write the counts before the shutdown
++    __gcov_dump();
++    LOG_F(INFO, "mister: PGO counts written");
++#endif
++#ifdef MISTER_HYBRID
++    MiSTer_RenderSync();
++#endif
+     if (msg && *msg != 0 && g_player[myconnectindex].ps != NULL)
+         g_player[myconnectindex].ps->palette = BASEPAL;
+ 
+@@ -614,6 +659,29 @@ static void G_SE40(int32_t smoothratio)
+ }
+ #endif
+ 
++#ifdef MISTER_HYBRID
++// The mirror's script events, from the renderer's thread: run by the game's thread
++struct MirrorEvent { int event, spriteNum, playerNum, ret; };
++
++static void G_MirrorEventOnGameThread(void *p)
++{
++    auto const e = (MirrorEvent *)p;
++    e->ret = VM_OnEventWithReturn(e->event, e->spriteNum, e->playerNum, e->ret);
++}
++
++static int G_MirrorEvent(int event, int spriteNum, int playerNum, int ret)
++{
++    MirrorEvent e = { event, spriteNum, playerNum, ret };
++    if (MiSTer_OnRenderThread())
++        MiSTer_RenderCall(G_MirrorEventOnGameThread, &e);
++    else
++        G_MirrorEventOnGameThread(&e);
++    return e.ret;
++}
++#else
++# define G_MirrorEvent(event, spriteNum, playerNum, ret) VM_OnEventWithReturn(event, spriteNum, playerNum, ret)
++#endif
++
+ void G_HandleMirror(int32_t x, int32_t y, int32_t z, fix16_t a, fix16_t q16horiz, int32_t smoothratio)
+ {
+     MICROPROFILE_SCOPEI("Game", EDUKE32_FUNCTION, MP_YELLOWGREEN);
+@@ -632,7 +700,7 @@ void G_HandleMirror(int32_t x, int32_t y, int32_t z, fix16_t a, fix16_t q16horiz
+ 
+             //give scripts the chance to reset gotpics for effects that run in EVENT_DISPLAYROOMS
+             //EVENT_RESETGOTPICS must be called after the last call to EVENT_DISPLAYROOMS in a frame, but before any engine-side renderDrawRoomsQ16
+-            VM_OnEvent(EVENT_RESETGOTPICS, -1, -1);
++            G_MirrorEvent(EVENT_RESETGOTPICS, -1, -1, 0);
+             return;
+         }
+ 
+@@ -691,7 +759,7 @@ void G_HandleMirror(int32_t x, int32_t y, int32_t z, fix16_t a, fix16_t q16horiz
+             CAMERA(q16horiz) = q16horiz;
+ 
+             display_mirror = 1;
+-            VM_OnEventWithReturn(EVENT_DISPLAYROOMS, g_player[0].ps->i, 0, 0);
++            G_MirrorEvent(EVENT_DISPLAYROOMS, g_player[0].ps->i, 0, 0);
+             display_mirror = 0;
+ 
+             //reset the camera position
+@@ -701,7 +769,7 @@ void G_HandleMirror(int32_t x, int32_t y, int32_t z, fix16_t a, fix16_t q16horiz
+ 
+             //give scripts the chance to reset gotpics for effects that run in EVENT_DISPLAYROOMS
+             //EVENT_RESETGOTPICS must be called after the last call to EVENT_DISPLAYROOMS in a frame, but before any engine-side renderDrawRoomsQ16
+-            VM_OnEvent(EVENT_RESETGOTPICS, -1, -1);
++            G_MirrorEvent(EVENT_RESETGOTPICS, -1, -1, 0);
+ 
+             //prepare to render the mirror
+             renderPrepareMirror(x, y, z, a, q16horiz, g_mirrorWall[i], &tposx, &tposy, &tang);
+@@ -785,6 +853,114 @@ static void G_ReadGLFrame(void)
+ }
+ #endif
+ 
++#ifdef MISTER_HYBRID
++// The view drawn on the other CPU (mister_port.cpp): G_DrawRooms() of the
++// game's frame (misterDrawRoomsThreadable: drawframe_do()) hands the view over
++// once the camera is set and returns; G_MiSTerViewFinish() waits for it and
++// does the rest of G_DrawRooms(), before the HUD is drawn over it.
++static int misterDrawRoomsThreadable;
++static struct { int pending, playerNum, viewingRange; } misterView;
++
++int G_MiSTerViewPending(void)
++{
++    return misterView.pending;
++}
++#endif
++
++// The rest of G_DrawRooms() once the view is drawn
++static void G_DrawRoomsEpilogue(int32_t playerNum, int32_t viewingRange)
++{
++    auto const pPlayer = g_player[playerNum].ps;
++
++    {
++        // Totalclock count of last step of p->visibility converging towards
++        // ud.const_visibility.
++        static int32_t lastvist;
++        const int32_t visdif = ud.const_visibility-pPlayer->visibility;
++
++        // Check if totalclock was cleared (e.g. restarted game).
++        if (totalclock < lastvist)
++            lastvist = 0;
++
++        // Every 2nd totalclock increment (each 1/60th second), ...
++        while (totalclock >= lastvist+2)
++        {
++            // ... approximately three-quarter the difference between
++            // p->visibility and ud.const_visibility.
++            const int32_t visinc = visdif>>2;
++
++            if (klabs(visinc) == 0)
++            {
++                pPlayer->visibility = ud.const_visibility;
++                break;
++            }
++
++            pPlayer->visibility += visinc;
++            lastvist = (int32_t) totalclock;
++        }
++    }
++
++    if (r_usenewaspect)
++    {
++        newaspect_enable = 0;
++        renderSetAspect(viewingRange, tabledivide32_noinline(65536 * ydim * 8, xdim * 5));
++    }
++
++    VM_OnEvent(EVENT_DISPLAYROOMSEND, g_player[screenpeek].ps->i, screenpeek);
++}
++
++#ifdef MISTER_HYBRID
++void G_MiSTerViewFinish(void)
++{
++    if (!misterView.pending)
++        return;
++    MiSTer_RenderWait();
++    misterView.pending = 0;
++    G_DrawRoomsEpilogue(misterView.playerNum, misterView.viewingRange);
++}
++#endif
++
++// The 3D view with the camera as set (ud.camera*): mirrors, TROR, walls and
++// floors, the sprites. The part of G_DrawRooms() the renderer's thread draws.
++void G_DrawRoomsView(int32_t smoothRatio)
++{
++    MISTER_TRACE(renderPhase, 11);
++    G_HandleMirror(CAMERA(pos.x), CAMERA(pos.y), CAMERA(pos.z), CAMERA(q16ang), CAMERA(q16horiz), smoothRatio);
++    G_ClearGotMirror();
++    MISTER_TRACE(renderPhase, 12);
++#ifdef LEGACY_ROR
++    G_SE40(smoothRatio);
++#endif
++#ifdef POLYMER
++    if (videoGetRenderMode() == REND_POLYMER)
++        polymer_setanimatesprites(G_DoSpriteAnimations, CAMERA(pos.x),CAMERA(pos.y),CAMERA(pos.z),fix16_to_int(CAMERA(q16ang)),smoothRatio);
++#endif
++    // for G_PrintCoords
++    dr_viewingrange = viewingrange;
++    dr_yxaspect = yxaspect;
++#ifdef DEBUG_MIRRORS_ONLY
++    bitmap_set(gotpic, MIRROR);
++#else
++    yax_preparedrawrooms();
++    MISTER_TRACE(renderPhase, 13);
++    renderDrawRoomsQ16(CAMERA(pos.x),CAMERA(pos.y),CAMERA(pos.z),CAMERA(q16ang),CAMERA(q16horiz),CAMERA(sect));
++    MISTER_TRACE(renderPhase, 14);
++    yax_drawrooms(G_DoSpriteAnimations, CAMERA(sect), 0, smoothRatio);
++    MISTER_TRACE(renderPhase, 15);
++#ifdef LEGACY_ROR
++    if ((unsigned)ror_sprite < MAXSPRITES && drawing_ror == 1)  // viewing from bottom
++        G_OROR_DupeSprites(&sprite[ror_sprite]);
++#endif
++    G_DoSpriteAnimations(CAMERA(pos.x),CAMERA(pos.y),CAMERA(pos.z),fix16_to_int(CAMERA(q16ang)),smoothRatio);
++    MISTER_TRACE(renderPhase, 16);
++#ifdef LEGACY_ROR
++    drawing_ror = 0;
++#endif
++    renderDrawMasks();
++    MISTER_TRACE(renderPhase, 17);
++#endif
++}
++
+ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+ {
+     MICROPROFILE_SCOPEI("Game", EDUKE32_FUNCTION, MP_YELLOWGREEN);
+@@ -799,6 +975,17 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+ 
+     if (g_networkMode == NET_DEDICATED_SERVER) return;
+ 
++#ifdef MISTER_HYBRID
++    // A view still being drawn on the other CPU is finished first. This one
++    // is drawn there while the game moves on (mister_port.cpp) when it is the
++    // game's own frame (drawframe_do()) and nothing needs the view at once:
++    // the screenshot of a saved game, the camera view, the tilted screen.
++    G_MiSTerViewFinish();
++    bool const misterThreaded = misterDrawRoomsThreadable && !g_screenCapture && ud.camerasprite < 0
++                                && videoGetRenderMode() == REND_CLASSIC && !(ud.screen_tilting && pPlayer->rotscrnang)
++                                && MiSTer_RenderThreaded();
++#endif
++
+     totalclocklock = totalclock;
+     rotatespritesmoothratio = smoothRatio;
+ 
+@@ -834,10 +1021,20 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+ 
+     CAMERA(sect) = pPlayer->cursectnum;
+ 
++#ifdef MISTER_HYBRID
++    // Drawn on the other CPU: the moving sectors as they are now. The game
++    // moves on meanwhile and must not find them put back in time.
++    if (!misterThreaded)
++#endif
+     G_DoInterpolations(smoothRatio);
+     G_AnimateCamSprite(smoothRatio);
+-    G_DoConveyorInterp(smoothRatio);
+-    G_InterpolateLights(smoothRatio);
++#ifdef MISTER_HYBRID
++    if (!misterThreaded)
++#endif
++    {
++        G_DoConveyorInterp(smoothRatio);
++        G_InterpolateLights(smoothRatio);
++    }
+ 
+     if (g_screenCapture)
+     {
+@@ -1139,34 +1336,18 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+                 LOG_F(ERROR, "EVENT_DISPLAYROOMS return value must be 0 or 1, all other values are reserved.");
+ #endif
+ 
+-            G_HandleMirror(CAMERA(pos.x), CAMERA(pos.y), CAMERA(pos.z), CAMERA(q16ang), CAMERA(q16horiz), smoothRatio);
+-            G_ClearGotMirror();
+-#ifdef LEGACY_ROR
+-            G_SE40(smoothRatio);
+-#endif
+-#ifdef POLYMER
+-            if (videoGetRenderMode() == REND_POLYMER)
+-                polymer_setanimatesprites(G_DoSpriteAnimations, CAMERA(pos.x),CAMERA(pos.y),CAMERA(pos.z),fix16_to_int(CAMERA(q16ang)),smoothRatio);
+-#endif
+-            // for G_PrintCoords
+-            dr_viewingrange = viewingrange;
+-            dr_yxaspect = yxaspect;
+-#ifdef DEBUG_MIRRORS_ONLY
+-            bitmap_set(gotpic, MIRROR);
+-#else
+-            yax_preparedrawrooms();
+-            renderDrawRoomsQ16(CAMERA(pos.x),CAMERA(pos.y),CAMERA(pos.z),CAMERA(q16ang),CAMERA(q16horiz),CAMERA(sect));
+-            yax_drawrooms(G_DoSpriteAnimations, CAMERA(sect), 0, smoothRatio);
+-#ifdef LEGACY_ROR
+-            if ((unsigned)ror_sprite < MAXSPRITES && drawing_ror == 1)  // viewing from bottom
+-                G_OROR_DupeSprites(&sprite[ror_sprite]);
+-#endif
+-            G_DoSpriteAnimations(CAMERA(pos.x),CAMERA(pos.y),CAMERA(pos.z),fix16_to_int(CAMERA(q16ang)),smoothRatio);
+-#ifdef LEGACY_ROR
+-            drawing_ror = 0;
+-#endif
+-            renderDrawMasks();
++#ifdef MISTER_HYBRID
++            if (misterThreaded)
++            {
++                // drawn on the other CPU: G_MiSTerViewFinish() does the rest
++                misterView.pending      = 1;
++                misterView.playerNum    = playerNum;
++                misterView.viewingRange = viewingRange;
++                MiSTer_RenderKick(smoothRatio);
++                return;
++            }
+ #endif
++            G_DrawRoomsView(smoothRatio);
+         }
+ 
+         if (g_screenCapture)
+@@ -1231,50 +1412,29 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+                     tiltZoom = tiltZoom * ydim / 200;
+ #endif
+ 
++#ifdef MISTER_HYBRID
++                // MiSTer: the rolled view over the whole screen as on a PC (engine.cpp
++                // dorotspr_handle_bit2), not scaled like HUD art (it covered half the screen)
++                extern int32_t mister2DClassic;
++                mister2DClassic = 1;
++#endif
+                 rotatesprite_win(160 << 16, 100 << 16, tiltZoom, tang + 512, TILE_TILT, 0, 0, 4 + 2 + 64 + 1024);
++#ifdef MISTER_HYBRID
++                mister2DClassic = 0;
++#endif
+                 walock[TILE_TILT] = CACHE1D_FREE;
+             }
+         }
+     }
+ 
+-    G_RestoreInterpolations();
+-    G_ResetConveyorInterp();
+-
+-    {
+-        // Totalclock count of last step of p->visibility converging towards
+-        // ud.const_visibility.
+-        static int32_t lastvist;
+-        const int32_t visdif = ud.const_visibility-pPlayer->visibility;
+-
+-        // Check if totalclock was cleared (e.g. restarted game).
+-        if (totalclock < lastvist)
+-            lastvist = 0;
+-
+-        // Every 2nd totalclock increment (each 1/60th second), ...
+-        while (totalclock >= lastvist+2)
+-        {
+-            // ... approximately three-quarter the difference between
+-            // p->visibility and ud.const_visibility.
+-            const int32_t visinc = visdif>>2;
+-
+-            if (klabs(visinc) == 0)
+-            {
+-                pPlayer->visibility = ud.const_visibility;
+-                break;
+-            }
+-
+-            pPlayer->visibility += visinc;
+-            lastvist = (int32_t) totalclock;
+-        }
+-    }
+-
+-    if (r_usenewaspect)
++#ifdef MISTER_HYBRID
++    if (!misterThreaded)  // nothing was put back in time
++#endif
+     {
+-        newaspect_enable = 0;
+-        renderSetAspect(viewingRange, tabledivide32_noinline(65536 * ydim * 8, xdim * 5));
++        G_RestoreInterpolations();
++        G_ResetConveyorInterp();
+     }
+-
+-    VM_OnEvent(EVENT_DISPLAYROOMSEND, g_player[screenpeek].ps->i, screenpeek);
++    G_DrawRoomsEpilogue(playerNum, viewingRange);
+ }
+ 
+ void G_DumpDebugInfo(void)
+@@ -3728,6 +3888,15 @@ static inline void G_DoEventAnimSprites(int tspriteNum)
+ void G_DoSpriteAnimations(int32_t ourx, int32_t oury, int32_t ourz, int32_t oura, int32_t smoothratio)
+ {
+     MICROPROFILE_SCOPEI("Game", EDUKE32_FUNCTION, MP_YELLOWGREEN);
++#ifdef MISTER_HYBRID
++    // Asked by the renderer on the other CPU: done by the game's thread,
++    // which runs the scripts (EVENT_ANIMATESPRITES) and alone may
++    if (MiSTer_OnRenderThread())
++    {
++        MiSTer_RenderAnimateSprites(ourx, oury, ourz, oura, smoothratio);
++        return;
++    }
++#endif
+ #ifdef MISTER_PROFILE
+     MISTER_PROF_SCOPE(MPROF_SPRITEANIM);
+ #endif
+@@ -6499,6 +6668,26 @@ void drawframe_do(void)
+ 
+     g_lastFrameStartTime = timerGetNanoTicks();
+ 
++#ifdef MISTER_HYBRID
++    MiSTer_UpdateConScreen();
++    // The view the other CPU drew since the last frame: finished, the HUD
++    // over it, shown. This frame's view is then started there (G_DrawRooms())
++    // and is shown with the next frame.
++    if (G_MiSTerViewPending())
++    {
++        G_MiSTerViewFinish();
++        MISTER_TRACE(mainPhase, 6);
++        G_DisplayRest(calc_smoothratio(totalclock, ototalclock));
++        MISTER_TRACE(mainPhase, 7);
++        g_frameJustDrawn = true;
++        g_lastFrameEndTime = timerGetNanoTicks();
++        g_lastFrameDuration = g_lastFrameEndTime - g_lastFrameStartTime;
++        g_frameCounter++;
++        videoNextPage();
++        S_Update();
++    }
++#endif
++
+     if (!g_saveRequested)
+     {
+         // only allow binds to function if the player is actually in a game (not in a menu, typing, et cetera) or demo
+@@ -6517,7 +6706,20 @@ void drawframe_do(void)
+ 
+     int const smoothratio = calc_smoothratio(totalclock, ototalclock);
+ 
++#ifdef MISTER_HYBRID
++    misterDrawRoomsThreadable = (g_player[myconnectindex].ps->gm & MODE_GAME) && !g_saveRequested;
++#endif
+     G_DrawRooms(screenpeek, smoothratio);
++#ifdef MISTER_HYBRID
++    misterDrawRoomsThreadable = 0;
++    if (G_MiSTerViewPending())
++    {
++        // being drawn on the other CPU: shown with the next frame
++        g_lastFrameEndTime2 = timerGetNanoTicks();
++        g_lastFrameDuration2 = g_lastFrameEndTime2 - g_lastFrameStartTime;
++        return;
++    }
++#endif
+ 
+     if (videoGetRenderMode() >= REND_POLYMOST)
+         G_DrawBackground();
+@@ -6689,6 +6891,16 @@ int app_main(int argc, char const* const* argv)
+ 
+     G_CheckCommandLine(argc,argv);
+ 
++#ifdef MISTER_HYBRID
++    // MISTER_HYBRID_NOINTRO=1 (the set's eduke32_env.sh / fury_env.sh): the
++    // logo animations and the title intro are skipped, as with -nologo
++    {
++        char const *e = getenv("MISTER_HYBRID_NOINTRO");
++        if (e && atoi(e))
++            g_noLogoAnim = g_noLogo = 1;
++    }
++#endif
++
+     // This needs to happen afterwards, as G_CheckCommandLine() is where we set
+     // up the command-line-provided search paths (duh).
+     G_ExtInit();
+@@ -6785,6 +6997,10 @@ int app_main(int argc, char const* const* argv)
+     if (!g_useCwd)
+         G_CleanupSearchPaths();
+ 
++#ifdef MISTER_HYBRID
++    MiSTer_VfsBench();
++#endif
++
+ #ifndef EDUKE32_STANDALONE
+     G_SetupCheats();
+ 
+@@ -7157,6 +7373,11 @@ MAIN_LOOP_RESTART:
+         double gameUpdateStartTime = timerGetFractionalTicks();
+         auto framecnt = g_frameCounter;
+ 
++#ifdef MISTER_HYBRID
++        int misterTics = 0;
++        MISTER_TRACE(mainFrame, misterTrace->mainFrame + 1);
++        MISTER_TRACE(mainPhase, 1);
++#endif
+         if (((g_netClient || g_netServer) || (myplayer.gm & (MODE_MENU|MODE_DEMO)) == 0) && (int32_t)(totalclock - ototalclock) >= TICSPERFRAME)
+         {
+             do
+@@ -7170,6 +7391,9 @@ MAIN_LOOP_RESTART:
+                         break;
+ 
+                     ototalclock += TICSPERFRAME;
++#ifdef MISTER_HYBRID
++                    misterTics++;
++#endif
+ 
+                     if (((ud.show_help == 0 && (myplayer.gm & MODE_MENU) != MODE_MENU) || ud.recstat == 2 || (g_netServer || ud.multimode > 1))
+                         && (myplayer.gm & MODE_GAME))
+@@ -7180,7 +7404,17 @@ MAIN_LOOP_RESTART:
+                     }
+ 
+                 }
+-                while (((g_netClient || g_netServer) || (myplayer.gm & (MODE_MENU | MODE_DEMO)) == 0) && (int32_t)(totalclock - ototalclock) >= TICSPERFRAME && !g_saveRequested);
++                while (((g_netClient || g_netServer) || (myplayer.gm & (MODE_MENU | MODE_DEMO)) == 0) && (int32_t)(totalclock - ototalclock) >= TICSPERFRAME && !g_saveRequested
++#ifdef MISTER_HYBRID
++                       && misterMoreTics(misterTics)
++#endif
++                       );
++
++#ifdef MISTER_HYBRID
++                // the ticks still owed are dropped: slower than real time, but a frame now
++                if (misterMaxTics() && !g_netClient && !g_netServer && (int32_t)(totalclock - ototalclock) >= TICSPERFRAME)
++                    ototalclock += ((int32_t)(totalclock - ototalclock) / TICSPERFRAME) * TICSPERFRAME;
++#endif
+ 
+                 g_gameUpdateTime = timerGetFractionalTicks() - gameUpdateStartTime;
+ 
+@@ -7197,6 +7431,12 @@ MAIN_LOOP_RESTART:
+         }
+ 
+         g_gameUpdateAndDrawTime = g_gameUpdateTime + (double)g_lastFrameDuration * 1000.0 / (double)timerGetNanoTickRate();
++#ifdef MISTER_HYBRID
++        {
++            extern void MiSTer_ConProfileLog(double updateMs, double frameMs);
++            MiSTer_ConProfileLog(g_gameUpdateAvgTime, (double)g_lastFrameDuration * 1000.0 / (double)timerGetNanoTickRate());
++        }
++#endif
+ 
+ #ifdef MISTER_HYBRID
+         MiSTer_UpdateOptions();
+diff --git a/source/duke3d/src/game.h b/source/duke3d/src/game.h
+index a70960b9e..8a7f9a37e 100644
+--- a/source/duke3d/src/game.h
++++ b/source/duke3d/src/game.h
+@@ -176,6 +176,8 @@ typedef struct {
+ 
+     int32_t entered_name,screen_tilting,shadows,fta_on,executions,auto_run;
+     int32_t coords,showfps,levelstats,m_coop,coop,screen_size,lockout,crosshair;
++    // MiSTer: A.W.O.L.'s options, read by its scripts (userdef[].adsmode ...)
++    int32_t adsmode, subtitles, weather, particles, text_speed, perf_mdl;
+     int32_t playerai,obituaries;
+ 
+     int32_t respawn_monsters,respawn_items,respawn_inventory,recstat,monsters_off,brightness;
+diff --git a/source/duke3d/src/gamedef.cpp b/source/duke3d/src/gamedef.cpp
+index 607d2d01e..0e7adc6b2 100644
+--- a/source/duke3d/src/gamedef.cpp
++++ b/source/duke3d/src/gamedef.cpp
+@@ -422,6 +422,7 @@ static tokenmap_t const vm_keywords[] =
+     { "nextspritesect",         CON_NEXTSPRITESECT },
+     { "nextspritestat",         CON_NEXTSPRITESTAT },
+     { "nullop",                 CON_NULLOP },
++    { "quitgame",               CON_QUITGAME },   // MiSTer: Electric Highways (its 2015 engine had it)
+     { "onevent",                CON_ONEVENT },
+     { "operate",                CON_OPERATE },
+     { "operateactivators",      CON_OPERATEACTIVATORS },
+@@ -6283,6 +6284,7 @@ repeatcase:
+         case CON_TIP:
+         case CON_TOSSWEAPON:
+         case CON_WACKPLAYER:
++        case CON_QUITGAME:
+             continue;
+ 
+         case CON_NULLOP:
+diff --git a/source/duke3d/src/gamedef.h b/source/duke3d/src/gamedef.h
+index 46f28f8ca..46a6b23c7 100644
+--- a/source/duke3d/src/gamedef.h
++++ b/source/duke3d/src/gamedef.h
+@@ -630,8 +630,16 @@ enum UserdefsLabel_t
+     USERDEFS_GAMEPADACTIVE,
+     USERDEFS_M_NEWGAMECUSTOM,
+     USERDEFS_M_NEWGAMECUSTOMSUB,
++    // MiSTer: A.W.O.L.'s options
++    USERDEFS_ADSMODE,
++    USERDEFS_SUBTITLES,
++    USERDEFS_WEATHER,
++    USERDEFS_PARTICLES,
++    USERDEFS_TEXTSPEED,
++    USERDEFS_PERF_MDL,
+     USERDEFS_M_NEWGAMECUSTOML3,
+     USERDEFS_KICK_MODE,
++    USERDEFS_ESC_KEY,   // MiSTer: Electric Highways reads the Esc key through it
+     USERDEFS_END
+ };
+ 
+@@ -1237,7 +1245,7 @@ enum IterationTypes_t
+     TRANSFORM(CON_NEXTSECTORNEIGHBORZ) DELIMITER \
+     TRANSFORM(CON_NEXTSPRITESECT) DELIMITER \
+     TRANSFORM(CON_NEXTSPRITESTAT) DELIMITER \
+-    TRANSFORM(CON_NULLOP) DELIMITER \
++    TRANSFORM(CON_NULLOP) DELIMITER     TRANSFORM(CON_QUITGAME) DELIMITER \
+     TRANSFORM(CON_OPERATE) DELIMITER \
+     TRANSFORM(CON_OPERATEACTIVATORS) DELIMITER \
+     TRANSFORM(CON_OPERATEMASTERSWITCHES) DELIMITER \
+diff --git a/source/duke3d/src/gameexec.cpp b/source/duke3d/src/gameexec.cpp
+index 856b5a648..58a2497f1 100644
+--- a/source/duke3d/src/gameexec.cpp
++++ b/source/duke3d/src/gameexec.cpp
+@@ -151,6 +151,76 @@ static inline void VM_DummySprite(void)
+     vm.pData    = &dummy_actor.t_data[0];
+ }
+ 
++#ifdef MISTER_HYBRID
++// MISTER_HYBRID_CONPROFILE=1: every 2 s the log gets the actors and the events whose
++// CON code took the most time (inclusive: an event run from an actor's code counts for
++// both), with the game's average update time and the last frame time. For the
++// slowdowns ("AWOL: large slowdown with 4 enemies in a room", 2026-11-18).
++static double  misterActorMs[MAXTILES];
++static int32_t misterActorCalls[MAXTILES];
++static double  misterEventMs[MAXEVENTS];
++static int32_t misterEventCalls[MAXEVENTS];
++static int     misterConProfile = -1;
++
++static inline int MiSTer_ConProfile(void)
++{
++    if (misterConProfile < 0)
++        misterConProfile = getenv("MISTER_HYBRID_CONPROFILE") ? atoi(getenv("MISTER_HYBRID_CONPROFILE")) : 0;
++    return misterConProfile;
++}
++
++void MiSTer_ConProfileLog(double updateMs, double frameMs)
++{
++    if (!MiSTer_ConProfile())
++        return;
++    static uint32_t last;
++    uint32_t const now = timerGetTicks();
++    if (now - last < 2000)
++        return;
++    last = now;
++
++    char buf[1536];
++    int len = 0;
++    double total = 0;
++    for (int i = 0; i < MAXTILES; i++)
++        total += misterActorMs[i];
++    len += Bsnprintf(buf + len, sizeof(buf) - len, "mister con: 2 s: actors %.0f ms:", total);
++    for (int n = 0; n < 8 && len < (int)sizeof(buf) - 64; n++)
++    {
++        int best = -1;
++        for (int i = 0; i < MAXTILES; i++)
++            if (misterActorMs[i] > 0 && (best < 0 || misterActorMs[i] > misterActorMs[best]))
++                best = i;
++        if (best < 0)
++            break;
++        len += Bsnprintf(buf + len, sizeof(buf) - len, " %s(%d) %.0f ms/%d", g_tileLabels[best] ? g_tileLabels[best] : "?",
++                         best, misterActorMs[best], misterActorCalls[best]);
++        misterActorMs[best] = 0;
++    }
++    total = 0;
++    for (int i = 0; i < MAXEVENTS; i++)
++        total += misterEventMs[i];
++    len += Bsnprintf(buf + len, sizeof(buf) - len, "; events %.0f ms:", total);
++    for (int n = 0; n < 6 && len < (int)sizeof(buf) - 64; n++)
++    {
++        int best = -1;
++        for (int i = 0; i < MAXEVENTS; i++)
++            if (misterEventMs[i] > 0 && (best < 0 || misterEventMs[i] > misterEventMs[best]))
++                best = i;
++        if (best < 0)
++            break;
++        len += Bsnprintf(buf + len, sizeof(buf) - len, " %s %.0f ms/%d", EventNames[best], misterEventMs[best], misterEventCalls[best]);
++        misterEventMs[best] = 0;
++    }
++    Bsnprintf(buf + len, sizeof(buf) - len, "; update avg %.1f ms, frame %.1f ms", updateMs, frameMs);
++    LOG_F(INFO, "%s", buf);
++    Bmemset(misterActorMs, 0, sizeof(misterActorMs));
++    Bmemset(misterActorCalls, 0, sizeof(misterActorCalls));
++    Bmemset(misterEventMs, 0, sizeof(misterEventMs));
++    Bmemset(misterEventCalls, 0, sizeof(misterEventCalls));
++}
++#endif
++
+ // verification that the event actually exists happens elsewhere
+ static FORCE_INLINE int32_t VM_EventInlineInternal__(int const eventNum, int const spriteNum, int const playerNum,
+                                                        int const playerDist = -1, int32_t returnValue = 0)
+@@ -186,7 +256,17 @@ static FORCE_INLINE int32_t VM_EventInlineInternal__(int const eventNum, int con
+     if ((unsigned)playerNum >= (unsigned)g_mostConcurrentPlayers)
+         vm.pPlayer = g_player[0].ps;
+ 
++#ifdef MISTER_HYBRID
++    double const misterT0 = MiSTer_ConProfile() ? timerGetFractionalTicks() : 0;
++#endif
+     VM_Execute(true);
++#ifdef MISTER_HYBRID
++    if (MiSTer_ConProfile())
++    {
++        misterEventMs[eventNum] += timerGetFractionalTicks() - misterT0;
++        misterEventCalls[eventNum]++;
++    }
++#endif
+     vm.flags &= ~VM_TERMINATE;
+ 
+     if (vm.flags & VM_KILL)
+@@ -3680,6 +3760,11 @@ breakfor:
+ 
+             vInstruction(CON_NULLOP): insptr++; dispatch();
+ 
++            vInstruction(CON_QUITGAME):   // MiSTer: Electric Highways' menu leaves the game with it
++                insptr++;
++                G_GameExit("");
++                dispatch();
++
+             vInstruction(CON_ADDAMMO):
+                 insptr++;
+                 {
+@@ -3722,6 +3807,8 @@ breakfor:
+ #ifndef EDUKE32_STANDALONE
+                 if (!FURY)
+                     A_SpawnGlass(vm.spriteNum, *insptr++);
++                else
++                    insptr++;
+ #else
+                 insptr++;
+ #endif
+@@ -3737,6 +3824,8 @@ breakfor:
+                         int const numShards = Gv_GetVar(*insptr++);
+                         A_SpawnWallGlass(vm.spriteNum, wallNum, numShards);
+                     }
++                    else
++                        insptr += 2;
+ #else
+                     Gv_GetVar(*insptr++);
+                     Gv_GetVar(*insptr++);
+@@ -3754,6 +3843,8 @@ breakfor:
+                         int const numShards = Gv_GetVar(*insptr++);
+                         A_SpawnRandomGlass(vm.spriteNum, wallNum, numShards);
+                     }
++                    else
++                        insptr += 2;
+ #else
+                     Gv_GetVar(*insptr++);
+                     Gv_GetVar(*insptr++);
+@@ -3771,6 +3862,8 @@ breakfor:
+                         int const numShards = Gv_GetVar(*insptr++);
+                         A_SpawnCeilingGlass(vm.spriteNum, sectNum, numShards);
+                     }
++                    else
++                        insptr += 2;
+ #else
+                     Gv_GetVar(*insptr++);
+                     Gv_GetVar(*insptr++);
+@@ -4740,7 +4833,7 @@ breakfor:
+                     NEG_ALPHA_TO_BLEND(alpha, blendidx, v.orientation);
+ 
+                     rotatesprite_(v.pos.x, v.pos.y, v.pos.z, v.ang, v.tilenum, v.shade, v.pal, 2 | (v.orientation & (ROTATESPRITE_MAX - 1)), alpha,
+-                                  blendidx, bound[0].x, bound[0].y, bound[1].x, bound[1].y);
++                                  blendidx, MISTER_CON_X1(bound[0].x), MISTER_CON_Y1(bound[0].y), MISTER_CON_X2(bound[1].x), MISTER_CON_Y2(bound[1].y));
+                     dispatch();
+                 }
+ 
+@@ -4763,7 +4856,7 @@ breakfor:
+                     int32_t const z = (VM_DECODE_INST(tw) == CON_GAMETEXTZ) ? Gv_GetVar(*insptr++) : 65536;
+ 
+                     G_PrintGameText(v.tilenum, v.pos.x >> 1, v.pos.y, apStrings[v.nQuote], v.shade, v.pal, v.orientation & (ROTATESPRITE_MAX - 1),
+-                                    v.bound[0].x, v.bound[0].y, v.bound[1].x, v.bound[1].y, z, 0);
++                                    MISTER_CON_X1(v.bound[0].x), MISTER_CON_Y1(v.bound[0].y), MISTER_CON_X2(v.bound[1].x), MISTER_CON_Y2(v.bound[1].y), z, 0);
+                     dispatch();
+                 }
+ 
+@@ -4786,8 +4879,8 @@ breakfor:
+ 
+                     // NOTE: '-' not taken into account, but we have rotatesprite() bound check now anyway
+ 
+-                    G_DrawTXDigiNumZ(v.tilenum, v.pos.x, v.pos.y, v.nQuote, v.shade, v.pal, v.orientation & (ROTATESPRITE_MAX - 1), v.bound[0].x,
+-                                     v.bound[0].y, v.bound[1].x, v.bound[1].y, nZoom);
++                    G_DrawTXDigiNumZ(v.tilenum, v.pos.x, v.pos.y, v.nQuote, v.shade, v.pal, v.orientation & (ROTATESPRITE_MAX - 1), MISTER_CON_X1(v.bound[0].x),
++                                     MISTER_CON_Y1(v.bound[0].y), MISTER_CON_X2(v.bound[1].x), MISTER_CON_Y2(v.bound[1].y), nZoom);
+                     dispatch();
+                 }
+ 
+@@ -4838,7 +4931,7 @@ breakfor:
+ 
+                     G_ScreenText(v.tilenum, v.v.x, v.v.y, v.v.z, v.blockangle, v.charangle, apStrings[v.nQuote], v.shade, v.pal,
+                                  2 | (v.orientation & (ROTATESPRITE_MAX - 1)), v.alpha, v.spacing.x, v.spacing.y, v.between.x, v.between.y, v.nFlags,
+-                                 v.bound[0].x, v.bound[0].y, v.bound[1].x, v.bound[1].y);
++                                 MISTER_CON_X1(v.bound[0].x), MISTER_CON_Y1(v.bound[0].y), MISTER_CON_X2(v.bound[1].x), MISTER_CON_Y2(v.bound[1].y));
+                     dispatch();
+                 }
+ 
+@@ -5292,6 +5385,8 @@ breakfor:
+                                 sprite[spriteNum].pal  = vm.pSprite->pal;
+                             }
+                     }
++                    else
++                        insptr++;
+ #else
+                     insptr++;
+ #endif
+@@ -6525,7 +6620,7 @@ breakfor:
+ 
+                     Gv_FillWithVars(v);
+ 
+-                    renderDrawLine(v.pos[0].x, v.pos[0].y, v.pos[1].x, v.pos[1].y, v.index);
++                    renderDrawLine(MISTER_CON_X1(v.pos[0].x), MISTER_CON_Y1(v.pos[0].y), MISTER_CON_X1(v.pos[1].x), MISTER_CON_Y1(v.pos[1].y), v.index);
+                 }
+                 dispatch();
+ 
+@@ -6543,7 +6638,7 @@ breakfor:
+                     palette_t const p
+                     = { (uint8_t)(v.rgb & 0xFF), (uint8_t)((v.rgb >> 8) & 0xFF), (uint8_t)((v.rgb >> 16) & 0xFF), (uint8_t)v.index };
+ 
+-                    drawlinergb(v.pos[0].x, v.pos[0].y, v.pos[1].x, v.pos[1].y, p);
++                    drawlinergb(MISTER_CON_X1(v.pos[0].x), MISTER_CON_Y1(v.pos[0].y), MISTER_CON_X1(v.pos[1].x), MISTER_CON_Y1(v.pos[1].y), p);
+                 }
+                 dispatch();
+ 
+@@ -6964,6 +7059,8 @@ void VM_UpdateAnim(int const spriteNum, int32_t * const pData)
+ // NORECURSE
+ void A_Execute(int const spriteNum, int const playerNum, int const playerDist)
+ {
++    MISTER_RENDER_POLL();
++    MISTER_TRACE(mainActor, spriteNum);
+     // for some reason this is faster than using the C++ syntax; e.g vm = vmstate_t{ ... }
+     vmstate_t const tempvm
+     = { spriteNum, playerNum, playerDist, 0, &sprite[spriteNum], &actor[spriteNum].t_data[0], g_player[playerNum].ps, &actor[spriteNum] };
+@@ -7012,7 +7109,18 @@ void A_Execute(int const spriteNum, int const playerNum, int const playerDist)
+     VM_UpdateAnim(vm.spriteNum, vm.pData);
+ 
+     insptr = 4 + (g_tile[vm.pSprite->picnum].execPtr);
++#ifdef MISTER_HYBRID
++    int const    misterPic = vm.pSprite->picnum;
++    double const misterT0  = MiSTer_ConProfile() ? timerGetFractionalTicks() : 0;
++#endif
+     VM_Execute(true);
++#ifdef MISTER_HYBRID
++    if (MiSTer_ConProfile())
++    {
++        misterActorMs[misterPic] += timerGetFractionalTicks() - misterT0;
++        misterActorCalls[misterPic]++;
++    }
++#endif
+     vm.flags &= ~VM_TERMINATE;
+     insptr = NULL;
+ 
+@@ -7107,9 +7215,9 @@ void G_SaveMapState(void)
+ 
+     save->numsprites = Numsprites;
+     save->tailspritefree = tailspritefree;
+-    Bmemcpy(&save->headspritesect[0],&headspritesect[0],sizeof(headspritesect));
+-    Bmemcpy(&save->prevspritesect[0],&prevspritesect[0],sizeof(prevspritesect));
+-    Bmemcpy(&save->nextspritesect[0],&nextspritesect[0],sizeof(nextspritesect));
++    Bmemcpy(&save->headspritesect[0],&headspritesect[0],sizeof(save->headspritesect));
++    Bmemcpy(&save->prevspritesect[0],&prevspritesect[0],sizeof(save->prevspritesect));
++    Bmemcpy(&save->nextspritesect[0],&nextspritesect[0],sizeof(save->nextspritesect));
+     Bmemcpy(&save->headspritestat[0],&headspritestat[0],sizeof(headspritestat));
+     Bmemcpy(&save->prevspritestat[0],&prevspritestat[0],sizeof(prevspritestat));
+     Bmemcpy(&save->nextspritestat[0],&nextspritestat[0],sizeof(nextspritestat));
+@@ -7169,11 +7277,7 @@ void G_SaveMapState(void)
+             Bmemcpy(&save->vars[i][0], aGameVars[i].pValues, sizeof(intptr_t) * MAXPLAYERS);
+         }
+         else if (aGameVars[i].flags & GAMEVAR_PERACTOR)
+-        {
+-            if (!save->vars[i])
+-                save->vars[i] = (intptr_t *)Xaligned_alloc(ACTOR_VAR_ALIGNMENT, MAXSPRITES * sizeof(intptr_t));
+-            Bmemcpy(&save->vars[i][0], aGameVars[i].pValues, sizeof(intptr_t) * MAXSPRITES);
+-        }
++            save->vars[i] = Gv_PackActorVars(save->vars[i], aGameVars[i].pValues);
+         else
+             save->vars[i] = (intptr_t *)aGameVars[i].global;
+     }
+@@ -7229,9 +7333,9 @@ void G_RestoreMapState(void)
+         }
+         Numsprites = pSavedState->numsprites;
+         tailspritefree = pSavedState->tailspritefree;
+-        Bmemcpy(&headspritesect[0],&pSavedState->headspritesect[0],sizeof(headspritesect));
+-        Bmemcpy(&prevspritesect[0],&pSavedState->prevspritesect[0],sizeof(prevspritesect));
+-        Bmemcpy(&nextspritesect[0],&pSavedState->nextspritesect[0],sizeof(nextspritesect));
++        Bmemcpy(&headspritesect[0],&pSavedState->headspritesect[0],sizeof(pSavedState->headspritesect));
++        Bmemcpy(&prevspritesect[0],&pSavedState->prevspritesect[0],sizeof(pSavedState->prevspritesect));
++        Bmemcpy(&nextspritesect[0],&pSavedState->nextspritesect[0],sizeof(pSavedState->nextspritesect));
+         Bmemcpy(&headspritestat[0],&pSavedState->headspritestat[0],sizeof(headspritestat));
+         Bmemcpy(&prevspritestat[0],&pSavedState->prevspritestat[0],sizeof(prevspritestat));
+         Bmemcpy(&nextspritestat[0],&pSavedState->nextspritestat[0],sizeof(nextspritestat));
+@@ -7289,7 +7393,7 @@ void G_RestoreMapState(void)
+             {
+                 if (!pSavedState->vars[i])
+                     continue;
+-                Bmemcpy(aGameVars[i].pValues, pSavedState->vars[i], sizeof(intptr_t) * MAXSPRITES);
++                Gv_UnpackActorVars(aGameVars[i].pValues, pSavedState->vars[i]);
+             }
+             else
+                 aGameVars[i].global = (intptr_t)pSavedState->vars[i];
+diff --git a/source/duke3d/src/gamestructures.cpp b/source/duke3d/src/gamestructures.cpp
+index 76cbf965f..261132f75 100644
+--- a/source/duke3d/src/gamestructures.cpp
++++ b/source/duke3d/src/gamestructures.cpp
+@@ -979,6 +979,7 @@ memberlabel_t const UserdefsLabels[]=
+     { "m_coop",                 USERDEFS_M_COOP,                 0, 0, -1 },
+     { "coop",                   USERDEFS_COOP,                   0, 0, -1 },
+     { "screen_size",            USERDEFS_SCREEN_SIZE,            0, 0, -1 },
++    { "esc_key",                USERDEFS_ESC_KEY,                0, 0, -1 },
+     { "lockout",                USERDEFS_LOCKOUT,                0, 0, -1 },
+     { "crosshair",              USERDEFS_CROSSHAIR,              0, 0, -1 },
+     { "playerai",               USERDEFS_PLAYERAI,               0, 0, -1 },
+@@ -1121,6 +1122,13 @@ memberlabel_t const UserdefsLabels[]=
+     { "gamepadactive",          USERDEFS_GAMEPADACTIVE,          0, 0, -1 },
+     { "m_newgamecustom",        USERDEFS_M_NEWGAMECUSTOM,        0, 0, -1 },
+     { "m_newgamecustomsub",     USERDEFS_M_NEWGAMECUSTOMSUB,     0, 0, -1 },
++    // MiSTer: A.W.O.L.'s options
++    { "adsmode",                USERDEFS_ADSMODE,                0, 0, -1 },
++    { "subtitles",              USERDEFS_SUBTITLES,              0, 0, -1 },
++    { "weather",                USERDEFS_WEATHER,                0, 0, -1 },
++    { "particles",              USERDEFS_PARTICLES,              0, 0, -1 },
++    { "text_speed",             USERDEFS_TEXTSPEED,              0, 0, -1 },
++    { "perf_mdl",               USERDEFS_PERF_MDL,               0, 0, -1 },
+     { "m_newgamecustoml3",      USERDEFS_M_NEWGAMECUSTOML3,      0, 0, -1 },
+     { "kick_mode",              USERDEFS_KICK_MODE,              0, 0, -1 },
+ };
+@@ -1177,6 +1185,7 @@ int32_t __fastcall VM_GetUserdef(int32_t labelNum, int const lParm2)
+         case USERDEFS_M_COOP:                 labelNum = ud.m_coop;                       break;
+         case USERDEFS_COOP:                   labelNum = ud.coop;                         break;
+         case USERDEFS_SCREEN_SIZE:            labelNum = ud.screen_size;                  break;
++        case USERDEFS_ESC_KEY:                { extern int32_t misterEscKey; labelNum = misterEscKey; } break;
+         case USERDEFS_LOCKOUT:                labelNum = ud.lockout;                      break;
+         case USERDEFS_CROSSHAIR:              labelNum = ud.crosshair;                    break;
+         case USERDEFS_PLAYERAI:               labelNum = ud.playerai;                     break;
+@@ -1317,6 +1326,12 @@ int32_t __fastcall VM_GetUserdef(int32_t labelNum, int const lParm2)
+         case USERDEFS_GAMEPADACTIVE:          labelNum = (CONTROL_LastSeenInput == LastSeenInput::Joystick); break;
+         case USERDEFS_M_NEWGAMECUSTOM:        labelNum = ud.m_newgamecustom;              break;
+         case USERDEFS_M_NEWGAMECUSTOMSUB:     labelNum = ud.m_newgamecustomsub;           break;
++        case USERDEFS_ADSMODE:                labelNum = ud.adsmode;                      break;
++        case USERDEFS_SUBTITLES:              labelNum = ud.subtitles;                    break;
++        case USERDEFS_WEATHER:                labelNum = ud.weather;                      break;
++        case USERDEFS_PARTICLES:              labelNum = ud.particles;                    break;
++        case USERDEFS_TEXTSPEED:              labelNum = ud.text_speed;                   break;
++        case USERDEFS_PERF_MDL:               labelNum = ud.perf_mdl;                     break;
+         case USERDEFS_M_NEWGAMECUSTOML3:      labelNum = ud.m_newgamecustoml3;           break;
+         case USERDEFS_KICK_MODE:              labelNum = ud.kick_mode;                    break;
+ 
+@@ -1386,6 +1401,12 @@ void __fastcall VM_SetUserdef(int const labelNum, int const lParm2, int32_t cons
+             break;
+         case USERDEFS_LOCKOUT:                      ud.lockout                       = iSet; break;
+         case USERDEFS_CROSSHAIR:                    ud.crosshair                     = iSet; break;
++        case USERDEFS_ADSMODE:                      ud.adsmode                       = iSet; break;
++        case USERDEFS_SUBTITLES:                    ud.subtitles                     = iSet; break;
++        case USERDEFS_WEATHER:                      ud.weather                       = iSet; break;
++        case USERDEFS_PARTICLES:                    ud.particles                     = iSet; break;
++        case USERDEFS_TEXTSPEED:                    ud.text_speed                    = iSet; break;
++        case USERDEFS_PERF_MDL:                     ud.perf_mdl                      = iSet; break;
+         case USERDEFS_PLAYERAI:                     ud.playerai                      = iSet; break;
+         case USERDEFS_RESPAWN_MONSTERS:             ud.respawn_monsters              = iSet; break;
+         case USERDEFS_RESPAWN_ITEMS:                ud.respawn_items                 = iSet; break;
+diff --git a/source/duke3d/src/gamevars.cpp b/source/duke3d/src/gamevars.cpp
+index 6e99f07e4..315fc7458 100644
+--- a/source/duke3d/src/gamevars.cpp
++++ b/source/duke3d/src/gamevars.cpp
+@@ -26,6 +26,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ 
+ #include "vfs.h"
+ #include "gamestructures.h"
++#include "lz4.h"
+ 
+ gamevar_t   aGameVars[MAXGAMEVARS];
+ gamearray_t aGameArrays[MAXGAMEARRAYS];
+@@ -470,8 +471,10 @@ int Gv_ReadSave(buildvfs_kfd kFile)
+                     }
+                     else if (readVar.flags & GAMEVAR_PERACTOR)
+                     {
+-                        sv.vars[index] = (intptr_t *)Xaligned_alloc(ACTOR_VAR_ALIGNMENT, MAXSPRITES * sizeof(sv.vars[0][0]));
+-                        A_(kdfread_LZ4(sv.vars[index], sizeof(sv.vars[0][0]) * MAXSPRITES, 1, kFile) == 1);
++                        auto raw = (intptr_t *)Xmalloc(MAXSPRITES * sizeof(sv.vars[0][0]));
++                        A_(kdfread_LZ4(raw, sizeof(sv.vars[0][0]) * MAXSPRITES, 1, kFile) == 1);
++                        sv.vars[index] = Gv_PackActorVars(nullptr, raw);
++                        Xfree(raw);
+                     }
+                     else
+                         A_(!kread_and_test(kFile, &sv.vars[index], sizeof(sv.vars[0][0])));
+@@ -862,7 +865,12 @@ void Gv_WriteSave(buildvfs_FILE fil)
+                     if (var.flags & GAMEVAR_PERPLAYER)
+                         dfwrite_LZ4(sv.vars[idx], sizeof(sv.vars[0][0]) * MAXPLAYERS, 1, fil);
+                     else if (var.flags & GAMEVAR_PERACTOR)
+-                        dfwrite_LZ4(sv.vars[idx], sizeof(sv.vars[0][0]) * MAXSPRITES, 1, fil);
++                    {
++                        auto raw = (intptr_t *)Xmalloc(MAXSPRITES * sizeof(sv.vars[0][0]));
++                        Gv_UnpackActorVars(raw, sv.vars[idx]);
++                        dfwrite_LZ4(raw, sizeof(sv.vars[0][0]) * MAXSPRITES, 1, fil);
++                        Xfree(raw);
++                    }
+                     else
+                         buildvfs_fwrite(&sv.vars[idx], sizeof(sv.vars[0][0]), 1, fil);
+                 }
+@@ -938,6 +946,54 @@ void Gv_DumpValues(void)
+     buildprint("\n// end of game definitions\n");
+ }
+ 
++intptr_t *Gv_PackActorVars(intptr_t *packed, intptr_t const *values)
++{
++    int const rawSize = MAXSPRITES * sizeof(intptr_t);
++    int const bound   = LZ4_compressBound(rawSize);
++    auto      tmp     = (char *)Xmalloc(bound);
++    int const len     = LZ4_compress_default((char const *)values, tmp, rawSize, bound);
++
++    if (packed)
++        Xaligned_free(packed);
++
++    if (len <= 0)
++    {
++        packed = (intptr_t *)Xaligned_alloc(ACTOR_VAR_ALIGNMENT, sizeof(int32_t) + rawSize);
++        ((int32_t *)packed)[0] = 0;
++        Bmemcpy((char *)packed + sizeof(int32_t), values, rawSize);
++    }
++    else
++    {
++        packed = (intptr_t *)Xaligned_alloc(ACTOR_VAR_ALIGNMENT, sizeof(int32_t) + len);
++        ((int32_t *)packed)[0] = len;
++        Bmemcpy((char *)packed + sizeof(int32_t), tmp, len);
++    }
++
++    Xfree(tmp);
++    return packed;
++}
++
++void Gv_UnpackActorVars(intptr_t *values, intptr_t const *packed)
++{
++    int const     rawSize = MAXSPRITES * sizeof(intptr_t);
++    int32_t const len     = ((int32_t const *)packed)[0];
++    char const   *src     = (char const *)packed + sizeof(int32_t);
++
++    if (len == 0)
++    {
++        Bmemcpy(values, src, rawSize);
++        return;
++    }
++
++    int const got = LZ4_decompress_safe(src, (char *)values, len, rawSize);
++
++    if (got != rawSize)
++    {
++        LOG_F(ERROR, "Gv_UnpackActorVars: bad packed block (%d of %d bytes)", got, rawSize);
++        Bmemset(values, 0, rawSize);
++    }
++}
++
+ // XXX: This function is very strange.
+ void Gv_ResetVars(void) /* this is called during a new game and nowhere else */
+ {
+@@ -1834,12 +1890,12 @@ static void Gv_AddSystemVars(void)
+     Gv_NewVar("viewingrange",          (intptr_t)&viewingrange,                 GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
+     Gv_NewVar("weapon_xoffset",        (intptr_t)&hudweap.gunposx,              GAMEVAR_SYSTEM | GAMEVAR_INT32PTR);
+     Gv_NewVar("weaponcount",           (intptr_t)&hudweap.count,                GAMEVAR_SYSTEM | GAMEVAR_INT32PTR);
+-    Gv_NewVar("windowx1",              (intptr_t)&windowxy1.x,                  GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
+-    Gv_NewVar("windowx2",              (intptr_t)&windowxy2.x,                  GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
+-    Gv_NewVar("windowy1",              (intptr_t)&windowxy1.y,                  GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
+-    Gv_NewVar("windowy2",              (intptr_t)&windowxy2.y,                  GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
+-    Gv_NewVar("xdim",                  (intptr_t)&xdim,                         GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
+-    Gv_NewVar("ydim",                  (intptr_t)&ydim,                         GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
++    Gv_NewVar("windowx1",              (intptr_t)&MISTER_CON_WINDOWX1,                  GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
++    Gv_NewVar("windowx2",              (intptr_t)&MISTER_CON_WINDOWX2,                  GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
++    Gv_NewVar("windowy1",              (intptr_t)&MISTER_CON_WINDOWY1,                  GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
++    Gv_NewVar("windowy2",              (intptr_t)&MISTER_CON_WINDOWY2,                  GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
++    Gv_NewVar("xdim",                  (intptr_t)&MISTER_CON_XDIM,                         GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
++    Gv_NewVar("ydim",                  (intptr_t)&MISTER_CON_YDIM,                         GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
+     Gv_NewVar("yxaspect",              (intptr_t)&yxaspect,                     GAMEVAR_SYSTEM | GAMEVAR_INT32PTR | GAMEVAR_READONLY);
+ 
+ #ifdef USE_OPENGL
+@@ -1981,12 +2037,12 @@ void Gv_RefreshPointers(void)
+     aGameVars[Gv_GetVarIndex("viewingrange")].global      = (intptr_t)&viewingrange;
+     aGameVars[Gv_GetVarIndex("weapon_xoffset")].global    = (intptr_t)&hudweap.gunposx;
+     aGameVars[Gv_GetVarIndex("weaponcount")].global       = (intptr_t)&hudweap.count;
+-    aGameVars[Gv_GetVarIndex("windowx1")].global          = (intptr_t)&windowxy1.x;
+-    aGameVars[Gv_GetVarIndex("windowx2")].global          = (intptr_t)&windowxy2.x;
+-    aGameVars[Gv_GetVarIndex("windowy1")].global          = (intptr_t)&windowxy1.y;
+-    aGameVars[Gv_GetVarIndex("windowy2")].global          = (intptr_t)&windowxy2.y;
+-    aGameVars[Gv_GetVarIndex("xdim")].global              = (intptr_t)&xdim;
+-    aGameVars[Gv_GetVarIndex("ydim")].global              = (intptr_t)&ydim;
++    aGameVars[Gv_GetVarIndex("windowx1")].global          = (intptr_t)&MISTER_CON_WINDOWX1;
++    aGameVars[Gv_GetVarIndex("windowx2")].global          = (intptr_t)&MISTER_CON_WINDOWX2;
++    aGameVars[Gv_GetVarIndex("windowy1")].global          = (intptr_t)&MISTER_CON_WINDOWY1;
++    aGameVars[Gv_GetVarIndex("windowy2")].global          = (intptr_t)&MISTER_CON_WINDOWY2;
++    aGameVars[Gv_GetVarIndex("xdim")].global              = (intptr_t)&MISTER_CON_XDIM;
++    aGameVars[Gv_GetVarIndex("ydim")].global              = (intptr_t)&MISTER_CON_YDIM;
+     aGameVars[Gv_GetVarIndex("yxaspect")].global          = (intptr_t)&yxaspect;
+ 
+ #ifdef USE_OPENGL
+diff --git a/source/duke3d/src/gamevars.h b/source/duke3d/src/gamevars.h
+index 71f52d2bd..cd81964e7 100644
+--- a/source/duke3d/src/gamevars.h
++++ b/source/duke3d/src/gamevars.h
+@@ -172,6 +172,13 @@ void Gv_DumpValues(void);
+ void Gv_InitWeaponPointers(void);
+ void Gv_RefreshPointers(void);
+ void Gv_ResetVars(void);
++
++// Per-actor variable copies held in a map state (mapstate_t::vars) are stored
++// LZ4-packed: an int32 packed length (0 = raw copy follows), then the block.
++// Ion Fury keeps a snapshot per visited level with ~480 such copies of 64 KB,
++// nearly all zeros: 30+ MB raw a level, ~0.5 MB packed. (MiSTer, 2026-11-17)
++intptr_t *Gv_PackActorVars(intptr_t *packed, intptr_t const *values);
++void Gv_UnpackActorVars(intptr_t *values, intptr_t const *packed);
+ int Gv_ReadSave(buildvfs_kfd kFile);
+ void Gv_WriteSave(buildvfs_FILE fil);
+ void Gv_Clear(void);
+diff --git a/source/duke3d/src/input.h b/source/duke3d/src/input.h
+index 41b040a12..51717244f 100644
+--- a/source/duke3d/src/input.h
++++ b/source/duke3d/src/input.h
+@@ -105,7 +105,21 @@ static FORCE_INLINE void I_AddForceFeedback(int lo, int hi, int time)
+     if (!joystick.hasRumble || !strength)
+         return;
+ 
+-    lo *= strength, hi *= strength, time = time * (strength + 1) / 2;
++    // a third of full strength at least (the pad's rumble is weak), doubled by Strong
++    if (lo || hi)
++    {
++        static int flip;
++        lo = min<int>(UINT16_MAX, (22000 + lo) * strength) ^ (flip ^= 1);
++        hi = min<int>(UINT16_MAX, (22000 + hi) * strength);
++    }
++    time = time * (strength + 1) / 2;
++    {
++        static int logged = -1;
++        if (logged < 0)
++            logged = getenv("MISTER_HYBRID_RUMBLELOG") != NULL;
++        if (logged)
++            LOG_F(INFO, "mister: rumble lo %d hi %d for %d ms (strength %d)", lo, hi, time, strength);
++    }
+ #else
+     if (!joystick.hasRumble || !ud.config.controllerRumble)
+         return;
+diff --git a/source/duke3d/src/menus.cpp b/source/duke3d/src/menus.cpp
+index af1f79c69..b3ea24a32 100644
+--- a/source/duke3d/src/menus.cpp
++++ b/source/duke3d/src/menus.cpp
+@@ -457,6 +457,26 @@ static MenuEntry_t ME_GAMESETUP_AIM_AUTO = MAKE_MENUENTRY( "Auto aim:", &MF_Redf
+ static MenuOption_t MEO_GAMESETUP_ALWAYS_RUN = MAKE_MENUOPTION( &MF_Redfont, &MEOS_NoYes, &ud.auto_run);
+ static MenuEntry_t ME_GAMESETUP_ALWAYS_RUN = MAKE_MENUENTRY( "Always run:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_GAMESETUP_ALWAYS_RUN, Option );
+ 
++// MiSTer: A.W.O.L.'s options (its own EDuke32 has them in Game Setup)
++static char const *MEOSN_AWOL_ADSMODE[] = { "Toggle", "Hold", };
++static MenuOptionSet_t MEOS_AWOL_ADSMODE = MAKE_MENUOPTIONSET( MEOSN_AWOL_ADSMODE, NULL, 0x3 );
++static MenuOption_t MEO_AWOL_ADSMODE = MAKE_MENUOPTION( &MF_Redfont, &MEOS_AWOL_ADSMODE, &ud.adsmode );
++static MenuEntry_t ME_AWOL_ADSMODE = MAKE_MENUENTRY( "ADS mode:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_AWOL_ADSMODE, Option );
++static char const *MEOSN_AWOL_WEATHER[] = { "Off", "Low", "Normal", };
++static MenuOptionSet_t MEOS_AWOL_WEATHER = MAKE_MENUOPTIONSET( MEOSN_AWOL_WEATHER, NULL, 0x2 );
++static MenuOption_t MEO_AWOL_WEATHER = MAKE_MENUOPTION( &MF_Redfont, &MEOS_AWOL_WEATHER, &ud.weather );
++static MenuEntry_t ME_AWOL_WEATHER = MAKE_MENUENTRY( "Weather:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_AWOL_WEATHER, Option );
++static MenuOption_t MEO_AWOL_PARTICLES = MAKE_MENUOPTION( &MF_Redfont, &MEOS_OffOn, &ud.particles );
++static MenuEntry_t ME_AWOL_PARTICLES = MAKE_MENUENTRY( "Particle effects:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_AWOL_PARTICLES, Option );
++static char const *MEOSN_AWOL_TEXTSPEED[] = { "Off", "Slow", "Normal", "Fast", };
++static MenuOptionSet_t MEOS_AWOL_TEXTSPEED = MAKE_MENUOPTIONSET( MEOSN_AWOL_TEXTSPEED, NULL, 0x3 );
++static MenuOption_t MEO_AWOL_TEXTSPEED = MAKE_MENUOPTION( &MF_Redfont, &MEOS_AWOL_TEXTSPEED, &ud.text_speed );
++static MenuEntry_t ME_AWOL_TEXTSPEED = MAKE_MENUENTRY( "Text speed:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_AWOL_TEXTSPEED, Option );
++static MenuOption_t MEO_AWOL_SUBTITLES = MAKE_MENUOPTION( &MF_Redfont, &MEOS_OffOn, &ud.subtitles );
++static MenuEntry_t ME_AWOL_SUBTITLES = MAKE_MENUENTRY( "Subtitles:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_AWOL_SUBTITLES, Option );
++static MenuOption_t MEO_AWOL_PERFMDL = MAKE_MENUOPTION( &MF_Redfont, &MEOS_OffOn, &ud.perf_mdl );
++static MenuEntry_t ME_AWOL_PERFMDL = MAKE_MENUENTRY( "3D models:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_AWOL_PERFMDL, Option );
++
+ static char const *MEOSN_GAMESETUP_WEAPSWITCH_PICKUP[] = { "Never", "If new", /*"If favored",*/ };
+ static MenuOptionSet_t MEOS_GAMESETUP_WEAPSWITCH_PICKUP = MAKE_MENUOPTIONSET( MEOSN_GAMESETUP_WEAPSWITCH_PICKUP, NULL, 0x2 );
+ static MenuOption_t MEO_GAMESETUP_WEAPSWITCH_PICKUP = MAKE_MENUOPTION( &MF_Redfont, &MEOS_GAMESETUP_WEAPSWITCH_PICKUP, NULL );
+@@ -489,6 +509,15 @@ static MenuEntry_t ME_GAMESETUP_QUICKSWITCH = MAKE_MENUENTRY("Quick weapon switc
+ static MenuLink_t MEO_GAMESETUP_CHEATS = { MENU_CHEATS, MA_Advance, };
+ static MenuEntry_t ME_GAMESETUP_CHEATS = MAKE_MENUENTRY( "Cheats", &MF_Redfont, &MEF_BigOptionsRt, &MEO_GAMESETUP_CHEATS, Link );
+ 
++static MenuEntry_t *MEL_GAMESETUP_AWOL[] = { // MiSTer: A.W.O.L.'s Game Setup
++    &ME_AWOL_ADSMODE,
++    &ME_AWOL_WEATHER,
++    &ME_AWOL_PARTICLES,
++    &ME_AWOL_TEXTSPEED,
++    &ME_AWOL_SUBTITLES,
++    &ME_AWOL_PERFMDL,
++    &ME_GAMESETUP_CHEATS,
++};
+ static MenuEntry_t *MEL_GAMESETUP[] = {
+     &ME_ADULTMODE,
+ #if defined STARTUP_SETUP_WINDOW && !defined EDUKE32_RETAIL_MENU
+@@ -680,6 +709,8 @@ static MenuEntry_t ME_DISPLAYSETUP_TOUCHALPHA = MAKE_MENUENTRY("UI opacity:", &M
+ 
+ static char const s_Scale[] = "Scale:";
+ 
++static char const *MEOSN_AWOL_CROSSHAIR[] = { "Off", "On", "Crosshair only", }; // MiSTer: A.W.O.L.'s third setting
++static MenuOptionSet_t MEOS_AWOL_CROSSHAIR = MAKE_MENUOPTIONSET( MEOSN_AWOL_CROSSHAIR, NULL, 0x2 );
+ static MenuOption_t MEO_SCREENSETUP_CROSSHAIR = MAKE_MENUOPTION(&MF_Redfont, &MEOS_OffOn, &ud.crosshair);
+ static MenuEntry_t ME_SCREENSETUP_CROSSHAIR = MAKE_MENUENTRY( "Crosshair:", &MF_Redfont, &MEF_BigOptionsRt, &MEO_SCREENSETUP_CROSSHAIR, Option );
+ static MenuRangeInt32_t MEO_SCREENSETUP_CROSSHAIRSIZE = MAKE_MENURANGE( &ud.crosshairscale, &MF_Redfont, 25, 100, 0, 16, DisplayTypePercent );
+@@ -2024,6 +2055,14 @@ void Menu_Init(void)
+         MMF_Top_Skill.pos.x = (320<<15);
+         ME_SKILL_TEMPLATE.format = &MEF_LeftMenu;
+     }
++    if (AWOL) // MiSTer: A.W.O.L.'s own options in Game Setup, its crosshair setting
++    {
++#ifndef EDUKE32_RETAIL_MENU
++        M_GAMESETUP.entrylist = MEL_GAMESETUP_AWOL;
++        M_GAMESETUP.numEntries = ARRAY_SIZE(MEL_GAMESETUP_AWOL);
++#endif
++        MEO_SCREENSETUP_CROSSHAIR.options = &MEOS_AWOL_CROSSHAIR;
++    }
+ 
+     // prepare menu fonts
+     // check if tilenum is -1 in case it was set in EVENT_SETDEFAULTS
+diff --git a/source/duke3d/src/mister_port.cpp b/source/duke3d/src/mister_port.cpp
+index e5311f727..89ec08bc0 100644
+--- a/source/duke3d/src/mister_port.cpp
++++ b/source/duke3d/src/mister_port.cpp
+@@ -48,6 +48,16 @@ static int ScreenMode(void)
+ 
+     if (!MH_IsOpen())
+         return MH_MODE_320x200;
++    // development: MISTER_HYBRID_RESOLUTION=640x200 etc. instead of the OSD
++    if (char const *env = getenv("MISTER_HYBRID_RESOLUTION"))
++    {
++        int w = 0, h = 0;
++        if (sscanf(env, "%dx%d", &w, &h) == 2)
++            mode = h == 240 ? (w == 640 ? MH_MODE_640x240 : MH_MODE_320x240) : (w == 640 ? MH_MODE_640x200 : MH_MODE_320x200);
++        else
++            mode = option[OSDOption(OPT_RESOLUTION, 2)];
++    }
++    else
+     mode = option[OSDOption(OPT_RESOLUTION, 2)];
+     if (!MH_ModeAvailable(mode))
+         mode = MH_ModeWidth(mode) == 640 ? MH_MODE_640x200 : MH_MODE_320x200;
+@@ -127,6 +137,7 @@ static void UpdateResolution(void)
+     MH_SetMenuMask(y > 200 ? 0 : 1);
+     if (!in3dmode() || (x == xdim && y == ydim))
+         return;
++    MiSTer_RenderSync();
+     if (videoSetGameMode(ud.setup.fullscreen, x, y, 8, 1) < 0)
+         return;
+     onvideomodechange(0);
+@@ -203,7 +214,7 @@ static void UpdateCheats(void)
+         option.last = on;
+         if (on == CheatOn(option.cheat) || (!on && !changed))
+             continue;
+-        if (!FURY && ud.player_skill == 4)
++        if (G_CheatsRefused())
+         {
+             // none at Damn I'm Good
+             if (changed)
+@@ -238,7 +249,7 @@ static void UpdateCheats(void)
+         Cheat(CHEAT_KEYS);
+     if (triggers & TRIG_NEXTLEVEL)
+     {
+-        if (!FURY && ud.player_skill == 4)
++        if (G_CheatsRefused())
+             P_DoQuote(QUOTE_CHEATS_DISABLED, pPlayer);
+         else
+             NextLevel(pPlayer);
+@@ -286,6 +297,21 @@ struct MiSTerGame
+     int32_t crc[8];
+     const char *grpname;
+ };
++#ifdef EDUKE32_STANDALONE
++// Ion Fury (the FURY=1 build): one game, known by its fury.grpinfo next to
++// fury.grp (GAMEFLAG_FURY), not by a checksum the port lists, so every
++// version of the game and Aftershock are taken as they are. Its menu entry
++// loads the EDuke32 core with the set name EDuke32_FURY.
++static const MiSTerGame Games[] = {
++    { "FURY", "Ion Fury", NULL,
++      "Ion Fury was not found. Copy fury.grp, fury.grpinfo and fury.def from the "
++      "game's folder to %s/.",
++      { 0 } },
++};
++#define NUM_GAMES ARRAY_SSIZE(Games)
++#define NO_GAME "No game data found. Copy fury.grp, fury.grpinfo and fury.def from " \
++    "Ion Fury's folder to %s/."
++#else
+ static const MiSTerGame Games[] = {
+     { "DN3D", "Duke Nukem 3D", NULL,
+       "Duke Nukem 3D was not found. Copy DUKE3D.GRP (version 1.3D, 1.4, 1.5 Atomic "
+@@ -315,16 +341,144 @@ static const MiSTerGame Games[] = {
+       "Platform's release) and DUKE3D.GRP of the Atomic Edition (1.4 or 1.5): copy both "
+       "to %s/.",
+       { (int32_t)0x7CD82A3B, (int32_t)0xCF928A58 } },
++    // the other games of the Duke Nukem 3D engine EDuke32 plays, each in a
++    // folder of its own (games/dnk/EDuke32_<id>/, with a launch script that
++    // runs the game there)
++    { "NAM", "NAM", NULL,
++      "NAM was not found. Copy NAM.GRP, NAM.CON and NAM.RTS from the game's folder "
++      "to %s/.",
++      { NAM_CRC, NAPALM_CRC } },
++    { "WW2GI", "WWII GI", NULL,
++      "World War II GI was not found. Copy WW2GI.GRP and WW2GI.RTS from the game's "
++      "folder to %s/.",
++      { WW2GI_CRC } },
++    { "PLATOONL", "WWII GI: Platoon Leader", NULL,
++      "Platoon Leader was not found. It needs PLATOONL.DAT and PLATOONL.DEF with "
++      "WW2GI.GRP of World War II GI: copy them to %s/.",
++      { PLATOONL_CRC } },
++    // Zombie Crisis (Childs/van Dijk, 2008): a stand-alone total conversion
++    // whose 7 MB DUKE3D.GRP has everything, described by zombiecrisis.grpinfo
++    { "ZOMBIECRISIS", "Zombie Crisis", NULL,
++      "Zombie Crisis was not found. Copy DUKE3D.GRP from the game's folder to %s/, "
++      "with the zombiecrisis.grpinfo of the add-on.",
++      { (int32_t)0x5CA58B1F } },
++    // A.W.O.L. (Shotspark Studios, 2024): its awol.grp (a zip) with the
++    // add-on's awol.grpinfo next to it (scriptname, defname, the game flags)
++    { "AWOL", "A.W.O.L.", NULL,
++      "A.W.O.L. was not found. Copy awol.grp from the game's folder to %s/, with the "
++      "awol.grpinfo of the add-on.",
++      { (int32_t)0xDA99945F } },
++    // Electric Highways (Zykov Eddy, 2015, free): the game's Data folder as it comes
++    // (data.grp with the music, the CONs, duke3d.def, its own ART and map), with the
++    // add-on's ehighways.grpinfo next to data.grp
++    { "EHIGHWAYS", "Electric Highways", NULL,
++      "Electric Highways was not found. Copy everything in the game's Data folder "
++      "(data.grp, the CON files, duke3d.def, TILES*.ART, Texture, Sounds, scene.map) to %s/.",
++      { (int32_t)0xAD3328BD } },
++    // Borg Nukem (Kef_Nukem and 4of10, 2002, free): BORG3D.GRP is the whole game (its own
++    // ART, palette, sounds, music and maps), with the add-on's borgnukem.grpinfo next to it
++    { "BORGNUKEM", "Borg Nukem", NULL,
++      "Borg Nukem was not found. Copy BORG3D.GRP from the game's BN folder to %s/, with the "
++      "borgnukem.grpinfo of the add-on.",
++      { (int32_t)0x33153FD9 } },
++    // Extreme Paintbrawl (Creative Carnage, 1998): PAINTB.GRP from the game's engine folder,
++    // with the add-on's paintbrawl.grpinfo next to it (PAINT.CON is the script)
++    { "PAINTBRAWL", "Extreme Paintbrawl", NULL,
++      "Extreme Paintbrawl was not found. Copy PAINTB.GRP from the game's engine folder to %s/, "
++      "with the paintbrawl.grpinfo of the add-on.",
++      { (int32_t)0xB44A89DE } },
++    // Plunder & Pillage (Petrilla Enterprises, 2001, free demo): PIRATE.GRP from the game's
++    // folder with the v1.01b update's maps and USER.CON next to it, and the add-on's grpinfo
++    { "PLUNDER", "Plunder & Pillage", NULL,
++      "Plunder & Pillage was not found. Copy PIRATE.GRP from the game's folder to %s/, with "
++      "the plunder.grpinfo of the add-on.",
++      { (int32_t)0x01A4C223 } },
++    // Age of Evil (a Duke 3D Atomic total conversion): AGEOFEVIL.GRP packed from the game's
++    // files by the add-on's build-tools/pack_grp.py, with the add-on's ageofevil.grpinfo
++    { "AGEOFEVIL", "Age of Evil", NULL,
++      "Age of Evil was not found. Build AGEOFEVIL.GRP from the game's files with the add-on's "
++      "pack_grp.py and copy it to %s/, with the ageofevil.grpinfo of the add-on.",
++      { (int32_t)0xE1F82069 } },
+ };
+ #define NUM_GAMES ARRAY_SSIZE(Games)
+ #define NO_GAME "No game data found. Copy DUKE3D.GRP of Duke Nukem 3D (the full game or " \
+     "the shareware) to %s/, and the add-ons' files (DUKEDC.GRP, VACATION.GRP, NWINTER.GRP, " \
+-    "DUKEZONE2.GRP, PENTHOUS.ZIP) next to it."
++    "DUKEZONE2.GRP, PENTHOUS.ZIP) next to it. NAM (NAM.GRP) and World War II GI " \
++    "(WW2GI.GRP) go into games/dnk/EDuke32_NAM/ and games/dnk/EDuke32_WW2GI/."
++
++#endif
+ 
+ #define MAX_GAMES 16
+ 
++// ---- Where a crash happened ----
++// backtrace() in a signal handler stops at the signal frame on ARM: this prints the
++// faulting pc, lr and sp from the signal context (addr2line -e eduke32.debug -f -C -i)
++// and hands the signal on to the default action (the launcher reports the exit code).
++#include <signal.h>
++#include <ucontext.h>
++#include <unistd.h>
++static void misterCrashHex(char *p, unsigned long v)
++{
++    static const char hex[] = "0123456789abcdef";
++    for (int i = 7; i >= 0; i--) { p[i] = hex[v & 15]; v >>= 4; }
++}
++static void misterCrashHandler(int sig, siginfo_t *info, void *ctx)
++{
++    ucontext_t const *uc = (ucontext_t const *)ctx;
++    char line[] = "mister crash: SIG???? pc 0x........ lr 0x........ sp 0x........ addr 0x........\n";
++    char const *name = sig == SIGSEGV ? "SEGV" : sig == SIGFPE ? "FPE " : sig == SIGBUS ? "BUS " : sig == SIGILL ? "ILL " : "??  ";
++    memcpy(line + 17, name, 4);
++#if defined(__arm__)
++    misterCrashHex(line + 27, uc->uc_mcontext.arm_pc);
++    misterCrashHex(line + 41, uc->uc_mcontext.arm_lr);
++    misterCrashHex(line + 55, uc->uc_mcontext.arm_sp);
++#else
++    (void)uc;
++#endif
++    misterCrashHex(line + 71, (unsigned long)info->si_addr);
++    ssize_t w = write(2, line, sizeof(line) - 1);
++    // the words on the stack that look like return addresses into the program (a
++    // non-PIE build: its code is below 16 MB), for addr2line; the division helpers
++    // of libgcc raise SIGFPE from inside libc, so pc and lr are in the libraries
++#if defined(__arm__)
++    {
++        unsigned long const *sp = (unsigned long const *)uc->uc_mcontext.arm_sp;
++        char word[] = "mister crash: stack 0x........\n";
++        for (int i = 0; i < 512; i++)
++        {
++            unsigned long const v = sp[i];
++            if (v >= 0x10000 && v < 0x1000000)
++            {
++                misterCrashHex(word + 22, v);
++                w = write(2, word, sizeof(word) - 1);
++            }
++        }
++    }
++#endif
++    (void)w;
++    signal(sig, SIG_DFL);
++    raise(sig);
++}
++void MiSTer_InstallCrashHandler(void)
++{
++    struct sigaction sa;
++    memset(&sa, 0, sizeof(sa));
++    sa.sa_sigaction = misterCrashHandler;
++    sa.sa_flags = SA_SIGINFO | SA_RESETHAND;
++    sigaction(SIGSEGV, &sa, NULL);
++    sigaction(SIGFPE, &sa, NULL);
++    sigaction(SIGBUS, &sa, NULL);
++    sigaction(SIGILL, &sa, NULL);
++}
++
++// the id of the game picked (Games[].id, "" for one of the list by its GRP), for the
++// games the engine treats specially; esc_key for Electric Highways (see screens.cpp)
++char misterPickedId[32];
++int32_t misterEscKey;
++
+ grpfile_t const *MiSTer_SelectGroup(void)
+ {
++    MiSTer_InstallCrashHandler();   // after the logger installed its own: ours runs first
+     mh_game games[MAX_GAMES];
+     grpfile_t const *of[MAX_GAMES];
+     static const char *files[MAX_GAMES][2];
+@@ -346,6 +500,15 @@ grpfile_t const *MiSTer_SelectGroup(void)
+         for (grpfile_t const *f = foundgrps; f && !grp && g.grpname; f = f->next)
+             if ((f->type->game & GAMEFLAG_ADDON) && !Bstrcasecmp(f->type->name, g.grpname))
+                 grp = f;
++#ifdef EDUKE32_STANDALONE
++        // Ion Fury: the first GRP its GRPINFO says is the game itself
++        for (grpfile_t const *f = foundgrps; f && !grp; f = f->next)
++            if ((f->type->game & GAMEFLAG_FURY) && !(f->type->game & GAMEFLAG_ADDON))
++                grp = f;
++        for (grpfile_t const *f = foundgrps; f && !grp; f = f->next)
++            if (f->type->game & GAMEFLAG_FURY)
++                grp = f;
++#endif
+         if (!grp && !g.missing)
+             continue;
+         mh_game game = { g.id, g.name, MH_NOT_THERE, g.shareware_of, g.missing };
+@@ -401,7 +564,7 @@ grpfile_t const *MiSTer_SelectGroup(void)
+         exit(0);
+     // the add-ons' saved games in a folder of their own: one by its id, one
+     // of the list by its GRP's name
+-    if (pick >= entries || (Bstrcmp(games[pick].id, "DN3D") && Bstrcmp(games[pick].id, "DN3DS")))
++    if (pick >= entries || (Bstrcmp(games[pick].id, "DN3D") && Bstrcmp(games[pick].id, "DN3DS") && Bstrcmp(games[pick].id, "FURY")))
+     {
+         char const *name = pick < entries ? games[pick].id : of[pick]->filename;
+         char const *slash = Bstrrchr(name, '/');
+@@ -412,9 +575,64 @@ grpfile_t const *MiSTer_SelectGroup(void)
+     }
+     // the game's logo and the lines under it ("Loading <name>..." the last)
+     // come with the pick (MH_GameLogo(), host version 17)
++    Bstrncpyz(misterPickedId, pick < entries ? games[pick].id : "", sizeof(misterPickedId));
+     return of[pick];
+ }
+ 
++// MISTER_HYBRID_VFSBENCH=<rounds> in the environment (development): once the
++// game's data files are mounted, opens and closes a list of files that many
++// times, prints what an open took and leaves. The names: a line each in
++// vfsbench.txt in the game's folder, else the art files and palette every
++// game has. With MISTER_HYBRID_PATHCACHE=0 it is the time without the file
++// lookup cache (source/build/include/pathcache.h), to compare on the MiSTer's
++// own SD card.
++void MiSTer_VfsBench(void)
++{
++    char const *env = getenv("MISTER_HYBRID_VFSBENCH");
++    int const rounds = env ? atoi(env) : 0;
++    static char names[256][96];
++    int n = 0;
++
++    if (rounds <= 0)
++        return;
++    if (FILE *f = fopen("vfsbench.txt", "r"))
++    {
++        while (n < 256 && fgets(names[n], sizeof(names[n]), f))
++        {
++            names[n][strcspn(names[n], "\r\n")] = 0;
++            n += names[n][0] != 0;
++        }
++        fclose(f);
++    }
++    if (n == 0)
++    {
++        for (; n < 20; n++)
++            Bsnprintf(names[n], sizeof(names[n]), "tiles%03d.art", n);
++        Bstrcpy(names[n++], "palette.dat");
++        Bstrcpy(names[n++], "lookup.dat");
++    }
++
++    int found = 0;
++    struct timespec t0, t1;
++    clock_gettime(CLOCK_MONOTONIC, &t0);
++    for (int r = 0; r < rounds; r++)
++        for (int i = 0; i < n; i++)
++        {
++            buildvfs_kfd const fil = kopen4loadfrommod(names[i], 0);
++            if (fil != buildvfs_kfd_invalid)
++            {
++                found++;
++                kclose(fil);
++            }
++        }
++    clock_gettime(CLOCK_MONOTONIC, &t1);
++    double const us = (t1.tv_sec - t0.tv_sec) * 1e6 + (t1.tv_nsec - t0.tv_nsec) / 1e3;
++    LOG_F(INFO, "VFS benchmark: %d opens of %d names (%d found), %.1f us each, %.1f ms in all.",
++          rounds * n, n, found, us / (rounds * n), us / 1000);
++    vfs_pathcache_report();
++    exit(0);
++}
++
+ char const *MiSTer_SaveDir(void)
+ {
+     return SaveDir;
+@@ -442,6 +660,338 @@ void MiSTer_FixMap(void)
+     }
+ }
+ 
++// ---- The screen as the scripts see it (mister_port.h) ----
++int32_t misterConXdim = 320, misterConWindowX1, misterConWindowX2 = 319, misterConXScale = 1;
++int32_t misterConYdim = 240, misterConWindowY1, misterConWindowY2 = 239;
++
++void MiSTer_UpdateConScreen(void)
++{
++    misterConXScale   = (MH_IsOpen() && xdim >= 640 && ydim <= 240) ? xdim / 320 : 1;
++    misterConXdim     = xdim / misterConXScale;
++    misterConWindowX1 = windowxy1.x / misterConXScale;
++    misterConWindowX2 = (windowxy2.x + 1) / misterConXScale - 1;
++    // the 4:3 height for that width (240 for 320): the lines of a 200-line
++    // mode are 1.2 pixels tall, and the layout the scripts make for 320x240
++    // is squeezed to them by the engine (dorotspr_mister)
++    misterConYdim     = MH_IsOpen() ? misterConXdim * 3 / 4 : ydim;
++    misterConWindowY1 = windowxy1.y * misterConYdim / ydim;
++    misterConWindowY2 = (windowxy2.y + 1) * misterConYdim / ydim - 1;
++
++    static int32_t said[4];
++    if (said[0] != xdim || said[1] != ydim || said[2] != misterConWindowX1 || said[3] != misterConWindowX2)
++    {
++        said[0] = xdim, said[1] = ydim, said[2] = misterConWindowX1, said[3] = misterConWindowX2;
++        LOG_F(INFO, "mister: the screen is %dx%d, the scripts see %dx%d with the view at x %d..%d, y %d..%d", xdim, ydim,
++              misterConXdim, misterConYdim, misterConWindowX1, misterConWindowX2, misterConWindowY1, misterConWindowY2);
++    }
++}
++
++// ---- The renderer's thread ----
++// The 3D view of a frame is drawn on the second CPU while the game's thread
++// moves the world on for the next one (game.cpp: drawframe_do(),
++// G_DrawRooms()); the view is shown with the next frame. The renderer reads
++// the world as it changes (a sprite is drawn where it was a moment ago at
++// worst, see classicDrawSprite()) and writes nothing of it; the game's thread
++// draws nothing while a view is in flight. G_DoSpriteAnimations() and its
++// scripts (EVENT_ANIMATESPRITES), which the renderer needs between the walls
++// and the sprites of each layer, run on the game's thread: the renderer asks
++// and waits, the game's thread serves the request when it polls
++// (MiSTer_RenderPoll(): A_Execute(), G_MoveWorld()) or waits for the view.
++// Files and the tile cache are shared, one thread at a time (misterIoLock()).
++#include <pthread.h>
++
++// A crash: which thread, and the return addresses on its stack (nm -nC of
++// the binary tells the functions), in the log before the game dies as before
++#include <execinfo.h>
++#include <signal.h>
++#include <sys/syscall.h>
++
++static pid_t crashGameTid;
++
++static void CrashTrace(int sig)
++{
++    void *frames[48];
++    int const n = backtrace(frames, ARRAY_SIZE(frames));
++    char line[128];
++    int len = snprintf(line, sizeof(line), "mister: signal %d on thread %ld (the game's thread is %ld), backtrace:\n", sig,
++                       (long)syscall(SYS_gettid), (long)crashGameTid);
++    write(1, line, len);
++    for (int i = 0; i < n; i++)
++    {
++        len = snprintf(line, sizeof(line), "  %p\n", frames[i]);
++        write(1, line, len);
++    }
++    signal(sig, SIG_DFL);
++    raise(sig);
++}
++
++// this thread's own stack for the handler: a crash with a bad stack pointer
++// (a stack overflow) could not run it otherwise
++static void CrashTraceStack(void)
++{
++    stack_t ss = {};
++    ss.ss_size = 1 << 16;
++    ss.ss_sp = Xmalloc(ss.ss_size);
++    sigaltstack(&ss, NULL);
++}
++
++static void CrashTraceInstall(void)
++{
++    static int const sigs[] = { SIGSEGV, SIGABRT, SIGBUS, SIGILL, SIGFPE };
++
++    crashGameTid = syscall(SYS_gettid);
++    CrashTraceStack();
++    for (int s : sigs)
++    {
++        struct sigaction sa = {};
++        sa.sa_handler = CrashTrace;
++        sa.sa_flags = SA_RESETHAND | SA_ONSTACK;
++        sigaction(s, &sa, NULL);
++    }
++}
++
++#include <sys/mman.h>
++#include <fcntl.h>
++
++MiSTerTrace *misterTrace;
++
++static void TraceOpen(void)
++{
++    int const fd = open("/tmp/fury_trace.bin", O_RDWR | O_CREAT | O_TRUNC, 0644);
++    if (fd < 0)
++        return;
++    if (ftruncate(fd, 4096) == 0)
++    {
++        void *m = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++        if (m != MAP_FAILED)
++            misterTrace = (MiSTerTrace *)m;
++    }
++    close(fd);
++}
++
++static pthread_t renderThread;
++static int renderThreadStarted;
++static pthread_mutex_t renderLock = PTHREAD_MUTEX_INITIALIZER;
++static pthread_cond_t renderToGame = PTHREAD_COND_INITIALIZER; // the view is drawn, or an animation is wanted
++static pthread_cond_t gameToRender = PTHREAD_COND_INITIALIZER; // a view to draw, or the animation is done
++static int renderOn = -1;
++static int renderBusy;             // a view is being drawn
++static int32_t renderSmooth;
++static volatile int renderWanted;  // the renderer waits for renderCallFn(renderCallArg)
++static void (*renderCallFn)(void *);
++static void *renderCallArg;
++static int renderServed;
++
++// The renderer's copy of the world (build.h): what it reads through sector,
++// wall, sprite and the sector sprite lists on its thread. Filled by the
++// game's thread before each view, while the renderer waits for it.
++static struct
++{
++    sectortype *sector;
++    walltype   *wall;
++    spritetype *sprite;
++    int16_t    *headspritesect, *prevspritesect, *nextspritesect;
++} renderWorld;
++
++static void RenderWorldAllocate(void)
++{
++    renderWorld.sector         = (sectortype *)Xcalloc(MAXSECTORS + M32_FIXME_SECTORS, sizeof(sectortype));
++    renderWorld.wall           = (walltype *)Xcalloc(MAXWALLS + M32_FIXME_WALLS, sizeof(walltype));
++    renderWorld.sprite         = (spritetype *)Xcalloc(MAXSPRITES, sizeof(spritetype));
++    renderWorld.headspritesect = (int16_t *)Xcalloc(MAXSECTORS + 1, sizeof(int16_t));
++    renderWorld.prevspritesect = (int16_t *)Xcalloc(MAXSPRITES, sizeof(int16_t));
++    renderWorld.nextspritesect = (int16_t *)Xcalloc(MAXSPRITES, sizeof(int16_t));
++}
++
++// the game's thread, the renderer idle: the world of this moment
++static void RenderWorldCopy(void)
++{
++    // sector, wall, sprite: the game's thread's, the engine's arrays
++    Bmemcpy(renderWorld.sector, sector, sizeof(sectortype) * min<int>(numsectors + 1, MAXSECTORS + M32_FIXME_SECTORS));
++    Bmemcpy(renderWorld.wall, wall, sizeof(walltype) * min<int>(numwalls + 1, MAXWALLS + M32_FIXME_WALLS));
++    Bmemcpy(renderWorld.headspritesect, headspritesectStorage, sizeof(int16_t) * (MAXSECTORS + 1));
++    Bmemcpy(renderWorld.prevspritesect, prevspritesectStorage, sizeof(int16_t) * MAXSPRITES);
++    Bmemcpy(renderWorld.nextspritesect, nextspritesectStorage, sizeof(int16_t) * MAXSPRITES);
++    // the sprites that are in a sector: the lists, from the game's thread's arrays
++    for (int s = 0; s < numsectors; s++)
++        for (int i = headspritesectStorage[s], n = 0; i >= 0 && n < MAXSPRITES; i = nextspritesectStorage[i], n++)
++            renderWorld.sprite[i] = sprite[i];
++}
++
++int MiSTer_RenderThreaded(void)
++{
++    if (renderOn < 0)
++    {
++        char const *env = getenv("MISTER_HYBRID_RENDERTHREAD");
++        renderOn = (env == NULL || atoi(env) != 0) && MH_IsOpen();
++        LOG_F(INFO, "mister: the 3D view is drawn %s", renderOn ? "on the second CPU while the game moves on (MISTER_HYBRID_RENDERTHREAD=1)"
++                                                                : "by the game's thread (MISTER_HYBRID_RENDERTHREAD=0)");
++    }
++    return renderOn;
++}
++
++int MiSTer_OnRenderThread(void)
++{
++    return renderThreadStarted && pthread_equal(pthread_self(), renderThread);
++}
++
++int MiSTer_RenderBusy(void)
++{
++    return __atomic_load_n(&renderBusy, __ATOMIC_ACQUIRE);
++}
++
++static void *RenderMain(void *)
++{
++    MH_PinThreadToCPU1();
++    CrashTraceStack();
++    // this thread reads the world from its copy
++    sector         = renderWorld.sector;
++    wall           = renderWorld.wall;
++    sprite         = renderWorld.sprite;
++    headspritesect = renderWorld.headspritesect;
++    prevspritesect = renderWorld.prevspritesect;
++    nextspritesect = renderWorld.nextspritesect;
++    pthread_mutex_lock(&renderLock);
++    for (;;)
++    {
++        while (!renderBusy)
++            pthread_cond_wait(&gameToRender, &renderLock);
++        int32_t const smooth = renderSmooth;
++        pthread_mutex_unlock(&renderLock);
++#ifdef MISTER_PROFILE
++        uint64_t const t0 = misterProfNow();
++#endif
++        {
++            static int views, crashAt = -1;
++            if (crashAt < 0)
++                crashAt = getenv("MISTER_HYBRID_CRASHTEST") ? atoi(getenv("MISTER_HYBRID_CRASHTEST")) : 0;
++            MISTER_TRACE(renderFrame, ++views);
++            MISTER_TRACE(renderPhase, 1);
++            if (crashAt && views == crashAt)
++                *(volatile int *)8 = views;
++        }
++        G_DrawRoomsView(smooth);
++        MISTER_TRACE(renderPhase, 0);
++#ifdef MISTER_PROFILE
++        misterProfAdd(MPROF_RTHREAD, misterProfNow() - t0);
++#endif
++        pthread_mutex_lock(&renderLock);
++        renderBusy = 0;
++        pthread_cond_broadcast(&renderToGame);
++    }
++    return NULL;
++}
++
++void MiSTer_RenderKick(int32_t smoothRatio)
++{
++    if (!renderThreadStarted)
++    {
++        TraceOpen();
++        CrashTraceInstall();
++        RenderWorldAllocate();
++        pthread_attr_t attr;
++        pthread_attr_init(&attr);
++        pthread_attr_setstacksize(&attr, 16 << 20);
++        if (pthread_create(&renderThread, &attr, RenderMain, NULL) != 0)
++        {
++            LOG_F(ERROR, "mister: no thread for the renderer: the game's thread draws");
++            renderOn = 0;
++            G_DrawRoomsView(smoothRatio);
++            return;
++        }
++        renderThreadStarted = 1;
++    }
++    MISTER_TRACE(mainPhase, 2);
++    RenderWorldCopy();
++    MISTER_TRACE(mainPhase, 3);
++    pthread_mutex_lock(&renderLock);
++    renderBusy = 1;
++    renderSmooth = smoothRatio;
++    pthread_cond_broadcast(&gameToRender);
++    pthread_mutex_unlock(&renderLock);
++}
++
++// With the lock held: the sprite animation the renderer asked for, which goes on
++static void RenderServe(void)
++{
++    void (*const fn)(void *) = renderCallFn;
++    void *const arg = renderCallArg;
++
++    renderWanted = 0;
++    pthread_mutex_unlock(&renderLock);
++    if (misterTrace)
++        misterTrace->mainRpcDepth++;
++    fn(arg);
++    MISTER_TRACE(mainRpcDepth, misterTrace->mainRpcDepth - 1);
++    pthread_mutex_lock(&renderLock);
++    renderServed = 1;
++    pthread_cond_broadcast(&gameToRender);
++}
++
++void MiSTer_RenderWait(void)
++{
++#ifdef MISTER_PROFILE
++    MISTER_PROF_SCOPE(MPROF_RWAIT);
++#endif
++    pthread_mutex_lock(&renderLock);
++    MISTER_TRACE(mainPhase, 4);
++    while (renderBusy)
++    {
++        if (renderWanted)
++            RenderServe();
++        else
++            pthread_cond_wait(&renderToGame, &renderLock);
++    }
++    MISTER_TRACE(mainPhase, 5);
++    pthread_mutex_unlock(&renderLock);
++}
++
++void MiSTer_RenderPoll(void)
++{
++    if (!renderWanted)
++        return;
++    pthread_mutex_lock(&renderLock);
++    if (renderWanted)
++        RenderServe();
++    pthread_mutex_unlock(&renderLock);
++}
++
++void MiSTer_RenderSync(void)
++{
++    G_MiSTerViewFinish();
++}
++
++void MiSTer_RenderCall(void (*fn)(void *), void *arg)
++{
++    pthread_mutex_lock(&renderLock);
++    renderCallFn = fn;
++    renderCallArg = arg;
++    renderServed = 0;
++    renderWanted = 1;
++    MISTER_TRACE(renderPhase, 4);
++    pthread_cond_broadcast(&renderToGame);
++    while (!renderServed)
++        pthread_cond_wait(&gameToRender, &renderLock);
++    MISTER_TRACE(renderPhase, 5);
++    pthread_mutex_unlock(&renderLock);
++}
++
++struct AnimateArgs { int32_t x, y, z, a, smoothratio; };
++
++static void AnimateOnGameThread(void *p)
++{
++    auto const args = (AnimateArgs *)p;
++    if (misterTrace)
++        memcpy(misterTrace->rpcArgs, args, sizeof(misterTrace->rpcArgs));
++    G_DoSpriteAnimations(args->x, args->y, args->z, args->a, args->smoothratio);
++}
++
++void MiSTer_RenderAnimateSprites(int32_t x, int32_t y, int32_t z, int32_t a, int32_t smoothratio)
++{
++    AnimateArgs args = { x, y, z, a, smoothratio };
++    MiSTer_RenderCall(AnimateOnGameThread, &args);
++}
++
+ // Runs after everything else of exit(), whichever of the game's ways out was
+ // taken
+ static void ExitWithCode(void)
+diff --git a/source/duke3d/src/mister_port.h b/source/duke3d/src/mister_port.h
+index d32f0776c..07ee8a1f0 100644
+--- a/source/duke3d/src/mister_port.h
++++ b/source/duke3d/src/mister_port.h
+@@ -23,6 +23,7 @@ grpfile_t const *MiSTer_SelectGroup(void);
+ // add-ons' are each in a folder of their own, so that no game lists, or
+ // loads, another's (savegame.cpp)
+ char const *MiSTer_SaveDir(void);
++void MiSTer_VfsBench(void);
+ 
+ // A level's map is loaded, its sprites not yet set up: mends what is wrong in
+ // the map itself (premap.cpp)
+@@ -57,11 +58,82 @@ int MiSTer_LimitLook(void);
+ // picked from, or after the core was loaded again
+ int MiSTer_ExitCode(void);
+ 
++// The 3D view drawn on the second CPU while the game moves on to the next
++// frame (mister_port.cpp, "The renderer's thread"). 1 when it is on
++// (MISTER_HYBRID_RENDERTHREAD=0 turns it off) and the core is there.
++int MiSTer_RenderThreaded(void);
++// Draw the view (G_DrawRoomsView()) with the camera as it is set (ud.camera*)
++void MiSTer_RenderKick(int32_t smoothRatio);
++// Until it is drawn; the sprite animations it asks for meanwhile are run
++void MiSTer_RenderWait(void);
++// Often, in the game's loops: the sprite animation the renderer may wait for
++void MiSTer_RenderPoll(void);
++// Before the world changes under the renderer (a level, a saved game, the
++// video mode, the exit): the view in flight is finished (G_MiSTerViewFinish())
++void MiSTer_RenderSync(void);
++// 1 on the renderer's thread
++int MiSTer_OnRenderThread(void);
++// 1 while a view is being drawn there
++int MiSTer_RenderBusy(void);
++// From the renderer's thread: fn(arg) run by the game's thread, which alone
++// may run the scripts; the renderer waits for it
++void MiSTer_RenderCall(void (*fn)(void *), void *arg);
++// G_DoSpriteAnimations() that way
++void MiSTer_RenderAnimateSprites(int32_t x, int32_t y, int32_t z, int32_t a, int32_t smoothratio);
++// game.cpp: the 3D view of G_DrawRooms() once the camera is set; whether one
++// is being drawn on the other CPU, and finishing it (the rest of G_DrawRooms())
++void G_DrawRoomsView(int32_t smoothRatio);
++int G_MiSTerViewPending(void);
++void G_MiSTerViewFinish(void);
++#define MISTER_RENDER_POLL() MiSTer_RenderPoll()
++
++// Debugging: what each thread was doing, in /tmp/fury_trace.bin, which
++// survives the game's death (od -An -tu4 /tmp/fury_trace.bin)
++struct MiSTerTrace
++{
++    uint32_t mainFrame, mainPhase, mainWorldPhase, mainActor, mainRpcDepth;
++    uint32_t renderFrame, renderPhase, renderYaxLevel;
++    int32_t  rpcArgs[5];
++    uint32_t renderPending, renderBusy, renderWanted;
++};
++extern MiSTerTrace *misterTrace;
++#define MISTER_TRACE(field, value) do { if (misterTrace) misterTrace->field = (value); } while (0)
++
++// The screen as the scripts see it (gamevars.cpp: xdim, windowx1, windowx2):
++// 320 wide in the 640-wide modes, which the core shows 4:3 like the others,
++// so that scripts laying the HUD out for the aspect ratio do it for 4:3.
++// The pixel x coordinates they pass to the drawing commands are scaled back.
++extern int32_t misterConXdim, misterConWindowX1, misterConWindowX2, misterConXScale;
++extern int32_t misterConYdim, misterConWindowY1, misterConWindowY2;
++void MiSTer_UpdateConScreen(void);
++#define MISTER_CON_XDIM misterConXdim
++#define MISTER_CON_YDIM misterConYdim
++#define MISTER_CON_WINDOWX1 misterConWindowX1
++#define MISTER_CON_WINDOWX2 misterConWindowX2
++#define MISTER_CON_WINDOWY1 misterConWindowY1
++#define MISTER_CON_WINDOWY2 misterConWindowY2
++#define MISTER_CON_X1(x) ((x) * misterConXScale)
++#define MISTER_CON_X2(x) (((x) + 1) * misterConXScale - 1)
++#define MISTER_CON_Y1(y) ((y) * ydim / misterConYdim)
++#define MISTER_CON_Y2(y) (((y) + 1) * ydim / misterConYdim - 1)
++
+ // The 2D art drawn in `stmt` (the HUD) moved down the screen by `lines`
+ #define MISTER_HUD(lines, stmt) do { rotatesprite_mister_yofs = (lines); stmt; rotatesprite_mister_yofs = 0; } while (0)
+ 
+ #else
+ 
+ #define MISTER_HUD(lines, stmt) do { stmt; } while (0)
++#define MISTER_RENDER_POLL() ((void)0)
++#define MISTER_CON_XDIM xdim
++#define MISTER_CON_YDIM ydim
++#define MISTER_CON_WINDOWX1 windowxy1.x
++#define MISTER_CON_WINDOWX2 windowxy2.x
++#define MISTER_CON_WINDOWY1 windowxy1.y
++#define MISTER_CON_WINDOWY2 windowxy2.y
++#define MISTER_CON_X1(x) (x)
++#define MISTER_CON_X2(x) (x)
++#define MISTER_CON_Y1(y) (y)
++#define MISTER_CON_Y2(y) (y)
++#define MISTER_TRACE(field, value) ((void)0)
+ 
+ #endif
+diff --git a/source/duke3d/src/osdcmds.cpp b/source/duke3d/src/osdcmds.cpp
+index 99603736d..2fe74053f 100644
+--- a/source/duke3d/src/osdcmds.cpp
++++ b/source/duke3d/src/osdcmds.cpp
+@@ -1593,7 +1593,14 @@ int32_t registerosdcommands(void)
+     {
+         { "benchmarkmode", "benchmark mode:\n 0: off\n 1: performance test\n 2: generate reference screenshots for correctness testing", (void *) &g_BenchmarkMode, CVAR_INT|CVAR_NOSAVE, 0, 2 },
+ 
+-        { "crosshair", "display crosshair" CVAR_BOOL_OPTSTR, (void *)&ud.crosshair, CVAR_BOOL, 0, 1 },
++        { "crosshair", "display crosshair:\n 0: off\n 1: on\n 2: crosshair only (A.W.O.L.)", (void *)&ud.crosshair, CVAR_INT, 0, 2 },
++        // MiSTer: A.W.O.L.'s options
++        { "adsmode", "A.W.O.L. aiming down sights:\n 0: toggle\n 1: hold", (void *)&ud.adsmode, CVAR_BOOL, 0, 1 },
++        { "subtitles", "A.W.O.L. subtitles" CVAR_BOOL_OPTSTR, (void *)&ud.subtitles, CVAR_BOOL, 0, 1 },
++        { "weather", "A.W.O.L. weather:\n 0: off\n 1: low\n 2: normal", (void *)&ud.weather, CVAR_INT, 0, 2 },
++        { "particles", "A.W.O.L. particle effects" CVAR_BOOL_OPTSTR, (void *)&ud.particles, CVAR_BOOL, 0, 1 },
++        { "text_speed", "A.W.O.L. text speed:\n 0: off\n 1: slow\n 2: normal\n 3: fast", (void *)&ud.text_speed, CVAR_INT, 0, 3 },
++        { "perf_mdl", "A.W.O.L. 3D models" CVAR_BOOL_OPTSTR, (void *)&ud.perf_mdl, CVAR_BOOL, 0, 1 },
+ 
+         { "cl_autoaim", "weapon autoaim:\n 0: none\n 1: hitscan only\n 2: projectiles only\n 3: everything", (void *)&ud.config.AutoAim, CVAR_INT|CVAR_MULTI, 0, 3 },
+         { "cl_autorun", "player autorun" CVAR_BOOL_OPTSTR, (void *)&ud.auto_run, CVAR_BOOL, 0, 1 },
+diff --git a/source/duke3d/src/osdfuncs.cpp b/source/duke3d/src/osdfuncs.cpp
+index dadd382e4..7b8943d7f 100644
+--- a/source/duke3d/src/osdfuncs.cpp
++++ b/source/duke3d/src/osdfuncs.cpp
+@@ -39,8 +39,9 @@ float osdscale = 1.f, osdrscale = 1.f;
+ #define OSD_SCALE(x) (osdscale != 1.f ? Blrintf(osdscale*(float)(x)) : (x))
+ #define OSD_SCALEDIV(x) Blrintf((float)(x) * osdrscale)
+ 
+-#define OSDCHAR_WIDTH (tilesiz[STARTALPHANUM + 'A' - '!'].x)
+-#define OSDCHAR_HEIGHT (tilesiz[STARTALPHANUM + 'A' - '!'].y + 1)
++// MiSTer: a game whose ART has no 'A' of the small font (Electric Highways) divided by zero here
++#define OSDCHAR_WIDTH (tilesiz[STARTALPHANUM + 'A' - '!'].x > 0 ? tilesiz[STARTALPHANUM + 'A' - '!'].x : 8)
++#define OSDCHAR_HEIGHT (tilesiz[STARTALPHANUM + 'A' - '!'].y > 0 ? tilesiz[STARTALPHANUM + 'A' - '!'].y + 1 : 9)
+ 
+ static inline CONSTEXPR int GAME_isspace(int ch)
+ {
+diff --git a/source/duke3d/src/player.cpp b/source/duke3d/src/player.cpp
+index 30f04b7cf..762e57a63 100644
+--- a/source/duke3d/src/player.cpp
++++ b/source/duke3d/src/player.cpp
+@@ -1712,6 +1712,17 @@ int A_ShootWithZvel(int const spriteNum, int const projecTile, int const forceZv
+         shootAng = fix16_to_int(pPlayer->q16ang);
+ 
+         pPlayer->crack_time = PCRACKTIME;
++
++#ifdef MISTER_HYBRID
++        // Ion Fury shoots from its scripts, past P_DoWeaponRumble(): the recoil here
++        if (FURY && playerNum == myconnectindex)
++        {
++            int const base = A_CheckSpriteTileFlags(projecTile, SFLAG_PROJECTILE) ? Proj_GetProjectile(projecTile)->extra
++                                                                                   : G_DefaultActorHealthForTile(projecTile);
++            int const dmg = clamp(base, FF_WEAPON_DMG_MIN, FF_WEAPON_DMG_MAX);
++            I_AddForceFeedback(dmg << FF_WEAPON_DMG_SCALE, dmg << FF_WEAPON_DMG_SCALE, max<int>(FF_WEAPON_MAX_TIME, dmg << FF_WEAPON_TIME_SCALE));
++        }
++#endif
+     }
+     else
+     {
+@@ -2297,7 +2308,19 @@ void P_DisplayWeapon(void)
+     hudweap.count       = *weaponFrame;
+     hudweap.lookhalfang = pPlayer->look_ang >> 1;
+ 
++#ifdef MISTER_HYBRID
++    // AWOL draws its weapon hands for a 200-line screen (y up to 205) but its HUD and
++    // cutscenes for the 240-line space of its draw_yxaspect 54613: the draws of its weapon
++    // event keep the plain aspect (engine.cpp dorotspr_mister), or the hands float a sixth up
++    extern int32_t mister2DForcePlain;
++    mister2DForcePlain = AWOL ? 1 : 0;
++    int misterWeaponEvent;   // no initializer: a goto enddisplayweapon above jumps past this
++    misterWeaponEvent = VM_OnEvent(EVENT_DISPLAYWEAPON, pPlayer->i, screenpeek);
++    mister2DForcePlain = 0;
++    if (misterWeaponEvent == 0)
++#else
+     if (VM_OnEvent(EVENT_DISPLAYWEAPON, pPlayer->i, screenpeek) == 0)
++#endif
+     {
+ #ifndef EDUKE32_STANDALONE
+         int const quickKickFrame = 14 - pPlayer->quick_kick;
+@@ -3235,6 +3258,24 @@ void P_GetInput(int const playerNum)
+ 
+     CONTROL_GetInput(&info);
+ 
++#ifdef MISTER_HYBRID
++    // MISTER_HYBRID_PADLOG=1: every game function edge, by name (the pad test)
++    {
++        static int misterPadLog = -1;
++        if (misterPadLog < 0)
++            misterPadLog = getenv("MISTER_HYBRID_PADLOG") ? atoi(getenv("MISTER_HYBRID_PADLOG")) : 0;
++        if (misterPadLog)
++        {
++            static uint64_t misterLastButtons;
++            uint64_t const misterChanged = CONTROL_ButtonState ^ misterLastButtons;
++            for (int f = 0; f < NUMGAMEFUNCTIONS; f++)
++                if (misterChanged & ((uint64_t)1 << f))
++                    LOG_F(INFO, "mister pad: gamefunc_%s %s", gamefunctions[f], BUTTON(f) ? "down" : "up");
++            misterLastButtons = CONTROL_ButtonState;
++        }
++    }
++#endif
++
+     if (ud.config.MouseBias)
+     {
+         if (klabs(info.mousex) > klabs(info.mousey))
+@@ -5189,6 +5230,15 @@ void P_ProcessInput(int playerNum)
+         pPlayer->inv_amount[GET_SHIELD] = 0;
+     }
+ 
++#ifdef MISTER_HYBRID
++    // Ion Fury takes the damage in its scripts (EVENT_INCURDAMAGE returns -1,
++    // past the rumble in P_IncurDamage()): rumble for the health lost this tick
++    if (FURY && playerNum == myconnectindex && pSprite->extra > 0 && pSprite->extra < pPlayer->last_extra)
++    {
++        int const dmg = pPlayer->last_extra - pSprite->extra;
++        I_AddForceFeedback(dmg << FF_PLAYER_DMG_SCALE, dmg << FF_PLAYER_DMG_SCALE, dmg << FF_PLAYER_TIME_SCALE);
++    }
++#endif
+     pPlayer->last_extra = pSprite->extra;
+     pPlayer->loogcnt    = (pPlayer->loogcnt > 0) ? pPlayer->loogcnt - 1 : 0;
+ 
+diff --git a/source/duke3d/src/premap.cpp b/source/duke3d/src/premap.cpp
+index b76ed4186..35a038505 100644
+--- a/source/duke3d/src/premap.cpp
++++ b/source/duke3d/src/premap.cpp
+@@ -571,6 +571,12 @@ void G_UpdateScreenArea(void)
+ 
+     if ((ud.screen_size = clamp(ud.screen_size, 0, 64)) == 0)
+         renderFlushPerms();
++#ifdef MISTER_HYBRID
++    // Ion Fury draws its own HUD and never wants the engine's shrunken view
++    // (a black strip at the bottom at 200 lines, nothing in it)
++    if (FURY && ud.screen_size > 4)
++        ud.screen_size = 4;
++#endif
+ 
+     int const screenSize    = max(ud.screen_size - 8, 0);
+     int const bottomStatusY = tilesiz[sbartile()].y;
+@@ -603,6 +609,9 @@ void G_UpdateScreenArea(void)
+     }
+ 
+     videoSetViewableArea(v1.x, v1.y, v2.x-1, v2.y-1);
++#ifdef MISTER_HYBRID
++    MiSTer_UpdateConScreen();
++#endif
+ 
+     G_GetCrosshairColor();
+     G_SetCrosshairColor(CrosshairColors.r, CrosshairColors.g, CrosshairColors.b);
+@@ -1902,6 +1911,9 @@ static void G_CheckIfStateless()
+ 
+ int G_EnterLevel(int gameMode)
+ {
++#ifdef MISTER_HYBRID
++    MiSTer_RenderSync();  // the renderer's thread reads the world being replaced
++#endif
+     vote_map = vote_episode = voting = -1;
+ 
+     ud.respawn_monsters  = ud.m_respawn_monsters;
+diff --git a/source/duke3d/src/savegame.cpp b/source/duke3d/src/savegame.cpp
+index a4cded7d1..44fca5a80 100644
+--- a/source/duke3d/src/savegame.cpp
++++ b/source/duke3d/src/savegame.cpp
+@@ -460,6 +460,9 @@ static void sv_viewscreen_cleanup()
+ // XXX: keyboard input 'blocked' after load fail? (at least ESC?)
+ int32_t G_LoadPlayer(savebrief_t & sv)
+ {
++#ifdef MISTER_HYBRID
++    MiSTer_RenderSync();
++#endif
+     if (sv.isExt)
+     {
+         int volume = -1;
+@@ -853,6 +856,9 @@ uint16_t G_CountOldSaves(void)
+ 
+ int32_t G_SavePlayer(savebrief_t & sv, bool isAutoSave)
+ {
++#ifdef MISTER_HYBRID
++    MiSTer_RenderSync();
++#endif
+ #ifdef __ANDROID__
+     G_SavePalette();
+ #endif
+diff --git a/source/duke3d/src/screens.cpp b/source/duke3d/src/screens.cpp
+index 18de47e89..da37221da 100644
+--- a/source/duke3d/src/screens.cpp
++++ b/source/duke3d/src/screens.cpp
+@@ -1189,6 +1189,22 @@ void G_DisplayRest(int32_t smoothratio)
+         }
+     }
+ 
++#ifdef MISTER_HYBRID
++    // Electric Highways has a menu of its own that reads getuserdef[].esc_key (1 while Esc
++    // or the core's Menu button is held): in play the key goes to the game, not to the
++    // engine's menu (the engine's menu, when it is open, still closes on Esc)
++    {
++        extern char misterPickedId[32]; extern int32_t misterEscKey;
++        if (!Bstrcmp(misterPickedId, "EHIGHWAYS") && (g_player[myconnectindex].ps->gm&MODE_MENU) != MODE_MENU)
++        {
++            misterEscKey = KB_KeyPressed(sc_Escape) ? 1 : 0;
++            if (I_EscapeTrigger())
++                I_EscapeTriggerClear();
++        }
++        else
++            misterEscKey = 0;
++    }
++#endif
+     if (I_EscapeTrigger() && ud.overhead_on == 0
+         && ud.show_help == 0
+         && g_player[myconnectindex].ps->newowner == -1)

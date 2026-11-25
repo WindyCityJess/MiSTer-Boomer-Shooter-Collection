@@ -1,0 +1,605 @@
+diff --git jfwhaven/CMakeLists.txt jfwhaven/CMakeLists.txt
+new file mode 100644
+index 0000000..a32e67f
+--- /dev/null
++++ jfwhaven/CMakeLists.txt
+@@ -0,0 +1,84 @@
++# CMake build of JonoF's Witchaven port for the MiSTer hybrid core (the jfSW
++# core), after jfSW_MiSTer's jfsw/CMakeLists.txt: classic software renderer
++# only, SDL2 with the MiSTer drivers, the engine and sound library of
++# ItsDanik's "mister" branches (jfbuild/, jfaudiolib/).
++cmake_minimum_required(VERSION 3.16)
++project(jfwhaven C)
++
++option(MISTER_HYBRID "Build for the MiSTer hybrid core (needs SDL2 with the MiSTer drivers)" ON)
++if(NOT CMAKE_BUILD_TYPE)
++	set(CMAKE_BUILD_TYPE Release)
++endif()
++set(CMAKE_C_STANDARD 99)
++set(CMAKE_C_EXTENSIONS ON)
++
++find_package(SDL2 REQUIRED CONFIG)
++get_target_property(SDL2_INCLUDES SDL2::SDL2-static INTERFACE_INCLUDE_DIRECTORIES)
++
++set(ENGINE jfbuild/src)
++set(AUDIO jfaudiolib/src)
++
++add_executable(jfwhaven
++	${ENGINE}/a-c.c
++	${ENGINE}/asmprot.c
++	${ENGINE}/baselayer.c
++	${ENGINE}/cache1d.c
++	${ENGINE}/compat.c
++	${ENGINE}/crc32.c
++	${ENGINE}/defs.c
++	${ENGINE}/engine.c
++	${ENGINE}/kplib.c
++	${ENGINE}/mmulti.c
++	${ENGINE}/osd.c
++	${ENGINE}/pragmas.c
++	${ENGINE}/scriptfile.c
++	${ENGINE}/textfont.c
++	${ENGINE}/talltextfont.c
++	${ENGINE}/smalltextfont.c
++	${ENGINE}/sdlayer2.c
++	${ENGINE}/startwin_stub.c
++	${ENGINE}/version.c
++
++	${AUDIO}/drivers.c
++	${AUDIO}/fx_man.c
++	${AUDIO}/cd.c
++	${AUDIO}/multivoc.c
++	${AUDIO}/mix.c
++	${AUDIO}/mixst.c
++	${AUDIO}/pitch.c
++	${AUDIO}/music.c
++	${AUDIO}/midi.c
++	${AUDIO}/driver_nosound.c
++	${AUDIO}/driver_sdl.c
++	${AUDIO}/driver_misterfm.c
++	${AUDIO}/gmtimbre.c
++	${AUDIO}/asssys.c
++
++	libsmacker/smacker.c
++
++	src/b5compat.c
++	src/config.c
++	src/whani.c
++	src/whaven.c
++	src/whfx.c
++	src/whinp.c
++	src/whmenu.c
++	src/whnet.c
++	src/whobj.c
++	src/whplr.c
++	src/whsmk.c
++	src/whsndmod.c
++	src/whtag.c
++	src/datascan.c
++	src/version.c
++	src/mister_port.c
++	src/mister_crash.c
++)
++
++target_include_directories(jfwhaven PRIVATE
++	src jfbuild/include jfbuild/src jfaudiolib/include jfaudiolib/src libsmacker
++	${SDL2_INCLUDES})
++target_compile_definitions(jfwhaven PRIVATE
++	MISTER_HYBRID=1 RENDERTYPESDL=1 HAVE_SDL=2 _GNU_SOURCE)
++target_compile_options(jfwhaven PRIVATE -fno-strict-aliasing -w)
++target_link_libraries(jfwhaven PRIVATE SDL2::SDL2-static m)
+diff --git jfwhaven/src/icorp.h jfwhaven/src/icorp.h
+index 36ad308..63a1c8d 100644
+--- jfwhaven/src/icorp.h
++++ jfwhaven/src/icorp.h
+@@ -190,7 +190,7 @@ extern int  delaycnt,
+ extern int synctics;
+ extern int globhiz, globloz, globhihit, globlohit;
+ extern char option[NUMOPTIONS];
+-extern int keys[NUMKEYS], mousekeys[2], joykeys[4];
++extern int keys[NUMKEYS], mousekeys[2], joykeys[];
+ extern int mouselookmode, mouselook, mousxspeed, mousyspeed;
+ 
+ extern int svgascale, svgaxoff, svgastat, svgaoverstat;
+diff --git jfwhaven/src/mister_crash.c jfwhaven/src/mister_crash.c
+new file mode 100644
+index 0000000..f0c1a79
+--- /dev/null
++++ jfwhaven/src/mister_crash.c
+@@ -0,0 +1,55 @@
++// A crash reports itself to the log (the MiSTer writes no core file; the launcher only
++// shows the exit code): the signal, the faulting pc/lr/sp and address from the signal
++// context (backtrace() stops at the signal frame on ARM) and the raw backtrace, to
++// symbolize with addr2line -e <unstripped build> -f -C -i (non-PIE builds: the
++// addresses are the binary's). Installed by a constructor: no call needed. For the
++// jfbuild ports (Witchaven, Witchaven II, TekWar, Corridor 8, Skilander), 2026-11-19.
++#include <signal.h>
++#include <string.h>
++#include <ucontext.h>
++#include <unistd.h>
++#include <execinfo.h>
++
++static void mister_crash_hex(char *p, unsigned long v)
++{
++    static const char hex[] = "0123456789abcdef";
++    int i;
++    for (i = 7; i >= 0; i--) { p[i] = hex[v & 15]; v >>= 4; }
++}
++
++static void mister_crash_handler(int sig, siginfo_t *info, void *ctx)
++{
++    const ucontext_t *uc = (const ucontext_t *)ctx;
++    char line[] = "mister crash: SIG???? pc 0x........ lr 0x........ sp 0x........ addr 0x........\n";
++    const char *name = sig == SIGSEGV ? "SEGV" : sig == SIGFPE ? "FPE " : sig == SIGBUS ? "BUS " : sig == SIGILL ? "ILL " : sig == SIGABRT ? "ABRT" : "??  ";
++    void *frames[32];
++    int n, i;
++    memcpy(line + 17, name, 4);
++#if defined(__arm__)
++    mister_crash_hex(line + 27, uc->uc_mcontext.arm_pc);
++    mister_crash_hex(line + 41, uc->uc_mcontext.arm_lr);
++    mister_crash_hex(line + 55, uc->uc_mcontext.arm_sp);
++#else
++    (void)uc;
++#endif
++    mister_crash_hex(line + 71, (unsigned long)info->si_addr);
++    if (write(2, line, sizeof(line) - 1) < 0) { }
++    n = backtrace(frames, 32);
++    for (i = 0; i < n; i++) {
++        char f[] = "  frame 0x........\n";
++        mister_crash_hex(f + 10, (unsigned long)frames[i]);
++        if (write(2, f, sizeof(f) - 1) < 0) { }
++    }
++    signal(sig, SIG_DFL);
++    raise(sig);
++}
++
++__attribute__((constructor)) static void mister_crash_install(void)
++{
++    struct sigaction sa;
++    int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT }, i;
++    memset(&sa, 0, sizeof sa);
++    sa.sa_sigaction = mister_crash_handler;
++    sa.sa_flags = SA_SIGINFO;
++    for (i = 0; i < 5; i++) sigaction(sigs[i], &sa, NULL);
++}
+diff --git jfwhaven/src/mister_port.c jfwhaven/src/mister_port.c
+new file mode 100644
+index 0000000..72c64cf
+--- /dev/null
++++ jfwhaven/src/mister_port.c
+@@ -0,0 +1,101 @@
++// MiSTer hybrid core support, see mister_port.h. After jfSW_MiSTer's
++// jfsw/src/mister_port.c (ItsDanik), cut down to one game without GRP files:
++// Witchaven's data are loose files in the game's folder.
++
++#include "mister_port.h"
++
++#include <mister_hybrid.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++
++#define EXIT_TO_MENU 0
++#define EXIT_RESTART 42 // danik_hybrid_launch.sh starts the game again
++#define EXIT_RELOADED 43 // the same, after the core has settled
++
++static const char *const TITLE = "jfSW";
++
++// The engine of the MiSTer branch has no voxels; the game still refers to this
++int nextvoxid = 0;
++
++// Resolution: the video mode of the core (OSD status bits 24..25). One the
++// core does not have is the one of 200 lines; 320x200 without a core.
++static int ScreenMode(void)
++{
++    static const int option[4] = { MH_MODE_320x200, MH_MODE_640x200, MH_MODE_320x240, MH_MODE_640x240 };
++    int mode;
++
++    if (!MH_IsOpen())
++        return MH_MODE_320x200;
++    mode = option[MH_OSD_GAME_BITS(MH_OSDStatus(), 24, 2)];
++    if (!MH_ModeAvailable(mode))
++        mode = MH_ModeWidth(mode) == 640 ? MH_MODE_640x200 : MH_MODE_320x200;
++    return mode;
++}
++
++int MiSTer_ScreenWidth(void)
++{
++    return MH_ModeWidth(ScreenMode());
++}
++
++int MiSTer_ScreenHeight(void)
++{
++    return MH_ModeHeight(ScreenMode());
++}
++
++// The player came through the list: quitting a game goes back to it
++static int PickedFromList = 0;
++
++void MiSTer_ShowError(const char *message)
++{
++    if (MH_Open())
++        MH_UI_Message(TITLE, message, MH_UI_WAIT | MH_UI_ERROR);
++}
++
++void MiSTer_Loading(void)
++{
++    MH_Open();
++}
++
++// The game of the menu entry (set name jfSW_WHAVEN): known by the files of
++// the game's folder the port reads
++static const char *const GameFiles[] = { "TILES000.ART", "PALETTE.DAT", "LOOKUP.DAT", "LEVEL1.MAP", NULL };
++#define NO_GAME "Witchaven was not found. Copy everything in the game's folder (the one with TILES000.ART, the LEVEL*.MAP files, JOESND and SONGS) to %s/."
++
++void MiSTer_PickGame(void)
++{
++    mh_game games[1];
++    int listed = 0, pick;
++
++    games[0].id = "WHAVEN";
++    games[0].name = "Witchaven";
++    games[0].files = GameFiles;
++    games[0].shareware_of = NULL;
++    games[0].missing = NO_GAME;
++    pick = MH_PickGame(games, 1, NULL, NO_GAME, &listed);
++    if (pick < 0)
++        exit(0);
++    PickedFromList = listed;
++}
++
++// Runs after everything else of exit(), whichever of the game's ways out was
++// taken
++static void ExitWithCode(void)
++{
++    _exit(MiSTer_ExitCode());
++}
++
++void MiSTer_Init(void)
++{
++    atexit(ExitWithCode);
++}
++
++int MiSTer_ExitCode(void)
++{
++    if (MH_CoreReloaded())
++        return EXIT_RELOADED;
++    if (PickedFromList && MH_Open())
++        return EXIT_RESTART;
++    return EXIT_TO_MENU;
++}
+diff --git jfwhaven/src/mister_port.h jfwhaven/src/mister_port.h
+new file mode 100644
+index 0000000..b048bdf
+--- /dev/null
++++ jfwhaven/src/mister_port.h
+@@ -0,0 +1,27 @@
++#ifndef MISTER_PORT_H
++#define MISTER_PORT_H
++
++// MiSTer hybrid core (the jfSW core): the game runs on the ARM, the FPGA
++// core shows the picture at 15kHz and provides audio and input. SDL's
++// "mister" drivers (hybrid/sdl2) and the engine's sdlayer2.c (video, the
++// clock, the joystick) do most of the work; this is what is specific to the
++// game. Everything is a no-op without the core.
++
++// OSD options (CONF_STR of core/jfSW.sv): Resolution, 320 or 640 wide, 200 or
++// 240 lines
++int MiSTer_ScreenWidth(void);
++int MiSTer_ScreenHeight(void);
++// In app_main(), before the engine is started
++void MiSTer_Init(void);
++// The core opened before the game's files are looked for
++void MiSTer_Loading(void);
++// The game's data check and logo (MH_PickGame()): quits after a message on
++// the core's screen when the files are not there
++void MiSTer_PickGame(void);
++// Problems the player can fix: on the core's purple screen until the player
++// leaves the core
++void MiSTer_ShowError(const char *message);
++// Exit code of the process after the player quit
++int MiSTer_ExitCode(void);
++
++#endif
+diff --git jfwhaven/src/version.c jfwhaven/src/version.c
+new file mode 100644
+index 0000000..925c437
+--- /dev/null
++++ jfwhaven/src/version.c
+@@ -0,0 +1,3 @@
++const char *game_version = "(not set)";
++const char *game_date = __DATE__;
++const char *game_time = __TIME__;
+diff --git jfwhaven/src/whaven.c jfwhaven/src/whaven.c
+index 9c56090..56ddf2d 100644
+--- jfwhaven/src/whaven.c
++++ jfwhaven/src/whaven.c
+@@ -23,6 +23,9 @@ int followx, followy;
+ int ratcnt=0;
+ 
+ int gameactivated=0;
++#ifdef MISTER_HYBRID
++void mistercheats(int playing); // whinp.c: the core's OSD Cheats page
++#endif
+ int escapetomenu=0;
+ 
+ int selectedgun;
+@@ -416,7 +419,13 @@ void setup3dscreen(void) {
+ 
+     if (setgamemode(fullscreen, xdimgame, ydimgame, bppgame))
+         crashgame("Could not set video mode");
++#ifdef MISTER_HYBRID
++    // MiSTer: every mode is a 320x200 screen to the game's 2D art (the
++    // engine draws a column of it as xdim/320 pixels, the core shows 4:3)
++    svga=0;
++#else
+     svga=!(xdim == 320 && ydim == 200) && !(xdim == 640 && ydim == 400);
++#endif
+ 
+     if(svga) {
+         svgascale = scale(65536L, ydim, 480);
+@@ -1193,6 +1202,14 @@ void drawscreen(struct player *plr, int dasmoothratio) {
+ # define HAVE_STARTWIN
+ #endif
+ 
++#ifdef MISTER_HYBRID
++#include "mister_port.h"
++#endif
++
++#ifdef MISTER_HYBRID
++#include "mister_port.h"
++#endif
++
+ int app_main(int argc,const char * const argv[]) {
+ 
+     struct player *plr;
+@@ -1233,8 +1250,15 @@ int app_main(int argc,const char * const argv[]) {
+     // creating a 'user_profiles_disabled' file in the current working
+     // directory where the game was launched makes the installation
+     // "portable" by writing into the working directory
++#ifdef MISTER_HYBRID
++    // MiSTer: the game data, the settings and the saved games are all in
++    // the folder the launcher starts the game in
++    if (1) {
++        char cwd[BMAX_PATH+1];
++#else
+     if (access("user_profiles_disabled", F_OK) == 0) {
+         char cwd[BMAX_PATH+1];
++#endif
+         if (getcwd(cwd, sizeof(cwd))) {
+             addsearchpath(cwd);
+         }
+@@ -1265,7 +1289,15 @@ int app_main(int argc,const char * const argv[]) {
+         }
+     }
+ 
++#ifdef MISTER_HYBRID
++    MiSTer_Init(); // the launcher keeps what the game prints
++#else
++#ifdef MISTER_HYBRID
++    MiSTer_Init(); // the launcher keeps what the game prints
++#else
+     buildsetlogfile("whaven.log");
++#endif
++#endif
+ 
+     wm_setapptitle("JFWitchaven");
+     buildprintf("\nJFWitchaven\n"
+@@ -1292,6 +1324,15 @@ int app_main(int argc,const char * const argv[]) {
+ 
+     memcpy(keys,defaultkeys,sizeof(keys));
+     loadsetup("whaven.ini");
++#ifdef MISTER_HYBRID
++    // MiSTer: the screen of the core, and its data check with the logo
++    fullscreen = 0;
++    xdimgame = MiSTer_ScreenWidth();
++    ydimgame = MiSTer_ScreenHeight();
++    bppgame = 8;
++    MiSTer_Loading();
++    MiSTer_PickGame();
++#endif
+ 
+ #ifdef HAVE_STARTWIN
+     {
+@@ -1342,6 +1383,9 @@ int app_main(int argc,const char * const argv[]) {
+ 
+ 
+     initinput();
++#ifdef MISTER_HYBRID
++    option[3] |= 2; // MiSTer: the pad is always on
++#endif
+     if (option[3]&1) {                                        // Les 07/27/95
+         initmouse();
+     }                                                            // Les 07/27/95
+@@ -1399,7 +1443,9 @@ int app_main(int argc,const char * const argv[]) {
+     setup3dscreen();
+     SND_Startup();
+ 
+-    smkplayseq("intro");
++    // MISTER_HYBRID_NOINTRO=1 (the set's eduke32_env.sh): no intro video
++    if (!(getenv("MISTER_HYBRID_NOINTRO") && atoi(getenv("MISTER_HYBRID_NOINTRO"))))
++        smkplayseq("intro");
+     setbrightness(brightness, palette, 0);
+ 
+     SND_MenuMusic(MENUSONG);
+@@ -1490,6 +1536,9 @@ void playloop(void) {
+     while (!exit) {
+         handleevents();
+         OSD_DispatchQueued();
++#ifdef MISTER_HYBRID
++        mistercheats(gameactivated == 1 && escapetomenu == 0);
++#endif
+ 
+         if(gameactivated == 0 || escapetomenu == 1) {
+             exit=menuscreen(plr);
+diff --git jfwhaven/src/whinp.c jfwhaven/src/whinp.c
+index 32a0605..98a58e5 100644
+--- jfwhaven/src/whinp.c
++++ jfwhaven/src/whinp.c
+@@ -39,6 +39,9 @@ int nettypemode=0;
+ extern char displaybuf[];
+ extern char tempbuf[];
+ extern int  displaytime;
++#ifdef MISTER_HYBRID
++extern int misternoclip; // below: the OSD's No Clipping
++#endif
+ extern int  spiked;
+ 
+ int mousecalibrate=0;
+@@ -69,7 +72,12 @@ int testpaleffects=0;
+ 
+ char oldjoyb,
+ 	 oldbstatus,
++#ifdef MISTER_HYBRID
++	 // MiSTer: the core's eight buttons, joyb bits 2..9 (R B A L Y X Select Start)
++	 butbit[]={0x4,0x8,0x10,0x20,0x40,0x80,0x100,0x200};
++#else
+ 	 butbit[]={0x1,0x2,0x4,0x8,0x10,0x20,0x40,0x80};
++#endif
+ 
+ short jcalibration=0,
+ 	 jctrx,
+@@ -80,7 +88,13 @@ short jcalibration=0,
+ 	 joyx,joyy,
+ 	 jstickenabled=0,
+ 	 jturnspeed=16;
+-int joykeys[4]={KEYFIRE,KEYUSE,KEYUSEP,KEYSTRAFE};
++#ifdef MISTER_HYBRID
++#define NUMJOYKEYS 8
++int joykeys[NUMJOYKEYS]={KEYFIRE,KEYJUMP,KEYUSE,KEYRUN,KEYCAST,KEYUSEP,KEYMAP,-1};
++#else
++#define NUMJOYKEYS 4
++int joykeys[NUMJOYKEYS]={KEYFIRE,KEYUSE,KEYUSEP,KEYSTRAFE};
++#endif
+ 
+ extern int wet;
+ extern char foggy;
+@@ -246,7 +260,8 @@ getinput(void)
+ 		jangvel = 127*(jangvel-ksgn(jangvel)*deadzone)/(32767-deadzone);
+ 		jhorizvel = (YDIM/8)*(jhorizvel-ksgn(jhorizvel)*deadzone)/(32767-deadzone);
+ 
+-		for (i=0 ; i < 4 ; i++) {
++		for (i=0 ; i < NUMJOYKEYS ; i++) {
++			if (joykeys[i] < 0) continue;                // a button without an action
+ 			if (((joyb&butbit[i]) == butbit[i])          // button is down
+ 					&& ((oldjoyb&butbit[i]) != butbit[i])) {
+ 				keystatus[keys[joykeys[i]]]=1;
+@@ -754,6 +769,16 @@ syncprocessinput(short snum) {
+ 
+ 		oldposx=plr->x; oldposy=plr->y;
+ 
++#ifdef MISTER_HYBRID
++		if (misternoclip) { // the OSD's No Clipping: through the walls
++			__typeof__(plr->sector) ns = plr->sector;
++			plr->x += xvect >> 14;
++			plr->y += yvect >> 14;
++			updatesector(plr->x, plr->y, &ns);
++			if (ns >= 0) plr->sector = ns;
++		}
++		else
++#endif
+ 		clipmove(&plr->x,&plr->y,&plr->z,&plr->sector,xvect,yvect,128L,4<<8,4<<8,CLIPMASK0);
+ 
+ 		if (plr->sector!=plr->lastsndsector) {
+@@ -1198,3 +1223,47 @@ void dosoundthing(void) {
+ 		}
+ 
+ }
++
++#ifdef MISTER_HYBRID
++// The core's OSD Cheats page, once a frame while a level plays (whaven.c).
++// God Mode: healthpic() (whplr.c) ignores a hit while mistergod is on.
++int mistergod, misternoclip;
++extern int horizvel, justteleported;
++void mistercheats(int playing)
++{
++	static int lastgod = -1, lastclip = -1;
++	int god, clip;
++	int triggers = mistercheatbits(&god, &clip);
++	struct player *plr = &player[pyrn];
++
++	if (!playing) {
++		lastgod = lastclip = -1;
++		return;
++	}
++	if (lastgod >= 0 && god != lastgod) { strcpy(displaybuf, god ? "GOD MODE ON" : "GOD MODE OFF"); displaytime = 360; }
++	lastgod = mistergod = god;
++	if (god && plr->health < plr->maxhealth) healthpic(plr->maxhealth - plr->health);
++	if (lastclip >= 0 && clip != lastclip) { strcpy(displaybuf, clip ? "NO CLIPPING ON" : "NO CLIPPING OFF"); displaytime = 360; }
++	lastclip = misternoclip = clip;
++	if (triggers & 1) { // Give All: the game's weapon, potion and spell cheats
++		strcpy(displaybuf, "SCOOTER"); checkcheat();
++		strcpy(displaybuf, "MOMMY"); checkcheat();
++		strcpy(displaybuf, "WANGO"); checkcheat();
++		strcpy(displaybuf, "GIVE ALL"); displaytime = 360;
++	}
++	if (triggers & 2) { // Next Level: as the level's exit
++		if (mapon < numlevels) {
++			justteleported = 1;
++			mapon++;
++			vel = 0; angvel = 0; svel = 0; horizvel = 0;
++			playsound_loc(S_CHAINDOOR1, plr->x, plr->y);
++			loadnewlevel(mapon);
++			warpfxsprite(plr->spritenum);
++			plr->treasure[14] = plr->treasure[15] = plr->treasure[16] = plr->treasure[17] = 0;
++			plr->treasure[4] = plr->treasure[5] = 0;
++			SND_CheckLoops();
++		}
++		else { strcpy(displaybuf, "LAST LEVEL"); displaytime = 360; }
++	}
++}
++#endif
+diff --git jfwhaven/src/whmenu.c jfwhaven/src/whmenu.c
+index 369cda3..ef5d9bc 100644
+--- jfwhaven/src/whmenu.c
++++ jfwhaven/src/whmenu.c
+@@ -285,8 +285,8 @@ int menuscreen(struct player *plr) {
+             redpicnum=NEWGAMEGREEN+select;
+             menuwritesprite(redpic[select].x,redpic[select].y,redpicnum,0,0,0);
+         }
+-        printext256(xdim-(svgaxoff>>16)-8*sizeof(settingsstr)-18+2,ydim-18+2,2,-1,settingsstr,2);
+-        printext256(xdim-(svgaxoff>>16)-8*sizeof(settingsstr)-18,ydim-18,29,-1,settingsstr,2);
++        printext256(xdim-(svgaxoff>>16)-((xdim == 640 && ydim <= 240) ? 16 : 8)*(int)(sizeof(settingsstr)-1)-18+2,ydim-18+2,2,-1,settingsstr,2);
++        printext256(xdim-(svgaxoff>>16)-((xdim == 640 && ydim <= 240) ? 16 : 8)*(int)(sizeof(settingsstr)-1)-18,ydim-18,29,-1,settingsstr,2);
+ 
+         nextpage();
+ 
+diff --git jfwhaven/src/whplr.c jfwhaven/src/whplr.c
+index c6a75c2..065e63f 100644
+--- jfwhaven/src/whplr.c
++++ jfwhaven/src/whplr.c
+@@ -44,6 +44,9 @@ extern short oldmousestatus;
+ 
+ extern char tempbuf[];
+ extern char displaybuf[];
++#ifdef MISTER_HYBRID
++extern int mistergod; // whinp.c: the OSD's God Mode
++#endif
+ extern char scorebuf[];
+ extern char healthbuf[];
+ extern char armorbuf[];
+@@ -2628,6 +2631,9 @@ void swingdapunch(int daweapon) {
+ }
+ 
+ void shootgun ( struct player *plr, short daang, char guntype ) {
++#ifdef MISTER_HYBRID
++    misterrumble(0, 150, 110); // MiSTer: the weapon
++#endif
+ 
+ 	short hitsect, hitwall, hitsprite, daang2, k;
+ 	int i, j, daz2, hitx, hity, hitz;
+@@ -3831,6 +3837,13 @@ void healthpic(int hp) {
+ 	struct player *plr;
+ 
+ 	plr=&player[pyrn];
++#ifdef MISTER_HYBRID
++    if (hp < 0) { // MiSTer: hit; harder for a bigger one
++        int strong = 90 - hp * 5;
++        misterrumble(strong > 255 ? 255 : strong, 60, 220);
++    }
++    if (hp < 0 && mistergod) hp = 0; // the OSD's God Mode: no harm done
++#endif
+ 	plr->health+=hp;
+ 
+ 	if(plr->health < 0)

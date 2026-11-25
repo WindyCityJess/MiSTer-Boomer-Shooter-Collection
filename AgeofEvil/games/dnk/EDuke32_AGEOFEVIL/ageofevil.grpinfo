@@ -1,0 +1,9 @@
+grpinfo
+{
+    name "Age of Evil"
+    scriptname "GAME.CON"
+    size 19739357
+    crc 0xE1F82069
+    flags GAMEFLAG_DUKE
+    dependency 0
+}
