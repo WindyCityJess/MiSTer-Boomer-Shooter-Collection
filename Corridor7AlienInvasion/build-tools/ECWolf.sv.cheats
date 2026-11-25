@@ -1,0 +1,17 @@
+// Proposed lines for the ECWolf core's CONF_STR (core/ECWolf.sv of ItsDanik/ECWolf_MiSTer), after
+//   "P2T[57],Next Level;",
+// so that Dune II's opendune.ini switches become OSD Cheats entries (Jess, 2026-11-25: "Create or Use the Built In
+// MiSTer FPGA OSD Core Cheat menu to set the .ini options"). The game side reads these bits already
+// (DUNE2\build-tools\patch_opendune_cheats.py: bit 36 = debug_game at run time, bit 37 = the fog lifted); with the
+// core as it is the bits are always 0 and the entries do not exist. Adding them needs a Quartus build of the .rbf.
+// Bits 36 and 37 are free in the ECWolf core's status word (its game options use 24..35, the framework's lines are
+// higher). The Wolfenstein games ignore them.
+	"P2O[36],Control Enemy Units (Dune II),Off,On;",
+	"P2O[37],No Fog (Dune II),Off,On;",
+// Not proposed: debug_skip_dialogs (start-up only) and dune2_enhanced (not safe to flip during a mission); both stay
+// opendune.ini settings.
+//
+// Likewise the jfSW core (core/jfSW.sv): Rise of the Triad has no no-clip cheat, so its "No Clipping" entry is the fly
+// powerup (patch_rottcheats.py / patch_taradino_mister.py). The label can only change in the core:
+//   "P2O[34],No Clipping (Fly in Rise of the Triad),Off,On;"
+// or a per-game line with a hide mask, as the NBloodD core does for Blood / PowerSlave.

@@ -1,0 +1,1 @@
+The set keeps a valid silent blank.voc (build-tools/patch_con.py notes): the original 34-byte file is a VOC header with no audio block and crashed the mixer (SIGFPE) at startup.
