@@ -167,6 +167,7 @@ OVERRIDES = {  # (list key, title) -> (status, note[, SS1 title])  -- checked by
     ("C64", "Last Ninja 2: Back with a Vengeance"): ("Have", ""),
     ("C64", "Archon: The Light and the Dark"): ("Have", ""),
     ("C64", "Ultima III: Exodus"): ("Have", ""),
+    ("C64", "Zak McKracken and the Alien Mindbenders"): ("Have", "", "zak_mckracken_s1[activision_1988](manual)(!)"),
     ("C64", "Wizard of Wor"): ("Missing", "", ""),
     ("Amiga", "Sensible World of Soccer"): ("Have", "SS1 has the 96/97 edition"),
     ("Amiga", "Monkey Island 2: LeChuck's Revenge"): ("Have", ""),
