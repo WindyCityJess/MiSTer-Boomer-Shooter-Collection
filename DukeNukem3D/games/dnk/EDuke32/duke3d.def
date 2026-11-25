@@ -1,0 +1,4 @@
+// Duke Nukem 3D on the MiSTer: the DEF entry point for the base EDuke32 set (2026-11-20).
+// A loose file here wins over the duke3d.def/dukegdx.def copies inside the autoload archives
+// (dukexxx.zip, gdxskyboxes.zip and wtuncensor.zip all ship one), so the include is explicit.
+include dukexxx.def

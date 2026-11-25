@@ -1,0 +1,34 @@
+Game data in /media/fat/games/dnk/EDuke32_FURY
+ runtime  src| 
+ 0.0810s INFO| Using directory /media/fat/games/dnk/EDuke32_FURY/
+mister: EDuke32 core found (host version 18), helper threads on CPU1
+ 0.1318s INFO| Ion Fury r10680[mister]-32107c3fb
+ 0.1319s INFO| Built Nov 24 2026 22:43:34, GCC 14.4.0, 32-bit
+ 0.1324s INFO| Application parameters: -usecwd -nosetup
+ 0.1931s INFO| Initializing SDL 2.32.10 (SDL-release-2.32.10-0-g5d2495703)
+ 0.2937s INFO| Using 'mister' video driver.
+ 0.2940s INFO| Searching for game data...
+ 0.3619s INFO| Using fury.grp as main data file.
+mister: message: Checking Game Data...
+
+ 3.1355s INFO| mister: ART tiles in the GRP are read on demand (MISTER_HYBRID_ARTPRELOAD=0)
+ 3.1794s INFO| Initialized 224.0M cache
+ 3.1920s INFO| Loading ashock.def
+mister: menu buttons of 045e:028e (no mapping): OK 0x130, Back 0x131
+mister: message: Checking Game Data...
+Game Data OK
+
+mister: the logo of FURY
+ 4.2470s INFO| mister: voxels are off in settings.cfg: the voxel models are not loaded
+ 4.3519s INFO| Definitions file 'ashock.def' loaded in 1160 ms.
+mister: message: Loading Ion Fury...
+
+ 8.4703s INFO| Initializing console...
+ 8.4807s INFO| Loading clip map _clipshape0.map
+ 8.4891s INFO| Loaded clip map.
+ 8.4893s INFO| Executing settings.cfg
+ 8.4902s INFO| Executing autoexec.cfg
+ 9.3531s INFO| mister: the screen is 640x240, the scripts see 320x240 with the view at x 0..319, y 0..239
+157.6680s INFO| Wrote fury.cfg
+157.7238s INFO| Wrote settings.cfg
+157.8411s INFO| File lookup cache: 4828 lookups, 115 answered "not on disk" and 11 "found" from the cache (2%), 15 flushes.
