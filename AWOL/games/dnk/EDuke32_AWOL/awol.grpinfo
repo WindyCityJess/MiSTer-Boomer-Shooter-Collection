@@ -1,0 +1,10 @@
+grpinfo
+{
+    name "A.W.O.L. v1.3"
+    scriptname "awol.con"
+    defname "awol.def"
+    size 244458025
+    crc 0xDA99945F
+    flags 2177
+    dependency 0
+}

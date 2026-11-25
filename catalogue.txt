@@ -1,0 +1,71 @@
+# <Engine>|<Game>|<title>. Made by launcher/distribution.py of Hybrid_MiSTer.
+# The games of the ports in the database, for the launcher's screen:
+ChocolateQuake|HIPNOTIC|Quake - Scourge of Armagon
+ChocolateQuake|QUAKE|Quake
+ChocolateQuake|ROGUE|Quake - Dissolution of Eternity
+CrispyDoom|doom2|Doom II
+CrispyDoom|doom|Doom
+CrispyDoom|heretic|Heretic
+CrispyDoom|hexdd|Hexen - Deathkings
+CrispyDoom|hexen|Hexen
+CrispyDoom|master|Doom II - Master Levels
+CrispyDoom|nerve|Doom II - No Rest for the Living
+CrispyDoom|plutonia|Final Doom - Plutonia Experiment
+CrispyDoom|sigil2|Doom - SIGIL II
+CrispyDoom|sigil|Doom - SIGIL
+CrispyDoom|strife|Strife
+CrispyDoom|tnt|Final Doom - TNT Evilution
+DXXRebirth|d1|Descent
+DXXRebirth|d2|Descent II
+Dethrace|CARMA|Carmageddon
+Dethrace|SPLAT|Carmageddon: Splat Pack
+ECWolf|CORR7|Corridor 7: Alien Invasion
+ECWolf|SD2|SoD: Return to Danger
+ECWolf|SD3|SoD: Ultimate Challenge
+ECWolf|SOD|Spear of Destiny
+ECWolf|WL|Wolfenstein 3D
+EDuke32|AGEOFEVIL|Age of Evil
+EDuke32|AWOL|A.W.O.L.
+EDuke32|BORGNUKEM|Borg Nukem
+EDuke32|DC|DN3D: Duke It Out in D.C.
+EDuke32|DN3D|Duke Nukem 3D
+EDuke32|DUKEPLUS|DN3D: DukePlus
+EDuke32|DZ2|DN3D: Duke!ZONE II
+EDuke32|EHIGHWAYS|Electric Highways
+EDuke32|FURY|Ion Fury
+EDuke32|LIQUIDATOR|Liquidator
+EDuke32|NAM|NAM
+EDuke32|NW|DN3D: Nuclear Winter
+EDuke32|PAINTBRAWL|Extreme Paintbrawl
+EDuke32|PLATOONL|WWII GI: Platoon Leader
+EDuke32|PLUNDER|Plunder and Pillage
+EDuke32|PP|DN3D: Penthouse Paradise
+EDuke32|VACA|DN3D: Life's a Beach
+EDuke32|WW2GI|WWII GI
+EDuke32|ZOMBIECRISIS|Zombie Crisis
+MIDIPlayer|MIDIPlayer|MIDI Player
+NBloodD|BLOOD|Blood
+NBloodD|CP|Blood: Cryptic Passage
+NBloodD|EX|PowerSlave (Exhumed)
+NBloodD|RRRA|Redneck Rampage: Rides Again
+NBloodD|RR|Redneck Rampage
+OpenMotoRacer|MotoRacer|Moto Racer
+OpenScreamer|S1|Screamer
+OpenScreamer|S2|Screamer 2
+ReNFS|SE|Need for Speed SE
+ScummVM|ScummVM|ScummVM
+TheForceEngine|DF|Dark Forces
+Xash3D|BS|HL: Blue Shift
+Xash3D|HL|Half-Life
+Xash3D|OF|HL: Opposing Force
+YQuake2|GZ|Q2: Ground Zero
+YQuake2|Q2|Quake II
+YQuake2|RK|Q2: The Reckoning
+jfSW|CORR8|Corridor 8: Galactic Wars
+jfSW|SKILANDER|Skilander
+jfSW|SW|Shadow Warrior
+jfSW|TD|SW: Twin Dragon
+jfSW|TEKWAR|TekWar
+jfSW|WHAVEN2|Witchaven II
+jfSW|WHAVEN|Witchaven
+jfSW|WT|SW: Wanton Destruction

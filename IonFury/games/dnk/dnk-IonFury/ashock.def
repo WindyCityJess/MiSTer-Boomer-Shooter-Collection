@@ -1,0 +1,8 @@
+// MiSTer: overrides ashock.def inside fury.grp (loose files are found first).
+// The original sets cachesize 262144 (256 MB). The MiSTer has 491 MB and no
+// swap; the game's other data takes ~90 MB with the MiSTer build (ART tiles
+// are read on demand instead of being held LZ4-compressed in memory), so
+// 224 MB leaves ~100 MB free. Everything else is unchanged.
+cachesize 229376
+include content.def
+include keyconfig.def

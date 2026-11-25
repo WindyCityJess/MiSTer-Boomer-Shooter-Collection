@@ -1,0 +1,25 @@
+Default all core options to these, allow them to be changed and saved in the Mister OSD
+HDMI Only: No
+Aspect Ratio: Full Screen
+Scan Doubler FX: HQ2x
+Resolution: 640x200
+L. Stick Sensitivity: 50
+R. Stick Sensitivity: 50
+Aspect Ration: Stretched
+FOV: Maximum
+Upscaling: 2X
+Weighted Aiming: Maximum
+View Centering: Maximum
+Aim Assist: On
+
+Make each core's in game menu include options for game controller setup with the following options:
+These should be similar to Age of Evil
+Use Controller: Default Yes
+Horizontal Sensitivity: Default 5.00
+Vertical Sensitivity: Default 5.00
+Inverted Aiming: Default No
+Button Assignment submenu for remapping controller buttons
+Advanced Submenu under Game Controller: Weighted Aiming: Maximum, View Centering: Maximum, Aim Assist: On
+Edit Analog Inputs Submenu under Advanced Submenu: Configurable changes for inputs include - Left Stick X, Left Stick Y, Right Stick X, Right Stick Y, L2, R2
+
+Workday accounts for CrowdStrike, iRhythm, Palo Alto Networks and Travere. Creating accounts is yours to do. Should I open them in Chrome, ready at Create Account?
