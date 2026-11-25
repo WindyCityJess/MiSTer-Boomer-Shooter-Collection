@@ -681,3 +681,9 @@ The per-set zips in the staging folders predate tonight's work and need re-packa
   Corridor7AlienInvasion/build-tools/ECWolf.sv.cheats). Dune II: bits 36/37 read (debug_game live, g_mh_nofog in map.c/viewport.c; installed
   edff456b) but the ECWolf core has no such entries -> inert until a Quartus core build. Lesson: a block-wrapping edit (`{ extern ...; if (...) {`)
   broke map.c; declare file-scope externs after an include instead.
+- 2026-11-25 14:00 "Check everything in to github": Desktop\EDUKE32 is now a git repo -> https://github.com/WindyCityJess/mister-hybrid-ports
+  (PRIVATE; .gitignore whitelist: notes, *.py/*.sh/*.ps1/*.md/*.xlsx/*.mgl, build-tools/, MISTER_README.txt, the sets' launchers/switches/
+  configs; game data, binaries, archives excluded; core.autocrlf false + .gitattributes `* -text` so the .sh files stay LF). Engine trees on
+  `mister-build` branches of the forks: WindyCityJess/rottexpr (new fork), WindyCityJess/taradino (branch next to the other session's PR
+  branches), WindyCityJess/OpenDUNE (new fork), WindyCityJess/EC7Wolf (main pushed to mister-build too), WindyCityJess/cannonball (new fork;
+  orphan branch = the djyt snapshot + patches, no ROMs). Push script: scratchpad push_trees.sh pattern (token on stdin, GIT_ASKPASS in $HOME).
