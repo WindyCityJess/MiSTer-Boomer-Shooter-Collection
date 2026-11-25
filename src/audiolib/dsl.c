@@ -84,8 +84,14 @@ void DSL_Shutdown( void )
 	DSL_StopPlayback();
 }
 
+void MisterFMDrv_Advance(int frames, int rate);   /* MiSTer: jfaudiolib's MIDI driver runs on the audio clock */
 static void mixer_callback(int chan, void *stream, int len, void *udata)
 {
+	{
+		static int fs = 0, rate = 0;
+		if (!fs) { int f, c; Uint16 fmt; if (Mix_QuerySpec(&f, &fmt, &c)) { fs = c * ((fmt & 0xff) / 8); rate = f; } }
+		if (fs) MisterFMDrv_Advance(len / fs, rate);
+	}
 	Uint8 *stptr;
 	Uint8 *fxptr;
 	int copysize;

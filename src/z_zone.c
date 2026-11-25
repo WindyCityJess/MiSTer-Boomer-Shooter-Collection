@@ -694,7 +694,7 @@ void Z_ChangeTag (void *ptr, int tag)
 
 int Z_AvailHeap ( void )
 {
-    return MAXMEMORYSIZE;
+    return 96 * 1024 * 1024;   /* MiSTer: MAXMEMORYSIZE is 900 MB, the MiSTer has 1 GB with the core */
 }
 
 /*
