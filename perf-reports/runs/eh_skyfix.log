@@ -1,0 +1,85 @@
+Game data in /media/fat/games/dnk/EDuke32_EHIGHWAYS
+ runtime  src| 
+ 0.0769s INFO| Using directory /media/fat/games/dnk/EDuke32_EHIGHWAYS/
+mister: EDuke32 core found (host version 18), helper threads on CPU1
+ 0.1175s INFO| EDuke32 r10680[mister]-32107c3fb
+ 0.1176s INFO| Built Nov 24 2026 22:42:32, GCC 14.4.0, 32-bit
+ 0.1181s INFO| Application parameters: -v2 -l11 -s2 -usecwd -nosetup -v2 -l11 -s2 -mh mister/ehighways_mister.def
+ 0.1811s INFO| Initializing SDL 2.32.10 (SDL-release-2.32.10-0-g5d2495703)
+ 0.2817s INFO| Using 'mister' video driver.
+ 0.2820s INFO| Searching for game data...
+ 0.3418s INFO| Using data.grp as main data file.
+ 0.3906s WARN| USER.CON:633: overwriting existing definition for sound #261 (Sounds/blank.voc)
+ 0.3909s WARN| USER.CON:661: overwriting existing definition for sound #323 (Sounds/blank.voc)
+ 0.3993s WARN| GAME.CON:9: symbol 'ZERO' already used for variable.
+ 0.4032s WARN| GAME.CON:716: empty 'ifspritepal' branch
+ 0.4111s WARN| GAME.CON:1945: invalid character '-' in decimal constant!
+ 0.4195s WARN| Found 5 warning(s), 0 error(s).
+ 1.0061s INFO| Initialized 96.0M cache
+ 1.0156s INFO| Loading duke3d.def
+mister: menu buttons of 045e:028e (no mapping): OK 0x130, Back 0x131
+ 1.0813s INFO| Loading module mister/ehighways_mister.def
+ 1.2652s INFO| Definitions file 'duke3d.def' loaded in 250 ms.
+ 1.4736s INFO| Initializing console...
+ 1.4788s INFO| Executing settings.cfg
+ 1.4798s INFO| Executing autoexec.cfg
+mister: message: Checking Game Data...
+
+mister: message: Checking Game Data...
+Game Data OK
+
+mister: the logo of EHIGHWAYS
+mister: message: Loading Electric Highways...
+
+ 7.7653s INFO| mister: the screen is 640x200, the scripts see 320x240 with the view at x 0..319, y 0..239
+ 8.2710s INFO| Cache time: 265ms.
+ 8.2741s INFO| E2L11: 
+ 8.2835s INFO| mister con: 2 s: actors 0 ms:; events 0 ms: EVENT_DISPLAYROOMS 0 ms/1 EVENT_ENTERLEVEL 0 ms/1; update avg 0.0 ms, frame 0.0 ms
+ 8.2847s INFO| mister: the 3D view is drawn on the second CPU while the game moves on (MISTER_HYBRID_RENDERTHREAD=1)
+ 8.3392s INFO| mister: game tics a frame paced by the renderer, at most 2 (MISTER_HYBRID_MAXTICS=auto)
+10.3119s INFO| mister con: 2 s: actors 338 ms: (3584) 125 ms/21838 (3596) 42 ms/7564 (3933) 33 ms/549 (3587) 15 ms/1037 (3589) 12 ms/610 (3588) 11 ms/3172 (3597) 9 ms/4880 (3590) 8 ms/1403; events 247 ms: EVENT_DISPLAYREST 244 ms/100 EVENT_DISPLAYROOMS 2 ms/101 EVENT_PROCESSINPUT 1 ms/61 EVENT_DISPLAYSBAR 1 ms/100; update avg 25.0 ms, frame 9.1 ms
+12.3477s INFO| mister con: 2 s: actors 344 ms: (3584) 123 ms/21480 (3596) 36 ms/7440 (3933) 36 ms/540 (5504) 19 ms/2018 (3587) 15 ms/1020 (3597) 13 ms/4800 (3588) 10 ms/3120 (3590) 8 ms/1380; events 564 ms: EVENT_DISPLAYREST 561 ms/80 EVENT_DISPLAYROOMS 1 ms/80 EVENT_PROCESSINPUT 1 ms/60 EVENT_DISPLAYSBAR 1 ms/80; update avg 20.5 ms, frame 22.5 ms
+14.3658s INFO| mister con: 2 s: actors 340 ms: (3584) 122 ms/21838 (3596) 39 ms/7564 (3933) 35 ms/549 (5504) 18 ms/1886 (3587) 14 ms/1037 (3588) 9 ms/3172 (3597) 8 ms/4880 (3590) 8 ms/1403; events 538 ms: EVENT_DISPLAYREST 535 ms/80 EVENT_DISPLAYROOMS 1 ms/80 EVENT_PROCESSINPUT 1 ms/61 EVENT_DISPLAYSBAR 1 ms/80; update avg 17.8 ms, frame 6.4 ms
+mister: 300 frames to the core: in the same field as the one before 1, the next 180, later 118; at most 8.6ms into a field
+16.3919s INFO| mister con: 2 s: actors 353 ms: (3584) 124 ms/21838 (3596) 39 ms/7564 (3933) 34 ms/549 (5504) 21 ms/1837 (3587) 14 ms/1037 (3590) 11 ms/1403 (3588) 9 ms/3172 (3597) 9 ms/4880; events 539 ms: EVENT_DISPLAYREST 535 ms/78 EVENT_DISPLAYROOMS 1 ms/78 EVENT_PROCESSINPUT 1 ms/61 EVENT_DISPLAYSBAR 1 ms/78; update avg 16.7 ms, frame 16.6 ms
+18.3938s INFO| mister con: 2 s: actors 353 ms: (3584) 123 ms/21480 (3596) 44 ms/7440 (3933) 35 ms/540 (5504) 20 ms/1950 (3587) 12 ms/1020 (5439) 10 ms/1274 (3588) 9 ms/3120 (3597) 8 ms/4800; events 499 ms: EVENT_DISPLAYREST 496 ms/70 EVENT_PROCESSINPUT 1 ms/60 EVENT_DISPLAYROOMS 1 ms/70 EVENT_DISPLAYSBAR 1 ms/70; update avg 17.5 ms, frame 6.7 ms
+20.4125s INFO| mister con: 2 s: actors 352 ms: (3584) 123 ms/21480 (3596) 41 ms/7440 (3933) 34 ms/540 (5504) 21 ms/1744 (3587) 14 ms/1020 (3588) 9 ms/3120 (3597) 8 ms/4800 (3590) 8 ms/1380; events 531 ms: EVENT_DISPLAYREST 527 ms/76 EVENT_DISPLAYROOMS 1 ms/76 EVENT_PROCESSINPUT 1 ms/60 EVENT_DISPLAYSBAR 1 ms/76; update avg 16.8 ms, frame 17.0 ms
+22.4379s INFO| mister con: 2 s: actors 369 ms: (3584) 131 ms/21838 (3596) 42 ms/7564 (3933) 38 ms/549 (5504) 19 ms/1858 (3587) 17 ms/1037 (3588) 9 ms/3172 (3597) 9 ms/4880 (3590) 8 ms/1403; events 494 ms: EVENT_DISPLAYREST 491 ms/68 EVENT_PROCESSINPUT 1 ms/61 EVENT_DISPLAYROOMS 1 ms/68 EVENT_DISPLAYSBAR 0 ms/68; update avg 17.7 ms, frame 6.8 ms
+mister: 300 frames to the core: in the same field as the one before 1, the next 99, later 200; at most 8.3ms into a field
+24.4711s INFO| mister con: 2 s: actors 386 ms: (3584) 125 ms/21122 (3596) 42 ms/7316 (3933) 36 ms/531 (5504) 18 ms/1736 (3587) 14 ms/1003 (3590) 13 ms/1357 (3597) 11 ms/4720 (3588) 10 ms/3068; events 492 ms: EVENT_DISPLAYREST 489 ms/64 EVENT_PROCESSINPUT 1 ms/59 EVENT_DISPLAYROOMS 1 ms/64 EVENT_DISPLAYSBAR 0 ms/64; update avg 18.5 ms, frame 8.3 ms
+26.4800s INFO| mister con: 2 s: actors 395 ms: (3584) 146 ms/21480 (3596) 42 ms/7440 (3933) 38 ms/540 (5504) 24 ms/1965 (3587) 15 ms/1020 (3588) 9 ms/3120 (5439) 9 ms/1167 (4869) 8 ms/2940; events 490 ms: EVENT_DISPLAYREST 485 ms/63 EVENT_DISPLAYROOMS 3 ms/63 EVENT_PROCESSINPUT 1 ms/60 EVENT_DISPLAYSBAR 0 ms/63; update avg 18.9 ms, frame 6.4 ms
+28.5007s INFO| mister con: 2 s: actors 376 ms: (3584) 135 ms/21122 (3596) 42 ms/7316 (3933) 35 ms/531 (5504) 19 ms/1732 (3587) 12 ms/1003 (3597) 10 ms/4720 (3588) 9 ms/3068 (5439) 9 ms/1257; events 503 ms: EVENT_DISPLAYREST 498 ms/65 EVENT_DISPLAYSBAR 3 ms/65 EVENT_PROCESSINPUT 2 ms/59 EVENT_DISPLAYROOMS 1 ms/65; update avg 19.1 ms, frame 6.9 ms
+30.5281s INFO| mister con: 2 s: actors 379 ms: (3584) 140 ms/21480 (3596) 40 ms/7440 (3933) 36 ms/540 (5504) 19 ms/1894 (3587) 14 ms/1020 (5514) 11 ms/4020 (3597) 11 ms/4800 (3588) 9 ms/3120; events 514 ms: EVENT_DISPLAYREST 510 ms/69 EVENT_DISPLAYSBAR 2 ms/69 EVENT_PROCESSINPUT 1 ms/60 EVENT_DISPLAYROOMS 1 ms/69; update avg 18.6 ms, frame 8.7 ms
+32.5542s INFO| mister con: 2 s: actors 384 ms: (3584) 138 ms/21480 (3596) 44 ms/7440 (3933) 42 ms/540 (5504) 20 ms/1800 (3587) 13 ms/1020 (3590) 10 ms/1380 (3588) 10 ms/3120 (3597) 8 ms/4800; events 498 ms: EVENT_DISPLAYREST 495 ms/66 EVENT_PROCESSINPUT 1 ms/60 EVENT_DISPLAYROOMS 1 ms/66 EVENT_DISPLAYSBAR 0 ms/66; update avg 18.8 ms, frame 7.8 ms
+mister: 300 frames to the core: in the same field as the one before 0, the next 63, later 237; at most 9.6ms into a field
+34.5772s INFO| mister con: 2 s: actors 357 ms: (3584) 120 ms/21480 (3596) 41 ms/7440 (3933) 37 ms/540 (5504) 21 ms/1994 (3587) 12 ms/1020 (5439) 10 ms/1291 (3588) 9 ms/3120 (3597) 8 ms/4800; events 500 ms: EVENT_DISPLAYREST 497 ms/74 EVENT_PROCESSINPUT 1 ms/60 EVENT_DISPLAYROOMS 1 ms/74 EVENT_DISPLAYSBAR 1 ms/74; update avg 18.0 ms, frame 6.4 ms
+36.5931s INFO| mister con: 2 s: actors 339 ms: (3584) 121 ms/21480 (3596) 36 ms/7440 (3933) 33 ms/540 (5504) 19 ms/1839 (3587) 12 ms/1020 (3588) 11 ms/3120 (3597) 8 ms/4800 (3590) 8 ms/1380; events 490 ms: EVENT_DISPLAYREST 487 ms/72 EVENT_PROCESSINPUT 1 ms/60 EVENT_DISPLAYROOMS 1 ms/72 EVENT_DISPLAYSBAR 1 ms/72; update avg 17.8 ms, frame 6.6 ms
+38.5989s INFO| mister con: 2 s: actors 359 ms: (3584) 125 ms/20764 (3596) 36 ms/7192 (3933) 34 ms/522 (5504) 21 ms/1846 (3587) 13 ms/986 (3588) 12 ms/3016 (3597) 10 ms/4640 (5514) 8 ms/3886; events 496 ms: EVENT_DISPLAYREST 493 ms/69 EVENT_DISPLAYROOMS 1 ms/69 EVENT_PROCESSINPUT 1 ms/58 EVENT_DISPLAYSBAR 0 ms/69; update avg 18.4 ms, frame 6.9 ms
+40.6306s INFO| mister con: 2 s: actors 354 ms: (3584) 128 ms/21838 (3596) 37 ms/7564 (3933) 33 ms/549 (5504) 20 ms/1767 (3587) 13 ms/1037 (3597) 10 ms/4880 (3588) 9 ms/3172 (3590) 8 ms/1403; events 507 ms: EVENT_DISPLAYREST 502 ms/76 EVENT_DISPLAYROOMS 3 ms/76 EVENT_PROCESSINPUT 1 ms/61 EVENT_DISPLAYSBAR 1 ms/76; update avg 17.5 ms, frame 7.6 ms
+mister: 300 frames to the core: in the same field as the one before 0, the next 108, later 192; at most 11.3ms into a field
+42.6322s INFO| mister con: 2 s: actors 347 ms: (3584) 123 ms/21122 (3596) 38 ms/7316 (3933) 33 ms/531 (5504) 19 ms/1838 (3587) 12 ms/1003 (3590) 10 ms/1357 (3588) 10 ms/3068 (3597) 8 ms/4720; events 490 ms: EVENT_DISPLAYREST 487 ms/69 EVENT_PROCESSINPUT 1 ms/59 EVENT_DISPLAYROOMS 1 ms/69 EVENT_DISPLAYSBAR 0 ms/69; update avg 17.9 ms, frame 6.4 ms
+44.6431s INFO| mister con: 2 s: actors 350 ms: (3584) 124 ms/21480 (3596) 38 ms/7440 (3933) 32 ms/540 (5504) 20 ms/1896 (3587) 14 ms/1020 (3588) 9 ms/3120 (3590) 9 ms/1380 (3597) 9 ms/4800; events 509 ms: EVENT_DISPLAYREST 505 ms/73 EVENT_DISPLAYROOMS 1 ms/73 EVENT_PROCESSINPUT 1 ms/60 EVENT_DISPLAYSBAR 1 ms/73; update avg 17.7 ms, frame 17.2 ms
+46.6588s INFO| mister con: 2 s: actors 383 ms: (3584) 134 ms/21838 (3596) 41 ms/7564 (3933) 38 ms/549 (5504) 21 ms/1821 (3587) 15 ms/1037 (3590) 10 ms/1403 (5439) 10 ms/1236 (3588) 9 ms/3172; events 498 ms: EVENT_DISPLAYREST 495 ms/66 EVENT_PROCESSINPUT 1 ms/61 EVENT_DISPLAYROOMS 1 ms/66 EVENT_DISPLAYSBAR 1 ms/66; update avg 18.2 ms, frame 8.4 ms
+48.6842s INFO| mister con: 2 s: actors 370 ms: (3584) 136 ms/20764 (3596) 38 ms/7192 (3933) 35 ms/522 (5504) 21 ms/1777 (3587) 12 ms/986 (3590) 12 ms/1334 (3588) 9 ms/3016 (5515) 9 ms/3886; events 495 ms: EVENT_DISPLAYREST 492 ms/62 EVENT_PROCESSINPUT 1 ms/58 EVENT_DISPLAYROOMS 1 ms/62 EVENT_DISPLAYSBAR 0 ms/62; update avg 19.0 ms, frame 8.6 ms
+mister: 300 frames to the core: in the same field as the one before 0, the next 76, later 224; at most 9.9ms into a field
+50.7089s INFO| mister con: 2 s: actors 373 ms: (3584) 139 ms/21122 (3596) 37 ms/7316 (3933) 34 ms/531 (5504) 19 ms/1697 (3587) 14 ms/1003 (3590) 10 ms/1357 (3597) 9 ms/4720 (3588) 9 ms/3068; events 482 ms: EVENT_DISPLAYREST 477 ms/63 EVENT_DISPLAYROOMS 3 ms/63 EVENT_PROCESSINPUT 1 ms/59 EVENT_DISPLAYSBAR 0 ms/63; update avg 19.4 ms, frame 6.9 ms
+52.7400s INFO| mister con: 2 s: actors 379 ms: (3584) 130 ms/21480 (3596) 47 ms/7440 (3933) 33 ms/540 (5504) 21 ms/1879 (3587) 14 ms/1020 (4869) 12 ms/2940 (3588) 10 ms/3120 (5515) 9 ms/4020; events 507 ms: EVENT_DISPLAYREST 502 ms/67 EVENT_PROCESSINPUT 2 ms/60 EVENT_DISPLAYROOMS 1 ms/67 EVENT_DISPLAYSBAR 0 ms/67; update avg 19.1 ms, frame 9.7 ms
+54.7653s INFO| mister con: 2 s: actors 383 ms: (3584) 141 ms/21122 (3596) 42 ms/7316 (3933) 38 ms/531 (5504) 19 ms/1885 (3587) 13 ms/1003 (3588) 10 ms/3068 (3590) 10 ms/1357 (3597) 10 ms/4720; events 489 ms: EVENT_DISPLAYREST 486 ms/65 EVENT_PROCESSINPUT 1 ms/59 EVENT_DISPLAYROOMS 1 ms/65 EVENT_DISPLAYSBAR 1 ms/65; update avg 19.3 ms, frame 16.7 ms
+56.7723s INFO| mister con: 2 s: actors 348 ms: (3584) 125 ms/21122 (3596) 41 ms/7316 (3933) 33 ms/531 (5504) 17 ms/1711 (3587) 12 ms/1003 (3588) 9 ms/3068 (5439) 8 ms/1260 (3597) 8 ms/4720; events 510 ms: EVENT_DISPLAYREST 507 ms/73 EVENT_DISPLAYROOMS 1 ms/73 EVENT_PROCESSINPUT 1 ms/59 EVENT_DISPLAYSBAR 1 ms/73; update avg 18.4 ms, frame 6.6 ms
+58.7995s INFO| mister con: 2 s: actors 360 ms: (3584) 127 ms/21838 (3596) 41 ms/7564 (3933) 35 ms/549 (5504) 19 ms/1888 (3587) 12 ms/1037 (3590) 10 ms/1403 (3588) 10 ms/3172 (4869) 9 ms/2989; events 510 ms: EVENT_DISPLAYREST 506 ms/73 EVENT_DISPLAYROOMS 1 ms/73 EVENT_PROCESSINPUT 1 ms/61 EVENT_DISPLAYSBAR 1 ms/73; update avg 18.0 ms, frame 6.4 ms
+mister: 300 frames to the core: in the same field as the one before 0, the next 83, later 217; at most 11.3ms into a field
+60.8027s INFO| mister con: 2 s: actors 350 ms: (3584) 119 ms/21122 (3596) 39 ms/7316 (3933) 37 ms/531 (5504) 20 ms/1822 (3587) 15 ms/1003 (3588) 10 ms/3068 (3597) 8 ms/4720 (5439) 8 ms/1292; events 492 ms: EVENT_DISPLAYREST 489 ms/71 EVENT_PROCESSINPUT 1 ms/59 EVENT_DISPLAYROOMS 1 ms/71 EVENT_DISPLAYSBAR 1 ms/71; update avg 18.1 ms, frame 6.5 ms
+62.8242s INFO| mister con: 2 s: actors 358 ms: (3584) 125 ms/21838 (3596) 39 ms/7564 (3933) 35 ms/549 (5504) 23 ms/1952 (3587) 14 ms/1037 (3590) 10 ms/1403 (3588) 9 ms/3172 (3597) 9 ms/4880; events 513 ms: EVENT_DISPLAYREST 509 ms/75 EVENT_DISPLAYROOMS 2 ms/75 EVENT_PROCESSINPUT 1 ms/61 EVENT_DISPLAYSBAR 1 ms/75; update avg 17.4 ms, frame 6.5 ms
+64.8439s INFO| mister con: 2 s: actors 358 ms: (3584) 124 ms/21122 (3933) 40 ms/531 (3596) 37 ms/7316 (5504) 25 ms/1974 (3587) 12 ms/1003 (3588) 9 ms/3068 (5439) 9 ms/1288 (3597) 8 ms/4720; events 498 ms: EVENT_DISPLAYREST 492 ms/70 EVENT_PROCESSINPUT 3 ms/59 EVENT_DISPLAYROOMS 1 ms/70 EVENT_DISPLAYSBAR 1 ms/70; update avg 17.7 ms, frame 6.4 ms
+66.8568s INFO| mister con: 2 s: actors 359 ms: (3584) 121 ms/21480 (3596) 42 ms/7440 (3933) 35 ms/540 (5504) 21 ms/1871 (3587) 12 ms/1020 (3597) 11 ms/4800 (3590) 10 ms/1380 (5439) 9 ms/1302; events 488 ms: EVENT_DISPLAYREST 482 ms/72 EVENT_PROCESSINPUT 3 ms/60 EVENT_DISPLAYROOMS 1 ms/72 EVENT_DISPLAYSBAR 0 ms/72; update avg 18.0 ms, frame 6.5 ms
+mister: 300 frames to the core: in the same field as the one before 1, the next 104, later 195; at most 8.4ms into a field
+68.8879s INFO| mister con: 2 s: actors 371 ms: (3584) 120 ms/21122 (3596) 45 ms/7316 (3933) 35 ms/531 (5504) 21 ms/1876 (3587) 14 ms/1003 (3590) 12 ms/1357 (3588) 12 ms/3068 (3947) 11 ms/3009; events 526 ms: EVENT_DISPLAYREST 523 ms/68 EVENT_DISPLAYROOMS 1 ms/68 EVENT_PROCESSINPUT 1 ms/59 EVENT_DISPLAYSBAR 0 ms/68; update avg 18.0 ms, frame 10.9 ms
+70.9036s INFO| mister con: 2 s: actors 395 ms: (3584) 140 ms/21480 (3596) 44 ms/7440 (3933) 43 ms/540 (5504) 23 ms/1837 (3587) 15 ms/1020 (3588) 12 ms/3120 (3597) 9 ms/4800 (3590) 8 ms/1380; events 486 ms: EVENT_DISPLAYREST 483 ms/62 EVENT_DISPLAYROOMS 2 ms/62 EVENT_PROCESSINPUT 1 ms/60 EVENT_DISPLAYSBAR 0 ms/62; update avg 18.9 ms, frame 8.7 ms
+72.9105s INFO| mister con: 2 s: actors 403 ms: (3584) 142 ms/21122 (3596) 38 ms/7316 (3933) 36 ms/531 (5504) 26 ms/1895 (3587) 17 ms/1003 (5514) 13 ms/3953 (5515) 11 ms/3953 (3588) 11 ms/3068; events 482 ms: EVENT_DISPLAYREST 479 ms/63 EVENT_PROCESSINPUT 1 ms/59 EVENT_DISPLAYROOMS 1 ms/63 EVENT_DISPLAYSBAR 0 ms/63; update avg 19.3 ms, frame 9.9 ms
+74.9369s INFO| mister con: 2 s: actors 379 ms: (3584) 129 ms/21480 (3596) 43 ms/7440 (3933) 40 ms/540 (5504) 18 ms/1768 (3587) 16 ms/1020 (3588) 11 ms/3120 (3590) 10 ms/1380 (3597) 8 ms/4800; events 504 ms: EVENT_DISPLAYREST 501 ms/69 EVENT_PROCESSINPUT 1 ms/60 EVENT_DISPLAYROOMS 1 ms/69 EVENT_DISPLAYSBAR 1 ms/69; update avg 18.6 ms, frame 8.7 ms
+mister: 300 frames to the core: in the same field as the one before 0, the next 65, later 235; at most 9.9ms into a field
+76.9665s INFO| mister con: 2 s: actors 383 ms: (3584) 139 ms/21480 (3596) 43 ms/7440 (3933) 34 ms/540 (5504) 21 ms/1847 (3588) 15 ms/3120 (3587) 14 ms/1020 (3947) 9 ms/3060 (3597) 9 ms/4800; events 498 ms: EVENT_DISPLAYREST 495 ms/66 EVENT_PROCESSINPUT 1 ms/60 EVENT_DISPLAYROOMS 1 ms/66 EVENT_DISPLAYSBAR 1 ms/66; update avg 18.8 ms, frame 15.3 ms
+78.9945s INFO| mister con: 2 s: actors 386 ms: (3584) 138 ms/21122 (3596) 45 ms/7316 (3933) 37 ms/531 (5504) 19 ms/1866 (3587) 18 ms/1003 (3588) 13 ms/3068 (3597) 11 ms/4720 (3590) 10 ms/1357; events 509 ms: EVENT_DISPLAYREST 506 ms/63 EVENT_PROCESSINPUT 1 ms/59 EVENT_DISPLAYROOMS 1 ms/63 EVENT_DISPLAYSBAR 1 ms/63; update avg 19.4 ms, frame 9.7 ms
+80.7713s INFO| Wrote eduke32.cfg
+80.8084s INFO| Wrote settings.cfg
+80.9300s INFO| File lookup cache: 1873 lookups, 774 answered "not on disk" and 463 "found" from the cache (66%), 14 flushes.

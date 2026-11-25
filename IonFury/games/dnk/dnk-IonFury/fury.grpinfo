@@ -1,0 +1,10 @@
+grpinfo
+{
+    name "Ion Fury: Aftershock"
+    scriptname "scripts/main.con"
+    defname "ashock.def"
+    size 452075756
+    crc 0xC333C5D0
+    flags 1664
+    dependency 0
+}

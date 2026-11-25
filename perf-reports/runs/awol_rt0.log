@@ -1,0 +1,72 @@
+Game data in /media/fat/games/dnk/EDuke32_AWOL
+ runtime  src| 
+ 0.0769s INFO| Using directory /media/fat/games/dnk/EDuke32_AWOL/
+mister: EDuke32 core found (host version 18), helper threads on CPU1
+ 0.1279s INFO| EDuke32 r10680[mister]-32107c3fb
+ 0.1280s INFO| Built Nov 24 2026 22:42:32, GCC 14.4.0, 32-bit
+ 0.1286s INFO| Application parameters: -v1 -l1 -s2 -usecwd -nosetup -mh mister/awol_mister.def
+ 0.1904s INFO| Initializing SDL 2.32.10 (SDL-release-2.32.10-0-g5d2495703)
+ 0.2910s INFO| Using 'mister' video driver.
+ 0.2913s INFO| Searching for game data...
+ 0.3581s INFO| Using awol.grp as main data file.
+ 0.4418s WARN| data/awol_tokens.con:375: ignored redefinition of 'TEXT_DIALOGUE_SCALE' to 7864 (old: 12582).
+ 0.4420s WARN| data/awol_tokens.con:376: ignored redefinition of 'TEXT_SUBTITLE_SCALE' to 7864 (old: 16384).
+ 0.4420s WARN| data/awol_tokens.con:377: ignored redefinition of 'TEXT_GAMETEXT_SCALE' to 9830 (old: 19660).
+ 0.4421s WARN| data/awol_tokens.con:380: ignored redefinition of 'TEXT_COMMAND_SCALE' to 8847 (old: 17694).
+ 0.4422s WARN| data/awol_tokens.con:381: ignored redefinition of 'TEXT_HUD_SCALE' to 9830 (old: 14746).
+ 0.4422s WARN| data/awol_tokens.con:383: ignored redefinition of 'TEXT_HUD_NUMBER_SCALE' to 21504 (old: 32768).
+ 0.4423s WARN| data/awol_tokens.con:384: ignored redefinition of 'TEXT_ITEMMSG_SCALE' to 9830 (old: 19660).
+ 0.4424s WARN| data/awol_tokens.con:392: ignored redefinition of 'DIALOGUE_BG_SCALE' to 70656 (old: 113050).
+ 0.4424s WARN| data/awol_tokens.con:393: ignored redefinition of 'DIALOGUE_ICON_SCALE' to 11987 (old: 19179).
+ 0.4425s WARN| data/awol_tokens.con:394: ignored redefinition of 'DIALOGUE_TEXT_SCALE' to 7864 (old: 12582).
+ 0.4750s WARN| data/awol_cutscenes.con:27: ignored redefinition of 'CMX_ZOOM_DEFAULT' to 8192 (old: 24576).
+ 0.5207s WARN| data/awol_materials.con:724: found 'break' inside loop, use 'exit' or 'continue'.
+ 0.5208s WARN| data/awol_materials.con:728: found 'break' inside loop, use 'exit' or 'continue'.
+ 0.5215s WARN| data/awol_materials.con:950: found 'break' inside loop, use 'exit' or 'continue'.
+ 0.5217s WARN| data/awol_materials.con:952: found 'break' inside loop, use 'exit' or 'continue'.
+ 0.5238s WARN| data/awol_materials.con:1460: found 'break' inside loop, use 'exit' or 'continue'.
+ 0.5771s WARN| data/awol_astar.con:371: found 'break' inside loop, use 'exit' or 'continue'.
+ 0.6858s WARN| data/awol_ui.con:1411: found 'break' inside loop, use 'exit' or 'continue'.
+ 0.7436s WARN| Found 18 warning(s), 0 error(s).
+ 1.6251s INFO| Initialized 294.6M cache
+ 1.6369s INFO| Loading awol.def
+mister: menu buttons of 045e:028e (no mapping): OK 0x130, Back 0x131
+mister: message: Checking Game Data...
+
+mister: message: Checking Game Data...
+Game Data OK
+
+ 3.7392s INFO| Loading module mister/awol_mister.def
+mister: the logo of AWOL
+mister: message: Loading A.W.O.L....
+
+ 4.5261s INFO| Definitions file 'awol.def' loaded in 2889 ms.
+ 7.2997s INFO| Initializing console...
+ 7.3150s INFO| Loading clip map _clipshape0.map
+ 7.3682s INFO| Loaded clip map.
+ 7.3686s INFO| Executing settings.cfg
+ 7.3703s INFO| Executing autoexec.cfg
+ 8.2830s INFO| mister: the screen is 640x200, the scripts see 320x240 with the view at x 0..319, y 0..239
+10.3150s INFO| Cache time: 1646ms.
+12.4358s INFO| Entering: TUTORIAL
+12.5104s INFO| mister: game tics a frame paced by the renderer, at most 2 (MISTER_HYBRID_MAXTICS=auto)
+mister: 300 frames to the core: in the same field as the one before 5, the next 279, later 15; at most 14.9ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 6.2ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 8.3ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 15.8ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 8.8ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 8.2ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 7.4ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 8.3ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 9.6ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 7.5ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 8.4ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 9.4ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 8.3ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 6.5ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 7.1ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 7.3ms into a field
+mister: 300 frames to the core: in the same field as the one before 0, the next 300, later 0; at most 6.0ms into a field
+99.0235s INFO| Wrote eduke32.cfg
+99.0634s INFO| Wrote settings.cfg
+99.1352s INFO| File lookup cache: 2100 lookups, 202 answered "not on disk" and 2 "found" from the cache (9%), 14 flushes.

@@ -1,0 +1,30 @@
+#!/bin/bash
+# Build Skilander's MiSTer host (WSL). The tree ~/ionfury/tier2/jfskilander holds a copy of
+# the Witchaven port's jfbuild (the MiSTer branch with its pad, OSD resolution and text
+# patches applied); this copies the sources of build-tools/src in, applies the pad and
+# sound patches and builds with the hybrid toolchain and the MiSTer SDL2.
+set -u
+export PATH=~/ionfury/bin:$PATH
+B="/mnt/c/Users/Jess/Desktop/EDUKE32/Skilander/build-tools"
+T=~/ionfury/tier2/jfskilander
+# the crash reporter (mister_crash.c, 2026-11-19)
+cp "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
+R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix
+mkdir -p $T/src
+cp "$B/CMakeLists.txt" $T/
+cp "$B/src/skilander.c" "$B/src/luabind.c" "$B/src/luabind.h" "$B/src/mister_port.c" $T/src/
+cp "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/mister_port.h" $T/src/
+[ -f $T/src/kdmsound.c ] || cp $T/jfbuild/kenbuild/src/kdmsound.c $T/jfbuild/kenbuild/src/kdmsound.h $T/jfbuild/kenbuild/src/kdmsound_sdl2.c $T/src/
+python3 "$B/patch_kdmvol.py" $T/src || exit 1
+python3 "$B/patch_skipad.py" $T/jfbuild || exit 1
+python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpatch_misterpad.py" $T/jfbuild || exit 1
+python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpatch_padnames.py" $T/src skilander.c || exit 1
+if [ ! -f $T/build/CMakeCache.txt ]; then
+	cmake -S $T -B $T/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake \
+		-DCMAKE_FIND_ROOT_PATH=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX -DMISTER_HYBRID=ON \
+		"-DCMAKE_EXE_LINKER_FLAGS=-no-pie -static-libgcc" > $T/cmake.log 2>&1 || { tail -20 $T/cmake.log; exit 1; }
+fi
+cmake --build $T/build -j"$(nproc)" > $T/build.log 2>&1; rc=$?
+echo "build exit $rc"
+grep -n "error:\|undefined reference" $T/build.log | sed 's/.*: //' | sort | uniq -c | sort -rn | head -30
+[ $rc -eq 0 ] && ls -la $T/build/jfskilander && cp $T/build/jfskilander "$B/jfskilander" && echo "BUILD OK"

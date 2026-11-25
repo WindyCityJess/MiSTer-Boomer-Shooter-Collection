@@ -1,0 +1,45 @@
+Game data in /media/fat/games/dnk/EDuke32_LIQUIDATOR
+ runtime  src| 
+ 0.0791s INFO| Using directory /media/fat/games/dnk/EDuke32_LIQUIDATOR/
+mister: EDuke32 core found (host version 18), helper threads on CPU1
+ 0.1303s INFO| EDuke32 r10680[mister]-32107c3fb
+ 0.1304s INFO| Built Nov 24 2026 22:42:32, GCC 14.4.0, 32-bit
+ 0.1309s INFO| Application parameters: -v1 -l1 -s2 -usecwd -nosetup -game_dir Liquidator -x EDUKE.CON -h duke3d.def
+ 0.1311s INFO| Using CON file EDUKE.CON
+ 0.1311s INFO| Using .def file duke3d.def
+ 0.1313s INFO| Using directory Liquidator/
+ 0.1932s INFO| Initializing SDL 2.32.10 (SDL-release-2.32.10-0-g5d2495703)
+ 0.2938s INFO| Using 'mister' video driver.
+ 0.2942s INFO| Searching for game data...
+mister: message: Loading Duke Nukem 3D...
+ 0.3507s INFO| Using directory /media/fat/games/dnk/EDuke32_LIQUIDATOR/Liquidator/
+ 0.3509s INFO| Using directory /media/fat/games/dnk/EDuke32_LIQUIDATOR/Liquidator/
+ 0.3532s INFO| Using duke3d.grp as main data file.
+ 0.4165s WARN| LIQUID.CON:122: found 'else' with no 'if'
+ 0.4251s WARN| LIQUID.CON:1545: empty 'ifinwater' branch
+ 0.4267s WARN| LIQUID.CON:1804: empty 'ifcount' branch
+ 0.4268s WARN| LIQUID.CON:1804: empty 'else' branch
+ 0.4279s WARN| LIQUID.CON:1961: found 'else' with no 'if'
+ 0.4296s WARN| LIQUID.CON:2247: empty 'ifspritepal' branch
+ 0.4309s WARN| LIQUID.CON:2432: empty 'ifspritepal' branch
+ 0.4345s WARN| LIQUID.CON:3038: found 'else' with no 'if'
+ 0.4427s WARN| LIQUID.CON:3984: found 'else' with no 'if'
+ 0.4439s WARN| LIQUID.CON:4137: found 'else' with no 'if'
+ 0.4493s WARN| Found 10 warning(s), 0 error(s).
+ 1.1444s INFO| Initialized 96.0M cache
+ 1.1544s INFO| Loading duke3d.def
+mister: menu buttons of 045e:028e (no mapping): OK 0x130, Back 0x131
+ 1.1993s INFO| Definitions file 'duke3d.def' loaded in 45 ms.
+ 3.0743s INFO| Initializing console...
+ 3.0809s INFO| Executing settings.cfg
+ 3.0818s INFO| Executing autoexec.cfg
+ 3.8934s INFO| mister: the screen is 640x200, the scripts see 320x240 with the view at x 0..319, y 0..239
+ 5.0152s INFO| Cache time: 1090ms.
+mister: MIDI music to the synthesizer
+ 5.0352s INFO| E1L1: WELCOME
+ 5.0428s INFO| mister: the 3D view is drawn on the second CPU while the game moves on (MISTER_HYBRID_RENDERTHREAD=1)
+ 5.0727s INFO| mister: game tics a frame paced by the renderer, at most 2 (MISTER_HYBRID_MAXTICS=auto)
+mister: SoundFont /media/fat/games/dnk/SoundFonts/GeneralUser-GS.sf2 loaded
+42.8008s INFO| Wrote eduke32.cfg
+42.8554s INFO| Wrote settings.cfg
+42.9360s INFO| File lookup cache: 1728 lookups, 100 answered "not on disk" and 47 "found" from the cache (8%), 14 flushes.

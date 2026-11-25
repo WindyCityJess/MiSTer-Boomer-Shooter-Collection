@@ -1,0 +1,28 @@
+#!/bin/bash
+# EC7Wolf (Corridor 7 on ECWolf) for the MiSTer: a plain SDL2 build of the game
+# against the hybrid core SDL2 drivers (the static SDL2/mixer/net built for
+# EDuke32_MiSTer), software renderer only. -> build/mister/ec7wolf + ec7wolf.pk3
+set -e
+W=~/ionfury; R=$W/EC7Wolf; H=$W/ECWolf_MiSTer/hybrid; PREFIX=$W/EDuke32_MiSTer/build/sdl/mister/prefix
+export PATH=$W/bin:$PATH
+mkdir -p $R/build
+# the build tools (zipdir for the pk3) for this PC
+cmake -S $R -B $R/build/tools -DCMAKE_BUILD_TYPE=Release -DTOOLS_ONLY=ON -DINTERNAL_ZLIB=ON -DINTERNAL_BZIP2=ON > $R/build/tools.log 2>&1
+cmake --build $R/build/tools -j"$(nproc)" >> $R/build/tools.log 2>&1
+python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Corridor7AlienInvasion/build-tools/patch_ec7mister.py $R
+python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Corridor7AlienInvasion/build-tools/patch_ec7module.py $R
+python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Corridor7AlienInvasion/build-tools/patch_ec7text.py $R
+# gdtoa asks the target about its floating point: ARMv7 hard-float answers
+mkdir -p $R/build/mister/deps/gdtoa
+printf "#define IEEE_8087\n#define Arith_Kind_ASL 1\n" > $R/build/mister/deps/gdtoa/arith.h
+printf "#define f_QNAN 0x7fc00000\n#define d_QNAN0 0x0\n#define d_QNAN1 0x7ff80000\n" > $R/build/mister/deps/gdtoa/gd_qnan.h
+cmake -S $R -B $R/build/mister -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE=$H/toolchain/mister.cmake -DCMAKE_FIND_ROOT_PATH=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX \
+  -DIMPORT_EXECUTABLES=$R/build/tools/ImportExecutables.cmake -DFORCE_CROSSCOMPILE=ON \
+  "-DCMAKE_EXE_LINKER_FLAGS=-no-pie -static-libstdc++ -static-libgcc" \
+  "-DCMAKE_CXX_STANDARD_LIBRARIES=$PREFIX/lib/libSDL2_mixer.a $PREFIX/lib/libSDL2_net.a $PREFIX/lib/libSDL2.a -lpthread -ldl -lm" \
+  "-DCMAKE_CXX_FLAGS=-DMISTER_HYBRID=1" "-DCMAKE_C_FLAGS=-DMISTER_HYBRID=1" \
+  -DNO_GTK=ON -DINTERNAL_ZLIB=ON -DINTERNAL_BZIP2=ON -DINTERNAL_JPEG=ON -DECWOLF_RENDERER_OPENGL=OFF > $R/build/mister.log 2>&1
+cmake --build $R/build/mister -j"$(nproc)" >> $R/build/mister.log 2>&1
+ls -la $R/build/mister/ec7wolf $R/build/mister/ec7wolf.pk3
+file $R/build/mister/ec7wolf

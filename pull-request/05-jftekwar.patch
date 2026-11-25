@@ -1,0 +1,687 @@
+diff --git jftekwar/CMakeLists.txt jftekwar/CMakeLists.txt
+new file mode 100644
+index 0000000..ac79853
+--- /dev/null
++++ jftekwar/CMakeLists.txt
+@@ -0,0 +1,88 @@
++# CMake build of JonoF's TekWar port for the MiSTer hybrid core (the jfSW
++# core), after jfSW_MiSTer's jfsw/CMakeLists.txt: classic software renderer
++# only, SDL2 with the MiSTer drivers, the engine and sound library of
++# ItsDanik's "mister" branches (jfbuild/, jfaudiolib/).
++cmake_minimum_required(VERSION 3.16)
++project(jftekwar C)
++
++option(MISTER_HYBRID "Build for the MiSTer hybrid core (needs SDL2 with the MiSTer drivers)" ON)
++if(NOT CMAKE_BUILD_TYPE)
++	set(CMAKE_BUILD_TYPE Release)
++endif()
++set(CMAKE_C_STANDARD 99)
++set(CMAKE_C_EXTENSIONS ON)
++
++find_package(SDL2 REQUIRED CONFIG)
++get_target_property(SDL2_INCLUDES SDL2::SDL2-static INTERFACE_INCLUDE_DIRECTORIES)
++
++set(ENGINE jfbuild/src)
++set(AUDIO jfaudiolib/src)
++
++add_executable(jftekwar
++	${ENGINE}/a-c.c
++	${ENGINE}/asmprot.c
++	${ENGINE}/baselayer.c
++	${ENGINE}/cache1d.c
++	${ENGINE}/compat.c
++	${ENGINE}/crc32.c
++	${ENGINE}/defs.c
++	${ENGINE}/engine.c
++	${ENGINE}/kplib.c
++	${ENGINE}/mmulti.c
++	${ENGINE}/osd.c
++	${ENGINE}/pragmas.c
++	${ENGINE}/scriptfile.c
++	${ENGINE}/textfont.c
++	${ENGINE}/talltextfont.c
++	${ENGINE}/smalltextfont.c
++	${ENGINE}/sdlayer2.c
++	${ENGINE}/startwin_stub.c
++	${ENGINE}/version.c
++
++	${AUDIO}/drivers.c
++	${AUDIO}/fx_man.c
++	${AUDIO}/cd.c
++	${AUDIO}/multivoc.c
++	${AUDIO}/mix.c
++	${AUDIO}/mixst.c
++	${AUDIO}/pitch.c
++	${AUDIO}/music.c
++	${AUDIO}/midi.c
++	${AUDIO}/driver_nosound.c
++	${AUDIO}/driver_sdl.c
++	${AUDIO}/driver_misterfm.c
++	${AUDIO}/gmtimbre.c
++	${AUDIO}/asssys.c
++
++	libsmacker/smacker_jftekwar.c
++
++	src/b5compat.c
++	src/config.c
++	src/tekcdr.c
++	src/tekchng.c
++	src/tekgame.c
++	src/tekgun.c
++	src/tekldsv.c
++	src/tekmap.c
++	src/tekmsc.c
++	src/tekprep.c
++	src/teksmk.c
++	src/teksnd.c
++	src/tekspr.c
++	src/tekstat.c
++	src/tektag.c
++	src/tektxt.c
++	src/tekver.c
++	src/datascan.c
++	src/version.c
++	src/mister_port.c
++	src/mister_crash.c
++)
++
++target_include_directories(jftekwar PRIVATE
++	src jfbuild/include jfbuild/src jfaudiolib/include jfaudiolib/src libsmacker
++	${SDL2_INCLUDES})
++target_compile_definitions(jftekwar PRIVATE
++	MISTER_HYBRID=1 RENDERTYPESDL=1 HAVE_SDL=2 _GNU_SOURCE)
++target_compile_options(jftekwar PRIVATE -fno-strict-aliasing -w)
++target_link_libraries(jftekwar PRIVATE SDL2::SDL2-static m)
+diff --git jftekwar/src/mister_crash.c jftekwar/src/mister_crash.c
+new file mode 100644
+index 0000000..f0c1a79
+--- /dev/null
++++ jftekwar/src/mister_crash.c
+@@ -0,0 +1,55 @@
++// A crash reports itself to the log (the MiSTer writes no core file; the launcher only
++// shows the exit code): the signal, the faulting pc/lr/sp and address from the signal
++// context (backtrace() stops at the signal frame on ARM) and the raw backtrace, to
++// symbolize with addr2line -e <unstripped build> -f -C -i (non-PIE builds: the
++// addresses are the binary's). Installed by a constructor: no call needed. For the
++// jfbuild ports (Witchaven, Witchaven II, TekWar, Corridor 8, Skilander), 2026-11-19.
++#include <signal.h>
++#include <string.h>
++#include <ucontext.h>
++#include <unistd.h>
++#include <execinfo.h>
++
++static void mister_crash_hex(char *p, unsigned long v)
++{
++    static const char hex[] = "0123456789abcdef";
++    int i;
++    for (i = 7; i >= 0; i--) { p[i] = hex[v & 15]; v >>= 4; }
++}
++
++static void mister_crash_handler(int sig, siginfo_t *info, void *ctx)
++{
++    const ucontext_t *uc = (const ucontext_t *)ctx;
++    char line[] = "mister crash: SIG???? pc 0x........ lr 0x........ sp 0x........ addr 0x........\n";
++    const char *name = sig == SIGSEGV ? "SEGV" : sig == SIGFPE ? "FPE " : sig == SIGBUS ? "BUS " : sig == SIGILL ? "ILL " : sig == SIGABRT ? "ABRT" : "??  ";
++    void *frames[32];
++    int n, i;
++    memcpy(line + 17, name, 4);
++#if defined(__arm__)
++    mister_crash_hex(line + 27, uc->uc_mcontext.arm_pc);
++    mister_crash_hex(line + 41, uc->uc_mcontext.arm_lr);
++    mister_crash_hex(line + 55, uc->uc_mcontext.arm_sp);
++#else
++    (void)uc;
++#endif
++    mister_crash_hex(line + 71, (unsigned long)info->si_addr);
++    if (write(2, line, sizeof(line) - 1) < 0) { }
++    n = backtrace(frames, 32);
++    for (i = 0; i < n; i++) {
++        char f[] = "  frame 0x........\n";
++        mister_crash_hex(f + 10, (unsigned long)frames[i]);
++        if (write(2, f, sizeof(f) - 1) < 0) { }
++    }
++    signal(sig, SIG_DFL);
++    raise(sig);
++}
++
++__attribute__((constructor)) static void mister_crash_install(void)
++{
++    struct sigaction sa;
++    int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT }, i;
++    memset(&sa, 0, sizeof sa);
++    sa.sa_sigaction = mister_crash_handler;
++    sa.sa_flags = SA_SIGINFO;
++    for (i = 0; i < 5; i++) sigaction(sigs[i], &sa, NULL);
++}
+diff --git jftekwar/src/mister_port.c jftekwar/src/mister_port.c
+new file mode 100644
+index 0000000..269f97c
+--- /dev/null
++++ jftekwar/src/mister_port.c
+@@ -0,0 +1,102 @@
++// MiSTer hybrid core support, see mister_port.h. After jfSW_MiSTer's
++// jfsw/src/mister_port.c (ItsDanik), cut down to one game without GRP files:
++// TekWar's data are loose files in the game's folder.
++
++#include "mister_port.h"
++
++#include <mister_hybrid.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++
++#define EXIT_TO_MENU 0
++#define EXIT_RESTART 42 // danik_hybrid_launch.sh starts the game again
++#define EXIT_RELOADED 43 // the same, after the core has settled
++
++static const char *const TITLE = "jfSW";
++
++// The engine of the MiSTer branch has no voxels; the game still refers to this
++int nextvoxid = 0;
++
++// Resolution: the video mode of the core (OSD status bits 24..25). One the
++// core does not have is the one of 200 lines; 320x200 without a core.
++static int ScreenMode(void)
++{
++    static const int option[4] = { MH_MODE_320x200, MH_MODE_640x200, MH_MODE_320x240, MH_MODE_640x240 };
++    int mode;
++
++    if (!MH_IsOpen())
++        return MH_MODE_320x200;
++    mode = option[MH_OSD_GAME_BITS(MH_OSDStatus(), 24, 2)];
++    if (!MH_ModeAvailable(mode))
++        mode = MH_ModeWidth(mode) == 640 ? MH_MODE_640x200 : MH_MODE_320x200;
++    return mode;
++}
++
++int MiSTer_ScreenWidth(void)
++{
++    return MH_ModeWidth(ScreenMode());
++}
++
++int MiSTer_ScreenHeight(void)
++{
++    return MH_ModeHeight(ScreenMode());
++}
++
++// The player came through the list: quitting a game goes back to it
++static int PickedFromList = 0;
++
++void MiSTer_ShowError(const char *message)
++{
++    if (MH_Open())
++        MH_UI_Message(TITLE, message, MH_UI_WAIT | MH_UI_ERROR);
++}
++
++void MiSTer_Loading(void)
++{
++    MH_Open();
++}
++
++// The game of the menu entry (set name jfSW_TEKWAR): known by the files of
++// the game's folder the port reads
++static const char *const TekWarFiles[] = { "TILES000.ART", "PALETTE.DAT", "LOOKUP.DAT", "SUBWAY0.MAP", NULL };
++#define NO_GAME "TekWar was not found. Copy everything in the game's folder (the one with " \
++    "TILES000.ART, the .MAP files, SONGS and SOUNDS) to %s/."
++
++void MiSTer_PickGame(void)
++{
++    mh_game games[1];
++    int listed = 0, pick;
++
++    games[0].id = "TEKWAR";
++    games[0].name = "TekWar";
++    games[0].files = TekWarFiles;
++    games[0].shareware_of = NULL;
++    games[0].missing = NO_GAME;
++    pick = MH_PickGame(games, 1, NULL, NO_GAME, &listed);
++    if (pick < 0)
++        exit(0);
++    PickedFromList = listed;
++}
++
++// Runs after everything else of exit(), whichever of the game's ways out was
++// taken
++static void ExitWithCode(void)
++{
++    _exit(MiSTer_ExitCode());
++}
++
++void MiSTer_Init(void)
++{
++    atexit(ExitWithCode);
++}
++
++int MiSTer_ExitCode(void)
++{
++    if (MH_CoreReloaded())
++        return EXIT_RELOADED;
++    if (PickedFromList && MH_Open())
++        return EXIT_RESTART;
++    return EXIT_TO_MENU;
++}
+diff --git jftekwar/src/mister_port.h jftekwar/src/mister_port.h
+new file mode 100644
+index 0000000..b048bdf
+--- /dev/null
++++ jftekwar/src/mister_port.h
+@@ -0,0 +1,27 @@
++#ifndef MISTER_PORT_H
++#define MISTER_PORT_H
++
++// MiSTer hybrid core (the jfSW core): the game runs on the ARM, the FPGA
++// core shows the picture at 15kHz and provides audio and input. SDL's
++// "mister" drivers (hybrid/sdl2) and the engine's sdlayer2.c (video, the
++// clock, the joystick) do most of the work; this is what is specific to the
++// game. Everything is a no-op without the core.
++
++// OSD options (CONF_STR of core/jfSW.sv): Resolution, 320 or 640 wide, 200 or
++// 240 lines
++int MiSTer_ScreenWidth(void);
++int MiSTer_ScreenHeight(void);
++// In app_main(), before the engine is started
++void MiSTer_Init(void);
++// The core opened before the game's files are looked for
++void MiSTer_Loading(void);
++// The game's data check and logo (MH_PickGame()): quits after a message on
++// the core's screen when the files are not there
++void MiSTer_PickGame(void);
++// Problems the player can fix: on the core's purple screen until the player
++// leaves the core
++void MiSTer_ShowError(const char *message);
++// Exit code of the process after the player quit
++int MiSTer_ExitCode(void);
++
++#endif
+diff --git jftekwar/src/tekchng.c jftekwar/src/tekchng.c
+index 473d344..398da3c 100644
+--- jftekwar/src/tekchng.c
++++ jftekwar/src/tekchng.c
+@@ -19,6 +19,14 @@ int
+ changehealth(short snum, short deltahealth)
+ {
+      int       healthmax;
++#ifdef MISTER_HYBRID
++     extern int myconnectindex;
++     void misterrumble(int strong, int weak, int ms);
++     if (snum == myconnectindex && deltahealth < 0) { // MiSTer: hit; harder for a bigger one
++          int strong = 80 - deltahealth / 4;
++          misterrumble(strong > 255 ? 255 : strong, 60, 220);
++     }
++#endif
+ 
+      if( !validplayer(snum) ) {
+           crashgame("chnghlth bad plrnum");
+diff --git jftekwar/src/tekgame.c jftekwar/src/tekgame.c
+index 2273b57..0bc86e0 100644
+--- jftekwar/src/tekgame.c
++++ jftekwar/src/tekgame.c
+@@ -9,6 +9,9 @@
+ #include "version.h"
+ 
+ #include "tekwar.h"
++#ifdef MISTER_HYBRID
++#include "mister_port.h"
++#endif
+ #include "tekver.c"
+ 
+ #define   SECT_LOTAG_CLIMB                    5060
+@@ -141,6 +144,10 @@ int moreoptions[MAXMOREOPTIONS] = {
+         0      // 15 N/U
+ };
+ char toggles[MAXTOGGLES] = { 1,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0 };
++#ifdef MISTER_HYBRID
++void mistercheats(int playing); // tekmsc.c: the core's OSD Cheats page
++extern int misternoclip;
++#endif
+ int  gamestuff[MAXGAMESTUFF] = {
+      -1,       // 0  joyxcenter
+      -1,       // 1  joyycenter
+@@ -386,8 +393,15 @@ app_main(int argc, char const * const argv[])
+      // creating a 'user_profiles_disabled' file in the current working
+      // directory where the game was launched makes the installation
+      // "portable" by writing into the working directory
++#ifdef MISTER_HYBRID
++     // MiSTer: the game data, the settings and the saved games are all in
++     // the folder the launcher starts the game in
++     if (1) {
++          char cwd[BMAX_PATH+1];
++#else
+      if (access("user_profiles_disabled", F_OK) == 0) {
+           char cwd[BMAX_PATH+1];
++#endif
+           if (getcwd(cwd, sizeof(cwd))) {
+                addsearchpath(cwd);
+           }
+@@ -418,7 +432,15 @@ app_main(int argc, char const * const argv[])
+           }
+      }
+ 
++#ifdef MISTER_HYBRID
++     MiSTer_Init(); // the launcher keeps what the game prints
++#else
++#ifdef MISTER_HYBRID
++     MiSTer_Init(); // the launcher keeps what the game prints
++#else
+      buildsetlogfile("tekwar.log");
++#endif
++#endif
+ 
+      wm_setapptitle("JFTekWar");
+      buildprintf("\nJFTekWar\n"
+@@ -435,6 +457,9 @@ app_main(int argc, char const * const argv[])
+      memcpy(keys,defaultkeys,sizeof(keys));
+      lm("tekloadsetup");
+      tekloadsetup();
++#ifdef MISTER_HYBRID
++     option[3] |= 2; // MiSTer: the pad is always on
++#endif
+ 
+ #ifdef HAVE_STARTWIN
+     {
+@@ -473,6 +498,15 @@ app_main(int argc, char const * const argv[])
+     }
+ #endif
+ 
++#ifdef MISTER_HYBRID
++     // MiSTer: the screen of the core, and its data check with the logo
++     fullscreen = 0;
++     xdimgame = MiSTer_ScreenWidth();
++     ydimgame = MiSTer_ScreenHeight();
++     bppgame = 8;
++     MiSTer_Loading();
++     MiSTer_PickGame();
++#endif
+      lm("initgroupfile");
+      initgroupfile("stuff.dat");
+ 
+@@ -555,7 +589,8 @@ app_main(int argc, char const * const argv[])
+           initplayersprite((short)i);
+      }
+ 
+-     if( option[4] == 0 ) {
++     // MISTER_HYBRID_NOINTRO=1 (the set's eduke32_env.sh): no intro videos
++     if( option[4] == 0 && !(getenv("MISTER_HYBRID_NOINTRO") && atoi(getenv("MISTER_HYBRID_NOINTRO"))) ) {
+           i = smkplayseq("tvopen");
+           if (i < 1) i = smkplayseq("tekndie");
+           if (i < 1) i = smkplayseq("tekintro");
+@@ -612,6 +647,9 @@ missionselection:
+      while( !gameover ) {
+         handleevents();
+         OSD_DispatchQueued();
++#ifdef MISTER_HYBRID
++        mistercheats(activemenu == 0 && option[4] == 0);
++#endif
+           while( movefifoplc != movefifoend ) {
+                domovethings();
+           }
+@@ -683,6 +721,16 @@ processinput(short snum)
+                xvect += ((((int)syncsvel[snum])*doubvel*(int)sintable[(ang[snum]+2048)&2047])>>3);
+                yvect += ((((int)syncsvel[snum])*doubvel*(int)sintable[(ang[snum]+1536)&2047])>>3);
+           }
++#ifdef MISTER_HYBRID
++          if (misternoclip) { // the OSD's No Clipping: through the walls
++               __typeof__(cursectnum[snum]) ns = cursectnum[snum];
++               posx[snum] += xvect >> 14;
++               posy[snum] += yvect >> 14;
++               updatesector(posx[snum], posy[snum], &ns);
++               if (ns >= 0) cursectnum[snum] = ns;
++          }
++          else
++#endif
+           clipmove(&posx[snum],&posy[snum],&posz[snum],&cursectnum[snum],xvect,yvect,128L,4<<8,4<<8,CLIPMASK0);
+           frameinterpolate = 1;
+           revolvedoorstat[snum] = 1;
+@@ -696,7 +744,7 @@ processinput(short snum)
+      }
+ 
+      // push player away from walls if clipmove doesn't work
+-     if( pushmove(&posx[snum],&posy[snum],&posz[snum],&cursectnum[snum],128L,4<<8,4<<8,CLIPMASK0) < 0 ) {
++     if( !misternoclip && pushmove(&posx[snum],&posy[snum],&posz[snum],&cursectnum[snum],128L,4<<8,4<<8,CLIPMASK0) < 0 ) {
+           changehealth(snum,-1000);  // if this fails then instant death
+           changescore(snum,-5);
+      }
+@@ -1564,10 +1612,21 @@ getinput()
+           oldmousebstatus = bstatus;
+      }
+      if ( option[3] & 2 ) {
++#ifdef MISTER_HYBRID
++          // MiSTer: the core's eight buttons (joyb bits 2..9: R B A L Y X
++          // Select Start) and their actions, in the game's numbering
++          static const int misterjoyactions[8] = { 6, 8, 7, 4, 21, 26, 14, -1 };
++          for(i=0; i<8; i++) {
++               int action = misterjoyactions[i];
++               if (!(joyb&(4<<i)) || action < 0 || action >= NUMKEYS-1)
++                    continue;
++               switch (action) {
++#else
+           for(i=0; i<4; i++) {
+                if (!(joyb&(1<<i)) || moreoptions[i+4] < 0 || moreoptions[i+4] >= NUMKEYS-1)
+                     continue;
+                switch (moreoptions[i+4]) {
++#endif
+                     case 0: moving=1; break;
+                     case 1: moving=-1; break;
+                     case 2: turning=1; break;
+@@ -1576,9 +1635,15 @@ getinput()
+                     case 12: strafing=-1; break;
+                     case 13: strafing=1; break;
+                     default:
++#ifdef MISTER_HYBRID
++                         if (moreoptionbits[action] >= 0) {
++                              clocbits |= 1<<moreoptionbits[action];
++                         }
++#else
+                          if (moreoptionbits[moreoptions[i+4]] >= 0) {
+                               clocbits |= 1<<moreoptionbits[moreoptions[i+4]];
+                          }
++#endif
+                          break;
+                }
+           }
+diff --git jftekwar/src/tekgun.c jftekwar/src/tekgun.c
+index f866c9d..76e7c75 100644
+--- jftekwar/src/tekgun.c
++++ jftekwar/src/tekgun.c
+@@ -669,6 +669,15 @@ tekanimweap(int gun,short p)
+                               break;
+ 
+                     }
++#ifdef MISTER_HYBRID
++                    {
++                         extern int myconnectindex;
++                         void misterrumble(int strong, int weak, int ms);
++                         if (p == myconnectindex) {
++                              misterrumble(0, 150, 110); // MiSTer: the weapon
++                         }
++                    }
++#endif
+                     shootgun(p,posx[p],posy[p],posz[p],ang[p],horiz[p],
+                               cursectnum[p],usegun);
+                     if (option[4] != 0) {
+diff --git jftekwar/src/tekmsc.c jftekwar/src/tekmsc.c
+index 98acb0d..9b5396e 100644
+--- jftekwar/src/tekmsc.c
++++ jftekwar/src/tekmsc.c
+@@ -2351,7 +2351,11 @@ tekendscreen()
+          return;
+ 
+      memset(keystatus, 0, sizeof(keystatus));
++#ifdef MISTER_HYBRID
++     if( xdim == 640 && ydim >= 400 ) { // MiSTer: the SVGA pictures need 480 lines
++#else
+      if( xdim == 640 ) {
++#endif
+           setview(0L,0L,xdim-1,ydim-1);
+           loadtile(ES1A_SVGA);
+           overwritesprite(0L,0L,ES1A_SVGA,0,0,0);
+@@ -3430,3 +3434,43 @@ debriefing()
+      }
+ }
+ 
++
++#ifdef MISTER_HYBRID
++// The core's OSD Cheats page, once a frame while a level plays (tekgame.c)
++int misternoclip;
++void mistercheats(int playing)
++{
++	static int lastgod = -1, lastclip = -1;
++	int god, clip, i, p = myconnectindex;
++	int triggers = mistercheatbits(&god, &clip);
++
++	if (!playing) {
++		lastgod = lastclip = -1;
++		return;
++	}
++	if (lastgod >= 0 && god != lastgod) showmessage("GOD MODE %s", god ? "ON" : "OFF");
++	if (god) toggles[TOGGLE_GODMODE] = 1;
++	else if (lastgod > 0) toggles[TOGGLE_GODMODE] = 0;
++	lastgod = god;
++	if (lastclip >= 0 && clip != lastclip) showmessage("NO CLIPPING %s", clip ? "ON" : "OFF");
++	lastclip = misternoclip = clip;
++	if (triggers & 1) { // Give All: every gun, full ammo, full health
++		weapons[p] = flags32[GUN1FLAG] | flags32[GUN2FLAG] | flags32[GUN3FLAG] | flags32[GUN4FLAG]
++			| flags32[GUN5FLAG] | flags32[GUN6FLAG] | flags32[GUN7FLAG] | flags32[GUN8FLAG];
++		ammo1[p] = ammo2[p] = ammo3[p] = ammo4[p] = ammo5[p] = ammo6[p] = ammo7[p] = ammo8[p] = MAXAMMO;
++		health[p] = MAXHEALTH;
++		showmessage("GIVE ALL");
++	}
++	if (triggers & 2) { // Next Level: the mission's next map after this one
++		int cur = -1, next = -1;
++		for (i = 0; i < MAXMAPSPERMISSION; i++)
++			if (missionset[mission][i] == currentmapno) { cur = i; break; }
++		for (i = cur + 1; i < MAXMAPSPERMISSION; i++) {
++			int mn = missionset[mission][i];
++			if (mn >= 4 && accessiblemap(mn)) { next = mn; break; }
++		}
++		if (next >= 0) newmap(next);
++		else showmessage("NO NEXT MAP IN THIS MISSION");
++	}
++}
++#endif
+diff --git jftekwar/src/teksmk.c jftekwar/src/teksmk.c
+index 9ffa4f2..d9130ac 100644
+--- jftekwar/src/teksmk.c
++++ jftekwar/src/teksmk.c
+@@ -20,6 +20,7 @@ char smk_render_frame(smk object, unsigned long frame);
+ 
+ static smk smkmenu, smkseq;
+ static unsigned char *smkmenubuf;
++static int smkmenulight = 0, smkmenudark = 0, smkmenufn = 0; // smkmenuframe(), smkmenulettering()
+ #define NUMSMKTILES 3
+ #define SMKPICNUM0 (MAXTILES-NUMSMKTILES)
+ 
+@@ -259,6 +260,19 @@ smkmenuframe(int fn)
+      for (palptr = smk_get_palette(smkmenu), i=256*3-1; i>=0; i--)
+           spal[i] = palptr[i] >> 2;
+ 
++     // the brightest and the darkest colour, for the lettering drawn over
++     // the frame when the screen cannot show its own (smkmenulettering)
++     {
++          int best = -1, worst = 1000;
++          smkmenulight = 0; smkmenudark = 0;
++          for (i = 0; i < 255; i++) {
++               int v = spal[i*3] + spal[i*3+1] + spal[i*3+2];
++               if (v > best) { best = v; smkmenulight = i; }
++               if (v < worst) { worst = v; smkmenudark = i; }
++          }
++     }
++     smkmenufn = fn;
++
+      waloff[SMKPICNUM0] = (intptr_t)smk_get_video(smkmenu);
+ #if USE_POLYMOST && USE_OPENGL
+      invalidatetile(SMKPICNUM0, 0, -1);
+@@ -267,6 +281,83 @@ smkmenuframe(int fn)
+      setbrightness(-1, spal, 2|4);
+ }
+ 
++// MiSTer: the menu frame is 640x480 and the core shows 200 or 240 lines, so
++// the frame's lettering is squeezed to a smear. The words are drawn again in
++// the engine's 4x6 font (two pixels a column in the 640-wide modes), each
++// padded to its box so the smear under it is covered. Positions are the
++// lettering's in the frame (640x480), mapped onto the picture as drawn: 4:3,
++// the screen's height, centred (pillarboxed on the 320-column screen).
++static void
++smkmenutext(int fx, int fy, const char *s, int width)
++{
++     char buf[40];
++     const int fw = tilesizy[SMKPICNUM0], fh = tilesizx[SMKPICNUM0]; // the frame's size (the tile is rotated)
++     const int pw = scale(fw, 200, fh);                               // the picture's width in 320x200 terms
++     int len = (int)strlen(s), pad = width > len ? width - len : 0, i, cx, y;
++     const int cw = 4 * (xdim == 640 && ydim <= 240 ? 2 : 1);
++
++     if (width > 39) width = 39;
++     for (i = 0; i < width; i++) buf[i] = ' ';
++     for (i = 0; i < len && pad/2 + i < width; i++) buf[pad/2 + i] = s[i];
++     buf[width] = 0;
++     cx = 160 - pw/2 + scale(fx, pw, fw);
++     y = scale(fy, 200, fh);
++     printext256(scale(cx, xdim, 320) - width*cw/2, scale(y, ydim, 200),
++                 smkmenulight, smkmenudark, buf, 1);
++}
++
++static void
++smkmenulettering(void)
++{
++     static const char *names[7][2] = {
++          { "MARTY", "DOLLAR" }, { "DALLAS", "DIMARCO" }, { "CARLYLE", "ROSSI" },
++          { "CONRAD", "LOWELL" }, { "SONNY", "HOKOURI" }, { "MILES", "CONNOR" },
++          { "", "JANUS" } };
++     static const int slotx[7] = { 57, 148, 230, 317, 404, 487, 573 };
++     static const char *help[] = {
++          "USE THE ARROW KEYS TO", "CHOOSE FROM THE BELOW 7", "MISSIONS - OR THE MATRIX",
++          "IF YOU HAVE ACQUIRED A", "SYMBOL FROM A PREVIOUS", "MISSION" };
++     int i;
++
++     // the picture under every frame: the names, the keys in both emblems
++     for (i = 0; i < 7; i++) {
++          smkmenutext(slotx[i], 250, names[i][0], 9);
++          smkmenutext(slotx[i], 263, names[i][1], 9);
++     }
++     for (i = 0; i < 2; i++) {
++          const int ex = i ? 508 : 100;
++          smkmenutext(ex, 146, "ENTER START MISSION", 19);
++          smkmenutext(ex, 158, "ESC   QUIT GAME", 19);
++          smkmenutext(ex, 170, "L     LOAD A GAME", 19);
++     }
++     switch (smkmenufn) {
++     case 49: // the stats box (its lines are the game's own text)
++          smkmenutext(320, 33, "YOUR STATS SO FAR...", 22);
++          break;
++     case 51:
++          smkmenutext(320, 114, "MATRIX", 8);
++          smkmenutext(320, 164, "EXIT TO DOS ?", 15);
++          smkmenutext(320, 182, "Y/N", 5);
++          break;
++     case 53:
++          smkmenutext(320, 114, "MATRIX", 8);
++          smkmenutext(320, 161, "CANNOT ACCESS MATRIX", 22);
++          smkmenutext(320, 178, "WITHOUT A SYMBOL", 18);
++          break;
++     case 55: // the help box
++          for (i = 0; i < 6; i++)
++               smkmenutext(320, 35 + i*18, help[i], 26);
++          smkmenutext(320, 150, "PRESS \"ENTER\" OR \"SPACE\"", 26);
++          smkmenutext(320, 162, "TO START SELECTED MISSION", 26);
++          smkmenutext(320, 186, "PRESS \"ESC\" TO QUIT", 26);
++          smkmenutext(320, 204, "PRESS \"L\" TO LOAD A GAME", 26);
++          break;
++     default:
++          smkmenutext(320, 114, "MATRIX", 8);
++          break;
++     }
++}
++
+ void
+ smkshowmenu()
+ {
+@@ -277,6 +368,8 @@ smkshowmenu()
+      clearallviews(0);
+      rotatesprite(160<<16, 100<<16, divscale16(200, tilesizx[SMKPICNUM0]),
+                  512, SMKPICNUM0, 0, 0, 2+4+8+256, 0, 0, xdim-1, ydim-1);
++     if (tilesizx[SMKPICNUM0] > ydim)
++          smkmenulettering();
+      nextpage();
+ }
+ 

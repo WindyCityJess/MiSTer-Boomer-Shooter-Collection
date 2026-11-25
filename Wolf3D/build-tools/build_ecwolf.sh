@@ -1,0 +1,24 @@
+#!/bin/bash
+# ECWolf (Wolfenstein 3D, Spear of Destiny sets) for the MiSTer, built here with the
+# Game Controller Setup menu (patch_ecpadmenu.py), after ~/ionfury/build_ec7.sh: a plain
+# SDL2 build against the hybrid core SDL2 drivers, software renderer only.
+# -> ~/ionfury/ECWolf_MiSTer/build/mister/ecwolf + ecwolf.pk3
+set -e
+W=~/ionfury; R=$W/ECWolf_MiSTer/ecwolf; B=$W/ECWolf_MiSTer/build; H=$W/ECWolf_MiSTer/hybrid; PREFIX=$W/EDuke32_MiSTer/build/sdl/mister/prefix
+export PATH=$W/bin:$PATH
+mkdir -p $B
+cmake -S $R -B $B/tools -DCMAKE_BUILD_TYPE=Release -DTOOLS_ONLY=ON -DINTERNAL_ZLIB=ON -DINTERNAL_BZIP2=ON > $B/tools.log 2>&1
+cmake --build $B/tools -j"$(nproc)" >> $B/tools.log 2>&1
+python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Wolf3D/build-tools/patch_ecdpad.py $R
+mkdir -p $B/mister/deps/gdtoa
+printf "#define IEEE_8087\n#define Arith_Kind_ASL 1\n" > $B/mister/deps/gdtoa/arith.h
+printf "#define f_QNAN 0x7fc00000\n#define d_QNAN0 0x0\n#define d_QNAN1 0x7ff80000\n" > $B/mister/deps/gdtoa/gd_qnan.h
+cmake -S $R -B $B/mister -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE=$H/toolchain/mister.cmake -DCMAKE_FIND_ROOT_PATH=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX \
+  -DIMPORT_EXECUTABLES=$B/tools/ImportExecutables.cmake -DFORCE_CROSSCOMPILE=ON \
+  "-DCMAKE_EXE_LINKER_FLAGS=-no-pie -static-libstdc++ -static-libgcc" \
+  "-DCMAKE_CXX_STANDARD_LIBRARIES=$PREFIX/lib/libSDL2_mixer.a $PREFIX/lib/libSDL2_net.a $PREFIX/lib/libSDL2.a -lpthread -ldl -lm" \
+  "-DCMAKE_CXX_FLAGS=-DMISTER_HYBRID=1" "-DCMAKE_C_FLAGS=-DMISTER_HYBRID=1" \
+  -DMISTER_HYBRID=ON -DNO_GTK=ON -DINTERNAL_ZLIB=ON -DINTERNAL_BZIP2=ON -DINTERNAL_JPEG=ON -DECWOLF_RENDERER_OPENGL=OFF > $B/mister.log 2>&1
+cmake --build $B/mister -j"$(nproc)" >> $B/mister.log 2>&1 || { grep -n "error" $B/mister.log | head -20; exit 1; }
+ls -la $B/mister/ecwolf $B/mister/ecwolf.pk3
