@@ -118,7 +118,8 @@ void GraphicsMode ( void )
         exit(1);
     }
     
-    renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED);
+    renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_SOFTWARE);   /* MiSTer: the hybrid SDL has no accelerated renderer */
+    if (renderer == NULL) renderer = SDL_CreateRenderer(window, -1, 0);
     
     sdl_texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ABGR8888,
                                     SDL_TEXTUREACCESS_STREAMING, iGLOBAL_SCREENWIDTH,
