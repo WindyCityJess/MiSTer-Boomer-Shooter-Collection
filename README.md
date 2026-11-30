@@ -123,7 +123,7 @@ on a MiSTer and neither FPGA core has been built (Quartus).
 
 `Blood`, `Powerslave`, `ShadowWarrior` hold the readmes of voxel and music packs used with Danik's NBlood and
 jfSW sets. `Fate` holds the 1996 Fate demo's readme and the Fate-RE byte-identical reconstruction project's
-docs and tools (no MiSTer port). `FateDoom` is the Doom total conversion's readme. `SkyboxReplacements` is empty
+docs and tools (no MiSTer port). the Doom total conversion's readme is `Fate/FateDoom-readme.txt`. `SkyboxReplacements` is empty
 in the repository (data only).
 
 ---
