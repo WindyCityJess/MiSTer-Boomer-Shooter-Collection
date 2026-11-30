@@ -30,6 +30,8 @@
 !SS1/**
 # Turok: the whole scaffold of the Turok hybrid core (Turok/README.md), the bundle it came as stays out
 !Turok/**
+# Unreal Tournament: the SurrealEngine hybrid core (UnrealTournament/README.md); the engine itself is the submodule
+!UnrealTournament/**
 
 # the sets' own small files: launchers, switches, configs (no game data)
 !**/games/dnk/*/danik_hybrid_launch.sh
@@ -69,6 +71,9 @@
 **/*.pyc
 Jess Notes.txt
 Turok/*.bundle
+
+# VHDL sources of the MiSTer framework in a core's sys/ are not disk images (the **/*.vhd rule above)
+!**/core/sys/*.vhd
 
 # binaries and archives that landed in build folders
 **/build-tools/eduke32.lto
