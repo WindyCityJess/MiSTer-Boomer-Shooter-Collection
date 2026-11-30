@@ -1,146 +1,147 @@
-`# Sources and attribution
-`
-`Where every piece of code and data in these ports came from, for the GitHub notes.
-`Kept current as sources are added (started 2026-11-16).
-`
-`## Engines and frameworks
-`
-`| What | Origin | License / terms |
-`|---|---|---|
-`| Hybrid core framework (FPGA host, ARM library `mister_hybrid`, SDL2 MiSTer drivers, launcher `danik_hybrid_ports.sh`) | https://github.com/ItsDanik/Hybrid_MiSTer | GPL-3.0 (hps/ GPL-2.0-or-later) |
-`| EDuke32 MiSTer port (the `EDuke32` core; the base of Ion Fury, NAM, WWII GI, Zombie Crisis, DukePlus, AWOL) | https://github.com/ItsDanik/EDuke32_MiSTer and its eduke32 fork https://github.com/ItsDanik/eduke32 | GPL-2.0 (EDuke32), Build license |
-`| EDuke32 upstream | https://voidpoint.io/terminx/eduke32 | GPL-2.0, Build license |
-`| jfSW MiSTer port (the `jfSW` core; its jfbuild/jfaudiolib "mister" branches are the engine under TekWar, Witchaven, Witchaven II, Corridor 8) | https://github.com/ItsDanik/jfSW_MiSTer | GPL-2.0, Build license |
-`| JonoF's Build engine, audio library and ports | https://github.com/jonof/jfbuild, https://github.com/jonof/jfaudiolib, https://github.com/jonof/jftekwar, https://github.com/jonof/jfwhaven, https://www.jonof.id.au/capstone/ | Build license (BUILDLIC.TXT), JonoF's terms |
-`| Build engine (Ken Silverman) | http://www.advsys.net/ken/buildsrc | BUILDLIC.TXT |
-`| libsmacker (the Smacker video player in JonoF's ports) | https://libsmacker.sourceforge.net/ | LGPL-2.1 |
-`| Main_MiSTer (read for the controller mapping format) | https://github.com/MiSTer-devel/Main_MiSTer | GPL-2.0 |
-`| SDL game controller database (the 8BitDo Pro 2 entry) | https://github.com/mdqinc/SDL_GameControllerDB | zlib |
-`
-`## Game sources
-`
-`| Game | Origin of the source | Notes |
-`|---|---|---|
-`| Witchaven II | Capstone's WHAVEN2 source archive, re-published by Les Bird: https://lesbird.github.io/capstone/index.html (also https://github.com/willtate/whaven2 and RTCM https://rtcm.site/knowledge-base/downloads-rtcm/src-witchaven2-source) | released to hobbyists by a former Capstone programmer; Build license applies to the engine parts |
-`| Witchaven (JonoF's jfwhaven) | https://github.com/jonof/jfwhaven, from the Capstone source at https://rtcm.site/knowledge-base/downloads-rtcm/src-witchaven-source | |
-`| TekWar (JonoF's jftekwar) | https://github.com/jonof/jftekwar, from the Capstone source at https://rtcm.site/knowledge-base/downloads-rtcm/src-tekwar-source/ | |
-`| Corridor 8: Galactic Wars | Capstone's source (CORR8 SRC in this folder), RTCM https://rtcm.site/knowledge-base/downloads-rtcm/src-corridor8-source | unfinished 1996 game; assets from the prototype package in the same folder |
-`| EGwhaven (bug-fixed Witchaven I+II, ETTiNGRiNDER; consulted, not used yet) | https://rtcm.site/knowledge-base/downloads-rtcm/src-egwhaven-source, thread https://forums.duke4.net/topic/7794-egwhaven-thread-witchaven-ii-source-modification/ | author welcomes ports |
-`| AWOL's EDuke32 changes (r9597 + the game's additions) | https://www.moddb.com/games/awol/downloads/awol-source-code | source.zip GPL-2.0 (EDuke32) |
-`| DukePlus (the mod, as data) | https://github.com/jrc-16/DukePlus (DukePlus240.zip) by Deeperthought | mod data, not code |
-`| Witchaven II level fixes (LEVEL5, LEVEL13) | FGSFDS, https://rtcm.site/knowledge-base/downloads-rtcm/witchaven-patches/ (wh2-levelfixes-FGSFDS.zip) | map data |
-`| Skilander (engine "maxbuild" = JFBuild + Lua 5.3, no public source; game logic in the shipped .lua files) | https://files.scene.org/ (Hackers + Hiihtoliitto, 2024), https://demozoo.org/productions/342396/ | x86-64 binaries; decompiled with Ghidra for a binding-layer study |
-`| EC7Wolf 1.0-beta304 (Corridor 7: Alien Invasion on ECWolf; the `ECWolf_CORR7` set, built for the MiSTer with `Corridor7AlienInvasion\build-tools\`) | https://github.com/jeddhor/EC7Wolf (commit ceeafa6f, 2026-11-17) | GPL-2.0-or-later (ECWolf, Wolf4SDL, id Software); ships no game data; the Corridor 7 CD files are Jess's own copy |
-`| ECWolf MiSTer port (the `ECWolf` core and its hybrid SDL2 drivers EC7Wolf runs on; its video hunks carried into EC7Wolf by patch_ec7mister.py) | https://github.com/ItsDanik/ECWolf_MiSTer, https://github.com/ItsDanik/ecwolf (branch mister) | GPL-2.0-or-later |
-`| Freedoom 0.13.0 (its DS* sound lumps replace the 67 id Software ds*.wav placeholders in the Corridor 8 set, 2026-11-17) | https://github.com/freedoom/freedoom/releases/tag/v0.13.0 | BSD 3-clause (COPYING.txt; keep the notice with the set) |
+# Sources and attribution
+
+Where every piece of code and data in these ports came from, for the GitHub notes.
+Kept current as sources are added (started 2026-11-16).
+
+## Engines and frameworks
+
+| What | Origin | License / terms |
+|---|---|---|
+| Hybrid core framework (FPGA host, ARM library `mister_hybrid`, SDL2 MiSTer drivers, launcher `danik_hybrid_ports.sh`) | https://github.com/ItsDanik/Hybrid_MiSTer | GPL-3.0 (hps/ GPL-2.0-or-later) |
+| EDuke32 MiSTer port (the `EDuke32` core; the base of Ion Fury, NAM, WWII GI, Zombie Crisis, DukePlus, AWOL) | https://github.com/ItsDanik/EDuke32_MiSTer and its eduke32 fork https://github.com/ItsDanik/eduke32 | GPL-2.0 (EDuke32), Build license |
+| EDuke32 upstream | https://voidpoint.io/terminx/eduke32 | GPL-2.0, Build license |
+| jfSW MiSTer port (the `jfSW` core; its jfbuild/jfaudiolib "mister" branches are the engine under TekWar, Witchaven, Witchaven II, Corridor 8) | https://github.com/ItsDanik/jfSW_MiSTer | GPL-2.0, Build license |
+| JonoF's Build engine, audio library and ports | https://github.com/jonof/jfbuild, https://github.com/jonof/jfaudiolib, https://github.com/jonof/jftekwar, https://github.com/jonof/jfwhaven, https://www.jonof.id.au/capstone/ | Build license (BUILDLIC.TXT), JonoF's terms |
+| Build engine (Ken Silverman) | http://www.advsys.net/ken/buildsrc | BUILDLIC.TXT |
+| libsmacker (the Smacker video player in JonoF's ports) | https://libsmacker.sourceforge.net/ | LGPL-2.1 |
+| Main_MiSTer (read for the controller mapping format) | https://github.com/MiSTer-devel/Main_MiSTer | GPL-2.0 |
+| SDL game controller database (the 8BitDo Pro 2 entry) | https://github.com/mdqinc/SDL_GameControllerDB | zlib |
+
+## Game sources
+
+| Game | Origin of the source | Notes |
+|---|---|---|
+| Witchaven II | Capstone's WHAVEN2 source archive, re-published by Les Bird: https://lesbird.github.io/capstone/index.html (also https://github.com/willtate/whaven2 and RTCM https://rtcm.site/knowledge-base/downloads-rtcm/src-witchaven2-source) | released to hobbyists by a former Capstone programmer; Build license applies to the engine parts |
+| Witchaven (JonoF's jfwhaven) | https://github.com/jonof/jfwhaven, from the Capstone source at https://rtcm.site/knowledge-base/downloads-rtcm/src-witchaven-source | |
+| TekWar (JonoF's jftekwar) | https://github.com/jonof/jftekwar, from the Capstone source at https://rtcm.site/knowledge-base/downloads-rtcm/src-tekwar-source/ | |
+| Corridor 8: Galactic Wars | Capstone's source (CORR8 SRC in this folder), RTCM https://rtcm.site/knowledge-base/downloads-rtcm/src-corridor8-source | unfinished 1996 game; assets from the prototype package in the same folder |
+| EGwhaven (bug-fixed Witchaven I+II, ETTiNGRiNDER; consulted, not used yet) | https://rtcm.site/knowledge-base/downloads-rtcm/src-egwhaven-source, thread https://forums.duke4.net/topic/7794-egwhaven-thread-witchaven-ii-source-modification/ | author welcomes ports |
+| AWOL's EDuke32 changes (r9597 + the game's additions) | https://www.moddb.com/games/awol/downloads/awol-source-code | source.zip GPL-2.0 (EDuke32) |
+| DukePlus (the mod, as data) | https://github.com/jrc-16/DukePlus (DukePlus240.zip) by Deeperthought | mod data, not code |
+| Witchaven II level fixes (LEVEL5, LEVEL13) | FGSFDS, https://rtcm.site/knowledge-base/downloads-rtcm/witchaven-patches/ (wh2-levelfixes-FGSFDS.zip) | map data |
+| Skilander (engine "maxbuild" = JFBuild + Lua 5.3, no public source; game logic in the shipped .lua files) | https://files.scene.org/ (Hackers + Hiihtoliitto, 2024), https://demozoo.org/productions/342396/ | x86-64 binaries; decompiled with Ghidra for a binding-layer study |
+| EC7Wolf 1.0-beta304 (Corridor 7: Alien Invasion on ECWolf; the `ECWolf_CORR7` set, built for the MiSTer with `Corridor7AlienInvasion\build-tools\`) | https://github.com/jeddhor/EC7Wolf (commit ceeafa6f, 2026-11-17) | GPL-2.0-or-later (ECWolf, Wolf4SDL, id Software); ships no game data; the Corridor 7 CD files are Jess's own copy |
+| ECWolf MiSTer port (the `ECWolf` core and its hybrid SDL2 drivers EC7Wolf runs on; its video hunks carried into EC7Wolf by patch_ec7mister.py) | https://github.com/ItsDanik/ECWolf_MiSTer, https://github.com/ItsDanik/ecwolf (branch mister) | GPL-2.0-or-later |
+| Freedoom 0.13.0 (its DS* sound lumps replace the 67 id Software ds*.wav placeholders in the Corridor 8 set, 2026-11-17) | https://github.com/freedoom/freedoom/releases/tag/v0.13.0 | BSD 3-clause (COPYING.txt; keep the notice with the set) |
 | Rise of the Triad: rottexpr (the `jfSW_ROTT` set "Rise of the Triad (rottexpr)", built with `RiseoftheTriaduild-tools`) | https://github.com/LTCHIPS/rottexpr | GPL-2.0; game data is Jess's GOG copy |
 | Rise of the Triad: Taradino (the `jfSW_ROTTTARA` set "Rise of the Triad (Taradino)", 2026-11-25; a fork of rottexpr by Fabian Greffrath, CMake, SDL2_mixer, libADLMIDI) | https://github.com/fabiangreffrath/taradino (fcc17b1); fork https://github.com/WindyCityJess/taradino; upstream PRs by the other session: #140 joystick buttons by instance id, #141 type punning | GPL-2.0 |
-`
-`## Everything written for these ports
-`
-`The patches and scripts in each game's `build-tools\` folder (patch_*.py, port_*.py, q_*.sh,
-`sosemu.c, c8port.c, padsim.c, padprobe.c and the rest) were written in this project (Jess
-`Anderson with Claude, 2026-11) and can be released under GPL-2.0-or-later alongside the engines
-`they modify; the Build license terms (BUILDLIC.TXT) apply to everything derived from Ken
-`Silverman's engine and must ship with any release.
-`
-`## Electric Highways (set EDuke32_EHIGHWAYS, 2026-11-19)
-`- Electric Highways by Zykov Eddy (lead developer, http://eddyprojects.blogspot.ru/) and Xitilon (music), 2015, a free
-`  EDuke32 game (released on Steam and itch.io free of charge). The copy in `ElectricHighways\` is Jess's own; its
-`  License folder holds buildlic.txt and GNU.TXT (GPL-2.0 for the EDuke32 part). The set carries the game data as the
-`  game ships it (free) plus our mister/ ART pack of its PNG textures (build-tools/pack_art.py) and the engine entry
-`  (build-tools/patch_ehighways.py).
-`
-`## Borg Nukem (set EDuke32_BORGNUKEM, 2026-11-19)
-`- Borg Nukem by Kef_Nukem and 4of10 (Cool Software), 2002, a free Duke Nukem 3D total conversion.
-`  Home page as given in its readme: http://borgn.totalconversions.com (the download was
-`  http://www.fileplanet.com/dl/dl.asp?/planetduke/kef/borgnukem.exe, 20 MB); the Low Quality Patch
-`  (GAMELOW.con, 2002-05-26) by the same authors. The copy in `BorgNukem\BN\` is Jess's own. The game
-`  data is not redistributed with the add-on; the set carries only the engine, grpinfo, launcher and logo.
-`
-`## Extreme Paintbrawl (set EDuke32_PAINTBRAWL, 2026-11-19, experiment)
-`- Extreme Paintbrawl by Creative Carnage LLC (CON scripts by Carlos Cuello), published by Head Games
-`  Publishing, 1998 (commercial; Jess's own copy in `ExtremePaintbrawl\`). Nothing of the game is
-`  redistributed with the add-on.
-`
-`## Plunder & Pillage (set EDuke32_PLUNDER, 2026-11-19)
-`- Plunder & Pillage demo v1.0 and update v1.01b by Jesse Petrilla / Petrilla Enterprises, 2001 (free
-`  demo; site given in its readme: http://pe.filetap.com). Jess's copy in `PlunderandPillage\`. Nothing
-`  of the game is redistributed with the add-on.
-`
-`## Age of Evil (set EDuke32_AGEOFEVIL, 2026-11-19)
-`- Age of Evil, a Duke Nukem 3D Atomic total conversion (authors not named in its Evil.txt; the CON
-`  headers are 3D Realms' 1.4 scripts). Jess's copy in `AgeofEvil\`. The add-on ships only the packer,
-`  engine entry, launcher and logo.
-`
-`## Liquidator (set EDuke32_LIQUIDATOR, 2026-11-19)
-`- Liquidator (A.B.T. / Partizan Software, published by Akella, 1998); the modern-port pack v1.5
-`  (2025-10-02) by fgsfds and Dzierzan, https://github.com/fgsfds/Liquidator-3D. Jess's copy in
-`  `Liquidator\`. The pack is not redistributed with the add-on.
-`
-`## Skilander (set jfSW_SKILANDER, 2026-11-19)
-`- Skilander by Hackers (with Hiihtoliitto), 2024, released on scene.org (the copy in `Skilander\`
-`  is Jess's; `legal\hackerslic.txt`: all game code and map data copyright Hackers 2024). The
-`  Windows host maxbuild.exe (JFBuild-based, no public source) was decompiled with Ghidra 12.1.4 to
-`  write a replacement host; the binary itself is not used or redistributed.
-`- Lua 5.3.6, https://www.lua.org/ftp/lua-5.3.6.tar.gz (MIT), built into the host.
-`- JonoF's jfbuild (ItsDanik's MiSTer branch, as under the Witchaven/TekWar ports) and the KDM
-`  sound engine of its kenbuild (Ken Silverman, BUILDLIC; C port by Jonathon Fowler).
-`- Extreme Paintbrawl set (2026-11-19): `build-tools/duke_quotes.con`, `duke_defines.con`, `duke_gamestartup.con` are
-`  lines extracted from Duke Nukem 3D Atomic's USER.CON (3D Realms, duke3d.grp); the fonts in TILES015.ART are rendered
-`  with Pillow's default font; the menu screen and logo come from the game's own back24.bmp.
-`
-`- Crispy Doom for the MiSTer (2026-11-19): https://github.com/ItsDanik/CrispyDoom_MiSTer (the core, build
-`  scripts) with its submodules https://github.com/ItsDanik/crispy-doom (branch mister) and
-`  https://github.com/ItsDanik/Hybrid_MiSTer; cloned to ~/ionfury/third/CrispyDoom_MiSTer for the d-pad rebuild.
-`
-`- Duke Nukem 3D Nude Patch 0.91 (2026-11-20): by fgsfds (https://twitter.com/fgsfds228), released 2020-05-03,
-`  with art credited to Pigeon (Duke Nukem XXX) and Dan Reames (Duke Nudes X); unpacked in DukeNukem3D/nude and
-`  repacked as DukeNukem3D/games/dnk/EDuke32/autoload/dukexxx.zip (the DEF-referenced tiles only). Loaded by the
-`  base EDuke32 set's autoload folder; not part of any pull request.
-`
-`- Ghidra LX/LE loader (2026-11-20): oshogbo/ghidra-lx-loader 1.7, https://github.com/oshogbo/ghidra-lx-loader
-`  (Apache 2.0; release asset ghidra_12.0.4_PUBLIC_20260420.zip), installed by hand as
-`  ghidra_12.1.4_PUBLIC\Ghidra\Extensions\LX (lib\LX.jar from the release's src.jar, extension.properties version
-`  set to 12.1.4). Used to read Extreme Paintbrawl's DOS/4GW engine/game.exe; nothing from it is redistributed.
-`- Extreme Paintbrawl season (2026-11-20): the rules (tag $75/100 points, flag $1000/600, $250 a match, the four
-`  Sheridan markers at $100/$400/$500/$600, paint $1 a ball, GAME.DAT/RETURN.DAT layouts, the flag markers tiles
-`  3744/3747) were read from the game's own engine/game.exe (Creative Carnage, 1998) with Ghidra and the LX loader,
-`  and from PaintBrawl.exe's strings and form resources; rebuilt as CON in build-tools/make_pbseason.py. No code
-`  or data from either executable is redistributed.
-`
-`## Forks on GitHub (github.com/WindyCityJess, 2026-11-23)
-`
-`Every upstream tree the MiSTer work touches is forked under Jess's account; each fork's GitHub page
-`carries the "forked from" link, and its description and homepage name the upstream. Branch
-``mister-pads` is the pull-request branch (the change set on top of the commit the cores were built
-`from); branch `mister-build`, where it exists, is the exact WSL build tree (`~/ionfury`), including
-`the superprojects' submodule pointers; their `.gitmodules` name the forks, with each upstream URL as a
-`comment above its entry (Jess approved the fetch from the forks, 2026-11-24). The d-pad changes (d-pad
-`strafes, right stick turns) are Jess's preference, not fixes: they stay on `mister-build` and are in no
-`pull request.
-`
-`| Fork | Upstream | Branches | Pull request |
-`|---|---|---|---|
-`| https://github.com/WindyCityJess/eduke32 | https://github.com/ItsDanik/eduke32 (branch mister; from https://voidpoint.io/terminx/eduke32) | mister-pads, ww2gi-knife, mister-build | https://github.com/ItsDanik/eduke32/pull/1 (Round 1 change set), https://github.com/ItsDanik/eduke32/pull/2 (WWII GI knife) |
-`| https://github.com/WindyCityJess/Hybrid_MiSTer | https://github.com/ItsDanik/Hybrid_MiSTer | mister-pads (on 96756c8), mister-build (on Danik's main) | https://github.com/ItsDanik/Hybrid_MiSTer/pull/1 |
-`| https://github.com/WindyCityJess/EDuke32_MiSTer | https://github.com/ItsDanik/EDuke32_MiSTer | mister-pads (game list), mister-build | https://github.com/ItsDanik/EDuke32_MiSTer/pull/1 |
-`| https://github.com/WindyCityJess/ecwolf | https://github.com/ItsDanik/ecwolf (branch mister; from https://bitbucket.org/ecwolf/ecwolf) | mister-build | none (the d-pad strafes: preference, not shared) |
-`| https://github.com/WindyCityJess/ecwolf_MiSTer | https://github.com/ItsDanik/ecwolf_MiSTer | mister-pads (game list), mister-build | https://github.com/ItsDanik/ecwolf_MiSTer/pull/1 |
-`| https://github.com/WindyCityJess/EC7Wolf | https://github.com/jeddhor/EC7Wolf | mister-pads | https://github.com/jeddhor/EC7Wolf/pull/36 |
-`| https://github.com/WindyCityJess/crispy-doom | https://github.com/ItsDanik/crispy-doom (branch mister; from https://github.com/fabiangreffrath/crispy-doom) | mister-build | none (the d-pad strafes, right stick turns: preference, not shared) |
-`| https://github.com/WindyCityJess/CrispyDoom_MiSTer | https://github.com/ItsDanik/CrispyDoom_MiSTer | mister-build | none |
-`| https://github.com/WindyCityJess/jfSW_MiSTer | https://github.com/ItsDanik/jfSW_MiSTer | mister-pads | https://github.com/ItsDanik/jfSW_MiSTer/pull/1 |
-`| https://github.com/WindyCityJess/jfbuild | https://github.com/ItsDanik/jfbuild | mister-pads | https://github.com/ItsDanik/jfbuild/pull/1 |
-`| https://github.com/WindyCityJess/jfwhaven | https://github.com/jonof/jfwhaven | mister-pads | https://github.com/jonof/jfwhaven/pull/2 |
-`| https://github.com/WindyCityJess/jftekwar | https://github.com/jonof/jftekwar | mister-pads | https://github.com/jonof/jftekwar/pull/7 |
-`| https://github.com/WindyCityJess/jfwhaven2, https://github.com/WindyCityJess/jfcorr8 (own repositories) | https://github.com/jonof/jfwhaven layout, ItsDanik/jfSW_MiSTer | main | none (new trees) |
-`
-`## Source ports built as hybrid-core programs (2026-11-24/25)
-`
-`| Game | Port / source | URL | License | Set on the SS1 |
-`|---|---|---|---|---|
-`| Rise of the Triad: Dark War | rottexpr (LTCHIPS), with jfaudiolib's MiSTer MIDI driver from JonoF's jfsw tree | https://github.com/LTCHIPS/rottexpr | GPL-2.0 | jfSW_ROTT (jfSW core) |
-`| OutRun | CannonBall (djyt), upstream snapshot in OutrunCannonBall\source; cannonball-dx (Endprodukt) and cannonball-se (J1mbo) looked at, not used (OpenGL ES only) | https://github.com/djyt/cannonball, https://github.com/Endprodukt/cannonball-dx, https://github.com/J1mbo/cannonball-se | djyt's non-commercial license (docs/license.txt) | ReNFS_OUTRUN (ReNFS core) |
-`| Dune II | OpenDUNE master (ebea79a, 2026-09-30) | https://github.com/OpenDUNE/OpenDUNE | GPL-2.0 | ECWolf_DUNE2 (ECWolf core) |
-`| Boost headers (CannonBall's property_tree/crc/algorithm) | Boost 1.86.0 | https://archives.boost.io/release/1.86.0/source/ | BSL-1.0 | (build only, ~/ionfury/third/dl/boost) |
+
+## Everything written for these ports
+
+The patches and scripts in each game's `build-tools\` folder (patch_*.py, port_*.py, q_*.sh,
+sosemu.c, c8port.c, padsim.c, padprobe.c and the rest) were written in this project (Jess
+Anderson with Claude, 2026-11) and can be released under GPL-2.0-or-later alongside the engines
+they modify; the Build license terms (BUILDLIC.TXT) apply to everything derived from Ken
+Silverman's engine and must ship with any release.
+
+## Electric Highways (set EDuke32_EHIGHWAYS, 2026-11-19)
+- Electric Highways by Zykov Eddy (lead developer, http://eddyprojects.blogspot.ru/) and Xitilon (music), 2015, a free
+  EDuke32 game (released on Steam and itch.io free of charge). The copy in `ElectricHighways\` is Jess's own; its
+  License folder holds buildlic.txt and GNU.TXT (GPL-2.0 for the EDuke32 part). The set carries the game data as the
+  game ships it (free) plus our mister/ ART pack of its PNG textures (build-tools/pack_art.py) and the engine entry
+  (build-tools/patch_ehighways.py).
+
+## Borg Nukem (set EDuke32_BORGNUKEM, 2026-11-19)
+- Borg Nukem by Kef_Nukem and 4of10 (Cool Software), 2002, a free Duke Nukem 3D total conversion.
+  Home page as given in its readme: http://borgn.totalconversions.com (the download was
+  http://www.fileplanet.com/dl/dl.asp?/planetduke/kef/borgnukem.exe, 20 MB); the Low Quality Patch
+  (GAMELOW.con, 2002-05-26) by the same authors. The copy in `BorgNukem\BN\` is Jess's own. The game
+  data is not redistributed with the add-on; the set carries only the engine, grpinfo, launcher and logo.
+
+## Extreme Paintbrawl (set EDuke32_PAINTBRAWL, 2026-11-19, experiment)
+- Extreme Paintbrawl by Creative Carnage LLC (CON scripts by Carlos Cuello), published by Head Games
+  Publishing, 1998 (commercial; Jess's own copy in `ExtremePaintbrawl\`). Nothing of the game is
+  redistributed with the add-on.
+
+## Plunder & Pillage (set EDuke32_PLUNDER, 2026-11-19)
+- Plunder & Pillage demo v1.0 and update v1.01b by Jesse Petrilla / Petrilla Enterprises, 2001 (free
+  demo; site given in its readme: http://pe.filetap.com). Jess's copy in `PlunderandPillage\`. Nothing
+  of the game is redistributed with the add-on.
+
+## Age of Evil (set EDuke32_AGEOFEVIL, 2026-11-19)
+- Age of Evil, a Duke Nukem 3D Atomic total conversion (authors not named in its Evil.txt; the CON
+  headers are 3D Realms' 1.4 scripts). Jess's copy in `AgeofEvil\`. The add-on ships only the packer,
+  engine entry, launcher and logo.
+
+## Liquidator (set EDuke32_LIQUIDATOR, 2026-11-19)
+- Liquidator (A.B.T. / Partizan Software, published by Akella, 1998); the modern-port pack v1.5
+  (2025-10-02) by fgsfds and Dzierzan, https://github.com/fgsfds/Liquidator-3D. Jess's copy in
+  `Liquidator\`. The pack is not redistributed with the add-on.
+
+## Skilander (set jfSW_SKILANDER, 2026-11-19)
+- Skilander by Hackers (with Hiihtoliitto), 2024, released on scene.org (the copy in `Skilander\`
+  is Jess's; `legal\hackerslic.txt`: all game code and map data copyright Hackers 2024). The
+  Windows host maxbuild.exe (JFBuild-based, no public source) was decompiled with Ghidra 12.1.4 to
+  write a replacement host; the binary itself is not used or redistributed.
+- Lua 5.3.6, https://www.lua.org/ftp/lua-5.3.6.tar.gz (MIT), built into the host.
+- JonoF's jfbuild (ItsDanik's MiSTer branch, as under the Witchaven/TekWar ports) and the KDM
+  sound engine of its kenbuild (Ken Silverman, BUILDLIC; C port by Jonathon Fowler).
+- Extreme Paintbrawl set (2026-11-19): `build-tools/duke_quotes.con`, `duke_defines.con`, `duke_gamestartup.con` are
+  lines extracted from Duke Nukem 3D Atomic's USER.CON (3D Realms, duke3d.grp); the fonts in TILES015.ART are rendered
+  with Pillow's default font; the menu screen and logo come from the game's own back24.bmp.
+
+- Crispy Doom for the MiSTer (2026-11-19): https://github.com/ItsDanik/CrispyDoom_MiSTer (the core, build
+  scripts) with its submodules https://github.com/ItsDanik/crispy-doom (branch mister) and
+  https://github.com/ItsDanik/Hybrid_MiSTer; cloned to ~/ionfury/third/CrispyDoom_MiSTer for the d-pad rebuild.
+
+- Duke Nukem 3D Nude Patch 0.91 (2026-11-20): by fgsfds (https://twitter.com/fgsfds228), released 2020-05-03,
+  with art credited to Pigeon (Duke Nukem XXX) and Dan Reames (Duke Nudes X); unpacked in DukeNukem3D/nude and
+  repacked as DukeNukem3D/games/dnk/EDuke32/autoload/dukexxx.zip (the DEF-referenced tiles only). Loaded by the
+  base EDuke32 set's autoload folder; not part of any pull request.
+
+- Ghidra LX/LE loader (2026-11-20): oshogbo/ghidra-lx-loader 1.7, https://github.com/oshogbo/ghidra-lx-loader
+  (Apache 2.0; release asset ghidra_12.0.4_PUBLIC_20260420.zip), installed by hand as
+  ghidra_12.1.4_PUBLIC\Ghidra\Extensions\LX (lib\LX.jar from the release's src.jar, extension.properties version
+  set to 12.1.4). Used to read Extreme Paintbrawl's DOS/4GW engine/game.exe; nothing from it is redistributed.
+- Extreme Paintbrawl season (2026-11-20): the rules (tag $75/100 points, flag $1000/600, $250 a match, the four
+  Sheridan markers at $100/$400/$500/$600, paint $1 a ball, GAME.DAT/RETURN.DAT layouts, the flag markers tiles
+  3744/3747) were read from the game's own engine/game.exe (Creative Carnage, 1998) with Ghidra and the LX loader,
+  and from PaintBrawl.exe's strings and form resources; rebuilt as CON in build-tools/make_pbseason.py. No code
+  or data from either executable is redistributed.
+
+## Forks on GitHub (github.com/WindyCityJess, 2026-11-23)
+
+Every upstream tree the MiSTer work touches is forked under Jess's account; each fork's GitHub page
+carries the "forked from" link, and its description and homepage name the upstream. Branch
+`mister-pads` is the pull-request branch (the change set on top of the commit the cores were built
+from); branch `mister-build`, where it exists, is the exact WSL build tree (`~/ionfury`), including
+the superprojects' submodule pointers; their `.gitmodules` name the forks, with each upstream URL as a
+comment above its entry (Jess approved the fetch from the forks, 2026-11-24). The d-pad changes (d-pad
+strafes, right stick turns) are Jess's preference, not fixes: they stay on `mister-build` and are in no
+pull request.
+
+| Fork | Upstream | Branches | Pull request |
+|---|---|---|---|
+| https://github.com/WindyCityJess/eduke32 | https://github.com/ItsDanik/eduke32 (branch mister; from https://voidpoint.io/terminx/eduke32) | mister-pads, ww2gi-knife, mister-build | https://github.com/ItsDanik/eduke32/pull/1 (Round 1 change set), https://github.com/ItsDanik/eduke32/pull/2 (WWII GI knife) |
+| https://github.com/WindyCityJess/Hybrid_MiSTer | https://github.com/ItsDanik/Hybrid_MiSTer | mister-pads (on 96756c8), mister-build (on Danik's main) | https://github.com/ItsDanik/Hybrid_MiSTer/pull/1 |
+| https://github.com/WindyCityJess/EDuke32_MiSTer | https://github.com/ItsDanik/EDuke32_MiSTer | mister-pads (game list), mister-build | https://github.com/ItsDanik/EDuke32_MiSTer/pull/1 |
+| https://github.com/WindyCityJess/ecwolf | https://github.com/ItsDanik/ecwolf (branch mister; from https://bitbucket.org/ecwolf/ecwolf) | mister-build | none (the d-pad strafes: preference, not shared) |
+| https://github.com/WindyCityJess/ecwolf_MiSTer | https://github.com/ItsDanik/ecwolf_MiSTer | mister-pads (game list), mister-build | https://github.com/ItsDanik/ecwolf_MiSTer/pull/1 |
+| https://github.com/WindyCityJess/EC7Wolf | https://github.com/jeddhor/EC7Wolf | mister-pads | https://github.com/jeddhor/EC7Wolf/pull/36 |
+| https://github.com/WindyCityJess/crispy-doom | https://github.com/ItsDanik/crispy-doom (branch mister; from https://github.com/fabiangreffrath/crispy-doom) | mister-build | none (the d-pad strafes, right stick turns: preference, not shared) |
+| https://github.com/WindyCityJess/CrispyDoom_MiSTer | https://github.com/ItsDanik/CrispyDoom_MiSTer | mister-build | none |
+| https://github.com/WindyCityJess/jfSW_MiSTer | https://github.com/ItsDanik/jfSW_MiSTer | mister-pads | https://github.com/ItsDanik/jfSW_MiSTer/pull/1 |
+| https://github.com/WindyCityJess/jfbuild | https://github.com/ItsDanik/jfbuild | mister-pads | https://github.com/ItsDanik/jfbuild/pull/1 |
+| https://github.com/WindyCityJess/jfwhaven | https://github.com/jonof/jfwhaven | mister-pads | https://github.com/jonof/jfwhaven/pull/2 |
+| https://github.com/WindyCityJess/jftekwar | https://github.com/jonof/jftekwar | mister-pads | https://github.com/jonof/jftekwar/pull/7 |
+| https://github.com/WindyCityJess/jfwhaven2, https://github.com/WindyCityJess/jfcorr8 (own repositories) | https://github.com/jonof/jfwhaven layout, ItsDanik/jfSW_MiSTer | main | none (new trees) |
+
+## Source ports built as hybrid-core programs (2026-11-24/25)
+
+| Game | Port / source | URL | License | Set on the SS1 |
+|---|---|---|---|---|
+| Rise of the Triad: Dark War | rottexpr (LTCHIPS), with jfaudiolib's MiSTer MIDI driver from JonoF's jfsw tree | https://github.com/LTCHIPS/rottexpr | GPL-2.0 | jfSW_ROTT (jfSW core) |
+| OutRun | CannonBall (djyt), upstream snapshot in OutrunCannonBall\source; cannonball-dx (Endprodukt) and cannonball-se (J1mbo) looked at, not used (OpenGL ES only) | https://github.com/djyt/cannonball, https://github.com/Endprodukt/cannonball-dx, https://github.com/J1mbo/cannonball-se | djyt's non-commercial license (docs/license.txt) | ReNFS_OUTRUN (ReNFS core) |
+| Dune II | OpenDUNE master (ebea79a, 2026-09-30) | https://github.com/OpenDUNE/OpenDUNE | GPL-2.0 | ECWolf_DUNE2 (ECWolf core) |
+| Turok: Dinosaur Hunter | turok-port (colbyshores; the PC/3DS port of the Nintendo 64 engine source, Fast3D to OpenGL/SDL; the player supplies the ROM), as a hybrid core of its own scaffolded from Hybrid_MiSTer's template (`Turok`, 2026-11-29; nothing built or run yet, see TurokSTATUS.md) | https://github.com/colbyshores/turok-port (da8f3ae); https://github.com/ItsDanik/Hybrid_MiSTer (17d254d, submodule `Turok/hybrid`); core from https://github.com/MiSTer-devel/Template_MiSTer | turok-port: no license file; launcher GPL-3.0; FPGA core GPL-2.0 | none yet (its own `Turok` core, not the ECWolf/jfSW ones) |
+| Boost headers (CannonBall's property_tree/crc/algorithm) | Boost 1.86.0 | https://archives.boost.io/release/1.86.0/source/ | BSL-1.0 | (build only, ~/ionfury/third/dl/boost) |
