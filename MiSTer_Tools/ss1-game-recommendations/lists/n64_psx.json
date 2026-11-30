@@ -1,0 +1,1100 @@
+{
+ "N64": [
+  {
+   "title": "The Legend of Zelda: Ocarina of Time",
+   "rank": 1,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "The Legend of Zelda: Majora's Mask",
+   "rank": 2,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Super Mario 64",
+   "rank": 3,
+   "year": 1996,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "GoldenEye 007",
+   "rank": 4,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Paper Mario",
+   "rank": 5,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Banjo-Kazooie",
+   "rank": 6,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Star Fox 64",
+   "rank": 7,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Perfect Dark",
+   "rank": 8,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Super Smash Bros.",
+   "rank": 9,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "F-Zero X",
+   "rank": 10,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Diddy Kong Racing",
+   "rank": 11,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Banjo-Tooie",
+   "rank": 12,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Mario Party 2",
+   "rank": 13,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Conker's Bad Fur Day",
+   "rank": 14,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Mario Kart 64",
+   "rank": 15,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Star Wars: Rogue Squadron",
+   "rank": 16,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Mario Party 3",
+   "rank": 17,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Resident Evil 2",
+   "rank": 18,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Mario Tennis",
+   "rank": 19,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Wave Race 64",
+   "rank": 20,
+   "year": 1996,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Mystical Ninja Starring Goemon",
+   "rank": 21,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Sin and Punishment",
+   "rank": 22,
+   "year": 2000,
+   "region_note": "Japan-only",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "WWF No Mercy",
+   "rank": 23,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Pokemon Snap",
+   "rank": 24,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Ogre Battle 64: Person of Lordly Caliber",
+   "rank": 25,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Pokemon Stadium 2",
+   "rank": 26,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Blast Corps",
+   "rank": 27,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Mario Golf",
+   "rank": 28,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Quake II",
+   "rank": 29,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Kirby 64: The Crystal Shards",
+   "rank": 30,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Rayman 2: The Great Escape",
+   "rank": 31,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Mischief Makers",
+   "rank": 32,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Goemon's Great Adventure",
+   "rank": 33,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Mortal Kombat Trilogy",
+   "rank": 34,
+   "year": 1996,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Donkey Kong 64",
+   "rank": 35,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Pilotwings 64",
+   "rank": 36,
+   "year": 1996,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Mario Party",
+   "rank": 37,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Worms Armageddon",
+   "rank": 38,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Star Wars Episode I: Racer",
+   "rank": 39,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Doom 64",
+   "rank": 40,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Harvest Moon 64",
+   "rank": 41,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Tony Hawk's Pro Skater 2",
+   "rank": 42,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Jet Force Gemini",
+   "rank": 43,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Turok 2: Seeds of Evil",
+   "rank": 44,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "WWF WrestleMania 2000",
+   "rank": 45,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Duke Nukem 64",
+   "rank": 46,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games"
+   ]
+  },
+  {
+   "title": "Space Station Silicon Valley",
+   "rank": 50,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life",
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-nintendo-64-games",
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Bangai-O (Bakuretsu Muteki Bangaioh)",
+   "rank": null,
+   "year": null,
+   "region_note": "Japan-only",
+   "sources": [
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Body Harvest",
+   "rank": null,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://racketboy.com/?p=1733"
+   ]
+  },
+  {
+   "title": "Wetrix",
+   "rank": null,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Racketboy"
+   ],
+   "source_urls": [
+    "https://racketboy.com/?p=1733"
+   ]
+  }
+ ],
+ "PSX": [
+  {
+   "title": "Final Fantasy VII",
+   "rank": 1,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Metal Gear Solid",
+   "rank": 2,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Castlevania: Symphony of the Night",
+   "rank": 3,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Tony Hawk's Pro Skater 2",
+   "rank": 4,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Final Fantasy Tactics",
+   "rank": 5,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Crash Bandicoot: Warped",
+   "rank": 6,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Vagrant Story",
+   "rank": 7,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Silent Hill",
+   "rank": 8,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Final Fantasy IX",
+   "rank": 9,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Den of Geek"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606"
+   ]
+  },
+  {
+   "title": "Suikoden II",
+   "rank": 10,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Den of Geek"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606"
+   ]
+  },
+  {
+   "title": "Tekken 3",
+   "rank": 11,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "The Legend of Dragoon",
+   "rank": 12,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Den of Geek"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606"
+   ]
+  },
+  {
+   "title": "Spyro the Dragon",
+   "rank": 13,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Den of Geek"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606"
+   ]
+  },
+  {
+   "title": "Chrono Cross",
+   "rank": 14,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Legacy of Kain: Soul Reaver",
+   "rank": 15,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Syphon Filter",
+   "rank": 16,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Den of Geek"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606"
+   ]
+  },
+  {
+   "title": "Gran Turismo 2",
+   "rank": 17,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Den of Geek"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606"
+   ]
+  },
+  {
+   "title": "Tomb Raider",
+   "rank": 18,
+   "year": 1996,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Crash Team Racing",
+   "rank": 19,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Den of Geek"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606"
+   ]
+  },
+  {
+   "title": "Medal of Honor: Underground",
+   "rank": 20,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Den of Geek"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606"
+   ]
+  },
+  {
+   "title": "Twisted Metal 2",
+   "rank": 21,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Den of Geek"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606"
+   ]
+  },
+  {
+   "title": "Spider-Man",
+   "rank": 22,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Street Fighter Alpha 3",
+   "rank": 23,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Driver",
+   "rank": 24,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Den of Geek"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606"
+   ]
+  },
+  {
+   "title": "Resident Evil 2",
+   "rank": 25,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Den of Geek",
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.denofgeek.com/?p=843606",
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Breath of Fire IV",
+   "rank": null,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Einhander",
+   "rank": null,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Gran Turismo",
+   "rank": null,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "International Superstar Soccer Pro 98",
+   "rank": null,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Oddworld: Abe's Oddysee",
+   "rank": null,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "PaRappa the Rapper",
+   "rank": null,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "R4: Ridge Racer Type 4",
+   "rank": null,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Spyro: Year of the Dragon",
+   "rank": null,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Time Crisis",
+   "rank": null,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  },
+  {
+   "title": "Wipeout 2097",
+   "rank": null,
+   "year": 1996,
+   "region_note": "",
+   "sources": [
+    "Time Extension"
+   ],
+   "source_urls": [
+    "https://www.timeextension.com/guides/best-playstation-1-games"
+   ]
+  }
+ ]
+}

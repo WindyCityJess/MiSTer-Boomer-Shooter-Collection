@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.bak_ucf_*
+blocked.json
+history.log
+deferred.json
+dist/
