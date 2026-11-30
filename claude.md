@@ -687,3 +687,11 @@ The per-set zips in the staging folders predate tonight's work and need re-packa
   `mister-build` branches of the forks: WindyCityJess/rottexpr (new fork), WindyCityJess/taradino (branch next to the other session's PR
   branches), WindyCityJess/OpenDUNE (new fork), WindyCityJess/EC7Wolf (main pushed to mister-build too), WindyCityJess/cannonball (new fork;
   orphan branch = the djyt snapshot + patches, no ROMs). Push script: scratchpad push_trees.sh pattern (token on stdin, GIT_ASKPASS in $HOME).
+
+2026-11-29 18:40 (Jess: "create a folder for Turok in mister-hybrid-ports"): Turok\ held only Turok_MiSTer.bundle (a git bundle,
+  one commit, made 18:23 by another session): the scaffold of a Turok hybrid core of its own from hybrid/new_core.sh (core/Turok.sv +
+  the Template_MiSTer sys/, build.sh, package.sh, tools/, package/games.txt "TurokDinosaurHunter|Turok - Dinosaur Hunter", STATUS.md:
+  colbyshores/turok-port compiles for ARM, no renderer/audio/link yet). Unpacked into Turok\ as plain files (one commit by WindyCityJess;
+  the bundle stays on disk, ignored), hybrid/ added as the submodule Turok/hybrid = ItsDanik/Hybrid_MiSTer 17d254d (root .gitmodules;
+  Turok/.gitmodules is the scaffold's own, for when the folder becomes the Turok_MiSTer repo). .gitignore: !Turok/**, Turok/*.bundle.
+  ATTRIBUTION.md had a stray backtick at the start of 144 of its 146 lines (a PowerShell write, 11/25): stripped; Turok row added.
