@@ -1,0 +1,2572 @@
+{
+ "NES": [
+  {
+   "title": "Super Mario Bros. 3",
+   "rank": 1,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games",
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time",
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "The Legend of Zelda",
+   "rank": 2,
+   "year": 1987,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games",
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time",
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Mega Man 2",
+   "rank": 3,
+   "year": 1989,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games",
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time",
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Super Mario Bros.",
+   "rank": 4,
+   "year": 1985,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games",
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time",
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Kirby's Adventure",
+   "rank": 5,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games",
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time",
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Mega Man 3",
+   "rank": 6,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games",
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time",
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Punch-Out!! Featuring Mr. Dream",
+   "rank": 7,
+   "year": 1987,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Batman: The Video Game",
+   "rank": 8,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Dragon Warrior III",
+   "rank": 9,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Dragon Warrior IV",
+   "rank": 10,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Contra",
+   "rank": 11,
+   "year": 1988,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games",
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time",
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Super Mario Bros. 2",
+   "rank": 12,
+   "year": 1988,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games",
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time",
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Mega Man 4",
+   "rank": 13,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "DuckTales",
+   "rank": 14,
+   "year": 1989,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Dr. Mario",
+   "rank": 15,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "River City Ransom",
+   "rank": 16,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Castlevania III: Dracula's Curse",
+   "rank": 17,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games",
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time",
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Teenage Mutant Ninja Turtles III: The Manhattan Project",
+   "rank": 18,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Ninja Gaiden",
+   "rank": 19,
+   "year": 1989,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games",
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time",
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Tetris",
+   "rank": 20,
+   "year": 1989,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Castlevania",
+   "rank": 21,
+   "year": 1987,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games",
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time",
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Super C",
+   "rank": 22,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Tetris (Tengen)",
+   "rank": 23,
+   "year": 1989,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Darkwing Duck",
+   "rank": 24,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Teenage Mutant Ninja Turtles II: The Arcade Game",
+   "rank": 25,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Mega Man 5",
+   "rank": 26,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Bubble Bobble",
+   "rank": 27,
+   "year": 1988,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "DuckTales 2",
+   "rank": 28,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Mega Man 6",
+   "rank": 29,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Little Nemo: The Dream Master",
+   "rank": 30,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Chip 'n Dale Rescue Rangers",
+   "rank": 31,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "The Guardian Legend",
+   "rank": 32,
+   "year": 1989,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Duck Hunt",
+   "rank": 33,
+   "year": 1985,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games",
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time",
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Mr. Gimmick",
+   "rank": 34,
+   "year": 1993,
+   "region_note": "Japan/Europe only (no US release)",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Kung Fu",
+   "rank": 35,
+   "year": 1985,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Metal Storm",
+   "rank": 36,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Zoda's Revenge: StarTropics II",
+   "rank": 37,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "StarTropics",
+   "rank": 38,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Faxanadu",
+   "rank": 39,
+   "year": 1989,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Tecmo Super Bowl",
+   "rank": 40,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Blaster Master",
+   "rank": 41,
+   "year": 1988,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Life Force",
+   "rank": 42,
+   "year": 1988,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Double Dragon II: The Revenge",
+   "rank": 43,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Gargoyle's Quest II: The Demon Darkness",
+   "rank": 44,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Prince of Persia",
+   "rank": 45,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Zelda II: The Adventure of Link",
+   "rank": 46,
+   "year": 1988,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Ninja Gaiden II: The Dark Sword of Chaos",
+   "rank": 47,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Ninja Gaiden III: The Ancient Ship of Doom",
+   "rank": 48,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Adventure Island II",
+   "rank": 49,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Fire 'n Ice",
+   "rank": 50,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best NES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/50-best-nes-games-of-all-time"
+   ]
+  },
+  {
+   "title": "Castlevania II: Simon's Quest",
+   "rank": null,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Excitebike",
+   "rank": null,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Final Fantasy",
+   "rank": null,
+   "year": 1987,
+   "region_note": "",
+   "sources": [
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Kid Icarus",
+   "rank": null,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Metroid",
+   "rank": null,
+   "year": 1986,
+   "region_note": "",
+   "sources": [
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Mike Tyson's Punch-Out!!",
+   "rank": null,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "R.C. Pro-Am",
+   "rank": null,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  },
+  {
+   "title": "Tecmo Bowl",
+   "rank": null,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Racketboy Games That Defined the NES"
+   ],
+   "source_urls": [
+    "https://racketboy.com/retro/top-nintendo-games-nes-best-defined"
+   ]
+  }
+ ],
+ "SNES": [
+  {
+   "title": "Super Mario World",
+   "rank": 1,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "The Legend of Zelda: A Link to the Past",
+   "rank": 2,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Super Metroid",
+   "rank": 3,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Chrono Trigger",
+   "rank": 4,
+   "year": 1995,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Final Fantasy III (VI)",
+   "rank": 5,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Super Mario World 2: Yoshi's Island",
+   "rank": 6,
+   "year": 1995,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Super Mario RPG: Legend of the Seven Stars",
+   "rank": 7,
+   "year": 1996,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "EarthBound",
+   "rank": 8,
+   "year": 1995,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Donkey Kong Country 2: Diddy's Kong Quest",
+   "rank": 9,
+   "year": 1995,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Super Mario All-Stars",
+   "rank": 10,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Mega Man X",
+   "rank": 11,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Donkey Kong Country",
+   "rank": 12,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Teenage Mutant Ninja Turtles IV: Turtles in Time",
+   "rank": 13,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Kirby Super Star",
+   "rank": 14,
+   "year": 1996,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Super Castlevania IV",
+   "rank": 15,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Final Fantasy II (IV)",
+   "rank": 16,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Street Fighter II' Turbo: Hyper Fighting",
+   "rank": 17,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Secret of Mana",
+   "rank": 18,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Terranigma",
+   "rank": 19,
+   "year": 1996,
+   "region_note": "Japan/Europe only (no US release)",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Contra III: The Alien Wars",
+   "rank": 20,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Lufia II: Rise of the Sinistrals",
+   "rank": 21,
+   "year": 1995,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Mortal Kombat II",
+   "rank": 22,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Illusion of Gaia",
+   "rank": 23,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Donkey Kong Country 3: Dixie Kong's Double Trouble!",
+   "rank": 24,
+   "year": 1996,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "F-Zero",
+   "rank": 25,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Mega Man X2",
+   "rank": 26,
+   "year": 1995,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Super Punch-Out!!",
+   "rank": 27,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Tetris Attack",
+   "rank": 28,
+   "year": 1996,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Super Street Fighter II: The New Challengers",
+   "rank": 29,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Super Mario Kart",
+   "rank": 30,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "ActRaiser",
+   "rank": 31,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "The Legend of the Mystical Ninja",
+   "rank": 32,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Zombies Ate My Neighbors",
+   "rank": 33,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "NBA Jam",
+   "rank": 34,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Secret of Evermore",
+   "rank": 35,
+   "year": 1995,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Street Fighter II: The World Warrior",
+   "rank": 36,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Prince of Persia",
+   "rank": 37,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Batman Returns",
+   "rank": 38,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "The Lost Vikings",
+   "rank": 39,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Super Bomberman",
+   "rank": 40,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "The Adventures of Batman & Robin",
+   "rank": 41,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Sunset Riders",
+   "rank": 42,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Ogre Battle: The March of the Black Queen",
+   "rank": 43,
+   "year": 1995,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Star Fox",
+   "rank": 44,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "SimCity",
+   "rank": 45,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Lufia & The Fortress of Doom",
+   "rank": 46,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Mario's Super Picross",
+   "rank": 47,
+   "year": 1995,
+   "region_note": "Japan-only (English fan translation exists)",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Kirby's Dream Land 3",
+   "rank": 48,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Killer Instinct",
+   "rank": 49,
+   "year": 1995,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games",
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games",
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Shadowrun",
+   "rank": 50,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best SNES Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-super-nintendo-snes-games"
+   ]
+  },
+  {
+   "title": "Pilotwings",
+   "rank": null,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  },
+  {
+   "title": "Uniracers",
+   "rank": null,
+   "year": null,
+   "region_note": "",
+   "sources": [
+    "Racketboy Games That Defined the SNES"
+   ],
+   "source_urls": [
+    "https://racketboy.com/retro/best-games-that-defined-the-snes"
+   ]
+  }
+ ],
+ "GAMEBOY": [
+  {
+   "title": "The Legend of Zelda: Link's Awakening (DX)",
+   "rank": 1,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games",
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games",
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Pokémon Gold and Silver",
+   "rank": 2,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Tetris",
+   "rank": 2,
+   "year": 1989,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Donkey Kong",
+   "rank": 3,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Pokémon Crystal",
+   "rank": 3,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Pokémon Red and Blue",
+   "rank": 4,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "The Legend of Zelda: Oracle of Ages",
+   "rank": 4,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Pokémon Yellow Version: Special Pikachu Edition",
+   "rank": 5,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "The Legend of Zelda: Oracle of Seasons",
+   "rank": 5,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Shantae",
+   "rank": 6,
+   "year": 2002,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Super Mario Land 2: 6 Golden Coins",
+   "rank": 6,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Wario Land II",
+   "rank": 7,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games",
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games",
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Wario Land: Super Mario Land 3",
+   "rank": 7,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Dragon Warrior III",
+   "rank": 8,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Kirby's Dream Land 2",
+   "rank": 8,
+   "year": 1995,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Pokémon Trading Card Game",
+   "rank": 9,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Dragon Warrior Monsters",
+   "rank": 10,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Mole Mania",
+   "rank": 10,
+   "year": 1997,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Mario's Picross",
+   "rank": 11,
+   "year": 1995,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Super Mario Bros. Deluxe",
+   "rank": 11,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "DuckTales",
+   "rank": 12,
+   "year": 1989,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Wario Land 3",
+   "rank": 12,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Kirby's Dream Land",
+   "rank": 13,
+   "year": 1992,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Pokémon Pinball",
+   "rank": 13,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Batman: The Video Game",
+   "rank": 14,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Dragon Warrior I & II",
+   "rank": 14,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Mario Tennis",
+   "rank": 15,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Mega Man V",
+   "rank": 15,
+   "year": 1994,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Castlevania II: Belmont's Revenge",
+   "rank": 16,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Metal Gear Solid",
+   "rank": 16,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Dragon Warrior Monsters 2: Tara's Adventure & Cobi's Journey",
+   "rank": 17,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Picross 2",
+   "rank": 17,
+   "year": 1996,
+   "region_note": "Japan-only",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Final Fantasy Legend II",
+   "rank": 18,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Pokémon Puzzle Challenge",
+   "rank": 18,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Final Fantasy Adventure",
+   "rank": 19,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Game & Watch Gallery 2",
+   "rank": 19,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Gargoyle's Quest",
+   "rank": 20,
+   "year": 1990,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Tetris DX",
+   "rank": 20,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Donkey Kong Country",
+   "rank": 21,
+   "year": 2000,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Game Boy Camera",
+   "rank": 21,
+   "year": 1998,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Kid Dracula",
+   "rank": 22,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Mario Golf",
+   "rank": 22,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Bubble Bobble",
+   "rank": 23,
+   "year": 1991,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Hamtaro: Ham-Hams Unite!",
+   "rank": 23,
+   "year": 2002,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Kirby's Pinball Land",
+   "rank": 24,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "R-Type DX",
+   "rank": 24,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  },
+  {
+   "title": "Final Fantasy Legend III",
+   "rank": 25,
+   "year": 1993,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-games"
+   ]
+  },
+  {
+   "title": "Mickey's Racing Adventure",
+   "rank": 25,
+   "year": 1999,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Color Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-color-gbc-games"
+   ]
+  }
+ ],
+ "GBA": [
+  {
+   "title": "Metroid: Zero Mission",
+   "rank": 1,
+   "year": 2004,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Metroid Fusion",
+   "rank": 2,
+   "year": 2002,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Final Fantasy VI Advance",
+   "rank": 3,
+   "year": 2007,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Pokémon Emerald",
+   "rank": 4,
+   "year": 2005,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "The Legend of Zelda: The Minish Cap",
+   "rank": 5,
+   "year": 2005,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Mario & Luigi: Superstar Saga",
+   "rank": 6,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Golden Sun: The Lost Age",
+   "rank": 7,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Golden Sun",
+   "rank": 8,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Pokémon FireRed and LeafGreen",
+   "rank": 9,
+   "year": 2004,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Super Mario Advance 4: Super Mario Bros. 3",
+   "rank": 10,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "The Legend of Zelda: A Link to the Past and Four Swords",
+   "rank": 11,
+   "year": 2002,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Castlevania: Aria of Sorrow",
+   "rank": 12,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Castlevania: Circle of the Moon",
+   "rank": 13,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Mother 3",
+   "rank": 14,
+   "year": 2006,
+   "region_note": "Japan-only (English fan translation exists)",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Super Mario Advance 2: Super Mario World",
+   "rank": 15,
+   "year": 2002,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Advance Wars",
+   "rank": 16,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Final Fantasy Tactics Advance",
+   "rank": 17,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Fire Emblem",
+   "rank": 18,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Pokémon Ruby and Sapphire",
+   "rank": 19,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Fire Emblem: The Sacred Stones",
+   "rank": 20,
+   "year": 2005,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Castlevania: Harmony of Dissonance",
+   "rank": 21,
+   "year": 2002,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Super Mario Advance 3: Yoshi's Island",
+   "rank": 22,
+   "year": 2002,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "WarioWare, Inc.: Mega Microgame$!",
+   "rank": 23,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Kirby: Nightmare in Dream Land",
+   "rank": 24,
+   "year": 2002,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Wario Land 4",
+   "rank": 25,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Advance Wars 2: Black Hole Rising",
+   "rank": 26,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Tactics Ogre: The Knight of Lodis",
+   "rank": 27,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Final Fantasy IV Advance",
+   "rank": 28,
+   "year": 2005,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Final Fantasy V Advance",
+   "rank": 29,
+   "year": 2006,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Harvest Moon: Friends of Mineral Town",
+   "rank": 30,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Pokémon Mystery Dungeon: Red Rescue Team",
+   "rank": 31,
+   "year": 2006,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "WarioWare: Twisted!",
+   "rank": 32,
+   "year": 2005,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Kirby & The Amazing Mirror",
+   "rank": 33,
+   "year": 2004,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Astro Boy: Omega Factor",
+   "rank": 34,
+   "year": 2004,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Sonic Advance",
+   "rank": 35,
+   "year": 2002,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Final Fantasy I & II: Dawn of Souls",
+   "rank": 36,
+   "year": 2004,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Gunstar Super Heroes",
+   "rank": 37,
+   "year": 2005,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Mario vs. Donkey Kong",
+   "rank": 38,
+   "year": 2004,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Pokémon Pinball: Ruby & Sapphire",
+   "rank": 39,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Mega Man Zero 3",
+   "rank": 40,
+   "year": 2004,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Drill Dozer",
+   "rank": 41,
+   "year": 2006,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Super Mario Advance",
+   "rank": 42,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Sonic Advance 2",
+   "rank": 43,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Mario Tennis: Power Tour",
+   "rank": 44,
+   "year": 2005,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Mario Golf: Advance Tour",
+   "rank": 45,
+   "year": 2004,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Dragon Ball Z: The Legacy of Goku II",
+   "rank": 46,
+   "year": 2003,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Donkey Kong Country 3",
+   "rank": 47,
+   "year": 2005,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Sonic Advance 3",
+   "rank": 48,
+   "year": 2004,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Mega Man Battle Network 2",
+   "rank": 49,
+   "year": 2002,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  },
+  {
+   "title": "Klonoa: Empire of Dreams",
+   "rank": 50,
+   "year": 2001,
+   "region_note": "",
+   "sources": [
+    "Nintendo Life 50 Best Game Boy Advance Games"
+   ],
+   "source_urls": [
+    "https://www.nintendolife.com/guides/best-game-boy-advance-gba-games"
+   ]
+  }
+ ]
+}
