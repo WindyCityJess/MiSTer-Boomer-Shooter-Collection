@@ -2,3 +2,11 @@
 	path = Turok/hybrid
 	url = https://github.com/ItsDanik/Hybrid_MiSTer.git
 	branch = main
+[submodule "UnrealTournament/hybrid"]
+	path = UnrealTournament/hybrid
+	url = https://github.com/ItsDanik/Hybrid_MiSTer.git
+	branch = main
+[submodule "UnrealTournament/surrealengine"]
+	path = UnrealTournament/surrealengine
+	url = https://github.com/WindyCityJess/SurrealEngine_MiSTer.git
+	branch = mister
