@@ -211,6 +211,8 @@ preference and stays out of the upstream pull requests.
 
 **The jfSW core** (Shadow Warrior, and the host of TekWar, Witchaven, Witchaven II, Corridor 8, Rise of the Triad and the Turok test set) is `ShadowWarrior/jfSW_MiSTer`: the fork WindyCityJess/jfSW_MiSTer's mister-pads branch, the one behind the open PR ItsDanik/jfSW_MiSTer#1, without its release zips; `hybrid` a link to the framework, `jfsw` the engine as a submodule pointer.
 
+**Crispy Doom the same way as EDuke32:** `CrispyDoom/` is the core repository's tree (the fork WindyCityJess/CrispyDoom_MiSTer, branch mister-build, without its release zips), `CrispyDoom/crispydoom` the engine (the fork WindyCityJess/crispy-doom, branch mister-build) and `CrispyDoom/hybrid` a link to the framework.
+
 The engines are built in WSL (`~/ionfury`) against the hybrid SDL2 prefix from `EDuke32_MiSTer`
 (`build/sdl/mister/prefix`), either in Danik's Docker toolchain or with a native ARM cross compiler. Every
 game's `build-tools/` has a driver script and idempotent patch scripts (`patch_*.py`: each asserts its anchor,
