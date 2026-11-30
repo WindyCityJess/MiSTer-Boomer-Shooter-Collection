@@ -14,7 +14,6 @@
 !Defaults.txt
 !catalogue.txt
 !settings.cfg
-!fury.cfg
 !**/MISTER_README.txt
 !README.txt
 !DarkForces/README.txt
@@ -30,6 +29,7 @@
 !UnrealTournament/**
 # EDuke32: the core and the engine (EDuke32/README.md), merged in from the two forks
 !EDuke32/**
+!IonFury/fury.cfg
 # MiSTer_Tools: the tools repository, merged in (its public repository serves the Downloader database)
 !MiSTer_Tools/**
 # Doom: the Crispy Doom core and engine (Doom/README.md), merged in from the two forks
