@@ -1,15 +1,3 @@
-[submodule "Turok/hybrid"]
-	path = Turok/hybrid
-	url = https://github.com/ItsDanik/Hybrid_MiSTer.git
-	branch = main
-[submodule "UnrealTournament/hybrid"]
-	path = UnrealTournament/hybrid
-	url = https://github.com/ItsDanik/Hybrid_MiSTer.git
-	branch = main
-[submodule "EDuke32/hybrid"]
-	path = EDuke32/hybrid
-	url = https://github.com/WindyCityJess/Hybrid_MiSTer.git
-	branch = mister-build
 [submodule "TekWar/jftekwar/jfbuild"]
 	path = TekWar/jftekwar/jfbuild
 	url = https://github.com/jonof/jfbuild.git
