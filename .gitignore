@@ -27,13 +27,14 @@
 !**/build-tools/**
 !pull-request/**
 !perf-reports/**
-!SS1/**
 # Turok: the whole scaffold of the Turok hybrid core (Turok/README.md), the bundle it came as stays out
 !Turok/**
 # Unreal Tournament: the SurrealEngine hybrid core (UnrealTournament/README.md); the engine itself is the submodule
 !UnrealTournament/**
 # EDuke32: the core and the engine (EDuke32/README.md), merged in from the two forks
 !EDuke32/**
+# MiSTer_Tools: the tools repository, merged in (its public repository serves the Downloader database)
+!MiSTer_Tools/**
 # Crispy Doom: the core and the engine (CrispyDoom/README.md), merged in from the two forks
 !CrispyDoom/**
 # Shadow Warrior: the jfSW core tree merged in from the fork (the voxel pack next to it stays out)
