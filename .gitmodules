@@ -10,3 +10,9 @@
 	path = EDuke32/hybrid
 	url = https://github.com/WindyCityJess/Hybrid_MiSTer.git
 	branch = mister-build
+[submodule "TekWar/jftekwar/jfbuild"]
+	path = TekWar/jftekwar/jfbuild
+	url = https://github.com/jonof/jfbuild.git
+[submodule "TekWar/jftekwar/jfaudiolib"]
+	path = TekWar/jftekwar/jfaudiolib
+	url = https://github.com/jonof/jfaudiolib.git
