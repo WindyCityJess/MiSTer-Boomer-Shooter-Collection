@@ -32,8 +32,13 @@
 !EDuke32/**
 # MiSTer_Tools: the tools repository, merged in (its public repository serves the Downloader database)
 !MiSTer_Tools/**
-# Crispy Doom: the core and the engine (CrispyDoom/README.md), merged in from the two forks
-!CrispyDoom/**
+# Doom: the Crispy Doom core and engine (Doom/README.md), merged in from the two forks
+!Doom/*
+!Doom/core/**
+!Doom/crispydoom/**
+!Doom/docs/**
+!Doom/package/**
+!Doom/tools/**
 # Shadow Warrior: the jfSW core tree merged in from the fork (the voxel pack next to it stays out)
 !ShadowWarrior/jfSW_MiSTer/**
 
