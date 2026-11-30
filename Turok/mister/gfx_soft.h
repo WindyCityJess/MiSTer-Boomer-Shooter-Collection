@@ -23,6 +23,7 @@ int gfx_soft_save_ppm(const char *path);
 
 /* Statistics of the last frame for the log (TUROK_SOFT_STATS=1 prints them every 300 frames). */
 void gfx_soft_stats(unsigned *tris, unsigned *pixels, unsigned *tex_uploads);
+unsigned gfx_soft_stat_span(void);   /* pixels walked in the spans (shaded or not) last frame */
 
 #ifdef __cplusplus
 }

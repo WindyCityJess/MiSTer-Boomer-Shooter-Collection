@@ -13,6 +13,16 @@
  * test), dithered noise alpha, grayscale, the alpha threshold and "invisible", then blending: source
  * alpha over, or multiply with the destination (the N64's "modulate" mode).
  *
+ * The pixel work is integer (2026-11-30): colours are 0..255 per channel, texture coordinates 16.16
+ * fixed point in texels, the combiner's wrap-arounds (the shader's WRAP(-1.01, 1.01) after cycle 0 and
+ * WRAP(-0.51, 1.51) at the end) kept as integer thresholds, no division (the Cortex-A9 has none in
+ * hardware: a texture that is not a power of two wraps with a float reciprocal) and no libm call per
+ * pixel. Each row is walked only across the triangle's span, not its bounding box. The combiner's
+ * items are resolved to pointers once per triangle. The edge functions, depth and perspective stay
+ * float; the attributes step along a row by one addition each. The first build spent 930 ns a pixel
+ * in floating point with some twenty floor() calls each; the title screen at 270,000 shaded pixels a
+ * frame ran at 4 frames a second.
+ *
  * MiSTer port, 2026-11-29 (Jess Anderson with Claude). GPL-2.0-or-later like the rest of port/fast3d. */
 #include <cstdint>
 #include <cstring>
@@ -43,6 +53,8 @@ struct ShaderProgram {
     int in_size;            /* 3 or 4 floats per input */
     bool used_textures[2];
     uint8_t num_inputs;
+    bool needs_noise;       /* the dithered alpha or a NOISE item: the hash per pixel */
+    bool needs_tex0a, needs_tex1a;   /* a TEXELnA item: the alpha replicated per pixel */
 };
 
 namespace {
@@ -51,7 +63,9 @@ enum { MAX_ATTR = 32 };   /* floats per vertex after x,y,z,w: 2x(2 tc + 2 clamp)
 
 struct Texture {
     int w = 0, h = 0;
-    std::vector<uint32_t> px;   /* R | G<<8 | B<<16 | A<<24 */
+    int wmask = -1, hmask = -1;   /* w - 1 / h - 1 when a power of two, else -1 */
+    float inv_pw = 0.f, inv_ph = 0.f;   /* 1 / the wrap period (w or 2w) for the others */
+    std::vector<uint32_t> px;     /* R | G<<8 | B<<16 | A<<24 */
     bool linear = false;
     uint32_t cms = 0, cmt = 0;
 };
@@ -83,238 +97,270 @@ int frame_count = 0;
 float noise_scale = 1.f;
 int num_framebuffers = 0;
 
-/* statistics */
+/* statistics: the last frame's */
 int debug_env = 0, debug_pixels = 0;   /* TUROK_SOFT_DEBUGPIX=n: the first n shaded pixels of every triangle logged */
-unsigned stat_tris = 0, stat_pixels = 0, stat_uploads = 0;
-unsigned last_tris = 0, last_pixels = 0, last_uploads = 0;
-
-float byte_to_float[256];
+/* the PC port's blurred menu background (SHADER_OPT_BLUR) is 16 bilinear samples a pixel: at 320x240 it
+ * is invisible and it cost the title screen 4 frames a second. Off unless TUROK_SOFT_BLUR=1. */
+bool blur_enabled = false;
+unsigned stat_tris = 0, stat_pixels = 0, stat_uploads = 0, stat_span = 0;   /* span: pixels walked */
+unsigned last_tris = 0, last_pixels = 0, last_uploads = 0, last_span = 0;
 
 inline uint32_t pack_rgba(int r, int g, int b, int a) {
     return (uint32_t)r | ((uint32_t)g << 8) | ((uint32_t)b << 16) | ((uint32_t)a << 24);
 }
 
+inline int clampi(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 inline float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-/* GLSL mod(): a - b * floor(a / b) */
-inline float wrapf(float x, float lo, float hi) {
-    const float range = hi - lo;
-    const float a = x - lo;
-    return a - range * std::floor(a / range) + lo;
+/* round(x / 255) for -65535 <= x <= 65535, without a division (exact for the positive range) */
+inline int div255(int x) {
+    if (x >= 0) return (x + 128 + ((x + 128) >> 8)) >> 8;
+    x = -x;
+    return -((x + 128 + ((x + 128) >> 8)) >> 8);
+}
+
+/* a 0..1 float to 0..255 (the attributes are in [0, 1] but for the combiner's own arithmetic) */
+inline int to255(float f) { return (int)(f * 255.f + 0.5f); }
+
+/* floor to int for |x| < 2^22 or so: no libm call */
+inline int ifloor(float x) {
+    const int i = (int)x;
+    return (float)i > x ? i - 1 : i;
+}
+
+/* i modulo period (period >= 1) without an integer division: a float reciprocal and a correction */
+inline int fmod_period(int i, int period, float inv_period) {
+    int m = i - (int)((float)i * inv_period) * period;
+    if (m < 0) m += period; else if (m >= period) m -= period;
+    return m;
 }
 
 /* ------------------------------------------------------------------ textures */
 
-inline int wrap_index(int i, int n, uint32_t cm) {
+/* the texel index of coordinate i and of its neighbour i + 1 along one axis, in the wrap mode */
+inline void axis_indices(int i, int n, int mask, uint32_t cm, float inv_period, int &i0, int &i1) {
     switch (cm) {
         case G_TX_NOMIRROR | G_TX_WRAP: {           /* GL_REPEAT */
-            int m = i % n; if (m < 0) m += n; return m;
+            const int m = mask >= 0 ? (i & mask) : fmod_period(i, n, inv_period);
+            i0 = m; i1 = m + 1 == n ? 0 : m + 1;
+            return;
         }
-        case G_TX_MIRROR | G_TX_WRAP: {             /* GL_MIRRORED_REPEAT */
+        case G_TX_MIRROR | G_TX_WRAP: {             /* GL_MIRRORED_REPEAT: the period is 2n */
             const int period = 2 * n;
-            int m = i % period; if (m < 0) m += period;
-            return m >= n ? period - 1 - m : m;
+            const int m = mask >= 0 ? (i & (period - 1)) : fmod_period(i, period, inv_period);
+            const int m1 = m + 1 == period ? 0 : m + 1;
+            i0 = m >= n ? period - 1 - m : m;
+            i1 = m1 >= n ? period - 1 - m1 : m1;
+            return;
         }
         case G_TX_MIRROR | G_TX_CLAMP: {            /* mirror once, then clamp */
-            if (i < 0) i = -i - 1;
-            return i >= n ? n - 1 : i;
+            if (i < 0) { const int j = -i - 1; i0 = j >= n ? n - 1 : j; i1 = j > 0 ? (j - 1 >= n ? n - 1 : j - 1) : 0; }
+            else { i0 = i >= n ? n - 1 : i; i1 = i + 1 >= n ? n - 1 : i + 1; }
+            return;
         }
         default:                                    /* GL_CLAMP_TO_EDGE */
-            return i < 0 ? 0 : (i >= n ? n - 1 : i);
+            i0 = i < 0 ? 0 : (i >= n ? n - 1 : i);
+            i1 = i + 1 < 0 ? 0 : (i + 1 >= n ? n - 1 : i + 1);
+            return;
     }
 }
 
-inline uint32_t fetch(const Texture &t, int ix, int iy) {
-    ix = wrap_index(ix, t.w, t.cms);
-    iy = wrap_index(iy, t.h, t.cmt);
-    return t.px[(size_t)iy * t.w + ix];
+inline void unpack(uint32_t p, int out[4]) {
+    out[0] = p & 255; out[1] = (p >> 8) & 255; out[2] = (p >> 16) & 255; out[3] = p >> 24;
 }
 
-inline void unpack(uint32_t p, float out[4]) {
-    out[0] = byte_to_float[p & 255];
-    out[1] = byte_to_float[(p >> 8) & 255];
-    out[2] = byte_to_float[(p >> 16) & 255];
-    out[3] = byte_to_float[p >> 24];
+/* fu, fv: 16.16 texel coordinates (u * w, v * h) */
+inline void sample_nearest(const Texture &t, int fu, int fv, int out[4]) {
+    int x0, x1, y0, y1;
+    axis_indices(fu >> 16, t.w, t.wmask, t.cms, t.inv_pw, x0, x1);
+    axis_indices(fv >> 16, t.h, t.hmask, t.cmt, t.inv_ph, y0, y1);
+    unpack(t.px[(size_t)y0 * t.w + x0], out);
 }
 
-/* nearest */
-inline void sample_nearest(const Texture &t, float u, float v, float out[4]) {
-    const int ix = (int)std::floor(u * t.w);
-    const int iy = (int)std::floor(v * t.h);
-    unpack(fetch(t, ix, iy), out);
-}
-
-/* bilinear, texel centres at (i + 0.5) */
-inline void sample_bilinear(const Texture &t, float u, float v, float out[4]) {
-    const float fx = u * t.w - 0.5f, fy = v * t.h - 0.5f;
-    const float flx = std::floor(fx), fly = std::floor(fy);
-    const int ix = (int)flx, iy = (int)fly;
-    const float ax = fx - flx, ay = fy - fly;
-    float c00[4], c10[4], c01[4], c11[4];
-    unpack(fetch(t, ix, iy), c00);
-    unpack(fetch(t, ix + 1, iy), c10);
-    unpack(fetch(t, ix, iy + 1), c01);
-    unpack(fetch(t, ix + 1, iy + 1), c11);
+/* bilinear, texel centres at (i + 0.5): weights with 8 bits */
+inline void sample_bilinear(const Texture &t, int fu, int fv, int out[4]) {
+    fu -= 32768; fv -= 32768;
+    int x0, x1, y0, y1;
+    axis_indices(fu >> 16, t.w, t.wmask, t.cms, t.inv_pw, x0, x1);
+    axis_indices(fv >> 16, t.h, t.hmask, t.cmt, t.inv_ph, y0, y1);
+    const int ax = (fu >> 8) & 255, ay = (fv >> 8) & 255;
+    const uint32_t *r0 = &t.px[(size_t)y0 * t.w], *r1 = &t.px[(size_t)y1 * t.w];
+    int c00[4], c10[4], c01[4], c11[4];
+    unpack(r0[x0], c00); unpack(r0[x1], c10); unpack(r1[x0], c01); unpack(r1[x1], c11);
     for (int k = 0; k < 4; k++) {
-        const float top = c00[k] + (c10[k] - c00[k]) * ax;
-        const float bot = c01[k] + (c11[k] - c01[k]) * ax;
-        out[k] = top + (bot - top) * ay;
+        const int top = c00[k] + (((c10[k] - c00[k]) * ax) >> 8);
+        const int bot = c01[k] + (((c11[k] - c01[k]) * ax) >> 8);
+        out[k] = top + (((bot - top) * ay) >> 8);
     }
 }
 
-/* the N64's three-point filter, as the GL shader's filter3point() with nearest samples */
-inline void sample_threepoint(const Texture &t, float u, float v, float out[4]) {
-    const float sx = u * t.w - 0.5f, sy = v * t.h - 0.5f;
-    float ox = sx - std::floor(sx), oy = sy - std::floor(sy);
-    if (ox + oy >= 1.f) { ox -= 1.f; oy -= 1.f; }
-    const float inv_w = 1.f / t.w, inv_h = 1.f / t.h;
-    const float sgnx = ox > 0 ? 1.f : (ox < 0 ? -1.f : 0.f);
-    const float sgny = oy > 0 ? 1.f : (oy < 0 ? -1.f : 0.f);
-    float c0[4], c1[4], c2[4];
-    sample_nearest(t, u - ox * inv_w, v - oy * inv_h, c0);
-    sample_nearest(t, u - (ox - sgnx) * inv_w, v - oy * inv_h, c1);
-    sample_nearest(t, u - ox * inv_w, v - (oy - sgny) * inv_h, c2);
-    const float ax = std::fabs(ox), ay = std::fabs(oy);
-    for (int k = 0; k < 4; k++) out[k] = c0[k] + ax * (c1[k] - c0[k]) + ay * (c2[k] - c0[k]);
+/* the N64's three-point filter, as the GL shader's filter3point(): the texel the coordinate falls
+ * in and, in the triangle half it is in, the two neighbours */
+inline void sample_threepoint(const Texture &t, int fu, int fv, int out[4]) {
+    fu -= 32768; fv -= 32768;
+    int x0, x1, y0, y1;
+    axis_indices(fu >> 16, t.w, t.wmask, t.cms, t.inv_pw, x0, x1);
+    axis_indices(fv >> 16, t.h, t.hmask, t.cmt, t.inv_ph, y0, y1);
+    int ox = fu & 0xFFFF, oy = fv & 0xFFFF;   /* the fraction, 0..65535 */
+    const uint32_t *r0 = &t.px[(size_t)y0 * t.w], *r1 = &t.px[(size_t)y1 * t.w];
+    int c0[4], c1[4], c2[4];
+    if (ox + oy >= 65536) {                   /* the upper triangle: from the far corner back */
+        ox = 65536 - ox; oy = 65536 - oy;
+        unpack(r1[x1], c0); unpack(r1[x0], c1); unpack(r0[x1], c2);
+    } else {
+        unpack(r0[x0], c0); unpack(r0[x1], c1); unpack(r1[x0], c2);
+    }
+    ox >>= 8; oy >>= 8;                       /* 8-bit weights */
+    for (int k = 0; k < 4; k++) out[k] = c0[k] + ((ox * (c1[k] - c0[k]) + oy * (c2[k] - c0[k])) >> 8);
 }
 
-inline void sample(const Texture &t, float u, float v, float out[4]) {
-    if (!t.linear) { sample_nearest(t, u, v, out); return; }
+inline void sample(const Texture &t, int fu, int fv, int out[4]) {
+    if (!t.linear) { sample_nearest(t, fu, fv, out); return; }
     switch (filter_mode) {
-        case FILTER_LINEAR:      sample_bilinear(t, u, v, out); break;
-        case FILTER_THREE_POINT: sample_threepoint(t, u, v, out); break;
-        default:                 sample_nearest(t, u, v, out); break;
+        case FILTER_LINEAR:      sample_bilinear(t, fu, fv, out); break;
+        case FILTER_THREE_POINT: sample_threepoint(t, fu, fv, out); break;
+        default:                 sample_nearest(t, fu, fv, out); break;
     }
 }
 
-/* the menu-background blur of the GL shader: 16 taps around the coordinate */
-inline void sample_blur(const Texture &t, float u, float v, float out[4]) {
+/* the menu-background blur of the GL shader: 16 taps around the coordinate (rare: float weights) */
+inline void sample_blur(const Texture &t, int fu, int fv, int out[4]) {
     float acc[3] = { 0, 0, 0 }, wsum = 0.f;
     for (int i = 0; i < 16; i++) {
-        const float xo = (float)(i & 3), yo = (float)(i >> 2);
-        const float w = 0.009947f - std::sqrt(xo * xo + yo * yo) * 0.001f;
-        float c[4];
-        sample(t, u + (-1.5f + xo) / t.w, v + (-1.5f + yo) / t.h, c);
+        const int xo = i & 3, yo = i >> 2;
+        const float w = 0.009947f - std::sqrt((float)(xo * xo + yo * yo)) * 0.001f;
+        int c[4];
+        sample(t, fu + ((xo * 2 - 3) << 15), fv + ((yo * 2 - 3) << 15), c);   /* (-1.5 + xo) texels */
         acc[0] += c[0] * w; acc[1] += c[1] * w; acc[2] += c[2] * w; wsum += w;
     }
-    out[0] = acc[0] / wsum; out[1] = acc[1] / wsum; out[2] = acc[2] / wsum; out[3] = 1.f;
+    const float inv = 1.f / wsum;
+    out[0] = clampi((int)(acc[0] * inv + 0.5f), 0, 255);
+    out[1] = clampi((int)(acc[1] * inv + 0.5f), 0, 255);
+    out[2] = clampi((int)(acc[2] * inv + 0.5f), 0, 255);
+    out[3] = 255;
 }
 
 /* ------------------------------------------------------------------ the combiner */
 
+/* everything an item can be, per pixel; the items are pointers into this (CombPlan) */
 struct Frag {
-    float tex[2][4];
-    float in[4][4];
-    float fog[4];
-    float gray[4];
-    float noise;
+    int tex[2][4];
+    int in[4][4];
+    int fog[4];
+    int gray[4];
+    int tex0a[4], tex1a[4];   /* TEXEL0A / TEXEL1A: the alpha in every channel */
+    int noise4[4];
+    int combined[4];          /* cycle 0's result, for cycle 1 */
+    int noise;
 };
 
-inline float noise_rand(int x, int y, int frame) {
+const int ITEM_ZERO[4] = { 0, 0, 0, 0 };
+const int ITEM_ONE[4] = { 255, 255, 255, 255 };
+
+inline int noise_rand(int x, int y, int frame) {
     uint32_t h = (uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u ^ (uint32_t)frame * 83492791u;
     h ^= h >> 13; h *= 0x5bd1e995u; h ^= h >> 15;
-    return (float)(h & 0xFFFFFFu) * (1.f / 16777216.f);
+    return (int)(h & 255);
 }
 
-/* an item as the GL shader's vec4 (its own alpha in [3]); TEXELnA replicate the alpha */
-inline void item4(int item, const Frag &f, const float texel[4], float out[4]) {
+inline const int *item_ptr(int item, const Frag &f) {
     switch (item) {
-        case SHADER_0:       out[0] = out[1] = out[2] = out[3] = 0.f; break;
-        case SHADER_1:       out[0] = out[1] = out[2] = out[3] = 1.f; break;
-        case SHADER_INPUT_1: memcpy(out, f.in[0], sizeof(float) * 4); break;
-        case SHADER_INPUT_2: memcpy(out, f.in[1], sizeof(float) * 4); break;
-        case SHADER_INPUT_3: memcpy(out, f.in[2], sizeof(float) * 4); break;
-        case SHADER_INPUT_4: memcpy(out, f.in[3], sizeof(float) * 4); break;
-        case SHADER_TEXEL0:  memcpy(out, f.tex[0], sizeof(float) * 4); break;
-        case SHADER_TEXEL1:  memcpy(out, f.tex[1], sizeof(float) * 4); break;
-        case SHADER_TEXEL0A: out[0] = out[1] = out[2] = out[3] = f.tex[0][3]; break;
-        case SHADER_TEXEL1A: out[0] = out[1] = out[2] = out[3] = f.tex[1][3]; break;
-        case SHADER_COMBINED: memcpy(out, texel, sizeof(float) * 4); break;
-        case SHADER_NOISE:   out[0] = out[1] = out[2] = out[3] = f.noise; break;
-        default:             out[0] = out[1] = out[2] = out[3] = 0.f; break;
+        case SHADER_0:        return ITEM_ZERO;
+        case SHADER_1:        return ITEM_ONE;
+        case SHADER_INPUT_1:  return f.in[0];
+        case SHADER_INPUT_2:  return f.in[1];
+        case SHADER_INPUT_3:  return f.in[2];
+        case SHADER_INPUT_4:  return f.in[3];
+        case SHADER_TEXEL0:   return f.tex[0];
+        case SHADER_TEXEL1:   return f.tex[1];
+        case SHADER_TEXEL0A:  return f.tex0a;
+        case SHADER_TEXEL1A:  return f.tex1a;
+        case SHADER_COMBINED: return f.combined;
+        case SHADER_NOISE:    return f.noise4;
+        default:              return ITEM_ZERO;
     }
 }
 
-/* an item's alpha, as the GL shader's only_alpha strings */
-inline float itemA(int item, const Frag &f, const float texel[4]) {
-    switch (item) {
-        case SHADER_0:       return 0.f;
-        case SHADER_1:       return 1.f;
-        case SHADER_INPUT_1: return f.in[0][3];
-        case SHADER_INPUT_2: return f.in[1][3];
-        case SHADER_INPUT_3: return f.in[2][3];
-        case SHADER_INPUT_4: return f.in[3][3];
-        case SHADER_TEXEL0: case SHADER_TEXEL0A: return f.tex[0][3];
-        case SHADER_TEXEL1: case SHADER_TEXEL1A: return f.tex[1][3];
-        case SHADER_COMBINED: return texel[3];
-        case SHADER_NOISE:   return f.noise;
-        default:             return 0.f;
+/* the combiner resolved for one triangle: the items as pointers into the Frag */
+struct CombPlan {
+    int cycles;
+    const int *it[2][2][4];   /* [cycle][colour 0 / alpha 1][a b c d] */
+    int mode[2][2];           /* 0 (a-b)*c+d, 1 single (d), 2 multiply (a*c), 3 mix (b + (a-b)*c) */
+    bool alpha_sep[2];
+};
+
+inline void make_plan(const ShaderProgram &p, const Frag &f, CombPlan &pl) {
+    const struct CCFeatures &cc = p.cc;
+    pl.cycles = cc.opt_2cyc ? 2 : 1;
+    for (int c = 0; c < 2; c++) {
+        pl.alpha_sep[c] = !cc.color_alpha_same[c] && cc.opt_alpha;
+        for (int j = 0; j < 2; j++) {
+            for (int k = 0; k < 4; k++) pl.it[c][j][k] = item_ptr(cc.c[c][j][k], f);
+            pl.mode[c][j] = cc.do_single[c][j] ? 1 : (cc.do_multiply[c][j] ? 2 : (cc.do_mix[c][j] ? 3 : 0));
+        }
     }
 }
 
-inline void formula4(const uint8_t c[4], bool single, bool multiply, bool mix, const Frag &f, const float texel[4], float out[4]) {
-    float a[4], b[4], cc[4], d[4];
-    if (single) { item4(c[3], f, texel, out); return; }
-    if (multiply) {
-        item4(c[0], f, texel, a); item4(c[2], f, texel, cc);
-        for (int k = 0; k < 4; k++) out[k] = a[k] * cc[k];
-        return;
+/* one channel of a formula; the values are x255, a product needs one div255 */
+inline int formula1(const int *a, const int *b, const int *c, const int *d, int mode, int k) {
+    switch (mode) {
+        case 1:  return d[k];
+        case 2:  return div255(a[k] * c[k]);
+        case 3:  return b[k] + div255((a[k] - b[k]) * c[k]);
+        default: return div255((a[k] - b[k]) * c[k]) + d[k];
     }
-    if (mix) {   /* mix(c1, c0, c2) */
-        item4(c[1], f, texel, b); item4(c[0], f, texel, a); item4(c[2], f, texel, cc);
-        for (int k = 0; k < 4; k++) out[k] = b[k] + (a[k] - b[k]) * cc[k];
-        return;
-    }
-    item4(c[0], f, texel, a); item4(c[1], f, texel, b); item4(c[2], f, texel, cc); item4(c[3], f, texel, d);
-    for (int k = 0; k < 4; k++) out[k] = (a[k] - b[k]) * cc[k] + d[k];
 }
 
-inline float formulaA(const uint8_t c[4], bool single, bool multiply, bool mix, const Frag &f, const float texel[4]) {
-    if (single) return itemA(c[3], f, texel);
-    if (multiply) return itemA(c[0], f, texel) * itemA(c[2], f, texel);
-    if (mix) { const float b = itemA(c[1], f, texel); return b + (itemA(c[0], f, texel) - b) * itemA(c[2], f, texel); }
-    return (itemA(c[0], f, texel) - itemA(c[1], f, texel)) * itemA(c[2], f, texel) + itemA(c[3], f, texel);
+/* the shader's WRAP(x, -1.01, 1.01) after cycle 0: x255, 1.01 -> 257.55, the range 2.02 -> 515.1 */
+inline int wrap_cycle0(int v) { return v > 257 ? v - 515 : (v < -257 ? v + 515 : v); }
+/* WRAP(x, -0.51, 1.51) then clamp(0, 1) at the end */
+inline int wrap_final(int v) {
+    if (v < -130) v += 515; else if (v > 385) v -= 515;
+    return clampi(v, 0, 255);
 }
 
 /* the fragment shader; false = discarded */
-inline bool shade(const ShaderProgram &p, Frag &f, float out[4]) {
+inline bool shade(const ShaderProgram &p, const CombPlan &pl, Frag &f, int out[4]) {
     const struct CCFeatures &cc = p.cc;
-    float texel[4] = { 0.f, 0.f, 0.f, 1.f };
-    const int cycles = cc.opt_2cyc ? 2 : 1;
-    for (int c = 0; c < cycles; c++) {
-        float res[4];
-        if (!cc.color_alpha_same[c] && cc.opt_alpha) {
-            formula4(cc.c[c][0], cc.do_single[c][0], cc.do_multiply[c][0], cc.do_mix[c][0], f, texel, res);
-            res[3] = formulaA(cc.c[c][1], cc.do_single[c][1], cc.do_multiply[c][1], cc.do_mix[c][1], f, texel);
+    int texel[4];
+    for (int c = 0; c < pl.cycles; c++) {
+        const int *const *ic = pl.it[c][0];
+        const int mc = pl.mode[c][0];
+        int res[4];
+        if (pl.alpha_sep[c]) {
+            for (int k = 0; k < 3; k++) res[k] = formula1(ic[0], ic[1], ic[2], ic[3], mc, k);
+            const int *const *ia = pl.it[c][1];
+            res[3] = formula1(ia[0], ia[1], ia[2], ia[3], pl.mode[c][1], 3);
         } else {
-            formula4(cc.c[c][0], cc.do_single[c][0], cc.do_multiply[c][0], cc.do_mix[c][0], f, texel, res);
+            for (int k = 0; k < 4; k++) res[k] = formula1(ic[0], ic[1], ic[2], ic[3], mc, k);
         }
-        memcpy(texel, res, sizeof(res));
-        if (c == 0) for (int k = 0; k < 4; k++) texel[k] = wrapf(texel[k], -1.01f, 1.01f);
+        if (c == 0 && pl.cycles == 2) for (int k = 0; k < 4; k++) f.combined[k] = wrap_cycle0(res[k]);
+        else if (c == 0) for (int k = 0; k < 4; k++) texel[k] = wrap_cycle0(res[k]);
+        else memcpy(texel, res, sizeof(res));
     }
-    for (int k = 0; k < 4; k++) texel[k] = clampf(wrapf(texel[k], -0.51f, 1.51f), 0.f, 1.f);
-    if (!cc.opt_alpha) texel[3] = 1.f;
+    for (int k = 0; k < 4; k++) texel[k] = wrap_final(texel[k]);
+    if (!cc.opt_alpha) texel[3] = 255;
 
     if (cc.opt_fog) {
-        const float t = f.fog[3];
-        for (int k = 0; k < 3; k++) texel[k] += (f.fog[k] - texel[k]) * t;
+        const int t = f.fog[3];
+        for (int k = 0; k < 3; k++) texel[k] += div255((f.fog[k] - texel[k]) * t);
     }
     if (cc.opt_texture_edge && cc.opt_alpha) {
-        if (texel[3] > 0.19f) texel[3] = 1.f; else return false;
+        if (texel[3] > 48) texel[3] = 255; else return false;   /* 0.19 */
     }
     if (cc.opt_alpha && cc.opt_noise) {
-        texel[3] *= std::floor(clampf(f.noise + texel[3], 0.f, 1.f));
+        if (f.noise + texel[3] < 255) texel[3] = 0;             /* alpha *= floor(clamp(noise + alpha)) */
     }
     if (cc.opt_grayscale) {
-        const float intensity = (texel[0] + texel[1] + texel[2]) * (1.f / 3.f);
-        const float t = f.gray[3];
-        for (int k = 0; k < 3; k++) texel[k] += (f.gray[k] * intensity - texel[k]) * t;
+        const int intensity = (texel[0] + texel[1] + texel[2]) / 3;
+        const int t = f.gray[3];
+        for (int k = 0; k < 3; k++) texel[k] += div255((div255(f.gray[k] * intensity) - texel[k]) * t);
     }
     if (cc.opt_alpha) {
-        if (cc.opt_alpha_threshold && texel[3] < 8.f / 256.f) return false;
-        if (cc.opt_invisible) texel[3] = 0.f;
+        if (cc.opt_alpha_threshold && texel[3] < 8) return false;
+        if (cc.opt_invisible) texel[3] = 0;
     }
-    memcpy(out, texel, sizeof(float) * 4);
+    memcpy(out, texel, sizeof(int) * 4);
     return true;
 }
 
@@ -377,6 +423,17 @@ inline bool depth_pass(float d, float zb) {
     }
 }
 
+/* a quantity linear in screen space: value = A x + B y + C (the attributes are attribute / w) */
+struct Plane { float A, B, C; };
+
+inline Plane make_plane(float q0, float q1, float q2, const float A[3], const float B[3], const float C[3]) {
+    Plane p;
+    p.A = A[0] * q0 + A[1] * q1 + A[2] * q2;
+    p.B = B[0] * q0 + B[1] * q1 + B[2] * q2;
+    p.C = C[0] * q0 + C[1] * q1 + C[2] * q2;
+    return p;
+}
+
 void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVtx &v1, const ScreenVtx &v2) {
     const int nattr = p.num_floats - 4;
     float area = (v1.sx - v0.sx) * (v2.sy - v0.sy) - (v2.sx - v0.sx) * (v1.sy - v0.sy);
@@ -384,10 +441,10 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     const float inv_area = 1.f / area;
 
     /* the bounding box within the viewport, the scissor and the frame (GL rectangles are y-up) */
-    int minx = (int)std::floor(std::min(v0.sx, std::min(v1.sx, v2.sx)));
-    int maxx = (int)std::ceil(std::max(v0.sx, std::max(v1.sx, v2.sx)));
-    int miny = (int)std::floor(std::min(v0.sy, std::min(v1.sy, v2.sy)));
-    int maxy = (int)std::ceil(std::max(v0.sy, std::max(v1.sy, v2.sy)));
+    int minx = ifloor(std::min(v0.sx, std::min(v1.sx, v2.sx)));
+    int maxx = ifloor(std::max(v0.sx, std::max(v1.sx, v2.sx))) + 1;
+    int miny = ifloor(std::min(v0.sy, std::min(v1.sy, v2.sy)));
+    int maxy = ifloor(std::max(v0.sy, std::max(v1.sy, v2.sy))) + 1;
     const int vp_top = fb_h - (vp_y + vp_h), vp_bot = fb_h - vp_y;       /* rows [vp_top, vp_bot) */
     const int sc_top = fb_h - (sc_y + sc_h), sc_bot = fb_h - sc_y;
     minx = std::max(minx, std::max(0, std::max(vp_x, sc_x)));
@@ -397,104 +454,141 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     if (minx >= maxx || miny >= maxy) return;
 
     /* edge functions e_i(x, y) = A_i x + B_i y + C_i, normalised so that they sum to 1 inside */
-    const float A0 = (v1.sy - v2.sy) * inv_area, B0 = (v2.sx - v1.sx) * inv_area;
-    const float C0 = (v1.sx * v2.sy - v2.sx * v1.sy) * inv_area;
-    const float A1 = (v2.sy - v0.sy) * inv_area, B1 = (v0.sx - v2.sx) * inv_area;
-    const float C1 = (v2.sx * v0.sy - v0.sx * v2.sy) * inv_area;
-    const float A2 = (v0.sy - v1.sy) * inv_area, B2 = (v1.sx - v0.sx) * inv_area;
-    const float C2 = (v0.sx * v1.sy - v1.sx * v0.sy) * inv_area;
+    const float A[3] = { (v1.sy - v2.sy) * inv_area, (v2.sy - v0.sy) * inv_area, (v0.sy - v1.sy) * inv_area };
+    const float B[3] = { (v2.sx - v1.sx) * inv_area, (v0.sx - v2.sx) * inv_area, (v1.sx - v0.sx) * inv_area };
+    const float C[3] = { (v1.sx * v2.sy - v2.sx * v1.sy) * inv_area, (v2.sx * v0.sy - v0.sx * v2.sy) * inv_area,
+                         (v0.sx * v1.sy - v1.sx * v0.sy) * inv_area };
+
+    /* every interpolated quantity as a plane: depth, 1/w and the attributes (already / w) */
+    const Plane pd = make_plane(v0.d, v1.d, v2.d, A, B, C);
+    const Plane piw = make_plane(v0.iw, v1.iw, v2.iw, A, B, C);
+    Plane pa[MAX_ATTR];
+    for (int i = 0; i < nattr; i++) pa[i] = make_plane(v0.a[i], v1.a[i], v2.a[i], A, B, C);
+    const bool const_w = v0.iw == v1.iw && v1.iw == v2.iw;   /* 2D: no perspective division per pixel */
+    const float const_w_val = const_w ? 1.f / v0.iw : 0.f;
 
     /* polygon offset for decals: GL glPolygonOffset(-2, -2) */
     float zoff = 0.f;
-    if (st_depth_decal) {
-        const float dzdx = std::fabs(v0.d * A0 + v1.d * A1 + v2.d * A2);
-        const float dzdy = std::fabs(v0.d * B0 + v1.d * B1 + v2.d * B2);
-        zoff = -(2.f * std::max(dzdx, dzdy) + 2.f * (1.f / 16777216.f));
-    }
+    if (st_depth_decal) zoff = -(2.f * std::max(std::fabs(pd.A), std::fabs(pd.B)) + 2.f * (1.f / 16777216.f));
 
     const bool use_tex[2] = { p.used_textures[0], p.used_textures[1] };
     const Texture *tex[2] = { nullptr, nullptr };
+    float tex_scale[2][2] = { { 0, 0 }, { 0, 0 } };   /* u -> 16.16 texels */
     for (int t = 0; t < 2; t++) {
         if (!use_tex[t]) continue;
         auto it = textures.find(cur_tex[t]);
-        if (it != textures.end() && it->second.w > 0 && it->second.h > 0) tex[t] = &it->second;
+        if (it != textures.end() && it->second.w > 0 && it->second.h > 0) {
+            tex[t] = &it->second;
+            tex_scale[t][0] = 65536.f * (float)tex[t]->w;
+            tex_scale[t][1] = 65536.f * (float)tex[t]->h;
+        }
     }
 
     Frag f;
     memset(&f, 0, sizeof(f));
+    CombPlan plan;
+    make_plan(p, f, plan);
     const bool blend = st_blend;
+    const bool depth_test = st_depth_test, depth_update = st_depth_update;
+    const bool needs_noise = p.needs_noise, needs_tex0a = p.needs_tex0a, needs_tex1a = p.needs_tex1a;
+    const bool blur = p.cc.opt_blur && blur_enabled;
     stat_tris++;
     debug_pixels = debug_env;
 
+    /* the span of each row: where all three edge functions are >= 0, from the edges themselves
+     * (a triangle partly off screen has a bounding box as big as the screen: walking that box
+     * was the title screen's whole frame time) */
+    float invA[3];
+    for (int k = 0; k < 3; k++) invA[k] = std::fabs(A[k]) > 1e-12f ? 1.f / A[k] : 0.f;
+    float e[3], d, iw, av[MAX_ATTR];
     for (int py = miny; py < maxy; py++) {
         const float yc = (float)py + 0.5f;
-        float e0 = A0 * ((float)minx + 0.5f) + B0 * yc + C0;
-        float e1 = A1 * ((float)minx + 0.5f) + B1 * yc + C1;
-        float e2 = A2 * ((float)minx + 0.5f) + B2 * yc + C2;
+        float lo = (float)minx, hi = (float)maxx;   /* pixels [lo, hi) */
+        bool empty = false;
+        for (int k = 0; k < 3; k++) {
+            const float ek = B[k] * yc + C[k];       /* e_k(x) = A_k (px + 0.5) + ek */
+            if (invA[k] > 0.f) lo = std::max(lo, std::ceil(-ek * invA[k] - 0.5f));
+            else if (invA[k] < 0.f) hi = std::min(hi, std::floor(-ek * invA[k] - 0.5f) + 1.f);
+            else if (ek < 0.f) { empty = true; break; }
+        }
+        if (empty) continue;
+        /* a pixel wider each side: the exact edge test below decides, the span only skips the box */
+        const int x0 = std::max(minx, (int)lo - 1), x1 = std::min(maxx, (int)hi + 1);
+        if (x0 >= x1) continue;
+        stat_span += (unsigned)(x1 - x0);
+        const float xc = (float)x0 + 0.5f;
+        for (int k = 0; k < 3; k++) e[k] = A[k] * xc + B[k] * yc + C[k];
+        d = pd.A * xc + pd.B * yc + pd.C + zoff;
+        iw = piw.A * xc + piw.B * yc + piw.C;
+        for (int i = 0; i < nattr; i++) av[i] = pa[i].A * xc + pa[i].B * yc + pa[i].C;
         uint32_t *crow = &color_buf[(size_t)py * fb_w];
         float *zrow = &depth_buf[(size_t)py * fb_w];
-        for (int px = minx; px < maxx; px++, e0 += A0, e1 += A1, e2 += A2) {
-            if (e0 < 0.f || e1 < 0.f || e2 < 0.f) continue;
+        for (int px = x0; px < x1; px++,
+             e[0] += A[0], e[1] += A[1], e[2] += A[2], d += pd.A, iw += piw.A) {
+            /* the attributes step with the pixel whatever happens to it */
+            if (px > x0) for (int i = 0; i < nattr; i++) av[i] += pa[i].A;
+            if (e[0] < 0.f || e[1] < 0.f || e[2] < 0.f) continue;   /* the span's ends are rounded: the exact test decides */
+            if (depth_test && !depth_pass(d, zrow[px])) continue;
 
-            float d = e0 * v0.d + e1 * v1.d + e2 * v2.d + zoff;
-            if (st_depth_test && !depth_pass(d, zrow[px])) continue;
-
-            const float iw = e0 * v0.iw + e1 * v1.iw + e2 * v2.iw;
-            const float w = 1.f / iw;
-            #define ATTR(i) ((e0 * v0.a[i] + e1 * v1.a[i] + e2 * v2.a[i]) * w)
+            const float w = const_w ? const_w_val : 1.f / iw;
+            #define ATTR(i) (av[i] * w)
 
             for (int t = 0; t < 2; t++) {
                 if (!use_tex[t]) continue;
-                if (!tex[t]) { f.tex[t][0] = f.tex[t][1] = f.tex[t][2] = 0.f; f.tex[t][3] = 1.f; continue; }
+                if (!tex[t]) { f.tex[t][0] = f.tex[t][1] = f.tex[t][2] = 0; f.tex[t][3] = 255; continue; }
                 float u = ATTR(p.off_tc[t]), v = ATTR(p.off_tc[t] + 1);
                 if (p.off_clamp[t][0] >= 0) u = clampf(u, 0.5f / tex[t]->w, ATTR(p.off_clamp[t][0]));
                 if (p.off_clamp[t][1] >= 0) v = clampf(v, 0.5f / tex[t]->h, ATTR(p.off_clamp[t][1]));
-                if (p.cc.opt_blur) sample_blur(*tex[t], u, v, f.tex[t]);
-                else sample(*tex[t], u, v, f.tex[t]);
+                const int fu = ifloor(u * tex_scale[t][0]), fv = ifloor(v * tex_scale[t][1]);
+                if (blur) sample_blur(*tex[t], fu, fv, f.tex[t]);
+                else sample(*tex[t], fu, fv, f.tex[t]);
             }
+            if (needs_tex0a) f.tex0a[0] = f.tex0a[1] = f.tex0a[2] = f.tex0a[3] = f.tex[0][3];
+            if (needs_tex1a) f.tex1a[0] = f.tex1a[1] = f.tex1a[2] = f.tex1a[3] = f.tex[1][3];
             for (int i = 0; i < p.num_inputs; i++) {
                 const int o = p.off_in[i];
-                f.in[i][0] = ATTR(o); f.in[i][1] = ATTR(o + 1); f.in[i][2] = ATTR(o + 2);
-                f.in[i][3] = p.in_size == 4 ? ATTR(o + 3) : 1.f;
+                f.in[i][0] = to255(ATTR(o)); f.in[i][1] = to255(ATTR(o + 1)); f.in[i][2] = to255(ATTR(o + 2));
+                f.in[i][3] = p.in_size == 4 ? to255(ATTR(o + 3)) : 255;
             }
             if (p.off_fog >= 0) {
-                f.fog[0] = ATTR(p.off_fog); f.fog[1] = ATTR(p.off_fog + 1);
-                f.fog[2] = ATTR(p.off_fog + 2); f.fog[3] = ATTR(p.off_fog + 3);
+                f.fog[0] = to255(ATTR(p.off_fog)); f.fog[1] = to255(ATTR(p.off_fog + 1));
+                f.fog[2] = to255(ATTR(p.off_fog + 2)); f.fog[3] = to255(ATTR(p.off_fog + 3));
             }
             if (p.off_gray >= 0) {
-                f.gray[0] = ATTR(p.off_gray); f.gray[1] = ATTR(p.off_gray + 1);
-                f.gray[2] = ATTR(p.off_gray + 2); f.gray[3] = ATTR(p.off_gray + 3);
+                f.gray[0] = to255(ATTR(p.off_gray)); f.gray[1] = to255(ATTR(p.off_gray + 1));
+                f.gray[2] = to255(ATTR(p.off_gray + 2)); f.gray[3] = to255(ATTR(p.off_gray + 3));
             }
-            if (p.cc.opt_noise || p.cc.opt_alpha) {
-                f.noise = noise_rand((int)std::floor(px * noise_scale), (int)std::floor(py * noise_scale), frame_count);
+            if (needs_noise) {
+                f.noise = noise_rand(ifloor(px * noise_scale), ifloor(py * noise_scale), frame_count);
+                f.noise4[0] = f.noise4[1] = f.noise4[2] = f.noise4[3] = f.noise;
             }
             #undef ATTR
 
-            float out[4];
-            if (!shade(p, f, out)) continue;
+            int out[4];
+            if (!shade(p, plan, f, out)) continue;
             if (debug_pixels > 0) {
                 debug_pixels--;
-                fprintf(stderr, "[soft] px %d,%d e=%.3f,%.3f,%.3f iw=%.3f in0=%.2f,%.2f,%.2f,%.2f tex0=%.2f,%.2f,%.2f,%.2f out=%.2f,%.2f,%.2f,%.2f\n",
-                        px, py, e0, e1, e2, iw, f.in[0][0], f.in[0][1], f.in[0][2], f.in[0][3],
+                fprintf(stderr, "[soft] px %d,%d e=%.3f,%.3f,%.3f iw=%.3f in0=%d,%d,%d,%d tex0=%d,%d,%d,%d out=%d,%d,%d,%d\n",
+                        px, py, e[0], e[1], e[2], iw, f.in[0][0], f.in[0][1], f.in[0][2], f.in[0][3],
                         f.tex[0][0], f.tex[0][1], f.tex[0][2], f.tex[0][3], out[0], out[1], out[2], out[3]);
             }
 
-            int r = (int)(out[0] * 255.f + 0.5f), g = (int)(out[1] * 255.f + 0.5f);
-            int b = (int)(out[2] * 255.f + 0.5f), a = (int)(out[3] * 255.f + 0.5f);
+            int r = out[0], g = out[1], b = out[2];
+            const int a = out[3];
             if (blend) {
                 const uint32_t dst = crow[px];
                 const int dr = dst & 255, dg = (dst >> 8) & 255, db = (dst >> 16) & 255;
                 if (st_modulate) {
-                    r = (r * dr + 127) / 255; g = (g * dg + 127) / 255; b = (b * db + 127) / 255;
+                    r = div255(r * dr); g = div255(g * dg); b = div255(b * db);
                 } else {
                     const int ia = 255 - a;
-                    r = (r * a + dr * ia + 127) / 255;
-                    g = (g * a + dg * ia + 127) / 255;
-                    b = (b * a + db * ia + 127) / 255;
+                    r = div255(r * a + dr * ia);
+                    g = div255(g * a + dg * ia);
+                    b = div255(b * a + db * ia);
                 }
             }
             crow[px] = pack_rgba(r, g, b, 255);
-            if (st_depth_test && st_depth_update) zrow[px] = d;
+            if (depth_test && depth_update) zrow[px] = d;
             stat_pixels++;
         }
     }
@@ -550,6 +644,14 @@ struct ShaderProgram *soft_create_and_load_new_shader(uint64_t shader_id0, uint3
     prg.num_inputs = (uint8_t)std::min(cc.num_inputs, 4);
     prg.used_textures[0] = cc.used_textures[0];
     prg.used_textures[1] = cc.used_textures[1];
+    prg.needs_noise = cc.opt_noise;
+    prg.needs_tex0a = prg.needs_tex1a = false;
+    for (int c = 0; c < 2; c++) for (int j = 0; j < 2; j++) for (int k = 0; k < 4; k++) {
+        const int item = cc.c[c][j][k];
+        if (item == SHADER_NOISE) prg.needs_noise = true;
+        if (item == SHADER_TEXEL0A) prg.needs_tex0a = true;
+        if (item == SHADER_TEXEL1A) prg.needs_tex1a = true;
+    }
     if (getenv("TUROK_SOFT_LOG")) {
         fprintf(stderr, "[soft] shader %016llx:%08x floats=%d tex=%d%d inputs=%d alpha=%d fog=%d 2cyc=%d edge=%d noise=%d gray=%d blur=%d\n",
                 (unsigned long long)shader_id0, shader_id1, prg.num_floats, cc.used_textures[0], cc.used_textures[1],
@@ -588,6 +690,13 @@ void soft_select_texture(int tile, uint32_t texture_id, bool linear_filter) {
     (void)linear_filter;   /* the sampler parameters decide, as in the GL backend */
 }
 
+inline int pow2_mask(int n) { return (n > 0 && (n & (n - 1)) == 0) ? n - 1 : -1; }
+
+inline void texture_periods(Texture &t) {
+    t.inv_pw = 1.f / (float)(t.cms == (G_TX_MIRROR | G_TX_WRAP) ? 2 * t.w : t.w);
+    t.inv_ph = 1.f / (float)(t.cmt == (G_TX_MIRROR | G_TX_WRAP) ? 2 * t.h : t.h);
+}
+
 void soft_upload_texture(const uint8_t *rgba32_buf, uint32_t width, uint32_t height, bool gen_mipmaps) {
     (void)gen_mipmaps;
     if (width == 0 || height == 0 || width > 1024 || height > 1024) {
@@ -597,6 +706,8 @@ void soft_upload_texture(const uint8_t *rgba32_buf, uint32_t width, uint32_t hei
     }
     Texture &t = textures[cur_tex[active_tile]];
     t.w = (int)width; t.h = (int)height;
+    t.wmask = pow2_mask(t.w); t.hmask = pow2_mask(t.h);
+    texture_periods(t);
     t.px.resize((size_t)width * height);
     memcpy(t.px.data(), rgba32_buf, (size_t)width * height * 4);
     stat_uploads++;
@@ -609,6 +720,7 @@ void soft_set_sampler_parameters(int tile, bool linear_filter, uint32_t cms, uin
     t.linear = linear_filter;
     t.cms = cms & (G_TX_MIRROR | G_TX_CLAMP);
     t.cmt = cmt & (G_TX_MIRROR | G_TX_CLAMP);
+    if (t.w > 0 && t.h > 0) texture_periods(t);
 }
 
 void soft_set_depth_mode(bool depth_test, bool depth_update, bool depth_compare, bool depth_source_prim, uint16_t zmode) {
@@ -664,18 +776,18 @@ void resize_frame(int w, int h) {
 }
 
 void soft_init(void) {
-    for (int i = 0; i < 256; i++) byte_to_float[i] = (float)i / 255.f;
     { const char *e = getenv("TUROK_SOFT_DEBUGPIX"); debug_env = e ? atoi(e) : 0; }
+    { const char *e = getenv("TUROK_SOFT_BLUR"); blur_enabled = e && atoi(e) != 0; }
     resize_frame(fb_w, fb_h);
-    fprintf(stderr, "[soft] software rasterizer %dx%d\n", fb_w, fb_h);
+    fprintf(stderr, "[soft] software rasterizer %dx%d (integer pixel path)\n", fb_w, fb_h);
 }
 
 void soft_on_resize(void) {}
 
 void soft_start_frame(void) {
     frame_count++;
-    last_tris = stat_tris; last_pixels = stat_pixels; last_uploads = stat_uploads;
-    stat_tris = stat_pixels = stat_uploads = 0;
+    last_tris = stat_tris; last_pixels = stat_pixels; last_uploads = stat_uploads; last_span = stat_span;
+    stat_tris = stat_pixels = stat_uploads = stat_span = 0;
 }
 
 void soft_end_frame(void) {}
@@ -799,3 +911,5 @@ extern "C" void gfx_soft_stats(unsigned *tris, unsigned *pixels, unsigned *tex_u
     if (pixels) *pixels = last_pixels;
     if (tex_uploads) *tex_uploads = last_uploads;
 }
+
+extern "C" unsigned gfx_soft_stat_span(void) { return last_span; }

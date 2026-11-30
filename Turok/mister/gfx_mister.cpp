@@ -510,7 +510,7 @@ static void gfx_mister_swap_buffers_begin(void) {
     if (soft_stats && (frames_presented % 300) == 0) {
         unsigned tris, pixels, uploads;
         gfx_soft_stats(&tris, &pixels, &uploads);
-        fprintf(stderr, "[soft] frame %ld: %u triangles, %u pixels shaded, %u texture uploads\n", frames_presented, tris, pixels, uploads);
+        fprintf(stderr, "[soft] frame %ld: %u triangles, %u pixels walked, %u shaded, %u texture uploads\n", frames_presented, tris, gfx_soft_stat_span(), pixels, uploads);
     }
 }
 
