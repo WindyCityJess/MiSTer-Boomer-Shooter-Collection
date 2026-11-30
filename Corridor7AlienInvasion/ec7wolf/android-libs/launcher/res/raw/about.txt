@@ -1,0 +1,6 @@
+EC7Wolf -- Corridor 7: Alien Invasion, built on ECWolf.
+
+ECWolf is by Braden Obrzut and contributors. The Android launcher and the touch
+controls are based on the work of Beloko Games.
+
+Corridor 7 itself is not included. See the PLAY tab to import your own copy.
