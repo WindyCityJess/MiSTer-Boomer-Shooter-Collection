@@ -209,6 +209,8 @@ preference and stays out of the upstream pull requests.
 
 **The hybrid core framework is in this repository too**, once: `Hybrid_MiSTer/` (the fork WindyCityJess/Hybrid_MiSTer, branch mister-build, which is Danik's main plus the triggers change of the open PR #1). `Turok/hybrid`, `UnrealTournament/hybrid` and `EDuke32/hybrid` are symbolic links to it, so the cores' build scripts and `files.qip` keep their paths. A checkout needs symbolic links: on Windows, Git with `core.symlinks=true` and Developer Mode on (or an elevated shell); otherwise those three paths come out as small text files holding the link target, and the links have to be made by hand.
 
+**The jfSW core** (Shadow Warrior, and the host of TekWar, Witchaven, Witchaven II, Corridor 8, Rise of the Triad and the Turok test set) is `ShadowWarrior/jfSW_MiSTer`: the fork WindyCityJess/jfSW_MiSTer's mister-pads branch, the one behind the open PR ItsDanik/jfSW_MiSTer#1, without its release zips; `hybrid` a link to the framework, `jfsw` the engine as a submodule pointer.
+
 The engines are built in WSL (`~/ionfury`) against the hybrid SDL2 prefix from `EDuke32_MiSTer`
 (`build/sdl/mister/prefix`), either in Danik's Docker toolchain or with a native ARM cross compiler. Every
 game's `build-tools/` has a driver script and idempotent patch scripts (`patch_*.py`: each asserts its anchor,

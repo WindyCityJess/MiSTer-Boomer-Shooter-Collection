@@ -34,8 +34,8 @@
 !UnrealTournament/**
 # EDuke32: the core and the engine (EDuke32/README.md), merged in from the two forks
 !EDuke32/**
-# Shadow Warrior: the jfSW core tree (ShadowWarrior/jfSW_MiSTer), merged in from the fork
-!ShadowWarrior/**
+# Shadow Warrior: the jfSW core tree merged in from the fork (the voxel pack next to it stays out)
+!ShadowWarrior/jfSW_MiSTer/**
 
 # the sets' own small files: launchers, switches, configs (no game data)
 !**/games/dnk/*/danik_hybrid_launch.sh
