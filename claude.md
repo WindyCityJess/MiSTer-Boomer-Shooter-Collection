@@ -728,3 +728,6 @@ The per-set zips in the staging folders predate tonight's work and need re-packa
   (offsets relative). First ARM link OK: turok e0c4cc14, glibc<=2.27. Test set jfSW_TUROK (jfSW core, jn R,B,A,L,Y,X,Select,Start;
   the launcher checks for a *.z64 and puts the message up otherwise; TUROK_ROM exported). SS1 was off (both IPs): nothing installed.
   Fork WindyCityJess/turok-port branch mister b74e35a = the engine side; Turok/turok submodule points at it.
+  19:55: map_jn was used before its declaration (the first rebuild failed, the first binary had no JN lookup); fixed, turok 1a8ca143
+  staged in Turok/games/dnk/jfSW_TUROK (fork mister b116637). tools/install_ss1.sh installs the set at MENU (ROM check in the
+  launcher; lists appended). SS1 still off.

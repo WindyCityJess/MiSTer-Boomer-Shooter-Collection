@@ -15,7 +15,7 @@ Done (PC, cross compiler only; nothing has run on a MiSTer yet):
   SDL_MISTER_DIRECT; joystick, keyboard, mouse with gfx_sdl2.cpp's bindings; the pad's buttons found by name in
   MISTER_HYBRID_JN, so the game runs on any hybrid core).
 - The whole game links for the MiSTer: `tools/build_mister.sh` -> `turok` (3.5 MB, glibc <= 2.27, the MiSTer has
-  2.31) + `turok.sym` + `mh_message`. First build md5 e0c4cc14 (2026-11-29 19:40).
+  2.31) + `turok.sym` + `mh_message`. Builds: e0c4cc14 (19:40), 1a8ca143 (19:45, the MISTER_HYBRID_JN button lookup; staged in games/dnk/jfSW_TUROK).
 - A test set on the jfSW core while the Turok core has no bitstream: `games/dnk/jfSW_TUROK/` (launcher with the
   ROM check on the purple screen, switches) and `dnk-Turok.mgl`. The ROM (baserom.us.v12.z64, USA v1.2) goes in
   the set folder; the launcher exports it as TUROK_ROM.
