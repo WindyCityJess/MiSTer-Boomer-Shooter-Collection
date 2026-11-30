@@ -7,6 +7,6 @@
 [submodule "Witchaven/jfwhaven/jfaudiolib"]
 	path = Witchaven/jfwhaven/jfaudiolib
 	url = https://github.com/jonof/jfaudiolib.git
-[submodule "CrispyDoom/crispydoom/quickcheck"]
-	path = CrispyDoom/crispydoom/quickcheck
+[submodule "Doom/crispydoom/quickcheck"]
+	path = Doom/crispydoom/quickcheck
 	url = https://github.com/chocolate-doom/quickcheck.git
