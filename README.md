@@ -88,7 +88,7 @@ resolution while running, 640-wide text fix, intro skip, wide mode.
 | `Witchaven` | `jfSW_WHAVEN` | Witchaven (jfwhaven) | playing. Loader logo remade from the title screen. Upstream PR jonof/jfwhaven#2. |
 | `Witchaven2` | `jfSW_WHAVEN2` | Witchaven II (ported here from Capstone's source onto the jfwhaven tree; repository WindyCityJess/jfwhaven2) | playing. DOS `rand()` range fixed (the jump-scare face fired every frame), orb-array overrun fixed, fancy-font crash fixed, FGSFDS level fixes. Open: a stutter report. |
 | `Corridor8GalacticWars` | `jfSW_CORR8` | Corridor 8: Galactic Wars (the unfinished 1996 prototype, ported here; repository WindyCityJess/jfcorr8) | playing. All Doom leftovers replaced (Freedoom sounds, own art), hitscan-outside-the-map crash fixed, MIDI music through the core's synthesizer (unverified). |
-| `RiseoftheTriad` | `jfSW_ROTT` ("Rise of the Triad (rottexpr)"), `jfSW_ROTTTARA` ("Rise of the Triad (Taradino)") | Rise of the Triad: Dark War, two engines side by side | pad fixed twice (joystick opened before video; instance ids after a video re-init), OSD cheats, No Clipping = the fly powerup. Both unverified since the pad fixes. The 11/24 report measured 8 fps at 320x200 before them. |
+| `RiseoftheTriad` | `jfSW_ROTT` ("Rise of the Triad (rottexpr)"), `jfSW_ROTTTARA` ("Rise of the Triad (Taradino)") | Rise of the Triad: Dark War, two engines side by side (rottexpr's source in `RiseoftheTriad/rottexpr`) | pad fixed twice (joystick opened before video; instance ids after a video re-init), OSD cheats, No Clipping = the fly powerup. Both unverified since the pad fixes. The 11/24 report measured 8 fps at 320x200 before them. |
 | `Skilander` | `jfSW_SKILANDER` | Skilander (2024 scene skiing game) | ported: a new host written from the Ghidra decompile of maxbuild.exe (`build-tools/src`), Lua 5.3 and KDM sound on jfbuild. Runs on the SS1. No cheats exist in the game. |
 
 ### On the ECWolf core (Wolfenstein 3D engine)
@@ -96,7 +96,7 @@ resolution while running, 640-wide text fix, intro skip, wide mode.
 | Folder | Set | Game | State |
 |---|---|---|---|
 | `Corridor7AlienInvasion` | `ECWolf_CORR7` | Corridor 7: Alien Invasion (EC7Wolf, source in `Corridor7AlienInvasion/ec7wolf`) | playing. Rumble, OSD cheats, OSD Stick/Mouse Sensitivity ported, a squared response curve on the turn axis (aiming was "impossible"). Aiming change unverified. Upstream PR jeddhor/EC7Wolf#36. |
-| `DUNE2` | `ECWolf_DUNE2` | Dune II (OpenDUNE) | running. Audio click fixed (8-bit silence into a 16-bit device), own resampler with ramps, direct RGB565 draw, OSD cheats (God = no damage to your house, Give = 5000 credits, Next Level = mission won). Unverified; stall instrumentation in the log. |
+| `DUNE2` | `ECWolf_DUNE2` | Dune II (OpenDUNE, source in `DUNE2/opendune`) | running. Audio click fixed (8-bit silence into a 16-bit device), own resampler with ramps, direct RGB565 draw, OSD cheats (God = no damage to your house, Give = 5000 credits, Next Level = mission won). Unverified; stall instrumentation in the log. |
 | `Wolf3D` | `ECWolf` (Danik's set) | Wolfenstein 3D, Spear of Destiny | Danik's set; here: d-pad strafes and a Game Controller Setup menu (`patch_ecdpad.py`, `patch_ecpadmenu.py`) |
 
 ### Other cores
