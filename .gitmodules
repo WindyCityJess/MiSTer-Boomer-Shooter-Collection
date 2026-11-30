@@ -10,3 +10,7 @@
 	path = UnrealTournament/surrealengine
 	url = https://github.com/WindyCityJess/SurrealEngine_MiSTer.git
 	branch = mister
+[submodule "Turok/turok"]
+	path = Turok/turok
+	url = https://github.com/WindyCityJess/turok-port.git
+	branch = mister

@@ -1,0 +1,558 @@
+/* gfx_mister.cpp — Fast3D window manager for the MiSTer hybrid core (Turok: Dinosaur Hunter, turok-port).
+ *
+ * The MiSTer's ARM has no GPU and no display server. The hybrid SDL2 (ItsDanik/Hybrid_MiSTer, sdl2/)
+ * gives a window whose surface is the core's frame (RGB565; the window size picks the core's video
+ * mode, 320x240 here), presented once per video field when SDL_MISTER_VSYNC=1, and two virtual
+ * joysticks (the core's buttons in its "J1" order, the sticks as axes 0..3, the triggers as axes
+ * 4/5, the d-pad as hat 0), a keyboard and a mouse. This file is gfx_sdl2.cpp without the OpenGL
+ * context: the software rasterizer (gfx_soft.cpp) draws the frame, swap_buffers_begin converts it
+ * into the window surface and SDL_UpdateWindowSurface() hands it to the core.
+ *
+ * Input is the PC scheme of gfx_sdl2.cpp (the same rebindable keyboard/mouse tokens from config.c
+ * and the same remappable pad actions from turok_padbinds.h), with the pad read through the SDL
+ * joystick API instead of the game controller API: the hybrid SDL's joysticks carry no game
+ * controller mapping. Button order follows the core's "jn" line: A, B, X, Y, L, R, Select, Start.
+ *
+ * MiSTer port, 2026-11-29 (Jess Anderson with Claude). GPL-2.0-or-later like the rest of port/fast3d. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <SDL.h>
+#include <unistd.h>
+#include <time.h>
+
+#include "platform.h"
+#include "system.h"
+#include "input.h"
+#include "gfx_window_manager_api.h"
+#include "gfx_screen_config.h"
+#include "turok_binds.h"
+#include "turok_padbinds.h"
+#include "gfx_soft.h"
+
+static SDL_Window *wnd = NULL;
+static int window_width = 320;
+static int window_height = 240;
+static bool is_running = true;
+static void (*on_fullscreen_changed_callback)(bool is_now_fullscreen);
+static SDL_Joystick *g_joy = NULL;
+static SDL_JoystickID g_joy_id = -1;
+static int target_fps = 0;             /* 0: the core's field rate paces us (SDL_MISTER_VSYNC) */
+static uint64_t previous_time;
+static uint64_t qpc_freq;
+static long frames_presented = 0;
+static int soft_stats = 0;
+
+#define FRAME_INTERVAL_US_NUMERATOR 1000000
+#define FRAME_INTERVAL_US_DENOMINATOR (target_fps)
+
+/* saved PC settings (config.c) */
+extern "C" { extern float g_cfg_mouse_sens; extern int g_cfg_mouse_invert, g_cfg_win_w, g_cfg_win_h, g_cfg_fullscreen; }
+extern "C" { extern int g_turok_req_win_w, g_turok_req_win_h, g_turok_req_fullscreen, g_turok_req_dirty; }
+extern "C" { extern int g_turok_internal_w, g_turok_internal_h; }
+extern "C" { extern int g_turok_walk_mode; extern float g_look_yaw, g_look_pitch; extern int g_weapon_cycle;
+             extern int g_quicksave_req, g_quickload_req; extern float g_turok_look_sens; }
+
+/* ---- the joystick ------------------------------------------------------------------------------- */
+
+static void open_joystick(void) {
+    if (g_joy) return;
+    const int n = SDL_NumJoysticks();
+    for (int i = 0; i < n; i++) {
+        g_joy = SDL_JoystickOpen(i);
+        if (g_joy) {
+            g_joy_id = SDL_JoystickInstanceID(g_joy);
+            fprintf(stderr, "[mister] joystick %d open: %s, %d axes, %d buttons, %d hats, instance %d\n", i,
+                    SDL_JoystickName(g_joy), SDL_JoystickNumAxes(g_joy), SDL_JoystickNumButtons(g_joy),
+                    SDL_JoystickNumHats(g_joy), (int)g_joy_id);
+            break;
+        }
+    }
+}
+
+static void close_joystick(void) {
+    if (g_joy) { SDL_JoystickClose(g_joy); g_joy = NULL; g_joy_id = -1; }
+}
+
+/* ---- the window --------------------------------------------------------------------------------- */
+
+static void gfx_mister_init(const struct GfxWindowInitSettings *set) {
+    window_width = (int)set->width > 0 ? (int)set->width : 320;
+    window_height = (int)set->height > 0 ? (int)set->height : 240;
+    { const char *m = getenv("TUROK_MISTER_MODE");   /* "320x240" (default), "320x200", "640x480" (interlaced) */
+      int w = 0, h = 0;
+      if (m && sscanf(m, "%dx%d", &w, &h) == 2 && w >= 256 && h >= 200 && w <= 640 && h <= 480) { window_width = w; window_height = h; } }
+
+    const char *vs = getenv("TUROK_MISTER_VSYNC");
+    SDL_SetHint("SDL_MISTER_VSYNC", vs && *vs ? vs : "1");
+    SDL_SetHint("SDL_MISTER_DIRECT", "1");       /* every pixel of every frame is written: no copy */
+
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) != 0) {
+        sysFatalError("Could not init SDL:\n%s", SDL_GetError());
+    }
+    SDL_JoystickEventState(SDL_ENABLE);
+
+    wnd = SDL_CreateWindow(set->title ? set->title : "turok", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+                           window_width, window_height, SDL_WINDOW_SHOWN);
+    if (!wnd) sysFatalError("Could not open the MiSTer window:\n%s", SDL_GetError());
+    SDL_Surface *s = SDL_GetWindowSurface(wnd);
+    if (!s) sysFatalError("No window surface:\n%s", SDL_GetError());
+    fprintf(stderr, "[mister] window %dx%d, surface %dx%d %s pitch %d, vsync %s\n", window_width, window_height,
+            s->w, s->h, SDL_GetPixelFormatName(s->format->format), s->pitch, vs && *vs ? vs : "1");
+
+    g_turok_internal_w = g_turok_internal_h = 0;   /* 1:1, never an internal render scale */
+    g_cfg_win_w = window_width;
+    g_cfg_win_h = window_height;
+    g_cfg_fullscreen = 0;
+
+    { const char *fe = getenv("TUROK_FPS"); if (fe && *fe) target_fps = atoi(fe); }
+    { const char *st = getenv("TUROK_SOFT_STATS"); soft_stats = st && atoi(st); }
+    qpc_freq = SDL_GetPerformanceFrequency();
+    map_jn();
+    open_joystick();
+}
+
+static void gfx_mister_close(void) { is_running = false; }
+
+static int gfx_mister_get_display_mode(int modenum, int *out_w, int *out_h) { (void)modenum; *out_w = window_width; *out_h = window_height; return 1; }
+static int gfx_mister_get_current_display_mode(int *out_w, int *out_h) { *out_w = window_width; *out_h = window_height; return 1; }
+static int gfx_mister_get_num_display_modes(void) { return 1; }
+static int32_t gfx_mister_get_fullscreen_state(void) { return 1; }
+static void gfx_mister_set_fullscreen_changed_callback(void (*cb)(bool)) { on_fullscreen_changed_callback = cb; }
+static void gfx_mister_set_fullscreen(bool enable) { (void)enable; }
+static void gfx_mister_set_fullscreen_exclusive(bool exc) { (void)exc; }
+static void gfx_mister_set_fullscreen_flag(int32_t mode) { (void)mode; }
+static int32_t gfx_mister_get_fullscreen_flag_mode(void) { return 0; }
+static int32_t gfx_mister_get_maximized_state(void) { return 0; }
+static void gfx_mister_set_maximize(bool enable) { (void)enable; }
+static void gfx_mister_get_active_window_refresh_rate(uint32_t *refresh_rate) { *refresh_rate = 60; }
+static void gfx_mister_set_cursor_visibility(bool visible) { SDL_ShowCursor(visible ? SDL_ENABLE : SDL_DISABLE); }
+static void gfx_mister_set_closest_resolution(int32_t w, int32_t h, bool c) { (void)w; (void)h; (void)c; }
+static void gfx_mister_set_dimensions(uint32_t w, uint32_t h, int32_t x, int32_t y) { (void)w; (void)h; (void)x; (void)y; }
+static void gfx_mister_get_dimensions(uint32_t *width, uint32_t *height, int32_t *posX, int32_t *posY) {
+    *width = (uint32_t)window_width; *height = (uint32_t)window_height;
+    if (posX) *posX = 0;
+    if (posY) *posY = 0;
+}
+static void gfx_mister_get_centered_positions(int32_t w, int32_t h, int32_t *posX, int32_t *posY) { (void)w; (void)h; *posX = 0; *posY = 0; }
+
+/* ---- input: keyboard + mouse + the core's joystick -> the N64 pad ------------------------------- */
+
+/* N64 controller bits (PR/os_cont.h) */
+#define N64_A 0x8000u
+#define N64_B 0x4000u
+#define N64_Z 0x2000u
+#define N64_START 0x1000u
+#define N64_DU 0x0800u
+#define N64_DD 0x0400u
+#define N64_DL 0x0200u
+#define N64_DR 0x0100u
+#define N64_L  0x0020u
+#define N64_R  0x0010u
+#define N64_CU 0x0008u
+#define N64_CD 0x0004u
+#define N64_CL 0x0002u
+#define N64_CR 0x0001u
+
+static signed char axis_to_n64(int v) {            /* SDL axis -> N64 stick (-80..80) w/ deadzone */
+    const int dz = 7000;
+    if (v > -dz && v < dz) return 0;
+    int s = (v * 80) / 32767;
+    if (s > 80) s = 80; if (s < -80) s = -80;
+    return (signed char)s;
+}
+
+static int mouse_invert(void) {
+    static int v = -2;
+    if (v == -2) { const char *e = getenv("TUROK_MOUSE_INVERT"); v = e ? atoi(e) : g_cfg_mouse_invert; }
+    return v;
+}
+static float    g_mouse_dx = 0.0f, g_mouse_dy = 0.0f;
+static unsigned g_mouse_buttons = 0;
+static bool     g_relmouse_on = false;
+static float mouse_sens(void) {
+    static float s = -1.0f;
+    if (s < 0.0f) { const char *e = getenv("TUROK_MOUSE_SENS"); s = e ? (float)atof(e) : g_cfg_mouse_sens;
+                    if (s <= 0.0f) s = g_cfg_mouse_sens > 0.0f ? g_cfg_mouse_sens : 6.0f; }
+    return s;
+}
+static int gamepad_on(void) {
+    static int v = -2;
+    if (v == -2) { extern int g_cfg_gamepad; const char *e = getenv("TUROK_GAMEPAD"); v = e ? atoi(e) : g_cfg_gamepad; }
+    return v;
+}
+
+/* the rebindable keyboard/mouse bindings, resolved from config.c's tokens (as gfx_sdl2.cpp) */
+enum { RB_NONE = 0, RB_KEY, RB_MBUTTON, RB_WHEELUP, RB_WHEELDOWN };
+struct ResolvedBind { int kind; int code; };
+static ResolvedBind s_bind[BIND_MAX][TUROK_BIND_SLOTS];
+static bool s_bind_resolved = false;
+static const unsigned s_held_bit[8] = { N64_CU, N64_CD, N64_CL, N64_CR, N64_Z, N64_R, N64_L, N64_START };
+
+static void resolve_one_bind(const char *tok, ResolvedBind *rb) {
+    rb->kind = RB_NONE; rb->code = 0;
+    if (!tok || !tok[0] || !strcmp(tok, "none")) return;
+    if (!strcmp(tok, "wheelup"))   { rb->kind = RB_WHEELUP;   return; }
+    if (!strcmp(tok, "wheeldown")) { rb->kind = RB_WHEELDOWN; return; }
+    if (!strncmp(tok, "mouse", 5) && tok[5] >= '1' && tok[5] <= '9') { rb->kind = RB_MBUTTON; rb->code = tok[5] - '0'; return; }
+    if (!strncmp(tok, "key:", 4)) {
+        const char *name = tok + 4;
+        if (name[0] == '#') { rb->kind = RB_KEY; rb->code = atoi(name + 1); return; }
+        char buf[TUROK_BIND_TOKLEN]; int i = 0;
+        for (; name[i] && i < TUROK_BIND_TOKLEN - 1; i++) buf[i] = (name[i] == '_') ? ' ' : name[i];
+        buf[i] = 0;
+        SDL_Scancode sc = SDL_GetScancodeFromName(buf);
+        if (sc != SDL_SCANCODE_UNKNOWN) { rb->kind = RB_KEY; rb->code = (int)sc; }
+        return;
+    }
+}
+static void resolve_all_binds(void) {
+    for (int a = 0; a < BIND_MAX; a++)
+        for (int s = 0; s < TUROK_BIND_SLOTS; s++)
+            resolve_one_bind(g_cfg_bind[a][s], &s_bind[a][s]);
+    s_bind_resolved = true;
+}
+static void fire_edge_bind(int action, int amount) {
+    switch (action) {
+        case BIND_WEAP_NEXT: g_weapon_cycle += amount; if (g_weapon_cycle >  12) g_weapon_cycle =  12; break;
+        case BIND_WEAP_PREV: g_weapon_cycle -= amount; if (g_weapon_cycle < -12) g_weapon_cycle = -12; break;
+        case BIND_WALK:      g_turok_walk_mode = !g_turok_walk_mode; break;
+        case BIND_QUICKSAVE: g_quicksave_req = 1; break;
+        case BIND_QUICKLOAD: g_quickload_req = 1; break;
+    }
+}
+static void edge_from_key(SDL_Scancode sc) {
+    for (int a = BIND_WEAP_NEXT; a < BIND_MAX; a++)
+        for (int s = 0; s < TUROK_BIND_SLOTS; s++)
+            if (s_bind[a][s].kind == RB_KEY && s_bind[a][s].code == (int)sc) fire_edge_bind(a, 1);
+}
+static void edge_from_mbutton(int btn) {
+    for (int a = BIND_WEAP_NEXT; a < BIND_MAX; a++)
+        for (int s = 0; s < TUROK_BIND_SLOTS; s++)
+            if (s_bind[a][s].kind == RB_MBUTTON && s_bind[a][s].code == btn) fire_edge_bind(a, 1);
+}
+static void edge_from_wheel(int y) {
+    int want = (y > 0) ? RB_WHEELUP : RB_WHEELDOWN, amount = (y > 0) ? y : -y;
+    for (int a = BIND_WEAP_NEXT; a < BIND_MAX; a++)
+        for (int s = 0; s < TUROK_BIND_SLOTS; s++)
+            if (s_bind[a][s].kind == want) fire_edge_bind(a, amount);
+}
+
+/* the core's joystick: button i is the i-th entry of the core's "J1" list, and MISTER_HYBRID_JN (the
+ * launcher, from the core's "jn" line) names the pad button each entry is on by default: so the index
+ * of "A" in that list is the joystick button the pad's A reaches us as. Turok's own core: A,B,X,Y,L,R,
+ * Select,Start; the jfSW core (a test set on it): R,B,A,L,Y,X,Select,Start. Triggers: axes 4/5; d-pad: hat 0 */
+enum { JB_A = 0, JB_B, JB_X, JB_Y, JB_L, JB_R, JB_SELECT, JB_START, JB_COUNT };
+static int jb_index[JB_COUNT] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+static void map_jn(void) {
+    static const char *const names[JB_COUNT] = { "A", "B", "X", "Y", "L", "R", "Select", "Start" };
+    const char *jn = getenv("MISTER_HYBRID_JN");
+    if (!jn || !*jn) return;
+    char buf[256]; strncpy(buf, jn, sizeof buf - 1); buf[sizeof buf - 1] = 0;
+    int idx = 0;
+    for (char *tok = strtok(buf, ","); tok && idx < 32; tok = strtok(NULL, ","), idx++)
+        for (int b = 0; b < JB_COUNT; b++)
+            if (!strcasecmp(tok, names[b])) jb_index[b] = idx;
+    fprintf(stderr, "[mister] pad buttons from MISTER_HYBRID_JN=%s: A=%d B=%d X=%d Y=%d L=%d R=%d Select=%d Start=%d\n", jn,
+            jb_index[JB_A], jb_index[JB_B], jb_index[JB_X], jb_index[JB_Y], jb_index[JB_L], jb_index[JB_R], jb_index[JB_SELECT], jb_index[JB_START]);
+}
+static int jbtn(int b) { return g_joy ? SDL_JoystickGetButton(g_joy, jb_index[b]) : 0; }
+static int jaxis(int a) { return g_joy && a < SDL_JoystickNumAxes(g_joy) ? SDL_JoystickGetAxis(g_joy, a) : 0; }
+static Uint8 jhat(void) { return g_joy && SDL_JoystickNumHats(g_joy) > 0 ? SDL_JoystickGetHat(g_joy, 0) : SDL_HAT_CENTERED; }
+
+static unsigned pad_held_mask(void) {
+    unsigned m = 0;
+    const Uint8 hat = jhat();
+    #define PADSET(bit, cond) do { if (cond) m |= (1u << (bit)); } while (0)
+    PADSET(PADBTN_A,      jbtn(JB_A));
+    PADSET(PADBTN_B,      jbtn(JB_B));
+    PADSET(PADBTN_X,      jbtn(JB_X));
+    PADSET(PADBTN_Y,      jbtn(JB_Y));
+    PADSET(PADBTN_L,      jbtn(JB_L));
+    PADSET(PADBTN_R,      jbtn(JB_R));
+    PADSET(PADBTN_ZL,     jaxis(4) > 16000);
+    PADSET(PADBTN_ZR,     jaxis(5) > 16000);
+    PADSET(PADBTN_START,  jbtn(JB_START));
+    PADSET(PADBTN_SELECT, jbtn(JB_SELECT));
+    PADSET(PADBTN_DUP,    (hat & SDL_HAT_UP) != 0);
+    PADSET(PADBTN_DDOWN,  (hat & SDL_HAT_DOWN) != 0);
+    PADSET(PADBTN_DLEFT,  (hat & SDL_HAT_LEFT) != 0);
+    PADSET(PADBTN_DRIGHT, (hat & SDL_HAT_RIGHT) != 0);
+    #undef PADSET
+    return m;
+}
+/* PADACT_* -> the N64 pad bit it asserts while HELD (0 = an EDGE-only action: weapon cycle / walk toggle). */
+static const unsigned s_padact_bit[PADACT_MAX] = {
+    N64_CU, N64_CD, N64_CL, N64_CR,
+    N64_Z,  N64_R,  N64_L,  0,
+    0, 0
+};
+
+static void turok_mister_update_input(void) {
+    unsigned short btn = 0;
+    int sx = 0, sy = 0;
+    const Uint8 *k = SDL_GetKeyboardState(NULL);
+
+    { static bool once = false; if (!once) { SDL_SetRelativeMouseMode(SDL_TRUE); g_relmouse_on = true; once = true; } }
+
+    if (g_bind_capture_action >= 0) { inputSetState(0, 0, 0); return; }
+
+    if (g_padbind_capture_action >= 0) {
+        if (k[SDL_SCANCODE_ESCAPE]) {
+            g_padbind_capture_cancel = 1; g_padbind_capture_done = 1; g_padbind_capture_action = -1;
+        } else if (k[SDL_SCANCODE_DELETE] || k[SDL_SCANCODE_BACKSPACE]) {
+            g_padbind_capture_result = PADBTN_NONE; g_padbind_capture_done = 1; g_padbind_capture_action = -1;
+        } else if (g_joy && gamepad_on()) {
+            static unsigned s_cap_prev = 0;
+            unsigned held = pad_held_mask();
+            unsigned down = held & ~s_cap_prev; s_cap_prev = held;
+            if (down) for (int b = 1; b < PADBTN_MAX; b++)
+                if (b != PADBTN_START && (down & (1u << b))) { g_padbind_capture_result = b; g_padbind_capture_done = 1; g_padbind_capture_action = -1; break; }
+        }
+        inputSetState(0, 0, 0);
+        return;
+    }
+
+    if (!s_bind_resolved) resolve_all_binds();
+
+    for (int a = 0; a < 8; a++) {
+        for (int s = 0; s < TUROK_BIND_SLOTS; s++) {
+            const ResolvedBind &b = s_bind[a][s];
+            if (b.kind == RB_KEY)          { if (k[b.code])                            btn |= s_held_bit[a]; }
+            else if (b.kind == RB_MBUTTON) { if (g_mouse_buttons & SDL_BUTTON(b.code)) btn |= s_held_bit[a]; }
+        }
+    }
+    if (k[SDL_SCANCODE_ESCAPE]) btn |= N64_START;
+
+    { float s = mouse_sens() * 0.0005f;
+      float pitch_sign = mouse_invert() ? 1.0f : -1.0f;
+      g_look_yaw   += g_mouse_dx * s;
+      g_look_pitch += g_mouse_dy * s * pitch_sign;
+      g_mouse_dx = g_mouse_dy = 0.0f; }
+
+    if (k[SDL_SCANCODE_LEFT])  sx -= 80;
+    if (k[SDL_SCANCODE_RIGHT]) sx += 80;
+    if (k[SDL_SCANCODE_UP])    sy += 80;
+    if (k[SDL_SCANCODE_DOWN])  sy -= 80;
+
+    { extern float g_turok_forward, g_turok_strafe; g_turok_forward = g_turok_strafe = 0.0f; }
+    if (g_joy && gamepad_on()) {
+        int lx = jaxis(0), ly = jaxis(1), rx = jaxis(2), ry = jaxis(3);
+        const int DZ_CENTER = 7000;
+        static bool lAct = false, rAct = false;
+        #define ABSI(x) ((x) < 0 ? -(x) : (x))
+        if (ABSI(lx) < DZ_CENTER && ABSI(ly) < DZ_CENTER) lAct = true;
+        if (ABSI(rx) < DZ_CENTER && ABSI(ry) < DZ_CENTER) rAct = true;
+        if (!lAct) { lx = ly = 0; }
+        if (!rAct) { rx = ry = 0; }
+        #undef ABSI
+        { extern float g_turok_forward, g_turok_strafe;
+          g_turok_forward = -(float)axis_to_n64(ly) / 80.0f;
+          g_turok_strafe  =  (float)axis_to_n64(lx) / 80.0f; }
+        float gs = g_turok_look_sens * (6.0f * 0.00004f);
+        if (rx < -8000 || rx > 8000) g_look_yaw   += (float)rx * gs;
+        if (ry < -8000 || ry > 8000) g_look_pitch += (float)ry * gs * (mouse_invert() ? 1.0f : -1.0f);
+
+        /* the menus want the N64 stick: the left stick doubles as it while the game is paused is not
+         * known here, so the d-pad is the menu's stick too (the arrow keys above do the same) */
+        const Uint8 hat = jhat();
+        if (hat & SDL_HAT_LEFT)  sx -= 80;
+        if (hat & SDL_HAT_RIGHT) sx += 80;
+        if (hat & SDL_HAT_UP)    sy += 80;
+        if (hat & SDL_HAT_DOWN)  sy -= 80;
+
+        unsigned held = pad_held_mask();
+        static unsigned s_pad_prev = 0;
+        unsigned down = held & ~s_pad_prev;
+        s_pad_prev = held;
+        for (int a = 0; a < PADACT_MAX; a++) {
+            int pb = g_cfg_padbind[a];
+            if (pb <= PADBTN_NONE || pb >= PADBTN_MAX) continue;
+            unsigned bitm = 1u << pb;
+            if (s_padact_bit[a]) { if (held & bitm) btn |= s_padact_bit[a]; }
+            else if (down & bitm) {
+                if      (a == PADACT_WEAP_NEXT) { g_weapon_cycle += 1; if (g_weapon_cycle >  12) g_weapon_cycle =  12; }
+                else if (a == PADACT_WEAP_PREV) { g_weapon_cycle -= 1; if (g_weapon_cycle < -12) g_weapon_cycle = -12; }
+                else if (a == PADACT_WALK)      { g_turok_walk_mode = !g_turok_walk_mode; }
+            }
+        }
+        if (jbtn(JB_START)) btn |= N64_START;
+        /* the menus: A confirms, B backs out, as on the N64 */
+        if (jbtn(JB_A)) btn |= N64_A;
+        if (jbtn(JB_B)) btn |= N64_B;
+    }
+
+    if (sx > 80) sx = 80; if (sx < -80) sx = -80;
+    if (sy > 80) sy = 80; if (sy < -80) sy = -80;
+    inputSetState(btn, (signed char)sx, (signed char)sy);
+}
+
+static void gfx_mister_handle_events(void) {
+    SDL_Event event;
+
+    if (!s_bind_resolved || g_cfg_bind_dirty) { g_cfg_bind_dirty = 0; resolve_all_binds(); }
+    if (g_turok_req_dirty) {   /* the options menu's resolution / fullscreen rows: the core has one mode */
+        g_turok_req_dirty = 0;
+        g_turok_req_fullscreen = -1;
+        g_turok_req_win_w = g_turok_req_win_h = 0;
+        g_cfg_win_w = window_width; g_cfg_win_h = window_height; g_cfg_fullscreen = 0;
+    }
+    if (!g_joy) open_joystick();
+
+    while (SDL_PollEvent(&event)) {
+        if (g_bind_capture_action >= 0) {
+            if (event.type == SDL_KEYDOWN && !event.key.repeat) {
+                if (event.key.keysym.sym == SDLK_ESCAPE) {
+                    g_bind_capture_cancel = 1; g_bind_capture_done = 1; g_bind_capture_action = -1;
+                } else {
+                    SDL_Scancode sc = event.key.keysym.scancode;
+                    const char *nm = SDL_GetScancodeName(sc);
+                    char tok[TUROK_BIND_TOKLEN]; int o = 0;
+                    if (nm && nm[0]) {
+                        tok[o++]='k'; tok[o++]='e'; tok[o++]='y'; tok[o++]=':';
+                        for (int i = 0; nm[i] && o < TUROK_BIND_TOKLEN - 1; i++) {
+                            char c = nm[i]; if (c == ' ') c = '_'; else if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+                            tok[o++] = c;
+                        }
+                        tok[o] = 0;
+                    } else {
+                        snprintf(tok, sizeof tok, "key:#%d", (int)sc);
+                    }
+                    strncpy(g_bind_capture_result, tok, TUROK_BIND_TOKLEN - 1);
+                    g_bind_capture_result[TUROK_BIND_TOKLEN - 1] = 0;
+                    g_bind_capture_done = 1; g_bind_capture_action = -1;
+                }
+                continue;
+            } else if (event.type == SDL_MOUSEBUTTONDOWN) {
+                snprintf(g_bind_capture_result, TUROK_BIND_TOKLEN, "mouse%d", event.button.button);
+                g_bind_capture_done = 1; g_bind_capture_action = -1;
+                continue;
+            } else if (event.type == SDL_MOUSEWHEEL) {
+                strncpy(g_bind_capture_result, event.wheel.y >= 0 ? "wheelup" : "wheeldown", TUROK_BIND_TOKLEN - 1);
+                g_bind_capture_result[TUROK_BIND_TOKLEN - 1] = 0;
+                g_bind_capture_done = 1; g_bind_capture_action = -1;
+                continue;
+            }
+        }
+        switch (event.type) {
+            case SDL_KEYDOWN:
+                if (!event.key.repeat) edge_from_key(event.key.keysym.scancode);
+                break;
+            case SDL_MOUSEMOTION:
+                if (g_relmouse_on) { g_mouse_dx += (float)event.motion.xrel; g_mouse_dy += (float)event.motion.yrel; }
+                break;
+            case SDL_MOUSEBUTTONDOWN:
+                g_mouse_buttons |= SDL_BUTTON(event.button.button);
+                edge_from_mbutton(event.button.button);
+                break;
+            case SDL_MOUSEBUTTONUP:
+                g_mouse_buttons &= ~SDL_BUTTON(event.button.button);
+                break;
+            case SDL_MOUSEWHEEL:
+                edge_from_wheel(event.wheel.y);
+                break;
+            case SDL_JOYDEVICEADDED:
+                if (!g_joy) open_joystick();
+                break;
+            case SDL_JOYDEVICEREMOVED:
+                if (g_joy && event.jdevice.which == g_joy_id) { fprintf(stderr, "[mister] joystick gone\n"); close_joystick(); }
+                break;
+            case SDL_QUIT:   /* the core was unloaded or reloaded: the launcher decides what comes next */
+                fprintf(stderr, "[mister] SDL_QUIT after %ld frames\n", frames_presented);
+                exit(0);
+                break;
+        }
+    }
+    turok_mister_update_input();
+}
+
+/* ---- frames -------------------------------------------------------------------------------------- */
+
+static bool gfx_mister_start_frame(void) { return true; }
+
+static uint64_t qpc_to_100ns(uint64_t qpc) {
+    return qpc / qpc_freq * 10000000 + qpc % qpc_freq * 10000000 / qpc_freq;
+}
+
+static inline void sync_framerate_with_timer(void) {
+    uint64_t t = qpc_to_100ns(SDL_GetPerformanceCounter());
+    const int64_t next = previous_time + 10 * FRAME_INTERVAL_US_NUMERATOR / FRAME_INTERVAL_US_DENOMINATOR;
+    int64_t left = next - t;
+    left -= 15000UL;
+    if (left > 0) {
+        struct timespec ts; ts.tv_sec = (time_t)(left / 10000000); ts.tv_nsec = (long)(left % 10000000) * 100;
+        nanosleep(&ts, NULL);
+    }
+    do {
+        t = qpc_to_100ns(SDL_GetPerformanceCounter());
+    } while ((int64_t)t < next);
+    if (left > 0 && t - next < 10000) t = next;
+    previous_time = t;
+}
+
+static void gfx_mister_swap_buffers_begin(void) {
+    if (target_fps) sync_framerate_with_timer();
+    SDL_Surface *s = SDL_GetWindowSurface(wnd);   /* SDL_MISTER_DIRECT: another buffer after every update */
+    if (s && s->pixels) {
+        int w = 0, h = 0;
+        gfx_soft_color_buffer(&w, &h);
+        if (w == s->w && h == s->h) {
+            gfx_soft_present_rgb565((uint16_t *)s->pixels, s->pitch);
+        } else {
+            static int warned = 0;
+            if (warned++ < 3) fprintf(stderr, "[mister] frame %dx%d does not fit the surface %dx%d\n", w, h, s->w, s->h);
+        }
+        SDL_UpdateWindowSurface(wnd);
+    }
+    frames_presented++;
+    if (soft_stats && (frames_presented % 300) == 0) {
+        unsigned tris, pixels, uploads;
+        gfx_soft_stats(&tris, &pixels, &uploads);
+        fprintf(stderr, "[soft] frame %ld: %u triangles, %u pixels shaded, %u texture uploads\n", frames_presented, tris, pixels, uploads);
+    }
+}
+
+static void gfx_mister_swap_buffers_end(void) {}
+static double gfx_mister_get_time(void) { return SDL_GetPerformanceCounter() / (double)qpc_freq; }
+static int32_t gfx_mister_get_target_fps(void) { return target_fps; }
+static void gfx_mister_set_target_fps(int fps) { target_fps = fps; }
+static bool gfx_mister_can_disable_vsync(void) { return false; }
+static void *gfx_mister_get_window_handle(void) { return (void *)wnd; }
+static void gfx_mister_set_window_title(const char *title) { if (wnd) SDL_SetWindowTitle(wnd, title); }
+static int gfx_mister_get_swap_interval(void) { return 1; }
+static bool gfx_mister_set_swap_interval(int interval) { (void)interval; return true; }
+
+extern "C" struct GfxWindowManagerAPI gfx_mister = {
+    gfx_mister_init,
+    gfx_mister_close,
+    gfx_mister_get_display_mode,
+    gfx_mister_get_current_display_mode,
+    gfx_mister_get_num_display_modes,
+    gfx_mister_get_fullscreen_state,
+    gfx_mister_set_fullscreen_changed_callback,
+    gfx_mister_set_fullscreen,
+    gfx_mister_set_fullscreen_exclusive,
+    gfx_mister_set_fullscreen_flag,
+    gfx_mister_get_fullscreen_flag_mode,
+    gfx_mister_get_maximized_state,
+    gfx_mister_set_maximize,
+    gfx_mister_get_active_window_refresh_rate,
+    gfx_mister_set_cursor_visibility,
+    gfx_mister_set_closest_resolution,
+    gfx_mister_set_dimensions,
+    gfx_mister_get_dimensions,
+    gfx_mister_get_centered_positions,
+    gfx_mister_handle_events,
+    gfx_mister_start_frame,
+    gfx_mister_swap_buffers_begin,
+    gfx_mister_swap_buffers_end,
+    gfx_mister_get_time,
+    gfx_mister_get_target_fps,
+    gfx_mister_set_target_fps,
+    gfx_mister_can_disable_vsync,
+    gfx_mister_get_window_handle,
+    gfx_mister_set_window_title,
+    gfx_mister_get_swap_interval,
+    gfx_mister_set_swap_interval,
+    NULL,   /* get_screen_framebuffer: no GL */
+};
