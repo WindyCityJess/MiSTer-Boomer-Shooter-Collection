@@ -85,7 +85,7 @@ resolution while running, 640-wide text fix, intro skip, wide mode.
 | Folder | Set | Game | State |
 |---|---|---|---|
 | `TekWar` | `jfSW_TEKWAR` | TekWar (jftekwar, source in `TekWar/jftekwar`) | playing. L3 = Conceal Weapon. Upstream PR jonof/jftekwar#7. |
-| `Witchaven` | `jfSW_WHAVEN` | Witchaven (jfwhaven) | playing. Loader logo remade from the title screen. Upstream PR jonof/jfwhaven#2. |
+| `Witchaven` | `jfSW_WHAVEN` | Witchaven (jfwhaven, source in `Witchaven/jfwhaven`) | playing. Loader logo remade from the title screen. Upstream PR jonof/jfwhaven#2. |
 | `Witchaven2` | `jfSW_WHAVEN2` | Witchaven II (ported here from Capstone's source onto the jfwhaven tree; repository WindyCityJess/jfwhaven2) | playing. DOS `rand()` range fixed (the jump-scare face fired every frame), orb-array overrun fixed, fancy-font crash fixed, FGSFDS level fixes. Open: a stutter report. |
 | `Corridor8GalacticWars` | `jfSW_CORR8` | Corridor 8: Galactic Wars (the unfinished 1996 prototype, ported here; source in `Corridor8GalacticWars/jfcorr8`, also the repository WindyCityJess/jfcorr8) | playing. All Doom leftovers replaced (Freedoom sounds, own art), hitscan-outside-the-map crash fixed, MIDI music through the core's synthesizer (unverified). |
 | `RiseoftheTriad` | `jfSW_ROTT` ("Rise of the Triad (rottexpr)"), `jfSW_ROTTTARA` ("Rise of the Triad (Taradino)") | Rise of the Triad: Dark War, two engines side by side (sources in `RiseoftheTriad/rottexpr` and `RiseoftheTriad/taradino`) | pad fixed twice (joystick opened before video; instance ids after a video re-init), OSD cheats, No Clipping = the fly powerup. Both unverified since the pad fixes. The 11/24 report measured 8 fps at 320x200 before them. |
