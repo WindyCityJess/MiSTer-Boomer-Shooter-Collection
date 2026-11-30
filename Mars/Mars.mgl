@@ -1,7 +1,0 @@
-<mistergamedescription>
-    <rbf>_computer/ao486</rbf>
-    <file delay="0" type="s" index="2" path="media/mars/mars.vhd"/>
-    <file delay="0" type="s" index="4" path="media/mars/MARS(E).iso"/>
-    <reset delay="1"/>
-    <setname same_dir="1">Mars</setname>
-</mistergamedescription>
