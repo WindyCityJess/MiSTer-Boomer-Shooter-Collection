@@ -10,7 +10,7 @@ the core's OSD Cheats page).
 `build-tools/` (see the `q_*full.sh` driver there), so the port stays reproducible from the
 originals. The game data itself is not in this repository.
 
-**Status:** playtesting and bug-fixing in progress, feedback welcome.
+**Status:** playtesting and bug-fixing in progress, feedback welcome. This port now lives in the MiSTer Boomer Shooter Collection, https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection (folder `Corridor8GalacticWars/jfcorr8`): report problems and send feedback there, in its Issues, since the former repository WindyCityJess/jfcorr8 is gone.
 
 **Origin of the sources:** Capstone's CORR8 prototype source as released by Les Bird (RTCM mirror https://rtcm.site/knowledge-base/downloads-rtcm/src-corridor8-source). The id Software placeholders in the prototype's data are replaced in the game set by Freedoom 0.13.0 assets (BSD 3-clause) and the game's own art; see the set's README.
 
