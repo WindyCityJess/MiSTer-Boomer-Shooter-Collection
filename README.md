@@ -132,7 +132,7 @@ in the repository (data only).
 | File | What |
 |---|---|
 | `ATTRIBUTION.md` | every source, fork, license and upstream pull request |
-| `PERF.md` | frame-rate measurements from the cores' diagnostic reports, the changes made for speed, candidates not installed |
+| `MiSTer_Tools/tools/perf/PERF.md` | frame-rate measurements from the cores' diagnostic reports, the changes made for speed, candidates not installed |
 | `MiSTer_Tools/tools/mappings/Cheats_Mapping.py` / `.xlsx` | every hybrid core's OSD Cheats page (from the cores' CONF_STR), what each entry does in each game, the games' own cheat codes, decisions |
 | `MiSTer_Tools/tools/mappings/Gamepad_Mapping.py` / `.xlsx` | the button map of every hybrid game, the OSD Define Buttons order, the proposed consistent layout |
 | `Defaults.txt` | the wanted OSD and in-game defaults for every set |
@@ -141,7 +141,7 @@ in the repository (data only).
 | `MiSTer_Tools/tools/hybrid_launcher/danik_hybrid_launch.sh`; `IonFury/fury.cfg`, `settings.cfg` | the Ion Fury set's launcher and game config (there) and `settings.cfg` (here), as they were on the card |
 | `MiSTer_Tools/tools/ss1_osd/` | what runs on the MiSTer itself: `apply_defaults_v2.py` writes the wanted defaults into every set's `.CFG`; `dnk_osd_autosave.py` saves OSD changes as they are made |
 | `pull-request/` | the per-upstream patches, `PR_NOTES.md` (what went where, PR text, status), regeneration scripts |
-| `perf-reports/` | the measured runs' logs and screenshots behind `PERF.md` |
+| `MiSTer_Tools/tools/perf/perf-reports/` | the measured runs' logs and screenshots behind `PERF.md` |
 
 ---
 
