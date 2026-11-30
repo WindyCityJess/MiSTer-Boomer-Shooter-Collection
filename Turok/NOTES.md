@@ -24,7 +24,7 @@ The toolchain image (Debian bullseye, glibc 2.31 to match the MiSTer) is built f
 |---|---|
 | `hybrid/` | submodule: [ItsDanik/Hybrid_MiSTer](https://github.com/ItsDanik/Hybrid_MiSTer), what all our hybrid ports share: the FPGA host module, the ARM side library, SDL2 drivers, the launcher (`danik_hybrid_ports.sh`), toolchain and conventions. See its README. |
 | `core/` | FPGA core, based on [Template_MiSTer](https://github.com/MiSTer-devel/Template_MiSTer): `Turok.sv` (OSD and button names) around `hybrid/rtl/hybrid_host.sv` |
-| `turok/` | submodule: the game, branch `mister`, with the MiSTer changes |
+| `turok/` | the game (turok-port) with the MiSTer changes, in this repository since 2026-11-30 (before: the fork WindyCityJess/turok-port, branch `mister`) |
 | `package/` | files shipped in the release next to the binary (`danik_hybrid_launch.sh`, README), and `games.txt`: the games and their menu entries |
 | `releases/` | release packages |
 
