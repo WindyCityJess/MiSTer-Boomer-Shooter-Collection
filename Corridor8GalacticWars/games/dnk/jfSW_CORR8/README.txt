@@ -103,3 +103,6 @@ Jess: button mapping is the MiSTer OSD's job; the code is kept for later
 D-pad (2026-11-19): walks and strafes (left/right sidestep), the right stick turns
 and looks; the engine layer holds the game's strafe modifier key with d-pad
 left/right (Witchaven/build-tools/patch_dpadstrafe.py, patch_dpadstrafe_game.py).
+
+Feedback and bug reports: the port now lives in the MiSTer Boomer Shooter Collection,
+https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection (folder Corridor8GalacticWars/jfcorr8); use its Issues.
