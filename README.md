@@ -8,6 +8,7 @@ Downloader / Update All.
 | Tool | What it does | Docs |
 |---|---|---|
 | **update_all_check_first** | Runs Update All, but first shows what's new: new cores and scripts are installed, blocked for good, or deferred to the next run, by category, with a controller-friendly menu. | [README](tools/update_all_check_first/README.md) · [changes](tools/update_all_check_first/CHANGELOG.md) |
+| **ss1-game-recommendations** | Best-of lists for every system on the MiSTer matched against the library on the card: which recommended games are there and which are missing, in a spreadsheet. The lists, the inventory parser and the matcher. | [README](ss1-game-recommendations/README.md) |
 
 More tools will be added here as they are built.
 
@@ -38,6 +39,7 @@ Download the tool's zip from [Releases](https://github.com/WindyCityJess/MiSTer_
 ```
 Scripts/                  what gets installed, in SD-card layout (/media/fat/Scripts/...)
 tools/<tool>/             per tool: README, CHANGELOG, files.txt (its installed files), tests
+ss1-game-recommendations/ the game recommendation lists and the matcher (run on the PC, not installed on the card)
 build/build_db.py         builds the Downloader database from tools/*/files.txt
 .github/workflows/db.yml  rebuilds the database on every push to main and publishes it to the db branch
 ```
