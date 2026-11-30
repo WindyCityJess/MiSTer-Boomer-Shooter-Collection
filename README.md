@@ -133,14 +133,12 @@ in the repository (data only).
 |---|---|
 | `ATTRIBUTION.md` | every source, fork, license and upstream pull request |
 | `PERF.md` | frame-rate measurements from the cores' diagnostic reports, the changes made for speed, candidates not installed |
-| `claude.md` | the running notes of the work, session by session: findings, fixes, lessons, the rules that stuck |
 | `MiSTer_Tools/tools/mappings/Cheats_Mapping.py` / `.xlsx` | every hybrid core's OSD Cheats page (from the cores' CONF_STR), what each entry does in each game, the games' own cheat codes, decisions |
 | `MiSTer_Tools/tools/mappings/Gamepad_Mapping.py` / `.xlsx` | the button map of every hybrid game, the OSD Define Buttons order, the proposed consistent layout |
-| `MiSTer 15KHz RGB.xlsx` | NML32's third-party list of 15 kHz-compatible MiSTer cores, kept for reference |
 | `Defaults.txt` | the wanted OSD and in-game defaults for every set |
 | `catalogue.txt` | a copy of the launcher's catalogue (the ports Danik's database knows) |
 | `MiSTer_Tools/tools/hybrid_launcher/danik_hybrid_ports.sh`, `danik_hybrid_cores.sh` | copies of Danik's launcher daemon (version 3 and the current one), for reading |
-| `MiSTer_Tools/tools/hybrid_launcher/danik_hybrid_launch.sh`; `fury.cfg`, `settings.cfg`, `autoexec.cfg` | the Ion Fury set's launcher (there) and configs (here), as they were on the card |
+| `MiSTer_Tools/tools/hybrid_launcher/danik_hybrid_launch.sh`; `fury.cfg`, `settings.cfg` | the Ion Fury set's launcher (there) and configs (here), as they were on the card |
 | `MiSTer_Tools/tools/ss1_osd/` | what runs on the MiSTer itself: `apply_defaults_v2.py` writes the wanted defaults into every set's `.CFG`; `dnk_osd_autosave.py` saves OSD changes as they are made |
 | `pull-request/` | the per-upstream patches, `PR_NOTES.md` (what went where, PR text, status), regeneration scripts |
 | `perf-reports/` | the measured runs' logs and screenshots behind `PERF.md` |
