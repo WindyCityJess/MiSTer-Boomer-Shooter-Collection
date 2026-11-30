@@ -205,6 +205,8 @@ preference and stays out of the upstream pull requests.
 
 ### Building
 
+**The EDuke32 core and engine are in this repository** since 2026-11-30: `EDuke32/` is the core repository's tree (from the fork WindyCityJess/EDuke32_MiSTer, branch mister-build, without its release zips), `EDuke32/eduke32` the engine (the fork WindyCityJess/eduke32, branch mister-build, with the Electric Highways esc_key fix) and `EDuke32/hybrid` the framework as a submodule. Trees only: the forks keep the history and the open pull requests, and the WSL build tree is still a clone of the forks.
+
 The engines are built in WSL (`~/ionfury`) against the hybrid SDL2 prefix from `EDuke32_MiSTer`
 (`build/sdl/mister/prefix`), either in Danik's Docker toolchain or with a native ARM cross compiler. Every
 game's `build-tools/` has a driver script and idempotent patch scripts (`patch_*.py`: each asserts its anchor,
