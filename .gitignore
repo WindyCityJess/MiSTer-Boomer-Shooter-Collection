@@ -22,7 +22,6 @@
 !Outrun/README.txt
 !**/build-tools/**
 !pull-request/**
-!perf-reports/**
 # Turok: the whole scaffold of the Turok hybrid core (Turok/README.md), the bundle it came as stays out
 !Turok/**
 # Unreal Tournament: the SurrealEngine hybrid core (UnrealTournament/README.md); the engine itself is the submodule

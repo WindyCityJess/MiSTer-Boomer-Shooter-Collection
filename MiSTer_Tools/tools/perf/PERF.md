@@ -5,7 +5,7 @@ Report* (the last line); the core writes `games/dnk/diagnostics/<Engine>_<date>_
 seconds, one row a second (`pacing.csv`: frames, frames shown twice = a frame that missed its field, so the
 picture stutters, frames never shown, the game thread's CPU, CPU0/CPU1, audio underruns, music, mode, OSD open).
 The record is always on, nothing to switch on first. Summaries:
-`python "IonFury\games\dnk\dnk-IonFury\build-tools\perf_report.py" --perf PERF.md <zip>...`
+`python "IonFury\games\dnk\dnk-IonFury\build-tools\perf_report.py" --perf MiSTer_Tools	oolsperfPERF.md <zip>...`
 (the rows below). The target is 59.6 frames a second with 0% shown twice at the OSD's video mode (640x200 or
 640x240 at 15 kHz); video quality is not traded for speed: no lower resolution, no fewer details.
 
