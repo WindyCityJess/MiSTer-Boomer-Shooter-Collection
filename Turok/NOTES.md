@@ -45,3 +45,17 @@ The toolchain image (Debian bullseye, glibc 2.31 to match the MiSTer) is built f
   data files and known fixes; the Remastered release is the one most players have).
 - Turok Sanctum, basic modding guide: https://turoksanctum.com/turok-dinosaur-hunter-basic-modding-guide/ (the Remastered
   game's KPF archives, scripts and map format: what the game data looks like on disk).
+
+### The missing audio sources: turoksnd/abi (Jess, 2026-11-29)
+
+STATUS.md: upstream turok-port builds need `turoksnd/abi/*.c`, which its repository does not carry. What that is: in the
+leaked Turok: Dinosaur Hunter (1997) Nintendo 64 source archive, `turoksnd/` is Iguana Entertainment's customized copy of the
+SGI/Nintendo 64 audio library (libaudio: seq.c, sndpgetstate.c and the rest), and `turoksnd/abi/` the Audio Binary Interface:
+the RSP command lists and microcode interface that mix audio, decode ADPCM, run the sound players (alSndp*) and play MIDI
+sequences (alSeq*, alCSeq*). In the public mirrors and decompilation projects (RetroReversing's turok-decomp on GitHub) it sits
+next to `src/` (tengine, the game) and `seqtest/` (sequence test utilities). Not to be confused with the retail PC release's
+`TUROKSND.11K` / `TUROKSND.22K`, which are packaged sound archives (data), not source.
+
+For the port this means the audio half is a libaudio-on-the-CPU problem: those alSndp*/alSeq* routines (or a reimplementation
+of the handful tengine calls) have to be linked in place of `port/src/audio_lib_stub.c`. Where the sources come from, and
+whether a leaked archive may be used at all, is Jess's call; nothing of it is in this repository.
