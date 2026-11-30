@@ -32,6 +32,8 @@
 !Turok/**
 # Unreal Tournament: the SurrealEngine hybrid core (UnrealTournament/README.md); the engine itself is the submodule
 !UnrealTournament/**
+# EDuke32: the core and the engine (EDuke32/README.md), merged in from the two forks
+!EDuke32/**
 
 # the sets' own small files: launchers, switches, configs (no game data)
 !**/games/dnk/*/danik_hybrid_launch.sh
