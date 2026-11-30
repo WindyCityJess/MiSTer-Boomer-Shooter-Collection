@@ -76,6 +76,8 @@ static void close_joystick(void) {
 
 /* ---- the window --------------------------------------------------------------------------------- */
 
+static void map_jn(void);   /* below, with the input code */
+
 static void gfx_mister_init(const struct GfxWindowInitSettings *set) {
     window_width = (int)set->width > 0 ? (int)set->width : 320;
     window_height = (int)set->height > 0 ? (int)set->height : 240;
