@@ -96,7 +96,7 @@ resolution while running, 640-wide text fix, intro skip, wide mode.
 | Folder | Set | Game | State |
 |---|---|---|---|
 | `Corridor7AlienInvasion` | `ECWolf_CORR7` | Corridor 7: Alien Invasion (EC7Wolf, source in `Corridor7AlienInvasion/ec7wolf`) | playing. Rumble, OSD cheats, OSD Stick/Mouse Sensitivity ported, a squared response curve on the turn axis (aiming was "impossible"). Aiming change unverified. Upstream PR jeddhor/EC7Wolf#36. |
-| `DUNE2` | `ECWolf_DUNE2` | Dune II (OpenDUNE, source in `DUNE2/opendune`) | running. Audio click fixed (8-bit silence into a 16-bit device), own resampler with ramps, direct RGB565 draw, OSD cheats (God = no damage to your house, Give = 5000 credits, Next Level = mission won). Unverified; stall instrumentation in the log. |
+| `Dune2` | `ECWolf_DUNE2` | Dune II (OpenDUNE, source in `Dune2/opendune`) | running. Audio click fixed (8-bit silence into a 16-bit device), own resampler with ramps, direct RGB565 draw, OSD cheats (God = no damage to your house, Give = 5000 credits, Next Level = mission won). Unverified; stall instrumentation in the log. |
 | `Wolf3D` | `ECWolf` (Danik's set) | Wolfenstein 3D, Spear of Destiny | Danik's set; here: d-pad strafes and a Game Controller Setup menu (`patch_ecdpad.py`, `patch_ecpadmenu.py`) |
 
 ### Other cores

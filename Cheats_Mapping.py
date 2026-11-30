@@ -153,7 +153,7 @@ G += [
   'wired today (2026-11-25), unverified', 'Corridor7AlienInvasion/build-tools/patch_ec7cheats.py -> wl_debug.cpp MiSTerCheats'),
  ('Dune II', 'ECWolf (ECWolf_DUNE2)', 'God Mode -> the player\'s units and structures take no damage. Give Weapons/Ammo/Keys -> 5000 credits (the silo cap lifted to them). Next Level -> the mission is won (OpenDUNE\'s force-win). '
   'Prepared for a core with two more entries (status bits 36 Control Enemy Units = debug_game at run time, 37 No Fog): read by the game already, the CONF_STR lines in Corridor7AlienInvasion/build-tools/ECWolf.sv.cheats; they need an FPGA core build.',
-  'wired today (2026-11-25), unverified', 'DUNE2/build-tools/patch_opendune_cheats.py'),
+  'wired today (2026-11-25), unverified', 'Dune2/build-tools/patch_opendune_cheats.py'),
 ]
 G.append('SETS ADDED HERE ON THE RENFS CORE (its nine entries are Need for Speed\'s)')
 G += [
