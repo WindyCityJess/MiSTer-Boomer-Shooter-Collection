@@ -710,3 +710,11 @@ The per-set zips in the staging folders predate tonight's work and need re-packa
   framework's two VHDL sources, ascal.vhd and pll_hdmi_adj.vhd, without which a core does not build. Turok/core/sys lacks the same
   two in the repo (47 of 49 files): they are on the PC and will be picked up by the next git add there.
   ATTRIBUTION.md: Unreal Tournament row added.
+2026-11-29 19:05 (Jess: "readme.md needs to be rebuilt from scratch"): README.md was a stray Solarus core README; rewritten from a survey
+  of the whole repo (games by core with state, root files, how to use, switches, OSD, controller, building, forks/PRs [taradino #140/#141
+  merged], performance, known issues, rules, attribution). Defaults.txt had a stray job-hunt line at its end: removed. Jess deleted the
+  old README.md and the root README.txt on GitHub (19:06) while this was in progress; a rebase onto the cloud session's UnrealTournament
+  commit plus those deletes tangled (stash pop re-conflicted), so main was moved to origin/main and the work re-applied as one commit.
+  (Jess: "Create an UnrealTournament folder"): the cloud session had already pushed the SurrealEngine scaffold; the README row describes it.
+  Turok/core/sys ascal.vhd + pll_hdmi_adj.vhd added now that !**/core/sys/*.vhd lets them through. Lesson: never `git stash` during a
+  rebase in this tree; move the branch and re-apply instead.

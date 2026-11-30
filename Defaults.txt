@@ -22,4 +22,3 @@ Button Assignment submenu for remapping controller buttons
 Advanced Submenu under Game Controller: Weighted Aiming: Maximum, View Centering: Maximum, Aim Assist: On
 Edit Analog Inputs Submenu under Advanced Submenu: Configurable changes for inputs include - Left Stick X, Left Stick Y, Right Stick X, Right Stick Y, L2, R2
 
-Workday accounts for CrowdStrike, iRhythm, Palo Alto Networks and Travere. Creating accounts is yours to do. Should I open them in Chrome, ready at Create Account?

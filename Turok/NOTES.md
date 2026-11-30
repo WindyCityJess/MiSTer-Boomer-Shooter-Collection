@@ -38,3 +38,10 @@ The toolchain image (Debian bullseye, glibc 2.31 to match the MiSTer) is built f
   ```
 - `MISTER=root@<address> tools/test_on_mister.sh <id>` tries the build on a MiSTer next to what is installed there, without installing it: from `/tmp`, with the installed game's folder mirrored there (what the game writes stays in `/tmp`) and its own OSD settings. `list` and `nodata` for the core started by itself and without data, `log` for the game's log, `stop` to remove all of it again.
 - `touch /tmp/turok_nolaunch` on the MiSTer keeps the core loaded without starting the game, so you can start a development binary by hand (set `MISTER_HYBRID_CORE=Turok`, and `MISTER_HYBRID_SET` for a game's set name). `/tmp/danik_hybrid_ports.log` shows what the launcher daemon did.
+
+## Reference material (Jess, 2026-11-29)
+
+- PCGamingWiki, Turok: Dinosaur Hunter: https://www.pcgamingwiki.com/wiki/Turok:_Dinosaur_Hunter (the PC releases, their
+  data files and known fixes; the Remastered release is the one most players have).
+- Turok Sanctum, basic modding guide: https://turoksanctum.com/turok-dinosaur-hunter-basic-modding-guide/ (the Remastered
+  game's KPF archives, scripts and map format: what the game data looks like on disk).
