@@ -28,3 +28,31 @@ Not done:
   repository. `port/src/audio_lib_stub.c` (silence) is linked. See NOTES.md on turoksnd/abi.
 - OSD: `CONF_STR` of core/Turok.sv (cheats, HUD rows), logos, the launch script's GAME lines for the own core.
 - FPGA core (`core/build_core.sh`) needs Quartus; not built here.
+
+## 2026-11-30 morning: the rasterizer's second pass
+
+
+
+- The game runs on its own core on the SS1 (the memset fix of 40835ea made it start).
+
+- The pixel path is integer; rows are walked across the span only; the PC port's menu blur is off
+
+  (TUROK_SOFT_BLUR=1); the common combiner shapes are coded directly; the perspective divide is done
+
+  every 8 pixels; the draw calls of a frame are recorded and two threads rasterize them in stripes of
+
+  8 rows, the second thread on CPU 1 (the hybrid library pins the game to CPU 0).
+
+- Title screen (578 triangles, 270,000 shaded pixels a frame, 3.5 screens of overdraw): 4 fps at the
+
+  start of the day, 10-12 fps now (gfx 80-100 ms a frame, present 1.6 ms, game logic nothing).
+
+  Per-thread cost is still about 600 ns a pixel. The in-game overdraw is unknown until someone plays.
+
+- Switches: TUROK_SOFT_STATS=1 (the per-frame line with the time split), TUROK_SOFT_THREADS=1,
+
+  TUROK_SOFT_FAST=0 (the generic path), TUROK_SOFT_LOG=0 (no shader lines).
+
+- Next: NEON for the pixel loop, or less work per pixel (the texture fetch and the eight clamp/shift
+
+  conversions are the biggest remaining pieces); the OSD button names of the core; audio.

@@ -13,15 +13,15 @@
  * test), dithered noise alpha, grayscale, the alpha threshold and "invisible", then blending: source
  * alpha over, or multiply with the destination (the N64's "modulate" mode).
  *
- * The pixel work is integer (2026-11-30): colours are 0..255 per channel, texture coordinates 16.16
- * fixed point in texels, the combiner's wrap-arounds (the shader's WRAP(-1.01, 1.01) after cycle 0 and
- * WRAP(-0.51, 1.51) at the end) kept as integer thresholds, no division (the Cortex-A9 has none in
- * hardware: a texture that is not a power of two wraps with a float reciprocal) and no libm call per
- * pixel. Each row is walked only across the triangle's span, not its bounding box. The combiner's
- * items are resolved to pointers once per triangle. The edge functions, depth and perspective stay
- * float; the attributes step along a row by one addition each. The first build spent 930 ns a pixel
- * in floating point with some twenty floor() calls each; the title screen at 270,000 shaded pixels a
- * frame ran at 4 frames a second.
+ * How it runs (2026-11-30): the draw calls of a frame are recorded with a snapshot of the state they
+ * were made in (textures included: an upload makes a new texture, so a recorded call keeps its own),
+ * and at the end of the frame two threads rasterize them, each the rows of its own stripes (8 rows
+ * each, alternating), so no pixel is shared. The pixel work is integer: colours 0..255 per channel,
+ * texture coordinates 16.16 in texels, no division (the Cortex-A9 has none in hardware) and no libm
+ * call per pixel. The fast path (nearly every triangle) does the perspective divide every 8 pixels
+ * and steps the coordinates, the inputs and the fog linearly in between, filters texels on packed
+ * RGBA, and codes the game's few combiner shapes directly; the generic path replicates the shader
+ * formula for formula and handles the rest (texture 1, noise, grayscale, blur).
  *
  * MiSTer port, 2026-11-29 (Jess Anderson with Claude). GPL-2.0-or-later like the rest of port/fast3d. */
 #include <cstdint>
@@ -31,8 +31,11 @@
 #include <cmath>
 #include <map>
 #include <vector>
+#include <memory>
 #include <utility>
 #include <algorithm>
+#include <pthread.h>
+#include <sched.h>
 
 #include <PR/gbi.h>
 #include "gfx_rendering_api.h"
@@ -61,11 +64,14 @@ namespace {
 
 enum { MAX_ATTR = 32 };   /* floats per vertex after x,y,z,w: 2x(2 tc + 2 clamp) + 4 fog + 4 gray + 4x4 inputs */
 
+/* a texture: the pixels are shared and never changed after the upload (an upload makes a new vector),
+ * so a recorded draw call can keep its copy of this struct while later uploads go on */
 struct Texture {
     int w = 0, h = 0;
     int wmask = -1, hmask = -1;   /* w - 1 / h - 1 when a power of two, else -1 */
     float inv_pw = 0.f, inv_ph = 0.f;   /* 1 / the wrap period (w or 2w) for the others */
-    std::vector<uint32_t> px;     /* R | G<<8 | B<<16 | A<<24 */
+    std::shared_ptr<const std::vector<uint32_t>> px;   /* R | G<<8 | B<<16 | A<<24 */
+    const uint32_t *pix = nullptr;      /* px->data() */
     bool linear = false;
     uint32_t cms = 0, cmt = 0;
 };
@@ -83,27 +89,36 @@ int fb_w = 320, fb_h = 240;
 std::vector<uint32_t> color_buf;
 std::vector<float> depth_buf;
 
-/* state */
-bool st_depth_test = false, st_depth_update = false;
-int st_depth_func = 0;              /* 0 LESS, 1 LEQUAL, 2 ALWAYS */
-bool st_depth_decal = false;        /* ZMODE_DEC: polygon offset */
-float st_znear = 0.f, st_zfar = 1.f;
-int vp_x = 0, vp_y = 0, vp_w = 320, vp_h = 240;       /* GL window coordinates */
-int sc_x = 0, sc_y = 0, sc_w = 320, sc_h = 240;
-bool st_blend = false, st_modulate = false;
-enum FilteringMode filter_mode = FILTER_LINEAR;
+/* the drawing state. The API sets the main thread's copy; a recorded draw call carries a snapshot,
+ * and the thread that rasterizes it loads the snapshot into its own copy first. */
+thread_local bool st_depth_test = false, st_depth_update = false;
+thread_local int st_depth_func = 0;              /* 0 LESS, 1 LEQUAL, 2 ALWAYS */
+thread_local bool st_depth_decal = false;        /* ZMODE_DEC: polygon offset */
+thread_local float st_znear = 0.f, st_zfar = 1.f;
+thread_local int vp_x = 0, vp_y = 0, vp_w = 320, vp_h = 240;       /* GL window coordinates */
+thread_local int sc_x = 0, sc_y = 0, sc_w = 320, sc_h = 240;
+thread_local bool st_blend = false, st_modulate = false;
+thread_local enum FilteringMode filter_mode = FILTER_LINEAR;
+thread_local float noise_scale = 1.f;
+thread_local int frame_count = 0;
+thread_local const Texture *tex_cur[2] = { nullptr, nullptr };   /* the textures of the call being rasterized */
+thread_local int tl_band = 0, tl_bands = 1;   /* the rows this thread owns: stripes of 8, alternating */
 enum MipmapFilteringMode mipmap_mode = MIPMAP_DISABLED;
-int frame_count = 0;
-float noise_scale = 1.f;
 int num_framebuffers = 0;
+int threads_wanted = 2;   /* TUROK_SOFT_THREADS: 1 = everything on the main thread */
 
-/* statistics: the last frame's */
-int debug_env = 0, debug_pixels = 0;   /* TUROK_SOFT_DEBUGPIX=n: the first n shaded pixels of every triangle logged */
+/* statistics: the last frame's (per thread while counting, summed at the end of the frame) */
+int debug_env = 0;
+thread_local int debug_pixels = 0;   /* TUROK_SOFT_DEBUGPIX=n: the first n shaded pixels of every triangle logged */
 /* the PC port's blurred menu background (SHADER_OPT_BLUR) is 16 bilinear samples a pixel: at 320x240 it
  * is invisible and it cost the title screen 4 frames a second. Off unless TUROK_SOFT_BLUR=1. */
 bool blur_enabled = false;
-unsigned stat_tris = 0, stat_pixels = 0, stat_uploads = 0, stat_span = 0;   /* span: pixels walked */
-unsigned last_tris = 0, last_pixels = 0, last_uploads = 0, last_span = 0;
+bool fast_disabled = false;   /* TUROK_SOFT_FAST=0: the generic path for every triangle (to compare) */
+thread_local unsigned stat_tris = 0, stat_pixels = 0, stat_span = 0, stat_fast_tris = 0;
+unsigned stat_uploads = 0;
+unsigned last_tris = 0, last_pixels = 0, last_uploads = 0, last_span = 0, last_fast_tris = 0;
+
+inline bool row_mine(int py) { return tl_bands <= 1 || ((py >> 3) & 1) == tl_band; }
 
 inline uint32_t pack_rgba(int r, int g, int b, int a) {
     return (uint32_t)r | ((uint32_t)g << 8) | ((uint32_t)b << 16) | ((uint32_t)a << 24);
@@ -122,10 +137,14 @@ inline int div255(int x) {
 /* a 0..1 float to 0..255 (the attributes are in [0, 1] but for the combiner's own arithmetic) */
 inline int to255(float f) { return (int)(f * 255.f + 0.5f); }
 
-/* floor to int for |x| < 2^22 or so: no libm call */
+/* floor / ceil to int for |x| < 2^22 or so: no libm call */
 inline int ifloor(float x) {
     const int i = (int)x;
     return (float)i > x ? i - 1 : i;
+}
+inline int iceil(float x) {
+    const int i = (int)x;
+    return (float)i < x ? i + 1 : i;
 }
 
 /* i modulo period (period >= 1) without an integer division: a float reciprocal and a correction */
@@ -174,7 +193,7 @@ inline void sample_nearest(const Texture &t, int fu, int fv, int out[4]) {
     int x0, x1, y0, y1;
     axis_indices(fu >> 16, t.w, t.wmask, t.cms, t.inv_pw, x0, x1);
     axis_indices(fv >> 16, t.h, t.hmask, t.cmt, t.inv_ph, y0, y1);
-    unpack(t.px[(size_t)y0 * t.w + x0], out);
+    unpack(t.pix[(size_t)y0 * t.w + x0], out);
 }
 
 /* bilinear, texel centres at (i + 0.5): weights with 8 bits */
@@ -184,7 +203,7 @@ inline void sample_bilinear(const Texture &t, int fu, int fv, int out[4]) {
     axis_indices(fu >> 16, t.w, t.wmask, t.cms, t.inv_pw, x0, x1);
     axis_indices(fv >> 16, t.h, t.hmask, t.cmt, t.inv_ph, y0, y1);
     const int ax = (fu >> 8) & 255, ay = (fv >> 8) & 255;
-    const uint32_t *r0 = &t.px[(size_t)y0 * t.w], *r1 = &t.px[(size_t)y1 * t.w];
+    const uint32_t *r0 = &t.pix[(size_t)y0 * t.w], *r1 = &t.pix[(size_t)y1 * t.w];
     int c00[4], c10[4], c01[4], c11[4];
     unpack(r0[x0], c00); unpack(r0[x1], c10); unpack(r1[x0], c01); unpack(r1[x1], c11);
     for (int k = 0; k < 4; k++) {
@@ -202,7 +221,7 @@ inline void sample_threepoint(const Texture &t, int fu, int fv, int out[4]) {
     axis_indices(fu >> 16, t.w, t.wmask, t.cms, t.inv_pw, x0, x1);
     axis_indices(fv >> 16, t.h, t.hmask, t.cmt, t.inv_ph, y0, y1);
     int ox = fu & 0xFFFF, oy = fv & 0xFFFF;   /* the fraction, 0..65535 */
-    const uint32_t *r0 = &t.px[(size_t)y0 * t.w], *r1 = &t.px[(size_t)y1 * t.w];
+    const uint32_t *r0 = &t.pix[(size_t)y0 * t.w], *r1 = &t.pix[(size_t)y1 * t.w];
     int c0[4], c1[4], c2[4];
     if (ox + oy >= 65536) {                   /* the upper triangle: from the far corner back */
         ox = 65536 - ox; oy = 65536 - oy;
@@ -281,13 +300,70 @@ inline const int *item_ptr(int item, const Frag &f) {
     }
 }
 
+/* the shapes the fast path codes directly (cycle 0, with cycle 1 absent or the identity "COMBINED") */
+enum ColourKind { CK_GENERIC = 0, CK_TEX, CK_SHADE, CK_TEX_SHADE, CK_MIX_TEX, CK_SHADE_IN2 };
+enum AlphaKind { AK_GENERIC = 0, AK_ONE, AK_TEX, AK_SHADE, AK_TEX_SHADE };
+
 /* the combiner resolved for one triangle: the items as pointers into the Frag */
 struct CombPlan {
     int cycles;
     const int *it[2][2][4];   /* [cycle][colour 0 / alpha 1][a b c d] */
     int mode[2][2];           /* 0 (a-b)*c+d, 1 single (d), 2 multiply (a*c), 3 mix (b + (a-b)*c) */
     bool alpha_sep[2];
+    int ck, ak;               /* ColourKind, AlphaKind: CK_GENERIC / AK_GENERIC = shade() does it */
 };
+
+/* cycle 1 as "(0 - 0) * 0 + COMBINED": the cycle does nothing */
+inline bool cycle1_identity(const struct CCFeatures &cc, int j) {
+    return cc.c[1][j][0] == SHADER_0 && cc.c[1][j][1] == SHADER_0 && cc.c[1][j][2] == SHADER_0 && cc.c[1][j][3] == SHADER_COMBINED;
+}
+
+/* the colour formula of cycle 0 as a ColourKind */
+inline int colour_kind(const struct CCFeatures &cc) {
+    const uint8_t *c = cc.c[0][0];
+    if (cc.do_single[0][0]) {
+        if (c[3] == SHADER_TEXEL0) return CK_TEX;
+        if (c[3] == SHADER_INPUT_1) return CK_SHADE;
+        return CK_GENERIC;
+    }
+    if (cc.do_multiply[0][0]) {
+        const int a = c[0], b = c[2];
+        if ((a == SHADER_TEXEL0 && b == SHADER_INPUT_1) || (a == SHADER_INPUT_1 && b == SHADER_TEXEL0)) return CK_TEX_SHADE;
+        if ((a == SHADER_INPUT_1 && b == SHADER_INPUT_2) || (a == SHADER_INPUT_2 && b == SHADER_INPUT_1)) return CK_SHADE_IN2;
+        if ((a == SHADER_TEXEL0 && b == SHADER_1) || (a == SHADER_1 && b == SHADER_TEXEL0)) return CK_TEX;
+        if ((a == SHADER_INPUT_1 && b == SHADER_1) || (a == SHADER_1 && b == SHADER_INPUT_1)) return CK_SHADE;
+        return CK_GENERIC;
+    }
+    if (cc.do_mix[0][0]) {   /* b + (a - b) * c */
+        if (c[0] == SHADER_INPUT_1 && c[1] == SHADER_INPUT_2 && c[2] == SHADER_TEXEL0) return CK_MIX_TEX;
+        return CK_GENERIC;
+    }
+    return CK_GENERIC;
+}
+
+/* the alpha formula (j = 1, or the colour one's alpha channel when they are the same) as an AlphaKind */
+inline int alpha_kind(const struct CCFeatures &cc) {
+    if (!cc.opt_alpha) return AK_ONE;
+    const int j = cc.color_alpha_same[0] ? 0 : 1;
+    const uint8_t *c = cc.c[0][j];
+    const bool single = cc.do_single[0][j], mul = cc.do_multiply[0][j];
+    auto is_tex = [](int it) { return it == SHADER_TEXEL0 || it == SHADER_TEXEL0A; };
+    if (single) {
+        if (is_tex(c[3])) return AK_TEX;
+        if (c[3] == SHADER_INPUT_1) return AK_SHADE;
+        if (c[3] == SHADER_1) return AK_ONE;
+        return AK_GENERIC;
+    }
+    if (mul) {
+        const int a = c[0], b = c[2];
+        if ((is_tex(a) && b == SHADER_INPUT_1) || (a == SHADER_INPUT_1 && is_tex(b))) return AK_TEX_SHADE;
+        if ((is_tex(a) && b == SHADER_1) || (a == SHADER_1 && is_tex(b))) return AK_TEX;
+        if ((a == SHADER_INPUT_1 && b == SHADER_1) || (a == SHADER_1 && b == SHADER_INPUT_1)) return AK_SHADE;
+        if (a == SHADER_1 && b == SHADER_1) return AK_ONE;
+        return AK_GENERIC;
+    }
+    return AK_GENERIC;
+}
 
 inline void make_plan(const ShaderProgram &p, const Frag &f, CombPlan &pl) {
     const struct CCFeatures &cc = p.cc;
@@ -298,6 +374,15 @@ inline void make_plan(const ShaderProgram &p, const Frag &f, CombPlan &pl) {
             for (int k = 0; k < 4; k++) pl.it[c][j][k] = item_ptr(cc.c[c][j][k], f);
             pl.mode[c][j] = cc.do_single[c][j] ? 1 : (cc.do_multiply[c][j] ? 2 : (cc.do_mix[c][j] ? 3 : 0));
         }
+    }
+    /* a second cycle that only passes COMBINED through is no cycle (the wraps give the same result) */
+    if (pl.cycles == 2 && cycle1_identity(cc, 0) && (cc.color_alpha_same[1] || !cc.opt_alpha || cycle1_identity(cc, 1)))
+        pl.cycles = 1;
+    pl.ck = CK_GENERIC; pl.ak = AK_GENERIC;
+    if (pl.cycles == 1) {
+        pl.ck = colour_kind(cc);
+        pl.ak = alpha_kind(cc);
+        if (pl.ck == CK_GENERIC || pl.ak == AK_GENERIC) { pl.ck = CK_GENERIC; pl.ak = AK_GENERIC; }
     }
 }
 
@@ -434,6 +519,196 @@ inline Plane make_plane(float q0, float q1, float q2, const float A[3], const fl
     return p;
 }
 
+/* ------------------------------------------------------------------ the fast path
+ * Everything but the rare combiners (texture 1, noise, grayscale, blur, four inputs) goes through here:
+ * along a row the perspective divide happens every 8 pixels and the texture coordinates, the inputs and
+ * the fog step linearly in 16.16 between (the N64 did it per pixel; at 320x240 the difference is
+ * invisible); the texels are filtered on packed RGBA, two channels per multiply; the combiner shapes
+ * the game uses are coded directly, the others go through shade() with the items resolved to pointers. */
+
+struct FastArgs {
+    const float *A, *B, *C;       /* the edges */
+    Plane pd, piw;                /* depth, 1/w */
+    Plane pu, pv;                 /* u/w, v/w (texture 0) */
+    Plane pin[3][4];              /* the inputs / w, r g b a */
+    Plane pfog[4];                /* fog colour and factor / w */
+    int ninputs;
+    bool has_tex, has_fog, in_alpha, tex0a;
+    const Texture *tex;
+    float su, sv;                 /* u -> 16.16 texels */
+    int umin, umax, vmin, vmax;   /* 16.16 clamp limits, umax < 0 = none */
+    float zoff;
+    bool depth_test, depth_update, blend, modulate;
+};
+
+inline bool classify_fast(const ShaderProgram &p) {
+    const struct CCFeatures &cc = p.cc;
+    if (cc.opt_grayscale || cc.opt_noise || cc.opt_blur || p.needs_noise) return false;
+    if (cc.used_textures[1] || p.needs_tex1a) return false;
+    if (p.num_inputs > 3) return false;
+    return true;
+}
+
+/* packed RGBA lerp: a + (b - a) * t with t in 0..256, two channels per multiply, no borrow between lanes */
+inline uint32_t lerp_packed(uint32_t a, uint32_t b, int t) {
+    const int it = 256 - t;
+    const uint32_t rb = (((a & 0x00FF00FFu) * it + (b & 0x00FF00FFu) * t) >> 8) & 0x00FF00FFu;
+    const uint32_t ga = ((((a >> 8) & 0x00FF00FFu) * it + ((b >> 8) & 0x00FF00FFu) * t)) & 0xFF00FF00u;
+    return rb | ga;
+}
+
+/* the texel at 16.16 texel coordinates, filtered as the sampler says, packed */
+inline uint32_t sample_packed(const Texture &t, int fu, int fv) {
+    if (!t.linear || filter_mode == FILTER_NONE) {
+        int x0, x1, y0, y1;
+        axis_indices(fu >> 16, t.w, t.wmask, t.cms, t.inv_pw, x0, x1);
+        axis_indices(fv >> 16, t.h, t.hmask, t.cmt, t.inv_ph, y0, y1);
+        return t.pix[(size_t)y0 * t.w + x0];
+    }
+    fu -= 32768; fv -= 32768;
+    int x0, x1, y0, y1;
+    axis_indices(fu >> 16, t.w, t.wmask, t.cms, t.inv_pw, x0, x1);
+    axis_indices(fv >> 16, t.h, t.hmask, t.cmt, t.inv_ph, y0, y1);
+    const uint32_t *r0 = &t.pix[(size_t)y0 * t.w], *r1 = &t.pix[(size_t)y1 * t.w];
+    if (filter_mode == FILTER_THREE_POINT) {
+        int ox = fu & 0xFFFF, oy = fv & 0xFFFF;
+        uint32_t c0, c1, c2;
+        if (ox + oy >= 65536) { ox = 65536 - ox; oy = 65536 - oy; c0 = r1[x1]; c1 = r1[x0]; c2 = r0[x1]; }
+        else { c0 = r0[x0]; c1 = r0[x1]; c2 = r1[x0]; }
+        /* (1 - ox - oy) c0 + ox c1 + oy c2 on packed lanes: the weights sum to 256, so no lane overflows */
+        const int tx = ox >> 8, ty = oy >> 8, t0 = 256 - tx - ty;
+        const uint32_t rb = (((c0 & 0x00FF00FFu) * t0 + (c1 & 0x00FF00FFu) * tx + (c2 & 0x00FF00FFu) * ty) >> 8) & 0x00FF00FFu;
+        const uint32_t ga = ((((c0 >> 8) & 0x00FF00FFu) * t0 + ((c1 >> 8) & 0x00FF00FFu) * tx + ((c2 >> 8) & 0x00FF00FFu) * ty)) & 0xFF00FF00u;
+        return rb | ga;
+    }
+    const int ax = (fu >> 8) & 255, ay = (fv >> 8) & 255;
+    const uint32_t top = lerp_packed(r0[x0], r0[x1], ax);
+    const uint32_t bot = lerp_packed(r1[x0], r1[x1], ax);
+    return lerp_packed(top, bot, ay);
+}
+
+static const int RECIP8[9] = { 0, 65536, 32768, 21845, 16384, 13107, 10923, 9362, 8192 };   /* 65536 / n */
+
+/* the interpolated quantities at one point of a row: everything in 16.16, the colours x255 */
+struct FastPoint {
+    int u, v;
+    int in[3][4];
+    int fog[4];
+};
+
+inline void fast_eval(const FastArgs &fa, float xe, float iw_y, float uw_y, float vw_y,
+                      const float in_y[3][4], const float fog_y[4], FastPoint &q) {
+    const float w = 1.f / (fa.piw.A * xe + iw_y);
+    const float cw = w * (255.f * 65536.f);
+    if (fa.has_tex) { q.u = ifloor((fa.pu.A * xe + uw_y) * w * fa.su); q.v = ifloor((fa.pv.A * xe + vw_y) * w * fa.sv); }
+    const int nk = fa.in_alpha ? 4 : 3;
+    for (int i = 0; i < fa.ninputs; i++)
+        for (int k = 0; k < nk; k++) q.in[i][k] = (int)((fa.pin[i][k].A * xe + in_y[i][k]) * cw + 0.5f);
+    if (fa.has_fog) for (int k = 0; k < 4; k++) q.fog[k] = (int)((fa.pfog[k].A * xe + fog_y[k]) * cw + 0.5f);
+}
+
+static void fast_span(const ShaderProgram &p, const CombPlan &pl, const FastArgs &fa, Frag &f,
+                      int py, int x0, int x1, uint32_t *crow, float *zrow) {
+    const float yc = (float)py + 0.5f;
+    const float A0 = fa.A[0], A1 = fa.A[1], A2 = fa.A[2];
+    const float xc = (float)x0 + 0.5f;
+    float e0 = A0 * xc + fa.B[0] * yc + fa.C[0];
+    float e1 = A1 * xc + fa.B[1] * yc + fa.C[1];
+    float e2 = A2 * xc + fa.B[2] * yc + fa.C[2];
+    float d = fa.pd.A * xc + fa.pd.B * yc + fa.pd.C + fa.zoff;
+    const float dd = fa.pd.A;
+    /* the row's constant terms of the quantities / w */
+    const float iw_y = fa.piw.B * yc + fa.piw.C, uw_y = fa.pu.B * yc + fa.pu.C, vw_y = fa.pv.B * yc + fa.pv.C;
+    float in_y[3][4], fog_y[4];
+    for (int i = 0; i < fa.ninputs; i++) for (int k = 0; k < 4; k++) in_y[i][k] = fa.pin[i][k].B * yc + fa.pin[i][k].C;
+    if (fa.has_fog) for (int k = 0; k < 4; k++) fog_y[k] = fa.pfog[k].B * yc + fa.pfog[k].C;
+
+    FastPoint q, qn, dq;
+    memset(&q, 0, sizeof(q)); memset(&qn, 0, sizeof(qn)); memset(&dq, 0, sizeof(dq));
+    float xe = xc;
+    fast_eval(fa, xe, iw_y, uw_y, vw_y, in_y, fog_y, q);
+    const int ninputs = fa.ninputs;
+    const int nk = fa.in_alpha ? 4 : 3;
+    const int func = st_depth_func;
+    if (!fa.in_alpha) for (int m = 0; m < 3; m++) f.in[m][3] = 255;
+    int px = x0;
+    while (px < x1) {
+        const int n = x1 - px < 8 ? x1 - px : 8;
+        const float xn = xe + (float)n;
+        fast_eval(fa, xn, iw_y, uw_y, vw_y, in_y, fog_y, qn);
+        const int r8 = RECIP8[n];
+        #define STEP(a, b) (int)(((int64_t)((b) - (a)) * r8) >> 16)
+        if (fa.has_tex) { dq.u = STEP(q.u, qn.u); dq.v = STEP(q.v, qn.v); }
+        for (int i = 0; i < ninputs; i++) for (int k = 0; k < nk; k++) dq.in[i][k] = STEP(q.in[i][k], qn.in[i][k]);
+        if (fa.has_fog) for (int k = 0; k < 4; k++) dq.fog[k] = STEP(q.fog[k], qn.fog[k]);
+        #undef STEP
+        for (int i = 0; i < n; i++, px++, e0 += A0, e1 += A1, e2 += A2, d += dd) {
+            /* step first so a skipped pixel steps too */
+            if (i > 0) {
+                q.u += dq.u; q.v += dq.v;
+                for (int m = 0; m < ninputs; m++) for (int k = 0; k < nk; k++) q.in[m][k] += dq.in[m][k];
+                if (fa.has_fog) { q.fog[0] += dq.fog[0]; q.fog[1] += dq.fog[1]; q.fog[2] += dq.fog[2]; q.fog[3] += dq.fog[3]; }
+            }
+            if (e0 < 0.f || e1 < 0.f || e2 < 0.f) continue;
+            if (fa.depth_test) {
+                const float zb = zrow[px];
+                if (func == 0 ? !(d < zb) : (func == 1 ? !(d <= zb) : false)) continue;
+            }
+            if (fa.has_tex) {
+                int fu = q.u, fv = q.v;
+                if (fa.umax >= 0) { if (fu < fa.umin) fu = fa.umin; else if (fu > fa.umax) fu = fa.umax; }
+                if (fa.vmax >= 0) { if (fv < fa.vmin) fv = fa.vmin; else if (fv > fa.vmax) fv = fa.vmax; }
+                const uint32_t texel = sample_packed(*fa.tex, fu, fv);
+                f.tex[0][0] = texel & 255; f.tex[0][1] = (texel >> 8) & 255; f.tex[0][2] = (texel >> 16) & 255; f.tex[0][3] = texel >> 24;
+                if (fa.tex0a) f.tex0a[0] = f.tex0a[1] = f.tex0a[2] = f.tex0a[3] = f.tex[0][3];
+            }
+            for (int m = 0; m < ninputs; m++) for (int k = 0; k < nk; k++) f.in[m][k] = clampi(q.in[m][k] >> 16, 0, 255);
+            if (fa.has_fog) for (int k = 0; k < 4; k++) f.fog[k] = clampi(q.fog[k] >> 16, 0, 255);
+            int r, g, b, a;
+            if (pl.ck == CK_GENERIC) {
+                int out[4];
+                if (!shade(p, pl, f, out)) continue;
+                r = out[0]; g = out[1]; b = out[2]; a = out[3];
+            } else {
+                const int *t = f.tex[0], *s1 = f.in[0], *s2 = f.in[1];
+                switch (pl.ck) {
+                    case CK_TEX:       r = t[0]; g = t[1]; b = t[2]; break;
+                    case CK_SHADE:     r = s1[0]; g = s1[1]; b = s1[2]; break;
+                    case CK_TEX_SHADE: r = div255(t[0] * s1[0]); g = div255(t[1] * s1[1]); b = div255(t[2] * s1[2]); break;
+                    case CK_SHADE_IN2: r = div255(s1[0] * s2[0]); g = div255(s1[1] * s2[1]); b = div255(s1[2] * s2[2]); break;
+                    default:           /* CK_MIX_TEX: in2 + (in1 - in2) * tex */
+                        r = s2[0] + div255((s1[0] - s2[0]) * t[0]); g = s2[1] + div255((s1[1] - s2[1]) * t[1]); b = s2[2] + div255((s1[2] - s2[2]) * t[2]); break;
+                }
+                switch (pl.ak) {
+                    case AK_ONE:       a = 255; break;
+                    case AK_TEX:       a = t[3]; break;
+                    case AK_SHADE:     a = s1[3]; break;
+                    default:           a = div255(t[3] * s1[3]); break;   /* AK_TEX_SHADE */
+                }
+                if (fa.has_fog) {
+                    const int ft = f.fog[3];
+                    r += div255((f.fog[0] - r) * ft); g += div255((f.fog[1] - g) * ft); b += div255((f.fog[2] - b) * ft);
+                }
+                if (p.cc.opt_alpha) {
+                    if (p.cc.opt_texture_edge) { if (a > 48) a = 255; else continue; }
+                    if (p.cc.opt_alpha_threshold && a < 8) continue;
+                    if (p.cc.opt_invisible) a = 0;
+                }
+            }
+            if (fa.blend) {
+                const uint32_t dst = crow[px];
+                const int dr = dst & 255, dg = (dst >> 8) & 255, db = (dst >> 16) & 255;
+                if (fa.modulate) { r = div255(r * dr); g = div255(g * dg); b = div255(b * db); }
+                else { const int ia = 255 - a; r = div255(r * a + dr * ia); g = div255(g * a + dg * ia); b = div255(b * a + db * ia); }
+            }
+            crow[px] = pack_rgba(r, g, b, 255);
+            if (fa.depth_test && fa.depth_update) zrow[px] = d;
+            stat_pixels++;
+        }
+        xe = xn; q = qn;
+    }
+}
+
 void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVtx &v1, const ScreenVtx &v2) {
     const int nattr = p.num_floats - 4;
     float area = (v1.sx - v0.sx) * (v2.sy - v0.sy) - (v2.sx - v0.sx) * (v1.sy - v0.sy);
@@ -476,9 +751,8 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     float tex_scale[2][2] = { { 0, 0 }, { 0, 0 } };   /* u -> 16.16 texels */
     for (int t = 0; t < 2; t++) {
         if (!use_tex[t]) continue;
-        auto it = textures.find(cur_tex[t]);
-        if (it != textures.end() && it->second.w > 0 && it->second.h > 0) {
-            tex[t] = &it->second;
+        if (tex_cur[t] && tex_cur[t]->w > 0 && tex_cur[t]->h > 0 && tex_cur[t]->pix) {
+            tex[t] = tex_cur[t];
             tex_scale[t][0] = 65536.f * (float)tex[t]->w;
             tex_scale[t][1] = 65536.f * (float)tex[t]->h;
         }
@@ -492,8 +766,41 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     const bool depth_test = st_depth_test, depth_update = st_depth_update;
     const bool needs_noise = p.needs_noise, needs_tex0a = p.needs_tex0a, needs_tex1a = p.needs_tex1a;
     const bool blur = p.cc.opt_blur && blur_enabled;
+    const bool debug = debug_env > 0 && tl_bands <= 1;
     stat_tris++;
-    debug_pixels = debug_env;
+    debug_pixels = debug ? debug_env : 0;
+
+    /* the fast path for this triangle? */
+    FastArgs fa;
+    bool fast = false;
+    if (!blur && !debug && !fast_disabled && classify_fast(p)) {
+        fa.has_tex = use_tex[0];
+        if (!fa.has_tex || tex[0]) {
+            fa.A = A; fa.B = B; fa.C = C; fa.pd = pd; fa.piw = piw;
+            fa.tex = tex[0];
+            fa.umax = fa.vmax = -1; fa.umin = fa.vmin = 0;
+            if (fa.has_tex) {
+                fa.pu = pa[p.off_tc[0]]; fa.pv = pa[p.off_tc[0] + 1];
+                fa.su = tex_scale[0][0]; fa.sv = tex_scale[0][1];
+                const float w0 = 1.f / v0.iw;   /* the clamp limits are the same at every vertex */
+                if (p.off_clamp[0][0] >= 0) { fa.umin = 32768; fa.umax = ifloor(v0.a[p.off_clamp[0][0]] * w0 * fa.su); }
+                if (p.off_clamp[0][1] >= 0) { fa.vmin = 32768; fa.vmax = ifloor(v0.a[p.off_clamp[0][1]] * w0 * fa.sv); }
+            } else { fa.pu = fa.pv = Plane{ 0, 0, 0 }; fa.su = fa.sv = 0; }
+            fa.ninputs = p.num_inputs;
+            fa.in_alpha = p.in_size == 4;
+            for (int m = 0; m < fa.ninputs; m++)
+                for (int k = 0; k < 4; k++)
+                    fa.pin[m][k] = (k < 3 || fa.in_alpha) ? pa[p.off_in[m] + k] : Plane{ 0, 0, 0 };
+            fa.has_fog = p.off_fog >= 0;
+            if (fa.has_fog) for (int k = 0; k < 4; k++) fa.pfog[k] = pa[p.off_fog + k];
+            fa.tex0a = needs_tex0a;
+            fa.zoff = zoff;
+            fa.depth_test = depth_test; fa.depth_update = depth_update;
+            fa.blend = blend; fa.modulate = st_modulate;
+            fast = true;
+            stat_fast_tris++;
+        }
+    }
 
     /* the span of each row: where all three edge functions are >= 0, from the edges themselves
      * (a triangle partly off screen has a bounding box as big as the screen: walking that box
@@ -502,20 +809,25 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     for (int k = 0; k < 3; k++) invA[k] = std::fabs(A[k]) > 1e-12f ? 1.f / A[k] : 0.f;
     float e[3], d, iw, av[MAX_ATTR];
     for (int py = miny; py < maxy; py++) {
+        if (!row_mine(py)) continue;
         const float yc = (float)py + 0.5f;
-        float lo = (float)minx, hi = (float)maxx;   /* pixels [lo, hi) */
+        int lo = minx, hi = maxx;   /* pixels [lo, hi) */
         bool empty = false;
         for (int k = 0; k < 3; k++) {
             const float ek = B[k] * yc + C[k];       /* e_k(x) = A_k (px + 0.5) + ek */
-            if (invA[k] > 0.f) lo = std::max(lo, std::ceil(-ek * invA[k] - 0.5f));
-            else if (invA[k] < 0.f) hi = std::min(hi, std::floor(-ek * invA[k] - 0.5f) + 1.f);
+            if (invA[k] > 0.f) lo = std::max(lo, iceil(-ek * invA[k] - 0.5f));
+            else if (invA[k] < 0.f) hi = std::min(hi, ifloor(-ek * invA[k] - 0.5f) + 1);
             else if (ek < 0.f) { empty = true; break; }
         }
         if (empty) continue;
         /* a pixel wider each side: the exact edge test below decides, the span only skips the box */
-        const int x0 = std::max(minx, (int)lo - 1), x1 = std::min(maxx, (int)hi + 1);
+        const int x0 = std::max(minx, lo - 1), x1 = std::min(maxx, hi + 1);
         if (x0 >= x1) continue;
         stat_span += (unsigned)(x1 - x0);
+        if (fast) {
+            fast_span(p, plan, fa, f, py, x0, x1, &color_buf[(size_t)py * fb_w], &depth_buf[(size_t)py * fb_w]);
+            continue;
+        }
         const float xc = (float)x0 + 0.5f;
         for (int k = 0; k < 3; k++) e[k] = A[k] * xc + B[k] * yc + C[k];
         d = pd.A * xc + pd.B * yc + pd.C + zoff;
@@ -609,6 +921,166 @@ void draw_one(const ShaderProgram &p, const Vtx in[3]) {
     for (int i = 1; i + 1 < n; i++) raster_triangle(p, s[0], s[i], s[i + 1]);
 }
 
+/* ------------------------------------------------------------------ the frame: recorded, then drawn by two threads */
+
+/* the state a draw call was made in */
+struct DrawState {
+    bool depth_test, depth_update, depth_decal;
+    int depth_func;
+    float znear, zfar;
+    int vp_x, vp_y, vp_w, vp_h, sc_x, sc_y, sc_w, sc_h;
+    bool blend, modulate;
+    enum FilteringMode filter;
+    float noise_scale;
+    int frame_count;
+    Texture tex[2];          /* copies: the pixels are shared and immutable */
+    bool has_tex[2];
+};
+
+struct DrawCmd {
+    bool clear;              /* a clear_framebuffer instead of triangles */
+    bool clear_color, clear_depth;
+    DrawState st;
+    const ShaderProgram *prg;
+    std::vector<float> vbo;
+    size_t ntris;
+};
+
+std::vector<DrawCmd> frame_cmds;   /* the main thread records, the frame's end draws */
+size_t frame_ncmds = 0;            /* entries in use (the vectors keep their capacity) */
+
+static void snapshot_state(DrawState &ds) {
+    ds.depth_test = st_depth_test; ds.depth_update = st_depth_update; ds.depth_decal = st_depth_decal;
+    ds.depth_func = st_depth_func; ds.znear = st_znear; ds.zfar = st_zfar;
+    ds.vp_x = vp_x; ds.vp_y = vp_y; ds.vp_w = vp_w; ds.vp_h = vp_h;
+    ds.sc_x = sc_x; ds.sc_y = sc_y; ds.sc_w = sc_w; ds.sc_h = sc_h;
+    ds.blend = st_blend; ds.modulate = st_modulate; ds.filter = filter_mode;
+    ds.noise_scale = noise_scale; ds.frame_count = frame_count;
+    for (int t = 0; t < 2; t++) {
+        auto it = textures.find(cur_tex[t]);
+        ds.has_tex[t] = it != textures.end() && it->second.pix != nullptr;
+        if (ds.has_tex[t]) ds.tex[t] = it->second; else ds.tex[t] = Texture();
+    }
+}
+
+static void load_state(const DrawState &ds) {
+    st_depth_test = ds.depth_test; st_depth_update = ds.depth_update; st_depth_decal = ds.depth_decal;
+    st_depth_func = ds.depth_func; st_znear = ds.znear; st_zfar = ds.zfar;
+    vp_x = ds.vp_x; vp_y = ds.vp_y; vp_w = ds.vp_w; vp_h = ds.vp_h;
+    sc_x = ds.sc_x; sc_y = ds.sc_y; sc_w = ds.sc_w; sc_h = ds.sc_h;
+    st_blend = ds.blend; st_modulate = ds.modulate; filter_mode = ds.filter;
+    noise_scale = ds.noise_scale; frame_count = ds.frame_count;
+    for (int t = 0; t < 2; t++) tex_cur[t] = ds.has_tex[t] ? &ds.tex[t] : nullptr;
+}
+
+static void draw_cmd(const DrawCmd &c) {
+    const ShaderProgram &p = *c.prg;
+    const int stride = p.num_floats;
+    const int nattr = stride - 4;
+    if (nattr < 0 || nattr > MAX_ATTR) return;
+    const float *v = c.vbo.data();
+    Vtx tri[3];
+    for (size_t t = 0; t < c.ntris; t++) {
+        for (int i = 0; i < 3; i++, v += stride) {
+            tri[i].x = v[0]; tri[i].y = v[1]; tri[i].z = v[2]; tri[i].w = v[3];
+            memcpy(tri[i].a, v + 4, sizeof(float) * nattr);
+        }
+        draw_one(p, tri);
+    }
+}
+
+static void clear_rows(bool clear_color, bool clear_depth) {
+    for (int py = 0; py < fb_h; py++) {
+        if (!row_mine(py)) continue;
+        if (clear_color) std::fill(color_buf.begin() + (size_t)py * fb_w, color_buf.begin() + (size_t)(py + 1) * fb_w, pack_rgba(0, 0, 0, 255));
+        if (clear_depth) std::fill(depth_buf.begin() + (size_t)py * fb_w, depth_buf.begin() + (size_t)(py + 1) * fb_w, 1.f);
+    }
+}
+
+struct BandStats { unsigned tris, pixels, span, fast_tris; };
+
+/* draw the recorded frame's rows of one band */
+static void run_band(int band, int bands, BandStats &out) {
+    tl_band = band; tl_bands = bands;
+    for (size_t i = 0; i < frame_ncmds; i++) {
+        const DrawCmd &c = frame_cmds[i];
+        load_state(c.st);
+        if (c.clear) clear_rows(c.clear_color, c.clear_depth);
+        else draw_cmd(c);
+    }
+    out.tris = stat_tris; out.pixels = stat_pixels; out.span = stat_span; out.fast_tris = stat_fast_tris;
+}
+
+/* the worker: one thread for the frame's second band, kept for the program's life and placed on CPU 1
+ * (the hybrid library pins the game to CPU 0, and a thread made later inherits that: the first version
+ * of this had both threads on one CPU). On CPU 1 it outranks Main_MiSTer, which lives there at nice 0. */
+static pthread_t worker_thread;
+static pthread_mutex_t worker_mx = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t worker_cv = PTHREAD_COND_INITIALIZER;
+static int worker_state = 0;        /* 0 idle, 1 go, 2 done */
+static bool worker_up = false;
+static BandStats worker_stats;
+
+static void *worker_main(void *) {
+    {
+        cpu_set_t set;
+        CPU_ZERO(&set);
+        CPU_SET(1, &set);
+        sched_setaffinity(0, sizeof(set), &set);
+    }
+    for (;;) {
+        pthread_mutex_lock(&worker_mx);
+        while (worker_state != 1) pthread_cond_wait(&worker_cv, &worker_mx);
+        pthread_mutex_unlock(&worker_mx);
+        stat_tris = stat_pixels = stat_span = stat_fast_tris = 0;
+        run_band(1, 2, worker_stats);
+        pthread_mutex_lock(&worker_mx);
+        worker_state = 2;
+        pthread_cond_broadcast(&worker_cv);
+        pthread_mutex_unlock(&worker_mx);
+    }
+    return nullptr;
+}
+
+static void worker_start_once(void) {
+    if (worker_up || threads_wanted <= 1) return;
+    worker_up = pthread_create(&worker_thread, nullptr, worker_main, nullptr) == 0;
+    if (!worker_up) fprintf(stderr, "[soft] no worker thread: one thread\n");
+}
+
+static void execute_frame(void) {
+    if (frame_ncmds == 0) return;
+    DrawState saved;
+    snapshot_state(saved);
+    BandStats mine = { 0, 0, 0, 0 };
+    if (worker_up) {
+        pthread_mutex_lock(&worker_mx);
+        worker_state = 1;
+        pthread_cond_broadcast(&worker_cv);
+        pthread_mutex_unlock(&worker_mx);
+        run_band(0, 2, mine);
+        pthread_mutex_lock(&worker_mx);
+        while (worker_state != 2) pthread_cond_wait(&worker_cv, &worker_mx);
+        worker_state = 0;
+        pthread_mutex_unlock(&worker_mx);
+        stat_pixels += worker_stats.pixels; stat_span += worker_stats.span;   /* the triangles are counted by both: keep the main thread's */
+    } else {
+        run_band(0, 1, mine);
+    }
+    tl_band = 0; tl_bands = 1;
+    load_state(saved);
+    for (int t = 0; t < 2; t++) tex_cur[t] = nullptr;
+    frame_ncmds = 0;
+}
+
+static DrawCmd &new_cmd(void) {
+    if (frame_ncmds == frame_cmds.size()) frame_cmds.emplace_back();
+    DrawCmd &c = frame_cmds[frame_ncmds++];
+    c.clear = false; c.clear_color = c.clear_depth = false;
+    c.prg = nullptr; c.ntris = 0;
+    return c;
+}
+
 /* ------------------------------------------------------------------ the API */
 
 const char *soft_get_name(void) { return "Software rasterizer (MiSTer)"; }
@@ -652,11 +1124,22 @@ struct ShaderProgram *soft_create_and_load_new_shader(uint64_t shader_id0, uint3
         if (item == SHADER_TEXEL0A) prg.needs_tex0a = true;
         if (item == SHADER_TEXEL1A) prg.needs_tex1a = true;
     }
-    if (getenv("TUROK_SOFT_LOG")) {
-        fprintf(stderr, "[soft] shader %016llx:%08x floats=%d tex=%d%d inputs=%d alpha=%d fog=%d 2cyc=%d edge=%d noise=%d gray=%d blur=%d\n",
-                (unsigned long long)shader_id0, shader_id1, prg.num_floats, cc.used_textures[0], cc.used_textures[1],
-                cc.num_inputs, cc.opt_alpha, cc.opt_fog, cc.opt_2cyc, cc.opt_texture_edge, cc.opt_noise,
-                cc.opt_grayscale, cc.opt_blur);
+    {   /* once per shader: what it is and whether the fast path takes it (TUROK_SOFT_LOG=0 silences it) */
+        const char *e = getenv("TUROK_SOFT_LOG");
+        if (!(e && atoi(e) == 0)) {
+            const bool fast = classify_fast(prg);
+            Frag dummy; CombPlan dp; make_plan(prg, dummy, dp);
+            fprintf(stderr, "[soft] shader %016llx:%08x c0=%d,%d,%d,%d a0=%d,%d,%d,%d c1=%d,%d,%d,%d a1=%d,%d,%d,%d single=%d%d mul=%d%d mix=%d%d same=%d%d"
+                    " tex=%d%d inputs=%d alpha=%d fog=%d 2cyc=%d edge=%d thr=%d noise=%d gray=%d blur=%d clamp=%d%d -> %s\n",
+                    (unsigned long long)shader_id0, shader_id1,
+                    cc.c[0][0][0], cc.c[0][0][1], cc.c[0][0][2], cc.c[0][0][3], cc.c[0][1][0], cc.c[0][1][1], cc.c[0][1][2], cc.c[0][1][3],
+                    cc.c[1][0][0], cc.c[1][0][1], cc.c[1][0][2], cc.c[1][0][3], cc.c[1][1][0], cc.c[1][1][1], cc.c[1][1][2], cc.c[1][1][3],
+                    cc.do_single[0][0], cc.do_single[0][1], cc.do_multiply[0][0], cc.do_multiply[0][1], cc.do_mix[0][0], cc.do_mix[0][1],
+                    cc.color_alpha_same[0], cc.color_alpha_same[1],
+                    cc.used_textures[0], cc.used_textures[1], cc.num_inputs, cc.opt_alpha, cc.opt_fog, cc.opt_2cyc, cc.opt_texture_edge,
+                    cc.opt_alpha_threshold, cc.opt_noise, cc.opt_grayscale, cc.opt_blur, cc.clamp[0][0] != 0, cc.clamp[0][1] != 0,
+                    fast ? (dp.ck != CK_GENERIC ? "fast, direct" : "fast, shade()") : "generic");
+        }
     }
     cur_prg = &prg;
     return &prg;
@@ -673,7 +1156,7 @@ void soft_shader_get_info(struct ShaderProgram *prg, uint8_t *num_inputs, bool u
     used_textures[1] = prg->used_textures[1];
 }
 
-void soft_clear_shaders(void) { shader_pool.clear(); cur_prg = nullptr; }
+void soft_clear_shaders(void) { execute_frame(); shader_pool.clear(); cur_prg = nullptr; }
 
 uint32_t soft_new_texture(void) {
     const uint32_t id = next_texture_id++;
@@ -681,7 +1164,7 @@ uint32_t soft_new_texture(void) {
     return id;
 }
 
-void soft_delete_texture(uint32_t id) { textures.erase(id); }
+void soft_delete_texture(uint32_t id) { textures.erase(id); }   /* a recorded call keeps its copy */
 
 void soft_select_texture(int tile, uint32_t texture_id, bool linear_filter) {
     if (tile < 0 || tile > 1) return;
@@ -708,8 +1191,11 @@ void soft_upload_texture(const uint8_t *rgba32_buf, uint32_t width, uint32_t hei
     t.w = (int)width; t.h = (int)height;
     t.wmask = pow2_mask(t.w); t.hmask = pow2_mask(t.h);
     texture_periods(t);
-    t.px.resize((size_t)width * height);
-    memcpy(t.px.data(), rgba32_buf, (size_t)width * height * 4);
+    /* a new pixel vector every time: the recorded draw calls of this frame keep the old one */
+    auto px = std::make_shared<std::vector<uint32_t>>((size_t)width * height);
+    memcpy(px->data(), rgba32_buf, (size_t)width * height * 4);
+    t.px = px;
+    t.pix = px->data();
     stat_uploads++;
 }
 
@@ -748,26 +1234,18 @@ void soft_set_scissor(int x, int y, int width, int height) {
 void soft_set_use_alpha(bool use_alpha, bool modulate) { st_blend = use_alpha; st_modulate = modulate; }
 
 void soft_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t buf_vbo_num_tris) {
-    (void)buf_vbo_len;
-    if (!cur_prg) return;
-    const ShaderProgram &p = *cur_prg;
-    const int stride = p.num_floats;
-    const int nattr = stride - 4;
-    if (nattr < 0 || nattr > MAX_ATTR) return;
-    const float *v = buf_vbo;
-    Vtx tri[3];
-    for (size_t t = 0; t < buf_vbo_num_tris; t++) {
-        for (int i = 0; i < 3; i++, v += stride) {
-            tri[i].x = v[0]; tri[i].y = v[1]; tri[i].z = v[2]; tri[i].w = v[3];
-            memcpy(tri[i].a, v + 4, sizeof(float) * nattr);
-        }
-        draw_one(p, tri);
-    }
+    if (!cur_prg || buf_vbo_num_tris == 0) return;
+    DrawCmd &c = new_cmd();
+    snapshot_state(c.st);
+    c.prg = cur_prg;
+    c.ntris = buf_vbo_num_tris;
+    c.vbo.assign(buf_vbo, buf_vbo + buf_vbo_len);
 }
 
 void resize_frame(int w, int h) {
     if (w <= 0 || h <= 0) return;
     if (w == fb_w && h == fb_h && !color_buf.empty()) return;
+    execute_frame();
     fb_w = w; fb_h = h;
     color_buf.assign((size_t)w * h, pack_rgba(0, 0, 0, 255));
     depth_buf.assign((size_t)w * h, 1.f);
@@ -778,20 +1256,25 @@ void resize_frame(int w, int h) {
 void soft_init(void) {
     { const char *e = getenv("TUROK_SOFT_DEBUGPIX"); debug_env = e ? atoi(e) : 0; }
     { const char *e = getenv("TUROK_SOFT_BLUR"); blur_enabled = e && atoi(e) != 0; }
+    { const char *e = getenv("TUROK_SOFT_FAST"); fast_disabled = e && atoi(e) == 0; }
+    { const char *e = getenv("TUROK_SOFT_THREADS"); if (e && *e) threads_wanted = atoi(e); }
+    worker_start_once();
     resize_frame(fb_w, fb_h);
-    fprintf(stderr, "[soft] software rasterizer %dx%d (integer pixel path)\n", fb_w, fb_h);
+    fprintf(stderr, "[soft] software rasterizer %dx%d (integer pixel path, %d thread%s)\n", fb_w, fb_h,
+            worker_up ? 2 : 1, worker_up ? "s, the second on CPU 1" : "");
 }
 
 void soft_on_resize(void) {}
 
 void soft_start_frame(void) {
+    execute_frame();   /* in case a frame was recorded and never ended */
     frame_count++;
-    last_tris = stat_tris; last_pixels = stat_pixels; last_uploads = stat_uploads; last_span = stat_span;
-    stat_tris = stat_pixels = stat_uploads = stat_span = 0;
+    last_tris = stat_tris; last_pixels = stat_pixels; last_uploads = stat_uploads; last_span = stat_span; last_fast_tris = stat_fast_tris;
+    stat_tris = stat_pixels = stat_uploads = stat_span = stat_fast_tris = 0;
 }
 
-void soft_end_frame(void) {}
-void soft_finish_render(void) {}
+void soft_end_frame(void) { execute_frame(); }
+void soft_finish_render(void) { execute_frame(); }
 
 int soft_create_framebuffer(void) { return num_framebuffers++; }
 
@@ -813,8 +1296,8 @@ void soft_copy_framebuffer(int fb_dst, int fb_src, int left, int top, bool flip_
 }
 
 void soft_clear_framebuffer(bool clear_color, bool clear_depth) {
-    if (clear_color) std::fill(color_buf.begin(), color_buf.end(), pack_rgba(0, 0, 0, 255));
-    if (clear_depth) std::fill(depth_buf.begin(), depth_buf.end(), 1.f);
+    DrawCmd &c = new_cmd();
+    c.clear = true; c.clear_color = clear_color; c.clear_depth = clear_depth;
 }
 
 void soft_resolve_msaa_color_buffer(int fb_id_target, int fb_id_source) { (void)fb_id_target; (void)fb_id_source; }
@@ -874,12 +1357,14 @@ extern "C" struct GfxRenderingAPI gfx_soft_api = {
 };
 
 extern "C" const uint32_t *gfx_soft_color_buffer(int *width, int *height) {
+    execute_frame();   /* whatever is still recorded is drawn before the frame is read */
     if (width) *width = fb_w;
     if (height) *height = fb_h;
     return color_buf.data();
 }
 
 extern "C" void gfx_soft_present_rgb565(uint16_t *dst, int pitch) {
+    execute_frame();
     for (int y = 0; y < fb_h; y++) {
         const uint32_t *src = &color_buf[(size_t)y * fb_w];
         uint16_t *d = (uint16_t *)((uint8_t *)dst + (size_t)y * pitch);
@@ -891,6 +1376,7 @@ extern "C" void gfx_soft_present_rgb565(uint16_t *dst, int pitch) {
 }
 
 extern "C" int gfx_soft_save_ppm(const char *path) {
+    execute_frame();
     FILE *f = fopen(path, "wb");
     if (!f) return -1;
     fprintf(f, "P6\n%d %d\n255\n", fb_w, fb_h);
@@ -913,3 +1399,4 @@ extern "C" void gfx_soft_stats(unsigned *tris, unsigned *pixels, unsigned *tex_u
 }
 
 extern "C" unsigned gfx_soft_stat_span(void) { return last_span; }
+extern "C" unsigned gfx_soft_stat_fast(void) { return last_fast_tris; }
