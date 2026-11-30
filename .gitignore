@@ -11,11 +11,9 @@
 !*.ps1
 !*.xlsx
 !*.mgl
-!claude.md
 !Defaults.txt
 !catalogue.txt
 !settings.cfg
-!autoexec.cfg
 !fury.cfg
 !**/MISTER_README.txt
 !README.txt
