@@ -697,3 +697,16 @@ The per-set zips in the staging folders predate tonight's work and need re-packa
   ATTRIBUTION.md had a stray backtick at the start of 144 of its 146 lines (a PowerShell write, 11/25): stripped; Turok row added.
   GitHub says the repo moved: WindyCityJess/mister-hybrid-ports is now WindyCityJess/MiSTer-Boomer-Shooter-Collection (renamed by Jess;
   the old URL redirects). origin updated. Pushed as 3912a89 (identity WindyCityJess noreply, per ~/.claude/CLAUDE.md).
+
+2026-11-29 19:05 (Jess: "Check into UnrealTournament under my Mister Boomer Shooter Collection"; from a cloud session, not the PC):
+  UnrealTournament\ added, as Turok was: the Unreal Tournament hybrid core as plain files = branch main (ff08551) of
+  WindyCityJess/SurrealEngine_MiSTer (core/SurrealEngine.sv + the Template_MiSTer sys/, build.sh, package.sh, tools/, package/,
+  README, NOTES, BACKLOG), with two submodules in the root .gitmodules: UnrealTournament/hybrid = ItsDanik/Hybrid_MiSTer 17d254d and
+  UnrealTournament/surrealengine = WindyCityJess/SurrealEngine_MiSTer branch mister c0ddd2b (dpjudas/SurrealEngine 03b4682 + the
+  software render device, the GPU-free MISTER_HYBRID build, SDL audio, the gamepad for an 8BitDo Pro). UnrealTournament/.gitmodules
+  is the core's own, as in its repo. The public repo stays as it is and is where the engine is pushed; this folder is its copy here.
+  State: builds for x86-64 and ARMv7, SoftwareRenderTest passes on both; never run with game data, on a MiSTer, or through Quartus.
+  .gitignore: !UnrealTournament/**, and !**/core/sys/*.vhd after the "never" list: **/*.vhd (disk images) was also dropping the
+  framework's two VHDL sources, ascal.vhd and pll_hdmi_adj.vhd, without which a core does not build. Turok/core/sys lacks the same
+  two in the repo (47 of 49 files): they are on the PC and will be picked up by the next git add there.
+  ATTRIBUTION.md: Unreal Tournament row added.
