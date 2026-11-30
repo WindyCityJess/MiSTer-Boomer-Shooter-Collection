@@ -141,7 +141,7 @@ in the repository (data only).
 | `catalogue.txt` | a copy of the launcher's catalogue (the ports Danik's database knows) |
 | `danik_hybrid_ports.sh`, `danik_hybrid_cores.sh` | copies of Danik's launcher daemon (version 3 and the current one), for reading |
 | `danik_hybrid_launch.sh`, `fury.cfg`, `settings.cfg`, `autoexec.cfg` | the Ion Fury set's launcher and configs, as they were on the card |
-| `MiSTer_Tools/tools/ss1_osd/` | what runs on the MiSTer itself: `apply_defaults_v2.py`0 sets from the menu entries writes the wanted defaults into every set's `.CFG`; `dnk_osd_autosave.py` saves OSD changes as they are made |
+| `MiSTer_Tools/tools/ss1_osd/` | what runs on the MiSTer itself: `apply_defaults_v2.py` writes the wanted defaults into every set's `.CFG`; `dnk_osd_autosave.py` saves OSD changes as they are made |
 | `pull-request/` | the per-upstream patches, `PR_NOTES.md` (what went where, PR text, status), regeneration scripts |
 | `perf-reports/` | the measured runs' logs and screenshots behind `PERF.md` |
 
@@ -181,7 +181,7 @@ library and the engines read:
 
 ### OSD
 
-- **Defaults** are set through the OSD config files, never pinned in code: `SS1/apply_defaults_v2.py`0 sets from the menu entries writes
+- **Defaults** are set through the OSD config files, never pinned in code: `MiSTer_Tools/tools/ss1_osd/apply_defaults_v2.py` writes
   Full Screen, HQ2x, 640x200 (or the nearest the core has), 50% stick sensitivity and the EDuke32 games' view
   options into every set's `.CFG`. `dnk_osd_autosave.py` then saves every change made in the OSD without
   "Save settings".
@@ -189,7 +189,7 @@ library and the engines read:
   `Cheats_Mapping.xlsx`. The labels cannot be changed without a Quartus build of the core, hence "No Clipping"
   flying in Rise of the Triad and Need for Speed's labels on OutRun. The proposed CONF_STR lines for a core
   build are in `Corridor7AlienInvasion/build-tools/ECWolf.sv.cheats`.
-- **Save Diagnostic Report** (the OSD's last line)0 sets from the menu entries writes the last 60 seconds of frame pacing and CPU to
+- **Save Diagnostic Report** (the OSD's last line) writes the last 60 seconds of frame pacing and CPU to
   `games/dnk/diagnostics/`. `IonFury/games/dnk/dnk-IonFury/build-tools/perf_report.py` turns those into the
   rows of `PERF.md`.
 
