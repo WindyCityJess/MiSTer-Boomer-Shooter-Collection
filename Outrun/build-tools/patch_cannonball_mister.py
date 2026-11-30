@@ -1,4 +1,4 @@
-"""CannonBall (djyt, the OutRun engine; the upstream snapshot in OutrunCannonBall\\source) on the MiSTer's
+"""CannonBall (djyt, the OutRun engine; the upstream snapshot in Outrun\\source) on the MiSTer's
 ReNFS hybrid core.
 
 - sdl2/rendersurface.cpp: the SDL renderer is the software one (the hybrid SDL has no accelerated renderer).

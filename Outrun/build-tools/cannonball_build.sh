@@ -1,9 +1,9 @@
 #!/bin/bash
 # CannonBall for the MiSTer (ReNFS hybrid core): cross-build in WSL from the upstream snapshot in
-# OutrunCannonBall\source, against the hybrid SDL prefix and the Boost headers (~/ionfury/third/dl/boost,
+# Outrun\source, against the hybrid SDL prefix and the Boost headers (~/ionfury/third/dl/boost,
 # boost_1_86_0.tar.gz's boost/ folder; header-only use: property_tree, crc, algorithm).
 set -e
-W=~/ionfury; R=$W/third/cannonball; T=/mnt/c/Users/Jess/Desktop/EDUKE32/OutrunCannonBall
+W=~/ionfury; R=$W/third/cannonball; T=/mnt/c/Users/Jess/Desktop/EDUKE32/Outrun
 export PATH=$W/bin:$PATH
 [ -d $R ] || cp -r "$T/source" $R
 python3 $T/build-tools/patch_cannonball_mister.py $R
