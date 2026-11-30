@@ -1,0 +1,28 @@
+*~
+*.orig
+android-libs/launcher/src/com/beloko/idtech/R.java
+/*build*/
+/results/
+/release/
+/.idea/
+__pycache__/
+
+# PyInstaller output from installer/windows/build_setup.py
+/dist/
+/dist-win/
+
+# Fetched by tools/fetch_android_deps.sh; see docs/android.md.
+deps/SDL/
+deps/SDL_mixer/
+deps/SDL_net/
+deps/ogg/
+deps/vorbis/
+builds/ec7wolf-debug.keystore
+
+# EC7Edit's local Qt runtime; created by 'uv venv --python 3.12 editor/.venv'
+editor/.venv/
+editor/ec7edit_core/_build_version.py
+
+# Design drafts that are deliberately not published.
+docs/multiplayer-bots.md
+docs/multiplayer-dedicated-server.md
