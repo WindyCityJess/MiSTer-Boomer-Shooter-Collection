@@ -6,7 +6,7 @@
 # through SDL (dsp_sdl), its music needs munt/FluidSynth and has none here.
 set -e
 W=~/ionfury; R=$W/third/opendune; P=$W/EDuke32_MiSTer/build/sdl/mister/prefix
-T=/mnt/c/Users/Jess/Desktop/EDUKE32/DUNE2
+T=/mnt/c/Users/Jess/Desktop/EDUKE32/Dune2
 export PATH=$W/bin:$PATH
 [ -d $R ] || git clone -q --depth 50 https://github.com/OpenDUNE/OpenDUNE.git $R
 for t in gcc g++ strip ar ranlib ld objdump nm; do [ -e $W/bin/armv7-neon-linux-gnueabihf-$t ] || ln -s arm-linux-gnueabihf-$t $W/bin/armv7-neon-linux-gnueabihf-$t; done
