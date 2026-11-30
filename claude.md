@@ -591,7 +591,7 @@ The per-set zips in the staging folders predate tonight's work and need re-packa
     jfaudiolib music.c.o renamed JFA_* with objcopy; driver clocked from audiolib/dsl.c's mixer callback; MUSIC_Init must
     SDL_InitSubSystem(AUDIO) first or the hybrid lib isn't attached -> "no FM chip"). Menu verified; gameplay/pad by Jess.
     Screenshots mid-draw show half frames (capture artifact). ~18 fps at the title (its own 16 ms delay); game fps unmeasured.
-  * OutRun: CannonBall (djyt snapshot in OutrunCannonBall\source) -> ReNFS_OUTRUN (ReNFS core: Accelerate/Brake/Gear Up/Down/
+  * OutRun: CannonBall (djyt snapshot in Outrun\source) -> ReNFS_OUTRUN (ReNFS core: Accelerate/Brake/Gear Up/Down/
     Camera buttons, wheel). build-tools: cannonball_build.sh (cmake -DTARGET=mister.cmake, Boost headers, -include cstdint,
     -static-libstdc++ (MiSTer libstdc++ lacks GLIBCXX_3.4.29)), patch_cannonball_mister.py (software renderer; joystick only,
     triggers 0..32767; SDL_Init without HAPTIC/GAMECONTROLLER (hybrid SDL has neither); SDL_AudioInit(NULL) not "alsa").
@@ -604,7 +604,7 @@ The per-set zips in the staging folders predate tonight's work and need re-packa
     B right click, d-pad/right stick arrows, Start/Back Esc, OK Enter). opendune.ini: datadir=data savedir=saves scalefactor=1
     renderer_software_fallback=1. Intro verified; menus/pad by Jess. OPTIONS.CFG missing message is normal (first run).
 - 2026-11-25 C: drive at 0.1 GB free (WSL swap creation failed); cleanup survey recommendations given to Jess (nothing deleted).
-- 2026-11-25 cleanup (Jess: "Do Sure - Probably"): removed OutrunCannonBall res/roms/Music/cannonball.exe/SDL2.dll/root
+- 2026-11-25 cleanup (Jess: "Do Sure - Probably"): removed Outrun res/roms/Music/cannonball.exe/SDL2.dll/root
   config.xml (the set copy under games/dnk/ReNFS_OUTRUN is the only one now), Mars disc working files (.scram/.state/
   .subcode/.skeleton; .bin/.cue/.iso/.hash/.toc kept), PlunderandPillage/instfiles/Pirate.grp, 11 stale per-set zips
   (11/16-17), BorgNukem + Electric Highways PC exes/caches, ExtremePaintbrawl/VirtualStore, 573 Liquidator root files
@@ -627,14 +627,14 @@ The per-set zips in the staging folders predate tonight's work and need re-packa
   I did not abort): two instances, his picture pulled to 640x480i for 35 s. Rule from now: a test program on the SS1
   only after reading /tmp/CORENAME == MENU in the same command, and aborting otherwise (memory feedback_ss1_test_runs).
   Jess's run of the new build: 300/300 on time every window. cannonball.test (fps log + adaptive window, md5 4f9b4416)
-  waits on the SS1 to replace cannonball at the next MENU. SE/DX survey in OutrunCannonBall/README.txt.
+  waits on the SS1 to replace cannonball at the next MENU. SE/DX survey in Outrun/README.txt.
 - 01:50-02:05 OutRun: SE engine fixes ported (patch script: edit_all helper; ghost cars, OOB road_y, fix_traffic, wheel slip,
   crash mute, 32-bit text, stack digits, otiles overflow, hiscore save on timeout) + audio drift (device 44100, chips 44400:
   740 samples/field). Build md5 ac9b788e installed gated on CORENAME==MENU; staging config.xml rate 44400 + fix_traffic.
   SE clone at ~/ionfury/third/cannonball-se (depth 50) for reference. Not ported: renderer/audio rewrites (hires only).
 - 2026-11-25 OutRun "Enhanced mode and 60 fps": SS1 config.xml fps 2 / fix_bugs 1 / levelobjects 1 / preview 1 (hires,
   widescreen 0; .bak kept). Patch script: the menu's ENHANCED quick start no longer turns hires/widescreen on (it was
-  the 640x480 slow mode trap). Rebuilt + installed; see OutrunCannonBall/README.txt.
+  the 640x480 slow mode trap). Rebuilt + installed; see Outrun/README.txt.
 - 2026-11-25 10:05 OutRun no screen: SIGABRT at start = SE ohud.cpp stack digits + surviving delete[] (edit_all skipped the
   empty replacement). Fixed in patch script, rebuilt, reinstalled. Lesson: an idempotent patch helper must not test `new in s`
   with an empty new; replace with a comment line instead of ''.

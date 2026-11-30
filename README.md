@@ -103,7 +103,7 @@ resolution while running, 640-wide text fix, intro skip, wide mode.
 
 | Folder | Core / set | Game | State |
 |---|---|---|---|
-| `OutrunCannonBall` | `ReNFS_OUTRUN` (the Need for Speed core) | OutRun (CannonBall, source in `OutrunCannonBall/cannonball`) | running. Direct 320x240 render (two early crashes were the scaled software renderer), SE engine fixes ported, audio drift fixed (chips at 44400 Hz), Enhanced mode at 60 fps, OSD Turbo = frozen timer and Rally Tracks = Japanese tracks. Unverified in play. Hires mode is too slow for the ARM: keep it off. |
+| `Outrun` | `ReNFS_OUTRUN` (the Need for Speed core) | OutRun (CannonBall, source in `Outrun/cannonball`) | running. Direct 320x240 render (two early crashes were the scaled software renderer), SE engine fixes ported, audio drift fixed (chips at 44400 Hz), Enhanced mode at 60 fps, OSD Turbo = frozen timer and Rally Tracks = Japanese tracks. Unverified in play. Hires mode is too slow for the ARM: keep it off. |
 | `DarkForces` | `TheForceEngine` (Danik's set) | Dark Forces | only the engine binary is rebuilt here: L2 = quick thermal detonator (`patch_tfe_quickdet.py`). Unverified. |
 | `Doom` | `CrispyDoom` (Danik's set) | Doom, Doom II | d-pad strafes in Doom and Doom II only (`patch_doomdpad.py`); Heretic, Hexen, Strife keep Danik's binaries |
 | `Mars` | ao486 (not a hybrid core) | MARS (1996 DOS game, no source) | a FAT16 hard-disk image builder for the ao486 core (`build_mars_vhd.py`, `fat16img.py`) and the menu entry |
