@@ -718,3 +718,13 @@ The per-set zips in the staging folders predate tonight's work and need re-packa
   (Jess: "Create an UnrealTournament folder"): the cloud session had already pushed the SurrealEngine scaffold; the README row describes it.
   Turok/core/sys ascal.vhd + pll_hdmi_adj.vhd added now that !**/core/sys/*.vhd lets them through. Lesson: never `git stash` during a
   rebase in this tree; move the branch and re-apply instead.
+2026-11-29 19:50 (Jess: "Continue Turok build"): the renderer. turok-port cloned to ~/ionfury/third/turok-port (da8f3ae); all 90 TUs
+  compile with the WSL cross gcc (the scaffold's build_game_arm.sh was CRLF-broken until the LF fix). Written in Turok/mister/:
+  gfx_soft.cpp (software GfxRenderingAPI: the GL fragment shader of gfx_opengl.cpp replicated per pixel, attribute layout as the GL
+  vertex attributes, viewport/scissor in GL y-up window coords, z clamped), gfx_mister.cpp (gfx_sdl2.cpp minus GL: window surface
+  RGB565 + SDL_MISTER_DIRECT/VSYNC hints, joystick API with MISTER_HYBRID_JN button lookup), patch_turok_mister.py (GFX_USE_MISTER in
+  turok_gfx.c, audio.c), softtest.cpp; tools/build_mister.sh (no Docker: ~/ionfury/bin gcc 14 + the EDuke32_MiSTer SDL prefix).
+  Bug found by softtest: attribute offsets were absolute (incl. x,y,z,w) while Vtx::a starts after them -> NaN colours; fixed
+  (offsets relative). First ARM link OK: turok e0c4cc14, glibc<=2.27. Test set jfSW_TUROK (jfSW core, jn R,B,A,L,Y,X,Select,Start;
+  the launcher checks for a *.z64 and puts the message up otherwise; TUROK_ROM exported). SS1 was off (both IPs): nothing installed.
+  Fork WindyCityJess/turok-port branch mister b74e35a = the engine side; Turok/turok submodule points at it.
