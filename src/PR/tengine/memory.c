@@ -49,7 +49,11 @@ void r_memcpy(void *pDest, void *pSrc, int Count)
  * newlib symbol Turok overrides is `memset`, and the hang sits exactly at threadCreate's memset call).
  * On 3DS use newlib's optimised, ABI-correct memset. (PC keeps this one — its system threading uses
  * glibc's internal memset, so the override is harmless there; left unchanged to avoid PC churn.) */
-#if !defined(PLATFORM_3DS)
+/* MiSTer (and any port build, PLATFORM_PORT): the host libc's memset. This one returns void, so a caller
+ * compiled against the C prototype (every memset the statically linked C++ runtime makes, e.g. libstdc++'s
+ * locale table `new (&vec) T[n]()`) gets garbage in r0 for the pointer: on the MiSTer the game died in
+ * static initialisation before main. The game's own calls ignore the result and work with libc's too. */
+#if !defined(PLATFORM_3DS) && !defined(PLATFORM_PORT)
 void memset(void *pDest, BYTE Val, int Count)
 {
 	int i;
