@@ -82,3 +82,10 @@ Skilander/build-tools/jfskilander
 **/*.tgz
 **/*.tar.gz
 **/*.art.*.bak
+
+# game data and build output staged next to the Unreal Tournament port: never commit
+UnrealTournament/UnrealTournament/
+UnrealTournament/build/
+UnrealTournament/games/dnk/*/surrealengine
+UnrealTournament/games/dnk/*/mh_message
+UnrealTournament/games/dnk/*/SurrealEngine.pk3
