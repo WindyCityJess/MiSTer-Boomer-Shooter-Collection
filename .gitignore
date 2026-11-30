@@ -34,6 +34,8 @@
 !UnrealTournament/**
 # EDuke32: the core and the engine (EDuke32/README.md), merged in from the two forks
 !EDuke32/**
+# Crispy Doom: the core and the engine (CrispyDoom/README.md), merged in from the two forks
+!CrispyDoom/**
 # Shadow Warrior: the jfSW core tree merged in from the fork (the voxel pack next to it stays out)
 !ShadowWarrior/jfSW_MiSTer/**
 
