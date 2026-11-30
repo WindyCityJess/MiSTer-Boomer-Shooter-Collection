@@ -89,3 +89,6 @@ UnrealTournament/build/
 UnrealTournament/games/dnk/*/surrealengine
 UnrealTournament/games/dnk/*/mh_message
 UnrealTournament/games/dnk/*/SurrealEngine.pk3
+# Turok binaries staged in the test set (built, not committed)
+Turok/games/dnk/*/turok
+Turok/games/dnk/*/mh_message
