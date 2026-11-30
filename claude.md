@@ -695,3 +695,5 @@ The per-set zips in the staging folders predate tonight's work and need re-packa
   the bundle stays on disk, ignored), hybrid/ added as the submodule Turok/hybrid = ItsDanik/Hybrid_MiSTer 17d254d (root .gitmodules;
   Turok/.gitmodules is the scaffold's own, for when the folder becomes the Turok_MiSTer repo). .gitignore: !Turok/**, Turok/*.bundle.
   ATTRIBUTION.md had a stray backtick at the start of 144 of its 146 lines (a PowerShell write, 11/25): stripped; Turok row added.
+  GitHub says the repo moved: WindyCityJess/mister-hybrid-ports is now WindyCityJess/MiSTer-Boomer-Shooter-Collection (renamed by Jess;
+  the old URL redirects). origin updated. Pushed as 3912a89 (identity WindyCityJess noreply, per ~/.claude/CLAUDE.md).
