@@ -116,8 +116,8 @@ on a MiSTer and neither FPGA core has been built (Quartus).
 
 | Folder | Core | Game | State |
 |---|---|---|---|
-| `Turok` | `Turok` | Turok: Dinosaur Hunter (turok-port, the PC port of the Nintendo 64 engine source) | the game compiles for ARM; no renderer (the port draws through OpenGL), no audio (upstream lacks the sound sources), nothing linked. See `Turok/STATUS.md`; reference links in `Turok/NOTES.md`. |
-| `UnrealTournament` | `SurrealEngine` | Unreal Tournament v436 on Surreal Engine (a reimplementation of Unreal Engine 1) | the engine forked with a software render device and a GPU-free `MISTER_HYBRID` build (submodule `surrealengine` = WindyCityJess/SurrealEngine_MiSTer, branch mister). Builds for x86-64 and ARMv7, the renderer passes its synthetic test; never run with game data. Upstream asks that AI-written changes are not sent as pull requests, so the port stays in the fork. See `UnrealTournament/BACKLOG.md`. |
+| `Turok` | `Turok` | Turok: Dinosaur Hunter (turok-port, the PC port of the Nintendo 64 engine source, in `Turok/turok`) | runs on its own core on the SS1 (Quartus-built, `Turok_YYYYMMDD.rbf`) with a software rasterizer (`Turok/mister`); slow (6 fps on the title screen, being optimised), no audio (upstream lacks the sound sources). The jfSW core hosts the same game as the test set `jfSW_TUROK`. See `Turok/STATUS.md`; reference links in `Turok/NOTES.md`. |
+| `UnrealTournament` | `SurrealEngine` | Unreal Tournament v436 on Surreal Engine (a reimplementation of Unreal Engine 1) | the engine with a software render device and a GPU-free `MISTER_HYBRID` build, in `UnrealTournament/surrealengine` (moved in from the fork WindyCityJess/SurrealEngine_MiSTer). Builds for x86-64 and ARMv7, the renderer passes its synthetic test; never run with game data. Upstream asks that AI-written changes are not sent as pull requests, so the port stays in the fork. See `UnrealTournament/BACKLOG.md`. |
 
 ### Reference only (no set)
 

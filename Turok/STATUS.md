@@ -1,7 +1,7 @@
 # Turok core: status (2026-11-29, evening)
 
 Scaffolded with `hybrid/new_core.sh Turok "Turok - Dinosaur Hunter"`. Game source: colbyshores/turok-port
-(master, da8f3ae); the MiSTer work is on branch `mister` of the fork WindyCityJess/turok-port (submodule `turok/`).
+(master, da8f3ae); the engine with the MiSTer work is in this repository as `turok/` (moved in from the fork WindyCityJess/turok-port on 2026-11-30; edit it here).
 
 Done (PC, cross compiler only; nothing has run on a MiSTer yet):
 - All 77 game files and 13 port files compile for ARMv7 hard-float (`tools/build_game_arm.sh`; the WSL
