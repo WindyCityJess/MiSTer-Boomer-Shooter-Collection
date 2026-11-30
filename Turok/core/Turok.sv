@@ -95,18 +95,9 @@ localparam CONF_STR = {
 	// hybrid/README.md "MIDI and the MT32-pi"), these lines after the game's
 	// music option, and MIDI_SYNTH 1 below; a core without leaves them out
 	// and sets it to 0.
-	// Music and SoundFont (host version 16): MIDI music or the FM chip's, and
-	// the synthesizer's SoundFont (Default: GeneralUser GS, 1..7 a player's
-	// own .sf2, docs/midi_synth.md). With Music on MIDI an MT32-pi plays it
-	// when one is connected and on, the core's synthesizer otherwise. The
-	// MT32-pi's lines are shown only while one is connected (menu mask bit 6).
-	"O[87],Music,MIDI,FM chip;",
-	"O[90:88],SoundFont,Default,1,2,3,4,5,6,7;",
-	"h6O[96],MT32-pi,On,Off;",
-	"h6O[97],MT32-pi Synth,SoundFont,MT-32;",
-	"h6O[99:98],MT32-pi ROM,MT-32 v1,MT-32 v2,CM-32L;",
-	"h6O[103:100],MT32-pi SoundFont,Pi's own,0,1,2,3,4,5,6,7;",
-	"h6T[104],Reset Hanging Notes;",
+	// Turok has no MIDI music (the Nintendo 64 game plays its own sequenced
+	// music through the port's audio library), so the Music, SoundFont and
+	// MT32-pi lines are left out and MIDI_SYNTH is 0 below.
 	// The game's reset, as in every other MiSTer core (host version 18; the
 	// USER button does the same): hybrid_host shows its picture at once and
 	// the library ends the game, which the launch script starts again. Bit 0
@@ -159,7 +150,7 @@ localparam [1:0] HUD_EDGES = 2'b11;
 // 9,500 ALMs, 316 M10K and 20 DSP blocks, on a 100MHz clock of its own). 0
 // leaves it out: the MIDI music goes to an MT32-pi, or the game plays its FM
 // music, as with a core of host version 15.
-localparam MIDI_SYNTH = 1;
+localparam MIDI_SYNTH = 0; // Turok: no MIDI music (see CONF_STR)
 
 // GAME: 1 in every core: the core's intro when it starts, which the game
 // waits for, and its picture fading out before the game's first frame. 0

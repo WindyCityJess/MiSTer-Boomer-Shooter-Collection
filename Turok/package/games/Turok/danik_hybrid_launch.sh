@@ -1,24 +1,29 @@
 #!/bin/bash
 #
-# Turok (Turok - Dinosaur Hunter) launcher. danik_hybrid_ports (Scripts/danik_hybrid_ports.sh)
-# runs it when the Turok core is loaded (also with a game's set name, from
-# its menu entry: MISTER_HYBRID_SET, which the game reads) and stops it, with
-# SIGTERM to the process group, when another core is loaded.
+# Turok: Dinosaur Hunter launcher: danik_hybrid_ports
+# (Scripts/danik_hybrid_ports.sh) runs it when the Turok core is loaded (this
+# folder is named after the core), and stops it, with SIGTERM to the process
+# group, when another core is loaded. The program is turok (turok-port, the
+# PC port of the Nintendo 64 engine source, with a software rasterizer for the
+# hybrid SDL). The same script with the names changed runs the game on the
+# jfSW core as the test set jfSW_TUROK (games/dnk/jfSW_TUROK of the
+# collection repository).
 #
 # Laid out after the per-core handlers of MiSTer Frontier by MiSTer Organize
 # (https://github.com/MiSTerOrganize/MiSTer_Frontier, GPL-3.0), with thanks
 # for the inspiration. Licensed under the GPL-3.0.
 
 CORE="Turok"
-GAMEDIR="/media/fat/games/dnk/$CORE"
-LOGDIR="/media/fat/logs/dnk/$CORE"
+SET="$CORE"
+GAMEDIR="/media/fat/games/dnk/$SET"
+LOGDIR="/media/fat/logs/dnk/$SET"
 LOG="$LOGDIR/turok.log"
 # The game's data, settings and saved games: games/dnk/Turok/ on a USB drive
 # if the player put the folder there (the first of usb0..usb7 that has it,
 # as Main_MiSTer looks for a core's games there before the SD card), else on
 # the SD card. The game runs in that folder. Its programs stay in GAMEDIR on
 # the SD card, where Downloader installs them: USB drives are mounted noexec.
-DATADIR=$(for d in /media/usb[0-7]/games/dnk/"$CORE" "$GAMEDIR"; do [ -d "$d" ] && { echo "$d"; break; }; done)
+DATADIR=$(for d in /media/usb[0-7]/games/dnk/"$SET" "$GAMEDIR"; do [ -d "$d" ] && { echo "$d"; break; }; done)
 
 cd "$DATADIR" || exit 1
 mkdir -p "$LOGDIR" config saves
@@ -49,13 +54,32 @@ savelog() {
 }
 
 # For the hybrid core drivers in the binary: which core to attach to and its
-# default button mapping ("jn" in core/Turok.sv)
+# default button mapping ("jn" in core/Turok.sv; the game reads it to find the
+# pad's A, B, X, Y, L, R, Select and Start among the core's buttons)
 export MISTER_HYBRID_CORE="$CORE"
+# the game to start: this core has one game
+export MISTER_HYBRID_SET="$SET"
+# the set's eduke32_env.sh (MISTER_HYBRID_* and TUROK_* switches) is read in the loop below, at every start
 export MISTER_HYBRID_JN="A,B,X,Y,L,R,Select,Start"
-# Everything the game writes stays in its folder
+# Everything the game writes stays in its folder (turok.cfg, saves, the crash log)
 export HOME="$DATADIR"
 export XDG_CONFIG_HOME="$DATADIR/config"
 export XDG_DATA_HOME="$DATADIR/config"
+
+# The game's data is the retail Nintendo 64 ROM (Turok: Dinosaur Hunter, USA,
+# version 1.2: baserom.us.v12.z64), in this folder. Without it the game would
+# look for the developers' cartdata.dat and give up: say so on the core's
+# picture instead (the hybrid ports' rule for missing files).
+ROM=$(ls "$DATADIR"/*.z64 "$DATADIR"/*.n64 "$DATADIR"/*.v64 2>/dev/null | head -n 1)
+if [ -z "$ROM" ]; then
+    echo "No ROM in $DATADIR" >> "$LOG"
+    "$GAMEDIR/mh_message" --error "Turok needs its Nintendo 64 ROM:\nbaserom.us.v12.z64 (USA, version 1.2)\nin games/dnk/Turok/" >> "$LOG" 2>&1
+    "$GAMEDIR/mh_message" --wait-reset >> "$LOG" 2>&1
+    echo "load_core /media/fat/menu.rbf" > /dev/MiSTer_cmd
+    exit 0
+fi
+export TUROK_ROM="$ROM"
+echo "ROM: $ROM" >> "$LOG"
 
 # Both CPUs: the game takes CPU0 (better DDR3 bandwidth, Main_MiSTer lives on
 # CPU1) and runs audio and the frame copy on CPU1. Everything else on the
@@ -74,23 +98,26 @@ RESET=
 trap '[ -n "$GAME" ] && kill "$GAME" 2>/dev/null && wait "$GAME"; savelog; exit 0' TERM INT
 while :; do
     export MISTER_HYBRID_RESET="$RESET"
+    # the set's switches, read at every start: a Reset or a reload from the
+    # menu starts the game again in here and picks up an edit
+    [ -f "$GAMEDIR/eduke32_env.sh" ] && . "$GAMEDIR/eduke32_env.sh"
     RESET=
     # GAME: its command line (where it finds data, settings and saved games:
     # DATADIR, the current folder; what came with the port, libraries the game
     # loads among them: GAMEDIR)
-    nice -n -20 taskset 0x03 "$GAMEDIR/Turok" >> "$RUNLOG" 2>&1 &
+    nice -n -20 taskset 0x03 "$GAMEDIR/turok" >> "$RUNLOG" 2>&1 &
     GAME=$!
     wait "$GAME"
     RC=$?
     GAME=
     savelog
-    grep -q "^$CORE" /tmp/CORENAME 2>/dev/null || break
+    grep -q "^$SET" /tmp/CORENAME 2>/dev/null || break
     if [ $RC -eq 44 ]; then
         RESET=1
         continue
     elif [ $RC -eq 43 ]; then
         sleep 1
-        grep -q "^$CORE" /tmp/CORENAME 2>/dev/null || break
+        grep -q "^$SET" /tmp/CORENAME 2>/dev/null || break
         continue
     elif [ $RC -eq 42 ]; then
         continue
