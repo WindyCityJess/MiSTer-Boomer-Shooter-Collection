@@ -95,7 +95,7 @@ resolution while running, 640-wide text fix, intro skip, wide mode.
 
 | Folder | Set | Game | State |
 |---|---|---|---|
-| `Corridor7AlienInvasion` | `ECWolf_CORR7` | Corridor 7: Alien Invasion (EC7Wolf) | playing. Rumble, OSD cheats, OSD Stick/Mouse Sensitivity ported, a squared response curve on the turn axis (aiming was "impossible"). Aiming change unverified. Upstream PR jeddhor/EC7Wolf#36. |
+| `Corridor7AlienInvasion` | `ECWolf_CORR7` | Corridor 7: Alien Invasion (EC7Wolf, source in `Corridor7AlienInvasion/ec7wolf`) | playing. Rumble, OSD cheats, OSD Stick/Mouse Sensitivity ported, a squared response curve on the turn axis (aiming was "impossible"). Aiming change unverified. Upstream PR jeddhor/EC7Wolf#36. |
 | `DUNE2` | `ECWolf_DUNE2` | Dune II (OpenDUNE) | running. Audio click fixed (8-bit silence into a 16-bit device), own resampler with ramps, direct RGB565 draw, OSD cheats (God = no damage to your house, Give = 5000 credits, Next Level = mission won). Unverified; stall instrumentation in the log. |
 | `Wolf3D` | `ECWolf` (Danik's set) | Wolfenstein 3D, Spear of Destiny | Danik's set; here: d-pad strafes and a Game Controller Setup menu (`patch_ecdpad.py`, `patch_ecpadmenu.py`) |
 
@@ -103,7 +103,7 @@ resolution while running, 640-wide text fix, intro skip, wide mode.
 
 | Folder | Core / set | Game | State |
 |---|---|---|---|
-| `OutrunCannonBall` | `ReNFS_OUTRUN` (the Need for Speed core) | OutRun (CannonBall) | running. Direct 320x240 render (two early crashes were the scaled software renderer), SE engine fixes ported, audio drift fixed (chips at 44400 Hz), Enhanced mode at 60 fps, OSD Turbo = frozen timer and Rally Tracks = Japanese tracks. Unverified in play. Hires mode is too slow for the ARM: keep it off. |
+| `OutrunCannonBall` | `ReNFS_OUTRUN` (the Need for Speed core) | OutRun (CannonBall, source in `OutrunCannonBall/cannonball`) | running. Direct 320x240 render (two early crashes were the scaled software renderer), SE engine fixes ported, audio drift fixed (chips at 44400 Hz), Enhanced mode at 60 fps, OSD Turbo = frozen timer and Rally Tracks = Japanese tracks. Unverified in play. Hires mode is too slow for the ARM: keep it off. |
 | `DarkForces` | `TheForceEngine` (Danik's set) | Dark Forces | only the engine binary is rebuilt here: L2 = quick thermal detonator (`patch_tfe_quickdet.py`). Unverified. |
 | `Doom` | `CrispyDoom` (Danik's set) | Doom, Doom II | d-pad strafes in Doom and Doom II only (`patch_doomdpad.py`); Heretic, Hexen, Strife keep Danik's binaries |
 | `Mars` | ao486 (not a hybrid core) | MARS (1996 DOS game, no source) | a FAT16 hard-disk image builder for the ao486 core (`build_mars_vhd.py`, `fat16img.py`) and the menu entry |
