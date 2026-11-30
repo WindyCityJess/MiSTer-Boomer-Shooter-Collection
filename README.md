@@ -106,7 +106,6 @@ resolution while running, 640-wide text fix, intro skip, wide mode.
 | `Outrun` | `ReNFS_OUTRUN` (the Need for Speed core) | OutRun (CannonBall, source in `Outrun/cannonball`) | running. Direct 320x240 render (two early crashes were the scaled software renderer), SE engine fixes ported, audio drift fixed (chips at 44400 Hz), Enhanced mode at 60 fps, OSD Turbo = frozen timer and Rally Tracks = Japanese tracks. Unverified in play. Hires mode is too slow for the ARM: keep it off. |
 | `DarkForces` | `TheForceEngine` (Danik's set) | Dark Forces | only the engine binary is rebuilt here: L2 = quick thermal detonator (`patch_tfe_quickdet.py`). Unverified. |
 | `Doom` | `CrispyDoom` (Danik's set) | Doom, Doom II | d-pad strafes in Doom and Doom II only (`patch_doomdpad.py`); Heretic, Hexen, Strife keep Danik's binaries |
-| `Mars` | ao486 (not a hybrid core) | MARS (1996 DOS game, no source) | a FAT16 hard-disk image builder for the ao486 core (`build_mars_vhd.py`, `fat16img.py`) and the menu entry |
 
 ### New cores in the making
 
@@ -142,8 +141,7 @@ in the repository (data only).
 | `catalogue.txt` | a copy of the launcher's catalogue (the ports Danik's database knows) |
 | `danik_hybrid_ports.sh`, `danik_hybrid_cores.sh` | copies of Danik's launcher daemon (version 3 and the current one), for reading |
 | `danik_hybrid_launch.sh`, `fury.cfg`, `settings.cfg`, `autoexec.cfg` | the Ion Fury set's launcher and configs, as they were on the card |
-| `dnk_osd_autosave.py` | the OSD autosave daemon (also in `SS1/`) |
-| `SS1/` | what runs on the MiSTer itself: `apply_defaults_v2.py`0 sets from the menu entries writes the wanted defaults into every set's `.CFG`; `dnk_osd_autosave.py` saves OSD changes as they are made |
+| `MiSTer_Tools/tools/ss1_osd/` | what runs on the MiSTer itself: `apply_defaults_v2.py`0 sets from the menu entries writes the wanted defaults into every set's `.CFG`; `dnk_osd_autosave.py` saves OSD changes as they are made |
 | `pull-request/` | the per-upstream patches, `PR_NOTES.md` (what went where, PR text, status), regeneration scripts |
 | `perf-reports/` | the measured runs' logs and screenshots behind `PERF.md` |
 
