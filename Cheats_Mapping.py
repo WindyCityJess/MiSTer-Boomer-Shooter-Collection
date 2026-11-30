@@ -159,7 +159,7 @@ G.append('SETS ADDED HERE ON THE RENFS CORE (its nine entries are Need for Speed
 G += [
  ('OutRun (CannonBall)', 'ReNFS (ReNFS_OUTRUN)', 'Turbo -> the race timer frozen (infinite time; not in Time Trial, frozen anyway). Rally Tracks -> the Japanese tracks from the next game (the Japanese ROMs load the first time). '
   'The other seven entries (Need for Speed\'s) do nothing. Jess picked the pairing (option A, 2026-11-25).',
-  'wired today (2026-11-25), unverified', 'OutrunCannonBall/build-tools/patch_cannonball_mister.py -> main.cpp mister_osd_cheats'),
+  'wired today (2026-11-25), unverified', 'Outrun/build-tools/patch_cannonball_mister.py -> main.cpp mister_osd_cheats'),
 ]
 def mark(ws, row, r):
     st = r[3]
