@@ -27,7 +27,7 @@
 #include <pthread.h>
 #include <time.h>
 
-#if defined(GFX_USE_SDL2)
+#if defined(GFX_USE_SDL2) || defined(GFX_USE_MISTER)
 #include <SDL.h>
 #endif
 
@@ -72,7 +72,7 @@ static int        s_enabled = 1;
 static const s16 *s_nextBuf  = NULL;
 static u32        s_nextSize  = 0;
 
-#if defined(GFX_USE_SDL2)
+#if defined(GFX_USE_SDL2) || defined(GFX_USE_MISTER)
 static SDL_AudioDeviceID s_dev = 0;
 #endif
 
@@ -116,7 +116,7 @@ s32 audioInit(void)
         return s_wav ? 0 : -1;
     }
 
-#if defined(GFX_USE_SDL2)
+#if defined(GFX_USE_SDL2) || defined(GFX_USE_MISTER)
     {
         SDL_AudioSpec want, have;
         if (SDL_WasInit(SDL_INIT_AUDIO) == 0 && SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
@@ -139,7 +139,7 @@ s32 audioInit(void)
 
 s32 audioGetBytesBuffered(void)
 {
-#if defined(GFX_USE_SDL2)
+#if defined(GFX_USE_SDL2) || defined(GFX_USE_MISTER)
     if (s_dev) return (s32)SDL_GetQueuedAudioSize(s_dev);
 #endif
     /* Sink-agnostic synthetic back-pressure (the WAV dump AND the NOAUDIO/null sink — neither has a
@@ -172,7 +172,7 @@ void audioEndFrame(void)
      * here would DROP every frame produced right at the LIMIT boundary — and with the real-time
      * pacer holding the buffer at ~LIMIT, that's nearly all of them, starving the WAV/device. */
     if (s_nextBuf && s_nextSize && s_enabled) {
-#if defined(GFX_USE_SDL2)
+#if defined(GFX_USE_SDL2) || defined(GFX_USE_MISTER)
         if (s_dev) SDL_QueueAudio(s_dev, s_nextBuf, s_nextSize);
         else
 #endif
@@ -183,7 +183,7 @@ void audioEndFrame(void)
 
 void audioClose(void)
 {
-#if defined(GFX_USE_SDL2)
+#if defined(GFX_USE_SDL2) || defined(GFX_USE_MISTER)
     if (s_dev) { SDL_CloseAudioDevice(s_dev); s_dev = 0; }
 #endif
     if (s_wav) {

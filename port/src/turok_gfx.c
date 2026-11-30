@@ -22,6 +22,12 @@
 #define TUROK_WM         gfx_3ds
 #define TUROK_RAPI       gfx_citro3d_api
 #define TUROK_SAVEPNG(p) (-1)            /* no headless PNG capture on hardware */
+#elif defined(GFX_USE_MISTER)
+#include "gfx_mister.h"      /* MiSTer hybrid core: the hybrid SDL2 window surface + its joystick */
+#include "gfx_soft.h"        /* the software rasterizer (no GPU on the MiSTer) */
+#define TUROK_WM         gfx_mister
+#define TUROK_RAPI       gfx_soft_api
+#define TUROK_SAVEPNG(p) gfx_soft_save_ppm(p)
 #elif defined(GFX_USE_EGL)
 #include "gfx_egl.h"         /* surfaceless EGL (hardware GL, headless) — WIP: hangs at init */
 #define TUROK_WM         gfx_egl_wm
