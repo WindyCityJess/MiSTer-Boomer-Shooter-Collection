@@ -1,0 +1,13 @@
+# The games of this core, a line each: <id>|<title> (hybrid/README.md,
+# "Several games in one core"). Each is a menu entry, _Other/dnk-<title>.mgl;
+# with several, its set name is EDuke32_<id> (short: 31 characters at most in
+# all). The zip has these lines as games/dnk/EDuke32/games.txt, from which the
+# database makes the launcher's catalogue (hybrid/launcher/distribution.py).
+# The shareware has no entry: Duke Nukem 3D's starts it when the full game is
+# not there.
+DN3D|Duke Nukem 3D
+DC|DN3D: Duke It Out in D.C.
+VACA|DN3D: Life's a Beach
+NW|DN3D: Nuclear Winter
+DZ2|DN3D: Duke!ZONE II
+PP|DN3D: Penthouse Paradise
