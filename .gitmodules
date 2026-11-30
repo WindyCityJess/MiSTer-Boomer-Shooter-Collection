@@ -1,0 +1,4 @@
+[submodule "Turok/hybrid"]
+	path = Turok/hybrid
+	url = https://github.com/ItsDanik/Hybrid_MiSTer.git
+	branch = main

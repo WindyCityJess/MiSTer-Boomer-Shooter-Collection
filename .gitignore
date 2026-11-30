@@ -28,6 +28,8 @@
 !pull-request/**
 !perf-reports/**
 !SS1/**
+# Turok: the whole scaffold of the Turok hybrid core (Turok/README.md), the bundle it came as stays out
+!Turok/**
 
 # the sets' own small files: launchers, switches, configs (no game data)
 !**/games/dnk/*/danik_hybrid_launch.sh
@@ -66,6 +68,7 @@
 **/__pycache__/
 **/*.pyc
 Jess Notes.txt
+Turok/*.bundle
 
 # binaries and archives that landed in build folders
 **/build-tools/eduke32.lto
