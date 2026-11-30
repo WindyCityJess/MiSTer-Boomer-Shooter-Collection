@@ -8,7 +8,7 @@
 #        [-Seconds 45] [-Tag awol_rt0] [-Shots 4]
 param([Parameter(Mandatory)][string]$Set, [string]$Env = '', [string]$Binary = '', [int]$Seconds = 45, [string]$Tag = '', [int]$Shots = 4)
 $ErrorActionPreference = 'Stop'
-$out = 'C:\Users\Jess\Desktop\EDUKE32\perf-reports\runs'; New-Item -ItemType Directory -Force $out | Out-Null
+$out = 'C:\Users\Jess\Desktop\EDUKE32\MiSTer_Tools\tools\perf\perf-reports\runs'; New-Item -ItemType Directory -Force $out | Out-Null
 $env:SSH_ASKPASS = "$env:USERPROFILE\.ssh\ss1_askpass.cmd"; $env:SSH_ASKPASS_REQUIRE = 'force'; $env:DISPLAY = 'x'
 $ssh = 'C:\Windows\System32\OpenSSH\ssh.exe'; $scp = 'C:\Windows\System32\OpenSSH\scp.exe'; $h = 'root@192.168.1.111'
 $games = @{
