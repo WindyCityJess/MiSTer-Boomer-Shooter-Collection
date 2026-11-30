@@ -133,8 +133,8 @@ pull request.
 | https://github.com/WindyCityJess/jfSW_MiSTer | https://github.com/ItsDanik/jfSW_MiSTer | mister-pads | https://github.com/ItsDanik/jfSW_MiSTer/pull/1 |
 | https://github.com/WindyCityJess/jfbuild | https://github.com/ItsDanik/jfbuild | mister-pads | https://github.com/ItsDanik/jfbuild/pull/1 |
 | https://github.com/WindyCityJess/jfwhaven | https://github.com/jonof/jfwhaven | mister-pads | https://github.com/jonof/jfwhaven/pull/2 |
-| https://github.com/WindyCityJess/jftekwar | https://github.com/jonof/jftekwar | mister-pads | https://github.com/jonof/jftekwar/pull/7 |
-| https://github.com/WindyCityJess/jfwhaven2, https://github.com/WindyCityJess/jfcorr8 (own repositories) | https://github.com/jonof/jfwhaven layout, ItsDanik/jfSW_MiSTer | main | none (new trees) |
+| https://github.com/WindyCityJess/jftekwar (the source also in this repository as `TEKWAR\jftekwar`, moved in 2026-11-30 with its history) | https://github.com/jonof/jftekwar | mister-pads | https://github.com/jonof/jftekwar/pull/7 |
+| https://github.com/WindyCityJess/jfwhaven2, https://github.com/WindyCityJess/jfcorr8 (own repositories; jfcorr8 also in this repository as `Corridor8GalacticWars\jfcorr8`, moved in 2026-11-30 with its history) | https://github.com/jonof/jfwhaven layout, ItsDanik/jfSW_MiSTer | main | none (new trees) |
 
 ## Source ports built as hybrid-core programs (2026-11-24/25)
 
