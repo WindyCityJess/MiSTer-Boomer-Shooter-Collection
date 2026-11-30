@@ -7,3 +7,9 @@
 [submodule "ShadowWarrior/jfSW_MiSTer/jfsw"]
 	path = ShadowWarrior/jfSW_MiSTer/jfsw
 	url = https://github.com/ItsDanik/jfsw.git
+[submodule "Witchaven/jfwhaven/jfbuild"]
+	path = Witchaven/jfwhaven/jfbuild
+	url = https://github.com/jonof/jfbuild.git
+[submodule "Witchaven/jfwhaven/jfaudiolib"]
+	path = Witchaven/jfwhaven/jfaudiolib
+	url = https://github.com/jonof/jfaudiolib.git
