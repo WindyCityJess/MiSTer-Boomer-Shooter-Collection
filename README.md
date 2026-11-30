@@ -138,7 +138,7 @@ in the repository (data only).
 | `Defaults.txt` | the wanted OSD and in-game defaults for every set |
 | `catalogue.txt` | a copy of the launcher's catalogue (the ports Danik's database knows) |
 | `MiSTer_Tools/tools/hybrid_launcher/danik_hybrid_ports.sh`, `danik_hybrid_cores.sh` | copies of Danik's launcher daemon (version 3 and the current one), for reading |
-| `MiSTer_Tools/tools/hybrid_launcher/danik_hybrid_launch.sh`; `IonFury/fury.cfg`, `settings.cfg` | the Ion Fury set's launcher and game config (there) and `settings.cfg` (here), as they were on the card |
+| `MiSTer_Tools/tools/hybrid_launcher/danik_hybrid_launch.sh`; `IonFury/fury.cfg`, `EDuke32/settings.cfg` | the Ion Fury set's launcher, game config and EDuke32 settings, as they were on the card |
 | `MiSTer_Tools/tools/ss1_osd/` | what runs on the MiSTer itself: `apply_defaults_v2.py` writes the wanted defaults into every set's `.CFG`; `dnk_osd_autosave.py` saves OSD changes as they are made |
 | `pull-request/` | the per-upstream patches, `PR_NOTES.md` (what went where, PR text, status), regeneration scripts |
 | `MiSTer_Tools/tools/perf/perf-reports/` | the measured runs' logs and screenshots behind `PERF.md` |
