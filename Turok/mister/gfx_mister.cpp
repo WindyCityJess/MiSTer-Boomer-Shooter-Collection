@@ -389,7 +389,17 @@ static void turok_mister_update_input(void) {
     inputSetState(btn, (signed char)sx, (signed char)sy);
 }
 
+/* where a frame's time goes (TUROK_SOFT_STATS): game + display-list build (from the previous present to
+ * handle_events), the Fast3D interpreter and the rasterizer (handle_events to the present), the present */
+static uint64_t ft_events = 0, ft_present_end = 0;
+static double ft_logic = 0, ft_gfx = 0, ft_present = 0;
+
 static void gfx_mister_handle_events(void) {
+    {
+        const uint64_t now = SDL_GetPerformanceCounter();
+        if (ft_present_end) ft_logic += (double)(now - ft_present_end) / (double)qpc_freq;
+        ft_events = now;
+    }
     SDL_Event event;
 
     if (!s_bind_resolved || g_cfg_bind_dirty) { g_cfg_bind_dirty = 0; resolve_all_binds(); }
@@ -493,6 +503,8 @@ static inline void sync_framerate_with_timer(void) {
 }
 
 static void gfx_mister_swap_buffers_begin(void) {
+    const uint64_t t_begin = SDL_GetPerformanceCounter();
+    if (ft_events) ft_gfx += (double)(t_begin - ft_events) / (double)qpc_freq;
     if (target_fps) sync_framerate_with_timer();
     SDL_Surface *s = SDL_GetWindowSurface(wnd);   /* SDL_MISTER_DIRECT: another buffer after every update */
     if (s && s->pixels) {
@@ -507,10 +519,18 @@ static void gfx_mister_swap_buffers_begin(void) {
         SDL_UpdateWindowSurface(wnd);
     }
     frames_presented++;
+    {
+        const uint64_t t_end = SDL_GetPerformanceCounter();
+        ft_present += (double)(t_end - t_begin) / (double)qpc_freq;
+        ft_present_end = t_end;
+    }
     if (soft_stats && (frames_presented % 300) == 0) {
         unsigned tris, pixels, uploads;
         gfx_soft_stats(&tris, &pixels, &uploads);
-        fprintf(stderr, "[soft] frame %ld: %u triangles, %u pixels walked, %u shaded, %u texture uploads\n", frames_presented, tris, gfx_soft_stat_span(), pixels, uploads);
+        fprintf(stderr, "[soft] frame %ld: %u triangles (%u fast), %u pixels walked, %u shaded, %u texture uploads; per frame: game %.1f ms, gfx %.1f ms, present %.1f ms\n",
+                frames_presented, tris, gfx_soft_stat_fast(), gfx_soft_stat_span(), pixels, uploads,
+                ft_logic * 1000.0 / 300.0, ft_gfx * 1000.0 / 300.0, ft_present * 1000.0 / 300.0);
+        ft_logic = ft_gfx = ft_present = 0;
     }
 }
 
