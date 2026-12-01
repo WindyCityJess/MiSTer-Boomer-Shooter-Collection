@@ -24,7 +24,8 @@ int gfx_soft_save_ppm(const char *path);
 /* Statistics of the last frame for the log (TUROK_SOFT_STATS=1 prints them every 300 frames). */
 void gfx_soft_stats(unsigned *tris, unsigned *pixels, unsigned *tex_uploads);
 unsigned gfx_soft_stat_span(void);
-unsigned gfx_soft_stat_fast(void);   /* triangles that took the fast path last frame */   /* pixels walked in the spans (shaded or not) last frame */
+unsigned gfx_soft_stat_fast(void);
+void gfx_soft_stat_paths(unsigned px[3], unsigned us[3]);   /* last frame, both threads: pixels and microseconds of the direct (NEON), fast-with-shade() and generic paths */   /* triangles that took the fast path last frame */   /* pixels walked in the spans (shaded or not) last frame */
 
 #ifdef __cplusplus
 }

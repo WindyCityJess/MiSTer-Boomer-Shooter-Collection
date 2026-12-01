@@ -25,6 +25,7 @@
  *
  * MiSTer port, 2026-11-29 (WindyCityJess, written with AI assistance). GPL-2.0-or-later like the rest of port/fast3d. */
 #include <cstdint>
+#include <climits>
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
@@ -35,7 +36,12 @@
 #include <utility>
 #include <algorithm>
 #include <pthread.h>
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+#include <arm_neon.h>
+#define SOFT_NEON 1
+#endif
 #include <sched.h>
+#include <time.h>
 
 #include <PR/gbi.h>
 #include "gfx_rendering_api.h"
@@ -87,7 +93,9 @@ int active_tile = 0;
 /* the frame */
 int fb_w = 320, fb_h = 240;
 std::vector<uint32_t> color_buf;
-std::vector<float> depth_buf;
+std::vector<int32_t> depth_buf;   /* 2.30 fixed point: 1.0 = DEPTH_ONE (the depths are 0..1) */
+enum { DEPTH_ONE = 1 << 30 };
+inline int32_t depth_fixed(float d) { return (int32_t)(d * 1073741824.f); }
 
 /* the drawing state. The API sets the main thread's copy; a recorded draw call carries a snapshot,
  * and the thread that rasterizes it loads the snapshot into its own copy first. */
@@ -114,7 +122,17 @@ thread_local int debug_pixels = 0;   /* TUROK_SOFT_DEBUGPIX=n: the first n shade
  * is invisible and it cost the title screen 4 frames a second. Off unless TUROK_SOFT_BLUR=1. */
 bool blur_enabled = false;
 bool fast_disabled = false;   /* TUROK_SOFT_FAST=0: the generic path for every triangle (to compare) */
+bool neon_enabled = true;     /* TUROK_SOFT_NEON=0: the scalar fast path on ARM too (to compare) */
 thread_local unsigned stat_tris = 0, stat_pixels = 0, stat_span = 0, stat_fast_tris = 0;
+/* per path (0 direct/NEON, 1 fast with shade(), 2 generic): pixels shaded and microseconds, this thread, this frame */
+thread_local unsigned stat_px[3] = { 0, 0, 0 }, stat_us[3] = { 0, 0, 0 };
+unsigned last_px[3] = { 0, 0, 0 }, last_us[3] = { 0, 0, 0 };
+inline uint64_t now_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u; }
+struct PathTimer {
+    int path; unsigned px0; uint64_t t0;
+    PathTimer(int p) : path(p), px0(stat_pixels), t0(now_us()) {}
+    ~PathTimer() { stat_px[path] += stat_pixels - px0; stat_us[path] += (unsigned)(now_us() - t0); }
+};
 unsigned stat_uploads = 0;
 unsigned last_tris = 0, last_pixels = 0, last_uploads = 0, last_span = 0, last_fast_tris = 0;
 
@@ -148,7 +166,7 @@ inline int iceil(float x) {
 }
 
 /* i modulo period (period >= 1) without an integer division: a float reciprocal and a correction */
-inline int fmod_period(int i, int period, float inv_period) {
+inline __attribute__((always_inline)) int fmod_period(int i, int period, float inv_period) {
     int m = i - (int)((float)i * inv_period) * period;
     if (m < 0) m += period; else if (m >= period) m -= period;
     return m;
@@ -157,7 +175,7 @@ inline int fmod_period(int i, int period, float inv_period) {
 /* ------------------------------------------------------------------ textures */
 
 /* the texel index of coordinate i and of its neighbour i + 1 along one axis, in the wrap mode */
-inline void axis_indices(int i, int n, int mask, uint32_t cm, float inv_period, int &i0, int &i1) {
+inline __attribute__((always_inline)) void axis_indices(int i, int n, int mask, uint32_t cm, float inv_period, int &i0, int &i1) {
     switch (cm) {
         case G_TX_NOMIRROR | G_TX_WRAP: {           /* GL_REPEAT */
             const int m = mask >= 0 ? (i & mask) : fmod_period(i, n, inv_period);
@@ -500,7 +518,7 @@ inline void project(const Vtx &v, int nattr, ScreenVtx &s) {
     for (int i = 0; i < nattr; i++) s.a[i] = v.a[i] * iw;
 }
 
-inline bool depth_pass(float d, float zb) {
+inline bool depth_pass(int32_t d, int32_t zb) {
     switch (st_depth_func) {
         case 0: return d < zb;
         case 1: return d <= zb;
@@ -608,7 +626,7 @@ inline void fast_eval(const FastArgs &fa, float xe, float iw_y, float uw_y, floa
 }
 
 static void fast_span(const ShaderProgram &p, const CombPlan &pl, const FastArgs &fa, Frag &f,
-                      int py, int x0, int x1, uint32_t *crow, float *zrow) {
+                      int py, int x0, int x1, uint32_t *crow, int32_t *zrow) {
     const float yc = (float)py + 0.5f;
     const float A0 = fa.A[0], A1 = fa.A[1], A2 = fa.A[2];
     const float xc = (float)x0 + 0.5f;
@@ -651,8 +669,8 @@ static void fast_span(const ShaderProgram &p, const CombPlan &pl, const FastArgs
             }
             if (e0 < 0.f || e1 < 0.f || e2 < 0.f) continue;
             if (fa.depth_test) {
-                const float zb = zrow[px];
-                if (func == 0 ? !(d < zb) : (func == 1 ? !(d <= zb) : false)) continue;
+                const int32_t zb = zrow[px], di = depth_fixed(d);
+                if (func == 0 ? !(di < zb) : (func == 1 ? !(di <= zb) : false)) continue;
             }
             if (fa.has_tex) {
                 int fu = q.u, fv = q.v;
@@ -702,12 +720,250 @@ static void fast_span(const ShaderProgram &p, const CombPlan &pl, const FastArgs
                 else { const int ia = 255 - a; r = div255(r * a + dr * ia); g = div255(g * a + dg * ia); b = div255(b * a + db * ia); }
             }
             crow[px] = pack_rgba(r, g, b, 255);
-            if (fa.depth_test && fa.depth_update) zrow[px] = d;
+            if (fa.depth_test && fa.depth_update) zrow[px] = depth_fixed(d);
             stat_pixels++;
         }
         xe = xn; q = qn;
     }
 }
+
+#ifdef SOFT_NEON
+/* ---- the span with NEON: the direct combiner kinds, the colours as 8-bit lanes r g b a ----
+ * Still one pixel at a time (the texture fetch is a gather, the tests are branches), but the colour
+ * arithmetic is on vectors, the interpolants step as vectors, and in the common case nothing crosses from
+ * a NEON register back to an ARM one: that crossing stalls a Cortex-A9 for some 20 cycles. */
+
+inline __attribute__((always_inline)) uint8x8_t neon_div255(uint16x8_t x) {   /* round(x / 255) on 16-bit lanes, as div255() */
+    x = vaddq_u16(x, vdupq_n_u16(128));
+    x = vaddq_u16(x, vshrq_n_u16(x, 8));
+    return vshrn_n_u16(x, 8);
+}
+inline __attribute__((always_inline)) uint8x8_t neon_mul255(uint8x8_t a, uint8x8_t b) { return neon_div255(vmull_u8(a, b)); }
+
+/* a + (b - a) * t / 255 per lane (t per lane too, 0..255) */
+inline __attribute__((always_inline)) uint8x8_t neon_lerp255(uint8x8_t a, uint8x8_t b, int16x4_t t) {
+    const int16x4_t a16 = vreinterpret_s16_u16(vget_low_u16(vmovl_u8(a)));
+    const int16x4_t b16 = vreinterpret_s16_u16(vget_low_u16(vmovl_u8(b)));
+    int32x4_t p = vmull_s16(vsub_s16(b16, a16), t);
+    p = vaddq_s32(p, vdupq_n_s32(128));
+    p = vaddq_s32(p, vshrq_n_s32(p, 8));
+    p = vshrq_n_s32(p, 8);
+    const uint16x4_t r16 = vqmovun_s32(vaddw_s16(p, a16));
+    return vqmovn_u16(vcombine_u16(r16, r16));
+}
+
+/* the low four lanes as 16-bit, for a lerp weight per lane */
+inline __attribute__((always_inline)) int16x4_t neon_lanes16(uint8x8_t v) { return vreinterpret_s16_u16(vget_low_u16(vmovl_u8(v))); }
+
+/* a 16.16 x255 interpolant vector to 8-bit lanes, clamped */
+inline __attribute__((always_inline)) uint8x8_t neon_to_u8(int32x4_t v) {
+    const uint16x4_t h = vqmovun_s32(vshrq_n_s32(v, 16));
+    return vqmovn_u16(vcombine_u16(h, h));
+}
+
+/* the texel at 16.16 texel coordinates, filtered as the sampler says, in lanes 0..3 (sample_packed's twin:
+ * the bilinear result is the same to the bit, the three-point one within 1) */
+inline __attribute__((always_inline)) uint8x8_t neon_sample(const Texture &t, int fu, int fv, int filter) {
+    if (!t.linear || filter == FILTER_NONE) {
+        int x0, x1, y0, y1;
+        axis_indices(fu >> 16, t.w, t.wmask, t.cms, t.inv_pw, x0, x1);
+        axis_indices(fv >> 16, t.h, t.hmask, t.cmt, t.inv_ph, y0, y1);
+        return vreinterpret_u8_u32(vld1_dup_u32(&t.pix[(size_t)y0 * t.w + x0]));
+    }
+    fu -= 32768; fv -= 32768;
+    int x0, x1, y0, y1;
+    axis_indices(fu >> 16, t.w, t.wmask, t.cms, t.inv_pw, x0, x1);
+    axis_indices(fv >> 16, t.h, t.hmask, t.cmt, t.inv_ph, y0, y1);
+    const uint32_t *r0 = &t.pix[(size_t)y0 * t.w], *r1 = &t.pix[(size_t)y1 * t.w];
+    if (filter == FILTER_THREE_POINT) {
+        int ox = fu & 0xFFFF, oy = fv & 0xFFFF;
+        const uint32_t *c0, *c1, *c2;
+        if (ox + oy >= 65536) { ox = 65536 - ox; oy = 65536 - oy; c0 = &r1[x1]; c1 = &r1[x0]; c2 = &r0[x1]; }
+        else { c0 = &r0[x0]; c1 = &r0[x1]; c2 = &r1[x0]; }
+        /* c0 + (c1 - c0) tx + (c2 - c0) ty, the weights with 8 bits: vqdmulh by w << 7 is (d * w) >> 8 */
+        const uint32x2_t c12 = vld1_lane_u32(c2, vld1_dup_u32(c1), 1);
+        const int16x8_t v12 = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(c12)));
+        const int16x8_t v0 = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vld1_dup_u32(c0))));
+        const int16x8_t wt = vcombine_s16(vdup_n_s16((int16_t)((ox >> 8) << 7)), vdup_n_s16((int16_t)((oy >> 8) << 7)));
+        const int16x8_t pr = vqdmulhq_s16(vsubq_s16(v12, v0), wt);
+        const int16x4_t res = vadd_s16(vget_low_s16(v0), vadd_s16(vget_low_s16(pr), vget_high_s16(pr)));
+        return vqmovun_s16(vcombine_s16(res, res));
+    }
+    /* bilinear: lanes 0..3 row y0, 4..7 row y1; across first, then down */
+    const uint32x2_t a = vld1_lane_u32(&r1[x0], vld1_dup_u32(&r0[x0]), 1);
+    const uint32x2_t b = vld1_lane_u32(&r1[x1], vld1_dup_u32(&r0[x1]), 1);
+    const int16x8_t va = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(a)));
+    const int16x8_t vb = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(b)));
+    const int16x8_t h = vaddq_s16(va, vqdmulhq_s16(vsubq_s16(vb, va), vdupq_n_s16((int16_t)(((fu >> 8) & 255) << 7))));
+    const int16x4_t top = vget_low_s16(h), bot = vget_high_s16(h);
+    const int16x4_t res = vadd_s16(top, vqdmulh_s16(vsub_s16(bot, top), vdup_n_s16((int16_t)(((fv >> 8) & 255) << 7))));
+    return vqmovun_s16(vcombine_s16(res, res));
+}
+
+static const float RECIPF[9] = { 0.f, 1.f, 0.5f, 1.f / 3.f, 0.25f, 0.2f, 1.f / 6.f, 1.f / 7.f, 0.125f };
+
+/* The per-pixel work keeps to ARM integer registers and NEON vectors. A Cortex-A9 stalls for some 20 cycles
+ * on a float compare (vmrs waits for the whole NEON/VFP queue) and on every value moved from a NEON or VFP
+ * register to an ARM one; the first version of this span had four compares and two moves per pixel. Now the
+ * edges are 9.23 integers, the depth 2.30 (the depth buffer too), and the interpolants are evaluated in NEON
+ * lanes and converted there, every eight pixels.
+ *   The function is one instance per combiner kind, texture and fog (template), and never inlined: inlined
+ * into raster_triangle it shared that function's hundreds of live values, and every per-pixel decision was a
+ * load from the stack (170 ns a pixel for the loop alone, measured with the shading cut out). */
+typedef void (*SpanFn)(const ShaderProgram &, const CombPlan &, const FastArgs &, int, int, int, uint32_t *, int32_t *);
+
+template <int CK, int AK, bool TEX, bool FOG>
+__attribute__((noinline)) static void fast_span_neon_t(const ShaderProgram &p, const CombPlan &pl, const FastArgs &fa,
+                                                       int py, int x0, int x1, uint32_t *crow, int32_t *zrow) {
+    (void)pl;
+    const float yc = (float)py + 0.5f;
+    const float xc = (float)x0 + 0.5f;
+    /* the edges as 9.23 (0..1 inside the triangle; a sliver can be some hundred at a pixel next to it) */
+    const float ES = 8388608.f;
+    int e0 = (int)(clampf(fa.A[0] * xc + fa.B[0] * yc + fa.C[0], -255.f, 255.f) * ES);
+    int e1 = (int)(clampf(fa.A[1] * xc + fa.B[1] * yc + fa.C[1], -255.f, 255.f) * ES);
+    int e2 = (int)(clampf(fa.A[2] * xc + fa.B[2] * yc + fa.C[2], -255.f, 255.f) * ES);
+    const int dA0 = (int)(clampf(fa.A[0], -255.f, 255.f) * ES), dA1 = (int)(clampf(fa.A[1], -255.f, 255.f) * ES), dA2 = (int)(clampf(fa.A[2], -255.f, 255.f) * ES);
+    int32_t d = depth_fixed(clampf(fa.pd.A * xc + fa.pd.B * yc + fa.pd.C + fa.zoff, -1.9f, 1.9f));
+    const int32_t dd = depth_fixed(clampf(fa.pd.A, -1.9f, 1.9f));
+    /* the row's constant terms of the quantities / w */
+    const float iw_y = fa.piw.B * yc + fa.piw.C, uw_y = fa.pu.B * yc + fa.pu.C, vw_y = fa.pv.B * yc + fa.pv.C;
+    /* the inputs and the fog as lanes r g b a: value = (A x + Y) * cw; an input without an alpha attribute
+     * has a zero plane there and gets 1 from Y */
+    float32x4_t inA[2], inY[2], fogA = vdupq_n_f32(0.f), fogY = vdupq_n_f32(0.f);
+    for (int m = 0; m < 2; m++) {
+        float a[4] = { 0, 0, 0, 0 }, y[4] = { 0, 0, 0, fa.in_alpha ? 0.f : 1.f };
+        if (m < fa.ninputs)
+            for (int k = 0; k < 4; k++) { a[k] = fa.pin[m][k].A; if (k < 3 || fa.in_alpha) y[k] = fa.pin[m][k].B * yc + fa.pin[m][k].C; }
+        inA[m] = vld1q_f32(a); inY[m] = vld1q_f32(y);
+    }
+    if (FOG) {
+        float a[4], y[4];
+        for (int k = 0; k < 4; k++) { a[k] = fa.pfog[k].A; y[k] = fa.pfog[k].B * yc + fa.pfog[k].C; }
+        fogA = vld1q_f32(a); fogY = vld1q_f32(y);
+    }
+    const int func = st_depth_func;
+    const bool depth_test = fa.depth_test, depth_update = fa.depth_update, blend = fa.blend, modulate = fa.modulate;
+    const bool edge = p.cc.opt_alpha && p.cc.opt_texture_edge, thr = p.cc.opt_alpha && p.cc.opt_alpha_threshold;
+    const bool invisible = p.cc.opt_alpha && p.cc.opt_invisible;
+    const int umin = fa.umax >= 0 ? fa.umin : INT32_MIN, umax = fa.umax >= 0 ? fa.umax : INT32_MAX;
+    const int vmin = fa.vmax >= 0 ? fa.vmin : INT32_MIN, vmax = fa.vmax >= 0 ? fa.vmax : INT32_MAX;
+    const bool alpha_test = edge || thr;
+    const int filter = filter_mode;
+    const Texture *tex = fa.tex;
+    unsigned npx = 0;
+    const float su = fa.su, sv = fa.sv, puA = fa.pu.A, pvA = fa.pv.A, piwA = fa.piw.A;
+    const uint8x8_t v255 = vdup_n_u8(255);
+    const uint8x8_t lane3 = vreinterpret_u8_u32(vdup_n_u32(0xFF000000u));   /* the alpha lane of a pixel */
+    const float32x4_t half = vdupq_n_f32(0.5f);
+    uint8x8_t t8 = v255;
+
+    /* the quantities at the block's start, as floats x 255 x 65536 (the conversion is per block) */
+    float xe = xc;
+    float w = 1.f / (piwA * xe + iw_y);
+    float cw = w * (255.f * 65536.f);
+    float32x4_t f0 = vmulq_n_f32(vmlaq_n_f32(inY[0], inA[0], xe), cw);
+    float32x4_t f1 = vmulq_n_f32(vmlaq_n_f32(inY[1], inA[1], xe), cw);
+    float32x4_t ff = vmulq_n_f32(vmlaq_n_f32(fogY, fogA, xe), cw);
+    int u = 0, v = 0;
+    if (TEX) { u = ifloor((puA * xe + uw_y) * w * su); v = ifloor((pvA * xe + vw_y) * w * sv); }
+    int px = x0;
+    while (px < x1) {
+        const int n = x1 - px < 8 ? x1 - px : 8;
+        const float xn = xe + (float)n;
+        w = 1.f / (piwA * xn + iw_y);
+        cw = w * (255.f * 65536.f);
+        const float32x4_t g0 = vmulq_n_f32(vmlaq_n_f32(inY[0], inA[0], xn), cw);
+        const float32x4_t g1 = vmulq_n_f32(vmlaq_n_f32(inY[1], inA[1], xn), cw);
+        const float32x4_t gf = vmulq_n_f32(vmlaq_n_f32(fogY, fogA, xn), cw);
+        const float rn = RECIPF[n];
+        const int32x4_t d0 = vcvtq_s32_f32(vmulq_n_f32(vsubq_f32(g0, f0), rn));
+        const int32x4_t d1 = vcvtq_s32_f32(vmulq_n_f32(vsubq_f32(g1, f1), rn));
+        const int32x4_t df = vcvtq_s32_f32(vmulq_n_f32(vsubq_f32(gf, ff), rn));
+        int32x4_t q0 = vcvtq_s32_f32(vaddq_f32(f0, half)), q1 = vcvtq_s32_f32(vaddq_f32(f1, half)), qf = vcvtq_s32_f32(vaddq_f32(ff, half));
+        int un = u, vn = v, du = 0, dv = 0;
+        if (TEX) {
+            un = ifloor((puA * xn + uw_y) * w * su); vn = ifloor((pvA * xn + vw_y) * w * sv);
+            const int r8 = RECIP8[n];
+            du = (int)(((int64_t)(un - u) * r8) >> 16); dv = (int)(((int64_t)(vn - v) * r8) >> 16);
+        }
+        for (int i = 0; i < n; i++, px++, e0 += dA0, e1 += dA1, e2 += dA2, d += dd) {
+            /* step first so a skipped pixel steps too */
+            if (i > 0) {
+                u += du; v += dv;
+                q0 = vaddq_s32(q0, d0); q1 = vaddq_s32(q1, d1); qf = vaddq_s32(qf, df);
+            }
+            if ((e0 | e1 | e2) < 0) continue;
+            if (depth_test) {
+                const int32_t zb = zrow[px];
+                if (func == 0 ? !(d < zb) : (func == 1 ? !(d <= zb) : false)) continue;
+            }
+            if (TEX) t8 = neon_sample(*tex, clampi(u, umin, umax), clampi(v, vmin, vmax), filter);
+            const uint8x8_t s1 = neon_to_u8(q0);
+            uint8x8_t c;
+            switch (CK) {
+                case CK_TEX:       c = t8; break;
+                case CK_SHADE:     c = s1; break;
+                case CK_TEX_SHADE: c = neon_mul255(t8, s1); break;
+                case CK_SHADE_IN2: c = neon_mul255(s1, neon_to_u8(q1)); break;
+                default:           c = neon_lerp255(neon_to_u8(q1), s1, neon_lanes16(t8)); break;   /* CK_MIX_TEX: in2 + (in1 - in2) * tex */
+            }
+            uint8x8_t a8;   /* the alpha, in every lane */
+            switch (AK) {
+                case AK_ONE:   a8 = v255; break;
+                case AK_TEX:   a8 = vdup_lane_u8(t8, 3); break;
+                case AK_SHADE: a8 = vdup_lane_u8(s1, 3); break;
+                default:       a8 = neon_mul255(vdup_lane_u8(t8, 3), vdup_lane_u8(s1, 3)); break;   /* AK_TEX_SHADE */
+            }
+            if (FOG) {
+                const uint8x8_t fg = neon_to_u8(qf);
+                c = neon_lerp255(c, fg, neon_lanes16(vdup_lane_u8(fg, 3)));
+            }
+            if (alpha_test) {
+                const int a = vget_lane_u8(a8, 0);
+                if (edge) { if (a > 48) a8 = v255; else continue; }
+                if (thr && a < 8) continue;
+            }
+            if (invisible) a8 = vdup_n_u8(0);
+            if (blend) {
+                const uint8x8_t dst = vreinterpret_u8_u32(vld1_dup_u32(&crow[px]));
+                if (modulate) c = neon_mul255(c, dst);
+                else c = neon_div255(vmlal_u8(vmull_u8(c, a8), dst, vsub_u8(v255, a8)));
+            }
+            c = vorr_u8(c, lane3);
+            vst1_lane_u32(&crow[px], vreinterpret_u32_u8(c), 0);
+            if (depth_test && depth_update) zrow[px] = d;
+            npx++;
+        }
+        xe = xn; f0 = g0; f1 = g1; ff = gf; u = un; v = vn;
+    }
+    stat_pixels += npx;
+}
+
+template <int CK, int AK> static SpanFn pick_span_tf(bool tex, bool fog) {
+    if (tex) return fog ? fast_span_neon_t<CK, AK, true, true> : fast_span_neon_t<CK, AK, true, false>;
+    return fog ? fast_span_neon_t<CK, AK, false, true> : fast_span_neon_t<CK, AK, false, false>;
+}
+template <int CK> static SpanFn pick_span_a(int ak, bool tex, bool fog) {
+    switch (ak) {
+        case AK_ONE:   return pick_span_tf<CK, AK_ONE>(tex, fog);
+        case AK_TEX:   return pick_span_tf<CK, AK_TEX>(tex, fog);
+        case AK_SHADE: return pick_span_tf<CK, AK_SHADE>(tex, fog);
+        default:       return pick_span_tf<CK, AK_TEX_SHADE>(tex, fog);
+    }
+}
+/* the span function of a direct combiner kind (CK_GENERIC has none) */
+static SpanFn pick_span(int ck, int ak, bool tex, bool fog) {
+    switch (ck) {
+        case CK_TEX:       return pick_span_a<CK_TEX>(ak, tex, fog);
+        case CK_SHADE:     return pick_span_a<CK_SHADE>(ak, tex, fog);
+        case CK_TEX_SHADE: return pick_span_a<CK_TEX_SHADE>(ak, tex, fog);
+        case CK_SHADE_IN2: return pick_span_a<CK_SHADE_IN2>(ak, tex, fog);
+        case CK_MIX_TEX:   return pick_span_a<CK_MIX_TEX>(ak, tex, fog);
+        default:           return nullptr;
+    }
+}
+#endif
 
 void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVtx &v1, const ScreenVtx &v2) {
     const int nattr = p.num_floats - 4;
@@ -802,6 +1058,14 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
         }
     }
 
+#ifdef SOFT_NEON
+    const bool direct = fast && neon_enabled && plan.ck != CK_GENERIC;
+    const SpanFn span_fn = direct ? pick_span(plan.ck, plan.ak, fa.has_tex, fa.has_fog) : nullptr;
+#else
+    const bool direct = false;
+#endif
+    PathTimer path_timer(direct ? 0 : (fast ? 1 : 2));
+
     /* the span of each row: where all three edge functions are >= 0, from the edges themselves
      * (a triangle partly off screen has a bounding box as big as the screen: walking that box
      * was the title screen's whole frame time) */
@@ -825,6 +1089,11 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
         if (x0 >= x1) continue;
         stat_span += (unsigned)(x1 - x0);
         if (fast) {
+#ifdef SOFT_NEON
+            if (direct)
+                span_fn(p, plan, fa, py, x0, x1, &color_buf[(size_t)py * fb_w], &depth_buf[(size_t)py * fb_w]);
+            else
+#endif
             fast_span(p, plan, fa, f, py, x0, x1, &color_buf[(size_t)py * fb_w], &depth_buf[(size_t)py * fb_w]);
             continue;
         }
@@ -834,13 +1103,13 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
         iw = piw.A * xc + piw.B * yc + piw.C;
         for (int i = 0; i < nattr; i++) av[i] = pa[i].A * xc + pa[i].B * yc + pa[i].C;
         uint32_t *crow = &color_buf[(size_t)py * fb_w];
-        float *zrow = &depth_buf[(size_t)py * fb_w];
+        int32_t *zrow = &depth_buf[(size_t)py * fb_w];
         for (int px = x0; px < x1; px++,
              e[0] += A[0], e[1] += A[1], e[2] += A[2], d += pd.A, iw += piw.A) {
             /* the attributes step with the pixel whatever happens to it */
             if (px > x0) for (int i = 0; i < nattr; i++) av[i] += pa[i].A;
             if (e[0] < 0.f || e[1] < 0.f || e[2] < 0.f) continue;   /* the span's ends are rounded: the exact test decides */
-            if (depth_test && !depth_pass(d, zrow[px])) continue;
+            if (depth_test && !depth_pass(depth_fixed(d), zrow[px])) continue;
 
             const float w = const_w ? const_w_val : 1.f / iw;
             #define ATTR(i) (av[i] * w)
@@ -900,7 +1169,7 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
                 }
             }
             crow[px] = pack_rgba(r, g, b, 255);
-            if (depth_test && depth_update) zrow[px] = d;
+            if (depth_test && depth_update) zrow[px] = depth_fixed(d);
             stat_pixels++;
         }
     }
@@ -993,11 +1262,11 @@ static void clear_rows(bool clear_color, bool clear_depth) {
     for (int py = 0; py < fb_h; py++) {
         if (!row_mine(py)) continue;
         if (clear_color) std::fill(color_buf.begin() + (size_t)py * fb_w, color_buf.begin() + (size_t)(py + 1) * fb_w, pack_rgba(0, 0, 0, 255));
-        if (clear_depth) std::fill(depth_buf.begin() + (size_t)py * fb_w, depth_buf.begin() + (size_t)(py + 1) * fb_w, 1.f);
+        if (clear_depth) std::fill(depth_buf.begin() + (size_t)py * fb_w, depth_buf.begin() + (size_t)(py + 1) * fb_w, (int32_t)DEPTH_ONE);
     }
 }
 
-struct BandStats { unsigned tris, pixels, span, fast_tris; };
+struct BandStats { unsigned tris, pixels, span, fast_tris; unsigned px[3], us[3]; };
 
 /* draw the recorded frame's rows of one band */
 static void run_band(int band, int bands, BandStats &out) {
@@ -1009,6 +1278,7 @@ static void run_band(int band, int bands, BandStats &out) {
         else draw_cmd(c);
     }
     out.tris = stat_tris; out.pixels = stat_pixels; out.span = stat_span; out.fast_tris = stat_fast_tris;
+    for (int k = 0; k < 3; k++) { out.px[k] = stat_px[k]; out.us[k] = stat_us[k]; }
 }
 
 /* the worker: one thread for the frame's second band, kept for the program's life and placed on CPU 1
@@ -1033,6 +1303,7 @@ static void *worker_main(void *) {
         while (worker_state != 1) pthread_cond_wait(&worker_cv, &worker_mx);
         pthread_mutex_unlock(&worker_mx);
         stat_tris = stat_pixels = stat_span = stat_fast_tris = 0;
+        for (int k = 0; k < 3; k++) stat_px[k] = stat_us[k] = 0;
         run_band(1, 2, worker_stats);
         pthread_mutex_lock(&worker_mx);
         worker_state = 2;
@@ -1052,7 +1323,7 @@ static void execute_frame(void) {
     if (frame_ncmds == 0) return;
     DrawState saved;
     snapshot_state(saved);
-    BandStats mine = { 0, 0, 0, 0 };
+    BandStats mine = {};
     if (worker_up) {
         pthread_mutex_lock(&worker_mx);
         worker_state = 1;
@@ -1064,6 +1335,7 @@ static void execute_frame(void) {
         worker_state = 0;
         pthread_mutex_unlock(&worker_mx);
         stat_pixels += worker_stats.pixels; stat_span += worker_stats.span;   /* the triangles are counted by both: keep the main thread's */
+        for (int k = 0; k < 3; k++) { stat_px[k] += worker_stats.px[k]; stat_us[k] += worker_stats.us[k]; }
     } else {
         run_band(0, 1, mine);
     }
@@ -1248,7 +1520,7 @@ void resize_frame(int w, int h) {
     execute_frame();
     fb_w = w; fb_h = h;
     color_buf.assign((size_t)w * h, pack_rgba(0, 0, 0, 255));
-    depth_buf.assign((size_t)w * h, 1.f);
+    depth_buf.assign((size_t)w * h, (int32_t)DEPTH_ONE);
     vp_x = 0; vp_y = 0; vp_w = w; vp_h = h;
     sc_x = 0; sc_y = 0; sc_w = w; sc_h = h;
 }
@@ -1258,9 +1530,15 @@ void soft_init(void) {
     { const char *e = getenv("TUROK_SOFT_BLUR"); blur_enabled = e && atoi(e) != 0; }
     { const char *e = getenv("TUROK_SOFT_FAST"); fast_disabled = e && atoi(e) == 0; }
     { const char *e = getenv("TUROK_SOFT_THREADS"); if (e && *e) threads_wanted = atoi(e); }
+    { const char *e = getenv("TUROK_SOFT_NEON"); if (e && *e) neon_enabled = atoi(e) != 0; }
     worker_start_once();
     resize_frame(fb_w, fb_h);
-    fprintf(stderr, "[soft] software rasterizer %dx%d (integer pixel path, %d thread%s)\n", fb_w, fb_h,
+    fprintf(stderr, "[soft] software rasterizer %dx%d (integer pixel path%s, %d thread%s)\n", fb_w, fb_h,
+#ifdef SOFT_NEON
+            neon_enabled ? ", NEON spans" : ", no NEON",
+#else
+            "",
+#endif
             worker_up ? 2 : 1, worker_up ? "s, the second on CPU 1" : "");
 }
 
@@ -1271,6 +1549,7 @@ void soft_start_frame(void) {
     frame_count++;
     last_tris = stat_tris; last_pixels = stat_pixels; last_uploads = stat_uploads; last_span = stat_span; last_fast_tris = stat_fast_tris;
     stat_tris = stat_pixels = stat_uploads = stat_span = stat_fast_tris = 0;
+    for (int k = 0; k < 3; k++) { last_px[k] = stat_px[k]; last_us[k] = stat_us[k]; stat_px[k] = stat_us[k] = 0; }
 }
 
 void soft_end_frame(void) { execute_frame(); }
@@ -1399,4 +1678,5 @@ extern "C" void gfx_soft_stats(unsigned *tris, unsigned *pixels, unsigned *tex_u
 }
 
 extern "C" unsigned gfx_soft_stat_span(void) { return last_span; }
+extern "C" void gfx_soft_stat_paths(unsigned px[3], unsigned us[3]) { for (int k = 0; k < 3; k++) { px[k] = last_px[k]; us[k] = last_us[k]; } }
 extern "C" unsigned gfx_soft_stat_fast(void) { return last_fast_tris; }
