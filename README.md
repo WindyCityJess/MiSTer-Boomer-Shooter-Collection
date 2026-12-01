@@ -6,6 +6,25 @@ reads the controllers. Everything here was made for one machine, Jess's Super St
 and the repository is the working folder of that effort, checked in as it is. Since 2026-11-30 it is one
 repository: the engines, the cores, the framework and the tools that used to be separate forks live here.
 
+## Made with a massive amount of AI coding
+
+Handcrafted with love by your friendly neighborhood WindyCityJess, and written, for the most part, by an AI.
+To be plain about it: nearly every line of code, script, document and commit message in this repository
+was produced by Anthropic's Claude (Claude Code) working under Jess's direction. Jess picks the games,
+decides what gets built and how it should behave, tests every build on the real hardware, reports what he
+sees and hears, and says yes or no. The AI reads the sources, writes the patches, builds, measures, and
+writes these notes. Hours of back-and-forth per feature, the same as pair programming, with one of the
+pair never having touched a controller.
+
+What that means for you:
+
+- Treat the code as AI-written. It is tested on one machine, by one person, in the games he plays. Bugs
+  found here are as likely to be the AI's as anyone's.
+- Pull requests from this work say so in their description. Projects that do not accept AI-written
+  changes (Surreal Engine asks for that) get none.
+- Every commit ends with "Developed with the assistance of AI." so the history is honest line by line.
+- The ideas, the taste, the testing and the stubbornness are Jess's. The typing is not.
+
 **What is here**
 
 - one folder per game: the files that turn a hybrid core into a new game "set" (launcher, switches, menu
@@ -347,4 +366,4 @@ turok-port, Surreal Engine. Build engine: Ken Silverman (BUILDLIC.TXT applies to
 Every origin, commit and license: [ATTRIBUTION.md](ATTRIBUTION.md). The patches and scripts written here may be
 released under GPL-2.0-or-later alongside the engines they modify.
 
-This project was developed with the assistance of AI.
+This project was developed with the assistance of AI. See "Made with a massive amount of AI coding" at the top.
