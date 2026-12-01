@@ -107,7 +107,7 @@ hitscan's impact sprite as SHOTSPARK1, tile 2595 here = a player picture, and ne
 deletes it without actor code). Found with it: the engine records every hitscan hit
 as SHOTSPARK1, never as BLUESHOT/REDSHOT, so no tag had ever registered; the hit
 state now reads the shooter (htowner) for the team. Relaunch to verify both.
-The teams (2026-11-24, Jess: red hunts the human, blue is his squad). Red: a red walks the
+The teams (2026-11-24, WindyCityJess: red hunts the human, blue is his squad). Red: a red walks the
 tour toward the human's place on it (APLAYER keeps the locator nearest him, its lotag mod
 100: every series 1/100/200/300 runs from the red base to the blue base) and attacks on
 sight (no 48-tic wait), running at 84 with a shot every 20 tics at 5 in 16; the attack

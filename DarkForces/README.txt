@@ -1,4 +1,4 @@
-Dark Forces on the MiSTer (ItsDanik's TheForceEngine core): Jess's build
+Dark Forces on the MiSTer (ItsDanik's TheForceEngine core): WindyCityJess's build
 
 The set is Danik's (/media/fat/games/dnk/TheForceEngine); only the engine binary changes here.
 Source: ~/ionfury/third/TFE_MiSTer (WSL), https://github.com/ItsDanik/TheForceEngine_MiSTer with

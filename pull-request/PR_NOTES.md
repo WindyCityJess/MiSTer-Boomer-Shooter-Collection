@@ -71,8 +71,8 @@ same way. No commercial game data is included.
 
 ## Opened (2026-11-17 evening, draft pull requests from github.com/JBA474)
 
-Jess asked for the PRs to be opened with "Playtesting and bug-fixing in progress, feedback welcome"
-and an AI disclaimer; opened as drafts, marked ready for review by Jess the same evening (the draft sentences were then removed from the bodies); all on branch `mister-pads` of a JBA474 fork, each base is the
+WindyCityJess asked for the PRs to be opened with "Playtesting and bug-fixing in progress, feedback welcome"
+and an AI disclaimer; opened as drafts, marked ready for review by WindyCityJess the same evening (the draft sentences were then removed from the bodies); all on branch `mister-pads` of a JBA474 fork, each base is the
 commit the MiSTer trees were built from (eduke32 e32bc372, Hybrid_MiSTer 96756c8, jfbuild c3fda18,
 jfwhaven 87b9bf8, jftekwar b1cd0c8, EC7Wolf ceeafa6f, EDuke32_MiSTer 17beeba, jfSW_MiSTer e15adb7,
 ECWolf_MiSTer a06d204). Local clones: the session scratchpad `pr\` folder (prep.sh, publish.sh).
@@ -84,11 +84,11 @@ ECWolf_MiSTer a06d204). Local clones: the session scratchpad `pr\` folder (prep.
 | 03 | https://github.com/ItsDanik/jfbuild/pull/1 (base `mister`) | baselayer.h, sdlayer2.c |
 | 04 | https://github.com/jonof/jfwhaven/pull/2 | Witchaven port files |
 | 05 | https://github.com/jonof/jftekwar/pull/7 | TekWar port files |
-| 06 | https://github.com/JBA474/jfwhaven2, https://github.com/JBA474/jfcorr8 (both PUBLIC since Jess's 'make it public' the same evening) | new trees + build-tools + README + LICENSE/buildlic.txt (Build license inherited from jfbuild/jfwhaven/jftekwar; build-tools/LICENSE GPL-2.0) |
+| 06 | https://github.com/JBA474/jfwhaven2, https://github.com/JBA474/jfcorr8 (both PUBLIC since WindyCityJess's 'make it public' the same evening) | new trees + build-tools + README + LICENSE/buildlic.txt (Build license inherited from jfbuild/jfwhaven/jftekwar; build-tools/LICENSE GPL-2.0) |
 | 07 | https://github.com/ItsDanik/EDuke32_MiSTer/pull/1, https://github.com/ItsDanik/jfSW_MiSTer/pull/1, https://github.com/ItsDanik/ecwolf_MiSTer/pull/1 | package/games.txt lines (the catalogue is generated from these by distribution.py, so there is no catalogue.txt change to send) |
 | 08 | https://github.com/jeddhor/EC7Wolf/pull/36 | EC7Wolf MiSTer hunks + rumble |
 
-The new repositories were first created private, then made public with inherited licenses (Jess, same evening); their
+The new repositories were first created private, then made public with inherited licenses (WindyCityJess, same evening); their
 `build-tools/q_*.sh` drivers still carry this machine's paths. jfcorr8 creation was rate-limited by
 GitHub ("too many repositories, too quickly") right after the nine forks; retried from the local
 clone `scratchpad\pr
@@ -97,7 +97,7 @@ The EDuke32_MiSTer PR does not bump the eduke32 submodule pointer (depends on PR
 
 ## After the PRs were opened (2026-11-17 late evening)
 
-Fixes made after the nine PRs went up, in the same trees. PUSHED 2026-11-18 20:15 (Jess: "Update PRs with
+Fixes made after the nine PRs went up, in the same trees. PUSHED 2026-11-18 20:15 (WindyCityJess: "Update PRs with
 comment Playtest fixes"): one commit "Playtest fixes" on each changed fork branch (eduke32 fc1c45213, jfbuild 94144c6,
 jfwhaven e359040, jftekwar c88772e, EC7Wolf b43d4409) plus a PR comment of the same name; jfwhaven2 and jfcorr8 main
 updated (src + build-tools). Hybrid_MiSTer and the three games.txt PRs had no change. Patches 01-05/08 regenerated
@@ -221,7 +221,7 @@ The items below are all in those pushes:
 
 ## Game Controller Setup menu for the jfSW ports and ECWolf (2026-11-19)
 
-- Jess: every core's in-game menu gets a controller setup like EDuke32's (Use Controller, Horizontal /
+- WindyCityJess: every core's in-game menu gets a controller setup like EDuke32's (Use Controller, Horizontal /
   Vertical Sensitivity, Inverted Aiming, Button Assignment, Advanced: Weighted Aiming, View Centering,
   Aim Assist, Edit Analog Inputs for Left/Right Stick X/Y, L2, R2).
 - jfbuild ports (TekWar, Witchaven, Witchaven II, Corridor 8, Skilander): one shared module in the
@@ -242,14 +242,14 @@ The items below are all in those pushes:
 - Not done: Danik's other cores (Crispy Doom, NBlood, Quake, Xash3D, TFE, Descent, Dethrace, the
   racers): their trees are not built here. EDuke32 games already have this menu (it is EDuke32's).
 
-- 2026-11-19 late: the ECWolf in-game Game Controller Setup menu (patch_ecpadmenu.py) was removed from the build too (Jess); ECWolf carries only patch_ecdpad.py now. Nothing from this section is in a PR.
+- 2026-11-19 late: the ECWolf in-game Game Controller Setup menu (patch_ecpadmenu.py) was removed from the build too (WindyCityJess); ECWolf carries only patch_ecdpad.py now. Nothing from this section is in a PR.
 
 ## Cheats at any skill (2026-11-19)
 
 - Engine (`01-eduke32-submodule.patch`, `patch_anyskill.py`): `G_CheatsRefused()` replaces the five
   `!FURY && ud.player_skill == 4` tests (cheats.cpp typed/console paths, mister_port.cpp's OSD Cheats page
   and Next Level trigger). It still refuses at Damn I'm Good unless `MISTER_HYBRID_CHEATS_ANYSKILL=1` is in
-  the set's `eduke32_env.sh`. Set for every EDuke32 set (Jess, 2026-11-19); first for EDuke32_LIQUIDATOR (its top skill SUPERMAN blocked the Cheats page).
+  the set's `eduke32_env.sh`. Set for every EDuke32 set (WindyCityJess, 2026-11-19); first for EDuke32_LIQUIDATOR (its top skill SUPERMAN blocked the Cheats page).
 - Skilander set data (not in 09): menu.lua's Esc branch moves the cursor to QUIT instead of quitting (the pad's
   Menu Back ended the game); logos/SKILANDER.* remade from tile 301 (build-tools/make_skilogo.py).
 
@@ -261,14 +261,14 @@ The items below are all in those pushes:
 
 ## Controller popup withdrawn (2026-11-19)
 
-- The shared Game Controller Setup popup of the jfbuild ports is out of the builds again (Jess: the MiSTer OSD
+- The shared Game Controller Setup popup of the jfbuild ports is out of the builds again (WindyCityJess: the MiSTer OSD
   maps buttons). Source kept in `Witchaven/build-tools/misterpad/` with `unpatch_*.py`; `mister_crash.c`
   (signal context + backtrace to the log) added to the five ports instead. The `03`..`06`/`09` patches need
   regenerating from the trees without it.
 
 ## Pad defaults (2026-11-19)
 
-- Jess's rule: left stick and d-pad move and strafe, right stick turns and looks. Engine defaults:
+- WindyCityJess's rule: left stick and d-pad move and strafe, right stick turns and looks. Engine defaults:
   `patch_dpadstrafe.py` (EDuke32 config.cpp: d-pad left/right = Strafe), `patch_dpadstrafe.py` +
   `patch_dpadstrafe_game.py` (jfbuild ports: the game's strafe modifier held with d-pad left/right),
   `patch_ecdpad.py` (ECWolf PollJoystickMove). Configs on the SS1 for NBlood, Shadow Warrior, Crispy Doom
@@ -287,7 +287,7 @@ The items below are all in those pushes:
 
 - `Doom/build-tools/patch_doomdpad.py` against ItsDanik/crispy-doom (mister): `MiSTer_UpdateJoystick()` puts the
   d-pad's left/right on the strafe axis (data4) instead of the turn axis, for games whose d-pad is not the
-  inventory: Doom and Doom II. Heretic, Hexen and Strife unchanged (rolled back on Jess's call).
+  inventory: Doom and Doom II. Heretic, Hexen and Strife unchanged (rolled back on WindyCityJess's call).
 - Filed as https://github.com/ItsDanik/Hybrid_MiSTer/issues/2 (2026-11-19, from JBA474): the symptom (monitor reports an unsupported resolution, blank screen) and the ini workaround; no PR.
 
 ## Round 1 update (2026-11-19 evening): "Game play fixes after testing Round 1"
@@ -303,7 +303,7 @@ Unchanged: Hybrid_MiSTer #1, ecwolf_MiSTer #1, EC7Wolf #36. Not in any PR yet: t
 (Game Controller Setup menu, d-pad strafe: Wolf3Duild-tools), the Crispy Doom d-pad change (Doomuild-tools),
 Skilander (09 tarball), the Paintbrawl loose files.
 
-## Forks pushed (2026-11-23, Jess: "Push forks to my github and link back to the original source")
+## Forks pushed (2026-11-23, WindyCityJess: "Push forks to my github and link back to the original source")
 
 The account is WindyCityJess (the JBA474 login of the sections above was renamed; the PRs are the same).
 Pushed from the WSL build trees (`~/ionfury`, remote `fork` added to each clone) after the check-in of the
@@ -318,44 +318,44 @@ same day; nothing force-pushed, no new PR opened.
 - `mister-build` also on Hybrid_MiSTer (1947c20, the rumble change on Danik's main 17d254d), EDuke32_MiSTer
   (1702d75) and ecwolf_MiSTer (b423efe): the superprojects' exact submodule pointers; their .gitmodules still
   name the ItsDanik URLs, so `--recursive` clones of those branches need the submodules fetched from the forks.
-- Link back to the sources: every fork's description starts "Fork of <upstream> for Jess's MiSTer game sets
+- Link back to the sources: every fork's description starts "Fork of <upstream> for WindyCityJess's MiSTer game sets
   (branch mister-pads)" and its homepage is the upstream URL (jfwhaven2/jfcorr8: jonof/jfwhaven); the graft
   commits name the upstream in their message; ATTRIBUTION.md has the fork table.
 - The scratchpad `pr\` clones of eduke32 and EC7Wolf were fast-forwarded to the new tips.
 
 ## 2026-11-24: the d-pad changes are not shared; submodules from the forks
 
-- Jess: the d-pad changes (d-pad strafes, right stick turns) are personal preference, not fixes, so they
+- WindyCityJess: the d-pad changes (d-pad strafes, right stick turns) are personal preference, not fixes, so they
   go in no pull request. eduke32 #1: e51072806 on `mister-pads` puts config.cpp's pad table back (d-pad
   turns), the WWII GI knife change of a6d7d04ba stays; the PR comment was rewritten to match. The ecwolf
   and crispy-doom forks lost their `mister-pads` branches (pure d-pad); the commits live on `mister-build`
   (ecwolf 02b0ceb8, crispy-doom 81a2621). No PR for either. Still carrying d-pad strafe hunks from Round 1
-  (not yet taken back, Jess to decide): jfbuild #1 (misterjoydpadstrafekey in sdlayer2.c/baselayer.h),
+  (not yet taken back, WindyCityJess to decide): jfbuild #1 (misterjoydpadstrafekey in sdlayer2.c/baselayer.h),
   jfwhaven #2 (whinp.c line), jftekwar #7 (tekchng.c line), and the game trees jfwhaven2/jfcorr8.
-- Jess approved fetching the submodules from his forks: `.gitmodules` on `mister-build` of EDuke32_MiSTer
+- WindyCityJess approved fetching the submodules from his forks: `.gitmodules` on `mister-build` of EDuke32_MiSTer
   (11bec2c), ecwolf_MiSTer (08ba200) and CrispyDoom_MiSTer (0c395bc) names WindyCityJess/<fork>, branch
   mister-build for the forked engine commits (hybrid of the ECWolf and Crispy Doom cores stays at upstream's
   96756c8, branch main), the upstream URL as a comment above each entry. The local ~/ionfury clones keep
   origin = upstream and fork = the fork (no `git submodule sync`).
-- 2026-11-24 (Jess: "Do the revert commit per branch"): the Round 1 d-pad strafe lines are out of jfbuild #1
+- 2026-11-24 (WindyCityJess: "Do the revert commit per branch"): the Round 1 d-pad strafe lines are out of jfbuild #1
   (aae77f4, sdlayer2.c: misterjoydpadstrafekey and its block), jfwhaven #2 (2816de0, whinp.c), jftekwar #7
   (5111e3b, tekgame.c), jfwhaven2 main (2549539, whinp.c) and jfcorr8 main (ef437bf, c8port.c), each with a PR
   comment; scratchpad pb\unpatch_dpad.py + revert_dpad.sh. The WSL build trees and patches 03/04/05 STILL carry
-  the d-pad strafe (Jess's build): a regenerated patch would bring it back into the PR clones, so run
+  the d-pad strafe (WindyCityJess's build): a regenerated patch would bring it back into the PR clones, so run
   unpatch_dpad.py on the clones after any `upd`/round script, or regenerate from trees without
   patch_dpadstrafe*.py.
 
 ## 2026-11-24 (later): layout taste out, knife PR, patches from the clones, PR watcher
 
-- Jess: "Take layout taste from commits, do the watcher task, I approve new pull requests. Do recommendations 1,2,3,4."
+- WindyCityJess: "Take layout taste from commits, do the watcher task, I approve new pull requests. Do recommendations 1,2,3,4."
 - A/B swap of 2026-11-19 reverted (B jump, A use again): jfwhaven #2 a58efcd (whinp.c butbit[]), jftekwar #7
   87662ac (tekgame.c misterjoyactions[]), jfwhaven2 adfdedb + 82cd612 (src + build-tools/wh2/port_wh2b.py),
   jfcorr8 88d55b1 + 6304c33 (src/c8port.c + build-tools/c8/c8port.c, patch_whpad.py); PR comments on #2 and #7.
   The staging build-tools (TekWar/Witchaven/... patch_tekpad.py, patch_whpad.py, port_wh2b.py, c8port.c) keep the
-  swap for Jess's builds.
+  swap for WindyCityJess's builds.
 - WWII GI knife fix on its own: https://github.com/ItsDanik/eduke32/pull/2 (branch ww2gi-knife cae692498 =
   upstream mister e32bc372e + the player.cpp hunk). eduke32 #1 ced7852f4 puts player.cpp back, so #1's tree is
-  again exactly the Round 1 tree (ec0b9fbb0); comment on #1. Jess approves new pull requests from now on
+  again exactly the Round 1 tree (ec0b9fbb0); comment on #1. WindyCityJess approves new pull requests from now on
   (fixes/features; never preferences).
 - Patches regenerated FROM THE PR CLONES by regen_patches_from_prs.sh (01: e32bc372e..ced7852f4 40 files;
   03: c3fda18..aae77f4; 04: 87b9bf8..a58efcd; 05: b1cd0c8..87662ac; 08: ceeafa6f..a8f12098; each checked with
@@ -368,8 +368,8 @@ same day; nothing force-pushed, no new PR opened.
   balloon on change, state.json + watch.log beside it. Seeded 2026-11-24 with 9 PRs (eduke32 #2 appears once
   the search index has it). Read-only.
 - Paintbrawl: the SS1 was at MENU; the persisted log is from 2026-11-23 12:23 (5 TAGGED ONE, no CONLOGVAR), i.e.
-  before the bots' paintball build. Waiting for Jess's next run.
-- 2026-11-24: the 06 tarballs (06-jfwhaven2-src.tar.gz, 06-jfcorr8-src.tar.gz) are deleted (Jess approved): the
+  before the bots' paintball build. Waiting for WindyCityJess's next run.
+- 2026-11-24: the 06 tarballs (06-jfwhaven2-src.tar.gz, 06-jfcorr8-src.tar.gz) are deleted (WindyCityJess approved): the
   repositories https://github.com/WindyCityJess/jfwhaven2 and https://github.com/WindyCityJess/jfcorr8 (branch main,
   src + build-tools + LICENSE) are the trees now; clone them instead of unpacking.
 - 2026-11-25 (the other session, claude-49): upstream PRs on fabiangreffrath/taradino from WindyCityJess/taradino:

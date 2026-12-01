@@ -29,7 +29,7 @@ Hail PumpMonkey~!
 
 
 
-2026-11-25 (Jess: "Put a red triangle shape with grey shadow over the heads of the Red Team members"): tile 4210
+2026-11-25 (WindyCityJess: "Put a red triangle shape with grey shadow over the heads of the Red Team members"): tile 4210
 (make_pbmister.py REDMARK: a 32x28 red triangle pointing down, its grey shadow 2 px right and down) as
 PB_REDMARK in DEFS.CON. make_pbgame.py: every red actor runs state pb_redmark with its armband (6b), which
 spawns one PB_REDMARK per red (per-actor PB_MARK) owned by it; the marker's actor code puts it over the
