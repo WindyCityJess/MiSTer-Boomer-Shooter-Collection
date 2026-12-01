@@ -23,7 +23,7 @@
  * RGBA, and codes the game's few combiner shapes directly; the generic path replicates the shader
  * formula for formula and handles the rest (texture 1, noise, grayscale, blur).
  *
- * MiSTer port, 2026-11-29 (Jess Anderson with Claude). GPL-2.0-or-later like the rest of port/fast3d. */
+ * MiSTer port, 2026-11-29 (WindyCityJess, written with AI assistance). GPL-2.0-or-later like the rest of port/fast3d. */
 #include <cstdint>
 #include <cstring>
 #include <cstdio>
