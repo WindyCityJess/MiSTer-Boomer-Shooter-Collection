@@ -1,0 +1,15 @@
+diff --git a/core/ECWolf.sv b/core/ECWolf.sv
+index 1df7149..f020f48 100644
+--- a/core/ECWolf.sv
++++ b/core/ECWolf.sv
+@@ -93,6 +93,10 @@ localparam CONF_STR = {
+ 	"P2O[35],God Mode,Off,On;",
+ 	"P2T[56],Give Weapons/Ammo/Keys;",
+ 	"P2T[57],Next Level;",
++	// Dune II (OpenDUNE on this core) reads bits 36 and 37 (WindyCityJess, 2026-12-01: its opendune.ini
++	// switches as Cheats entries); the Wolfenstein games ignore them
++	"P2O[36],Control Enemy Units (Dune II),Off,On;",
++	"P2O[37],No Fog (Dune II),Off,On;",
+ 	"-;",
+ 	// Bits 16..23 were Menu OK / Menu Back up to host version 13 (a saved
+ 	// setting may still have them set): 16 is Save Diagnostic Report's since
