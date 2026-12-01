@@ -108,7 +108,7 @@ an 8-view action per vehicle; on its first tic the sprite's repeats are
 quartered to match the larger tiles and mdflags 1 keeps the engine from
 treating the tile as its 3D model (which would pin view 0).
 
-Second round (2026-11-18 12:00, after Jess's fresh start): the HUD had gone
+Second round (2026-11-18 12:00, after WindyCityJess's fresh start): the HUD had gone
 off the bottom. AWOL lays its HUD and cutscenes out for the 240-line space of
 its draw_yxaspect and only the weapon hands for 200 lines, so flattening
 everything to 200 (MISTER_HYBRID_2DASPECT=0) was wrong; the engine now honors
@@ -135,13 +135,13 @@ a 200-line screen, so the captions are drawn at twice the letterboxed zoom
 (1.5 times the original's size: 62% of the width at 200 lines, 75% at 240)
 and kept on the screen.
 
-Level vehicle views (15:50, Jess: "rear end of vehicles is still off the
+Level vehicle views (15:50, WindyCityJess: "rear end of vehicles is still off the
 ground"): a billboard stands on the floor at its near edge, so a view taken
 from a little above (6 degrees) showed the far wheels higher in the picture
 and the far end of every car floated. The eight views are now rendered
 level (VIEW_PITCH 0 in build-tools/render_models.py).
 
-Start time (16:00, Jess: "takes a long time to start"): of the 35 s, 15 s
+Start time (16:00, WindyCityJess: "takes a long time to start"): of the 35 s, 15 s
 went to inflating the GRP's deflated tiles000.art (347 MB) and 14 s to the
 447 PNG tiles, each matched to the palette pixel by pixel. Now
 build-tools/pack_art.py packs the PNGs into ART files (mister/art, one per
@@ -151,7 +151,7 @@ from the GRP once into the game folder (a loose file comes before the GRP
 entry and is read on demand); the unpacking shows a message and takes about
 a minute the first time. Run pack_art.py after render_models.py.
 
-Slowdown with enemies (same time, Jess: "large slowdown with 4 enemies in a
+Slowdown with enemies (same time, WindyCityJess: "large slowdown with 4 enemies in a
 room"): the engine has a CON profiler, MISTER_HYBRID_CONPROFILE=1 in
 eduke32_env.sh, logging every 2 s the actors and events that took the most
 script time; being measured.
@@ -163,13 +163,13 @@ set: a draw of those tiles is moved left/up to fit, one wider than the screen is
 not work: the engine's x scale (2.4 pixels a unit at 640 wide with the game's aspect) is not visible to
 CON, and the swipe states recompute positions every frame. Two captions on one page can overlap.
 The cover strip at the foot of the view (HUD_COVER_HORIZONTAL, drawn every frame by the game) is drawn only
-while the player is in cover: data/awol_player.con from build-tools/patch_cover_strip.py (Jess).
+while the player is in cover: data/awol_player.con from build-tools/patch_cover_strip.py (WindyCityJess).
 eduke32_env.sh is part of the set now (MAXTICS=auto, NOINTRO=1, RENDERTHREAD=0, 2DCLAMP).
 Pad (verified live with the engine's pad log, MISTER_HYBRID_PADLOG=1): R/R2 Fire, A Jump, B Open, Y Next
 weapon, L Crouch, Select Map, Start Menu, d-pad walks and turns, sticks move and look; X, L2, L3, R3 reach
 functions this game has no name for (Inventory, Quick Kick, AutoRun) and do nothing.
 
-2026-11-19 (Jess): R2 aims down the sights and L3 applies a bandage. The engine has one pad table for
+2026-11-19 (WindyCityJess): R2 aims down the sights and L3 applies a bandage. The engine has one pad table for
 every game of the core; these two are A.W.O.L.-only entries (Ion Fury set build-tools/patch_awolpad.py:
 the game's functions 12 Aim_Down_Sights and 35 Use_Bandages from awol_tokens.con), verified with the pad
 log. Fire stays on R. The dialogue box (Jock-3's and the others): the portrait sits at the box's left

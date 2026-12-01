@@ -24,7 +24,7 @@ build-tools/
                              library off, make, copy into the set folder)
   patch_opendune_mister.py   the pad-as-mouse code in src/video/video_sdl2.c (OpenDUNE has no joystick code)
 
-2026-11-25 (Jess: "look for performance improvements, the animations seem slow, audio has a click at the start of
+2026-11-25 (WindyCityJess: "look for performance improvements, the animations seem slow, audio has a click at the start of
 each audio event"): build-tools/patch_opendune_perf.py (run by opendune_build.sh after the pad patch):
   the click      dsp_sdl.c asked SDL for 8-bit stereo but SDL_OpenAudio(&spec, &spec) handed back the hybrid
                  device's 16-bit 44100, and the callback's 0x80 "silence" fill was -32640 as a 16-bit sample: a

@@ -39,14 +39,14 @@ The toolchain image (Debian bullseye, glibc 2.31 to match the MiSTer) is built f
 - `MISTER=root@<address> tools/test_on_mister.sh <id>` tries the build on a MiSTer next to what is installed there, without installing it: from `/tmp`, with the installed game's folder mirrored there (what the game writes stays in `/tmp`) and its own OSD settings. `list` and `nodata` for the core started by itself and without data, `log` for the game's log, `stop` to remove all of it again.
 - `touch /tmp/turok_nolaunch` on the MiSTer keeps the core loaded without starting the game, so you can start a development binary by hand (set `MISTER_HYBRID_CORE=Turok`, and `MISTER_HYBRID_SET` for a game's set name). `/tmp/danik_hybrid_ports.log` shows what the launcher daemon did.
 
-## Reference material (Jess, 2026-11-29)
+## Reference material (WindyCityJess, 2026-11-29)
 
 - PCGamingWiki, Turok: Dinosaur Hunter: https://www.pcgamingwiki.com/wiki/Turok:_Dinosaur_Hunter (the PC releases, their
   data files and known fixes; the Remastered release is the one most players have).
 - Turok Sanctum, basic modding guide: https://turoksanctum.com/turok-dinosaur-hunter-basic-modding-guide/ (the Remastered
   game's KPF archives, scripts and map format: what the game data looks like on disk).
 
-### The missing audio sources: turoksnd/abi (Jess, 2026-11-29)
+### The missing audio sources: turoksnd/abi (WindyCityJess, 2026-11-29)
 
 STATUS.md: upstream turok-port builds need `turoksnd/abi/*.c`, which its repository does not carry. What that is: in the
 leaked Turok: Dinosaur Hunter (1997) Nintendo 64 source archive, `turoksnd/` is Iguana Entertainment's customized copy of the
@@ -58,4 +58,4 @@ next to `src/` (tengine, the game) and `seqtest/` (sequence test utilities). Not
 
 For the port this means the audio half is a libaudio-on-the-CPU problem: those alSndp*/alSeq* routines (or a reimplementation
 of the handful tengine calls) have to be linked in place of `port/src/audio_lib_stub.c`. Where the sources come from, and
-whether a leaked archive may be used at all, is Jess's call; nothing of it is in this repository.
+whether a leaked archive may be used at all, is WindyCityJess's call; nothing of it is in this repository.

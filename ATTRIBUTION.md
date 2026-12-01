@@ -30,23 +30,23 @@ Kept current as sources are added (started 2026-11-16).
 | DukePlus (the mod, as data) | https://github.com/jrc-16/DukePlus (DukePlus240.zip) by Deeperthought | mod data, not code |
 | Witchaven II level fixes (LEVEL5, LEVEL13) | FGSFDS, https://rtcm.site/knowledge-base/downloads-rtcm/witchaven-patches/ (wh2-levelfixes-FGSFDS.zip) | map data |
 | Skilander (engine "maxbuild" = JFBuild + Lua 5.3, no public source; game logic in the shipped .lua files) | https://files.scene.org/ (Hackers + Hiihtoliitto, 2024), https://demozoo.org/productions/342396/ | x86-64 binaries; decompiled with Ghidra for a binding-layer study |
-| EC7Wolf 1.0-beta304 (Corridor 7: Alien Invasion on ECWolf; the `ECWolf_CORR7` set, built for the MiSTer with `Corridor7AlienInvasion\build-tools\`; the source with the MiSTer changes in this repository as `Corridor7AlienInvasion\ec7wolf`, moved in from the fork WindyCityJess/EC7Wolf branch `mister-pads` on 2026-11-30 with its history; the fork stays for the open pull request jeddhor/EC7Wolf#36) | https://github.com/jeddhor/EC7Wolf (commit ceeafa6f, 2026-11-17) | GPL-2.0-or-later (ECWolf, Wolf4SDL, id Software); ships no game data; the Corridor 7 CD files are Jess's own copy |
+| EC7Wolf 1.0-beta304 (Corridor 7: Alien Invasion on ECWolf; the `ECWolf_CORR7` set, built for the MiSTer with `Corridor7AlienInvasion\build-tools\`; the source with the MiSTer changes in this repository as `Corridor7AlienInvasion\ec7wolf`, moved in from the fork WindyCityJess/EC7Wolf branch `mister-pads` on 2026-11-30 with its history; the fork stays for the open pull request jeddhor/EC7Wolf#36) | https://github.com/jeddhor/EC7Wolf (commit ceeafa6f, 2026-11-17) | GPL-2.0-or-later (ECWolf, Wolf4SDL, id Software); ships no game data; the Corridor 7 CD files are WindyCityJess's own copy |
 | ECWolf MiSTer port (the `ECWolf` core and its hybrid SDL2 drivers EC7Wolf runs on; its video hunks carried into EC7Wolf by patch_ec7mister.py) | https://github.com/ItsDanik/ECWolf_MiSTer, https://github.com/ItsDanik/ecwolf (branch mister) | GPL-2.0-or-later |
 | Freedoom 0.13.0 (its DS* sound lumps replace the 67 id Software ds*.wav placeholders in the Corridor 8 set, 2026-11-17) | https://github.com/freedoom/freedoom/releases/tag/v0.13.0 | BSD 3-clause (COPYING.txt; keep the notice with the set) |
-| Rise of the Triad: rottexpr (the `jfSW_ROTT` set "Rise of the Triad (rottexpr)", built with `RiseoftheTriaduild-tools`) | https://github.com/LTCHIPS/rottexpr | GPL-2.0; game data is Jess's GOG copy |
+| Rise of the Triad: rottexpr (the `jfSW_ROTT` set "Rise of the Triad (rottexpr)", built with `RiseoftheTriaduild-tools`) | https://github.com/LTCHIPS/rottexpr | GPL-2.0; game data is WindyCityJess's GOG copy |
 | Rise of the Triad: Taradino (the `jfSW_ROTTTARA` set "Rise of the Triad (Taradino)", 2026-11-25; a fork of rottexpr by Fabian Greffrath, CMake, SDL2_mixer, libADLMIDI; the source with the MiSTer changes in this repository as `RiseoftheTriad\taradino`, moved in from the fork WindyCityJess/taradino branch `mister-build` on 2026-11-30 with its history) | https://github.com/fabiangreffrath/taradino (fcc17b1); fork https://github.com/WindyCityJess/taradino (deleted 2026-11-30); upstream PRs by the other session: #140 joystick buttons by instance id, #141 type punning | GPL-2.0 |
 
 ## Everything written for these ports
 
 The patches and scripts in each game's `build-tools\` folder (patch_*.py, port_*.py, q_*.sh,
-sosemu.c, c8port.c, padsim.c, padprobe.c and the rest) were written in this project (Jess
+sosemu.c, c8port.c, padsim.c, padprobe.c and the rest) were written in this project (WindyCityJess
 Anderson with Claude, 2026-11) and can be released under GPL-2.0-or-later alongside the engines
 they modify; the Build license terms (BUILDLIC.TXT) apply to everything derived from Ken
 Silverman's engine and must ship with any release.
 
 ## Electric Highways (set EDuke32_EHIGHWAYS, 2026-11-19)
 - Electric Highways by Zykov Eddy (lead developer, http://eddyprojects.blogspot.ru/) and Xitilon (music), 2015, a free
-  EDuke32 game (released on Steam and itch.io free of charge). The copy in `ElectricHighways\` is Jess's own; its
+  EDuke32 game (released on Steam and itch.io free of charge). The copy in `ElectricHighways\` is WindyCityJess's own; its
   License folder holds buildlic.txt and GNU.TXT (GPL-2.0 for the EDuke32 part). The set carries the game data as the
   game ships it (free) plus our mister/ ART pack of its PNG textures (build-tools/pack_art.py) and the engine entry
   (build-tools/patch_ehighways.py).
@@ -55,32 +55,32 @@ Silverman's engine and must ship with any release.
 - Borg Nukem by Kef_Nukem and 4of10 (Cool Software), 2002, a free Duke Nukem 3D total conversion.
   Home page as given in its readme: http://borgn.totalconversions.com (the download was
   http://www.fileplanet.com/dl/dl.asp?/planetduke/kef/borgnukem.exe, 20 MB); the Low Quality Patch
-  (GAMELOW.con, 2002-05-26) by the same authors. The copy in `BorgNukem\BN\` is Jess's own. The game
+  (GAMELOW.con, 2002-05-26) by the same authors. The copy in `BorgNukem\BN\` is WindyCityJess's own. The game
   data is not redistributed with the add-on; the set carries only the engine, grpinfo, launcher and logo.
 
 ## Extreme Paintbrawl (set EDuke32_PAINTBRAWL, 2026-11-19, experiment)
 - Extreme Paintbrawl by Creative Carnage LLC (CON scripts by Carlos Cuello), published by Head Games
-  Publishing, 1998 (commercial; Jess's own copy in `ExtremePaintbrawl\`). Nothing of the game is
+  Publishing, 1998 (commercial; WindyCityJess's own copy in `ExtremePaintbrawl\`). Nothing of the game is
   redistributed with the add-on.
 
 ## Plunder & Pillage (set EDuke32_PLUNDER, 2026-11-19)
 - Plunder & Pillage demo v1.0 and update v1.01b by Jesse Petrilla / Petrilla Enterprises, 2001 (free
-  demo; site given in its readme: http://pe.filetap.com). Jess's copy in `PlunderandPillage\`. Nothing
+  demo; site given in its readme: http://pe.filetap.com). WindyCityJess's copy in `PlunderandPillage\`. Nothing
   of the game is redistributed with the add-on.
 
 ## Age of Evil (set EDuke32_AGEOFEVIL, 2026-11-19)
 - Age of Evil, a Duke Nukem 3D Atomic total conversion (authors not named in its Evil.txt; the CON
-  headers are 3D Realms' 1.4 scripts). Jess's copy in `AgeofEvil\`. The add-on ships only the packer,
+  headers are 3D Realms' 1.4 scripts). WindyCityJess's copy in `AgeofEvil\`. The add-on ships only the packer,
   engine entry, launcher and logo.
 
 ## Liquidator (set EDuke32_LIQUIDATOR, 2026-11-19)
 - Liquidator (A.B.T. / Partizan Software, published by Akella, 1998); the modern-port pack v1.5
-  (2025-10-02) by fgsfds and Dzierzan, https://github.com/fgsfds/Liquidator-3D. Jess's copy in
+  (2025-10-02) by fgsfds and Dzierzan, https://github.com/fgsfds/Liquidator-3D. WindyCityJess's copy in
   `Liquidator\`. The pack is not redistributed with the add-on.
 
 ## Skilander (set jfSW_SKILANDER, 2026-11-19)
 - Skilander by Hackers (with Hiihtoliitto), 2024, released on scene.org (the copy in `Skilander\`
-  is Jess's; `legal\hackerslic.txt`: all game code and map data copyright Hackers 2024). The
+  is WindyCityJess's; `legal\hackerslic.txt`: all game code and map data copyright Hackers 2024). The
   Windows host maxbuild.exe (JFBuild-based, no public source) was decompiled with Ghidra 12.1.4 to
   write a replacement host; the binary itself is not used or redistributed.
 - Lua 5.3.6, https://www.lua.org/ftp/lua-5.3.6.tar.gz (MIT), built into the host.
@@ -111,13 +111,13 @@ Silverman's engine and must ship with any release.
 
 ## Forks on GitHub (github.com/WindyCityJess, 2026-11-23)
 
-Every upstream tree the MiSTer work touches is forked under Jess's account; each fork's GitHub page
+Every upstream tree the MiSTer work touches is forked under WindyCityJess's account; each fork's GitHub page
 carries the "forked from" link, and its description and homepage name the upstream. Branch
 `mister-pads` is the pull-request branch (the change set on top of the commit the cores were built
 from); branch `mister-build`, where it exists, is the exact WSL build tree (`~/ionfury`), including
 the superprojects' submodule pointers; their `.gitmodules` name the forks, with each upstream URL as a
-comment above its entry (Jess approved the fetch from the forks, 2026-11-24). The d-pad changes (d-pad
-strafes, right stick turns) are Jess's preference, not fixes: they stay on `mister-build` and are in no
+comment above its entry (WindyCityJess approved the fetch from the forks, 2026-11-24). The d-pad changes (d-pad
+strafes, right stick turns) are WindyCityJess's preference, not fixes: they stay on `mister-build` and are in no
 pull request.
 
 | Fork | Upstream | Branches | Pull request |

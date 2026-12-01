@@ -53,7 +53,7 @@ labels them and as Duke Nukem 3D, Shadow Warrior and the other Build games on th
 
 Game Controller Setup (removed 2026-11-19): the Select + Start popup menu of the
 jfbuild ports (Witchaven/build-tools/misterpad/) is no longer in the builds.
-Jess: button mapping is the MiSTer OSD's job; the code is kept for later
+WindyCityJess: button mapping is the MiSTer OSD's job; the code is kept for later
 (unpatch_misterpad.py / unpatch_padnames.py take it out of a tree).
 
 Fixes of 2026-11-19 (build-tools): patch_wh2fancy.py, the crash in the game

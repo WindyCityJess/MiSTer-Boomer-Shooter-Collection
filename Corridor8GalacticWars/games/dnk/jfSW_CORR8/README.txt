@@ -54,7 +54,7 @@ guns (Pistol and Chain Gun -> GGG 1295-1304, Missile Launcher and BFG -> G
 (3942-3950) are blanked; the 67 ds*.wav sounds are Freedoom 0.13.0's (BSD
 3-clause, FREEDOOM-COPYING.txt). Left as it was: the font (3828) and the
 Allied/Axis menu art, which are the game's own. The sheets of the game's
-original sprites in Assets/images (Jess, from Spriters Resource) confirm which
+original sprites in Assets/images (WindyCityJess, from Spriters Resource) confirm which
 tiles are Capstone's. No music (the prototype has none); the
 Smacker logo plays through the engine's player.
 
@@ -66,13 +66,13 @@ right. Engine text in the 640-wide modes is drawn two pixels a column
 (build-tools/patch_text.py).
 
 2026-11-17 (late): the title picture's subtitle reads "1996 PROTOTYPE" only
-(the "MiSTer PORT" part is gone, Jess's request): build-tools/make_title.py
+(the "MiSTer PORT" part is gone, WindyCityJess's request): build-tools/make_title.py
 repaints the line of CORR8_title_source.misterport.png (the picture as it was)
 and writes tile 3829 into tiles015.art; CORR8_title_source.png is the result.
 
 2026-11-18: Options > Controller Options > Joysticks is a real page now
 (build-tools/patch_c8joy.py; the prototype left it a stub): INVERT LOOK flips
-the right stick's up/down, kept in corr7.ini under [MISTER]. Jess's crashes
+the right stick's up/down, kept in corr7.ini under [MISTER]. WindyCityJess's crashes
 in the options menus (exit 139 on entering Controller Options, and after
 flipping through menus then starting a campaign) are under investigation: the
 key-name lookup is bounds-checked (patch_c8menu.py), the launcher raises
@@ -97,7 +97,7 @@ labels them and as Duke Nukem 3D, Shadow Warrior and the other Build games on th
 
 Game Controller Setup (removed 2026-11-19): the Select + Start popup menu of the
 jfbuild ports (Witchaven/build-tools/misterpad/) is no longer in the builds.
-Jess: button mapping is the MiSTer OSD's job; the code is kept for later
+WindyCityJess: button mapping is the MiSTer OSD's job; the code is kept for later
 (unpatch_misterpad.py / unpatch_padnames.py take it out of a tree).
 
 D-pad (2026-11-19): walks and strafes (left/right sidestep), the right stick turns
