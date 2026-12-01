@@ -70,3 +70,26 @@ Not done:
 - The library is user-supplied (the game's 1997 source archive), see NOTES.md. The audio thread costs
 
   about 4 percent of a CPU; the frame rate did not change.
+
+## 2026-12-01: NEON spans
+
+- The fast path's span is NEON now (`fast_span_neon_t` in `mister/gfx_soft.cpp`): colours as 8-bit lanes,
+  the texel filtered on lanes (bilinear bit-exact to the scalar code, three-point within 1), the interpolants
+  evaluated and converted in NEON lanes once per eight pixels, the edges 9.23 integers and the depth 2.30
+  integers (the depth buffer too; the scalar paths convert). One instance per combiner kind, texture and
+  fog (a template), never inlined: inlined into raster_triangle every per-pixel decision was a stack load.
+  TUROK_SOFT_NEON=0 is the scalar fast path, to compare.
+- Measured on the SS1 (gfx ms a frame, two threads): the Acclaim logo (554 triangles, 265,000 shaded
+  pixels) 100 -> 68; the title screen (624 triangles, 180,000) 100 -> 87. The direct path is at about
+  300 ns a pixel (78 ms of CPU for 265,000 pixels), down from 425.
+- Where the time goes (TUROK_SOFT_STATS=1 prints the pixels and microseconds of the three paths): with
+  the shading cut out entirely the loop still cost 170 ns a pixel, so the colour arithmetic was never the
+  bulk. A calibration program on the SS1: the ARM runs at about 750 MHz on a dependent chain, sequential
+  reads cost 1-2 ns, random reads over 1 MB 140-180 ns (the L2 is 512 KB). The NEON chain per pixel is
+  latency-bound (in-order unit, 2-5 cycles an instruction, one pixel at a time).
+- The title screen's other third: 16,000-25,000 pixels a frame of two-texture shaders on the generic
+  path at 2 us a pixel (46 of 110 ms of CPU). In-game (the 13:49 diagnostic report): 578 triangles,
+  270,000 shaded pixels, 3.5 screens of overdraw, all on the fast path, 10.7 fps.
+- Next: two pixels per vector (lanes 0-3 and 4-7) to halve the chain cost; a direct path for the
+  two-texture shaders; the in-game rendering artifacts (reported 2026-12-01, not yet seen here: a
+  diagnostic report taken while they show, OSD "Save Diagnostic Report", would have the screenshot).
