@@ -9,21 +9,15 @@ repository: the engines, the cores, the framework and the tools that used to be 
 ## Made with a massive amount of AI coding
 
 Handcrafted with love by your friendly neighborhood WindyCityJess, and written, for the most part, by an AI.
-To be plain about it: nearly every line of code, script, document and commit message in this repository
-was produced by Anthropic's Claude (Claude Code) working under Jess's direction. Jess picks the games,
-decides what gets built and how it should behave, tests every build on the real hardware, reports what he
-sees and hears, and says yes or no. The AI reads the sources, writes the patches, builds, measures, and
-writes these notes. Hours of back-and-forth per feature, the same as pair programming, with one of the
-pair never having touched a controller.
+WindyCityJess decides what games gets built and how each should behave, tests every build on the real hardware, 
+monitors test results and tries to playtest each game to the end on normal difficulty (usually with some cheats enabled).
 
-What that means for you:
-
+Many people have myriad opinions on the facets of AI.  We're not debating here: You are welcome here, I don't judge. 
 - Treat the code as AI-written. It is tested on one machine, by one person, in the games he plays. Bugs
   found here are as likely to be the AI's as anyone's.
 - Pull requests from this work say so in their description. Projects that do not accept AI-written
   changes (Surreal Engine asks for that) get none.
 - Every commit ends with "Developed with the assistance of AI." so the history is honest line by line.
-- The ideas, the taste, the testing and the stubbornness are Jess's. The typing is not.
 
 **What is here**
 
