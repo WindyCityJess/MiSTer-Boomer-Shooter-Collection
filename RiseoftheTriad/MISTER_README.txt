@@ -35,7 +35,7 @@ Known: a screenshot taken while the game draws can show a half-drawn frame (the 
 buffer mid-copy); gameplay frame rate not yet measured (pacing lines at the title: about 18 frames a
 second with the intro's own 16 ms delay).
 
-2026-11-25 (Jess: "Map controller for Rise of the Triad"): the pad was dead. Two causes in the pad-as-keys code:
+2026-11-25 (WindyCityJess: "Map controller for Rise of the Triad"): the pad was dead. Two causes in the pad-as-keys code:
 the pad was opened in IN_Startup (rt_main.c 233), but the hybrid SDL attaches its virtual joystick with the
 video (326), so no joystick was found and no pad event ever arrived; and a pad key went into the keyboard queue
 only, not LastScan, which the title screen, "press any key" and the menus wait on. Now the pad is opened at the
@@ -46,7 +46,7 @@ sets LastScan. The d-pad is the arrow keys (walk and turn, and the menus), the l
 2026-11-25 13:00: the jfSW core's OSD Cheats page (build-tools/patch_rottcheats.py): God Mode = the game's god mode,
 Give All = HUNTPACK + Items Aplenty, Next Level = GOARCH. No Clipping does nothing (the game has no such cheat).
 
-2026-11-25 13:10 (Jess: "Rename existing Rise of the Triad core to Rise of the Triad (rottexpr). Create a new entry
+2026-11-25 13:10 (WindyCityJess: "Rename existing Rise of the Triad core to Rise of the Triad (rottexpr). Create a new entry
 and build for Rise of the Triad (Taradino)"): two sets now.
   jfSW_ROTT      "Rise of the Triad (rottexpr)"  rott (LTCHIPS's rottexpr + patch_rottmister.py / patch_rottcheats.py)
   jfSW_ROTTTARA  "Rise of the Triad (Taradino)"  taradino (fabiangreffrath's Taradino fcc17b1, the CMake fork of

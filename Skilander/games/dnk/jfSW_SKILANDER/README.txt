@@ -46,7 +46,7 @@ original binary; ask the authors before publishing the set.
 
 Game Controller Setup (removed 2026-11-19): the Select + Start popup menu of the
 jfbuild ports (Witchaven/build-tools/misterpad/) is no longer in the builds.
-Jess: button mapping is the MiSTer OSD's job; the code is kept for later
+WindyCityJess: button mapping is the MiSTer OSD's job; the code is kept for later
 (unpatch_misterpad.py / unpatch_padnames.py take it out of a tree).
 
 Menu Back in the main menu (2026-11-19): the scripts quit the game on Esc in

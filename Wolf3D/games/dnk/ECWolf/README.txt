@@ -4,11 +4,11 @@ The Wolfenstein 3D and Spear of Destiny sets (ECWolf_WL, ECWolf_SOD, ECWolf_SD2,
 ECWolf_SD3) run Danik's ECWolf core program, /media/fat/games/dnk/ECWolf/ECWolf.
 This folder holds a build of the same source (ItsDanik/ECWolf_MiSTer, commit
 a89f308c) with one change, build-tools/patch_ecdpad.py: the d-pad walks and
-strafes (Jess's pad rule: left stick and d-pad move and strafe, right stick
+strafes (WindyCityJess's pad rule: left stick and d-pad move and strafe, right stick
 turns), where it walked and turned.
 
 An in-game Game Controller Setup menu (build-tools/patch_ecpadmenu.py) was in
-this build for part of 2026-11-19 and taken out again on Jess's call ("remove
+this build for part of 2026-11-19 and taken out again on WindyCityJess's call ("remove
 the in game controller setup"); the script stays for reference, the build
 script no longer runs it.
 

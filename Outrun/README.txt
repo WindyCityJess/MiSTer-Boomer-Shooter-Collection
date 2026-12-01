@@ -36,7 +36,7 @@ build-tools/
   patch_cannonball_mister.py   software renderer; joystick only (no game-controller defaults); triggers
                                0..32767; writes cmake/mister.cmake (Boost headers in ~/ionfury/third/dl/boost)
 
-2026-11-25 01:00, after Jess's first runs (two crashes, "performance is horrible, sound is stuttering and video is
+2026-11-25 01:00, after WindyCityJess's first runs (two crashes, "performance is horrible, sound is stuttering and video is
 like screenshots"): the log's pacing lines went from 280 of 300 frames on time to 299 late before each crash
 (exit code 139, a segmentation fault, nothing more in the log). The game had rewritten config.xml with window
 scale 2 at exit: a 640x448 window, which put the core in its 640x480 mode, and the software SDL_Renderer scaled
@@ -56,7 +56,7 @@ its simulated vsync on top of the game's own SDL_Delay pacing and audio-gap spee
 2026-11-25 01:30, measured (headless runs of the new build on the SS1, CANNONBALL_FPSLOG=1, fps printed a second):
   320x224: 60 fps at ~45% of a CPU (with another instance running at the same time, so less in truth);
   hires 640x448: 45-50 fps with the CPU saturated. Hires is out on the Cortex-A9 as the engine stands.
-  Jess's run of the new build at the same time: every 300-frame window 300 on time, the frame handed over
+  WindyCityJess's run of the new build at the same time: every 300-frame window 300 on time, the frame handed over
   3.4-5.4 ms into the field (the stretch of "frame (two fields)" windows is the test instance pulling the
   core into 640x480i; a test must never run while a game is on). What the picture can still gain is the
   MiSTer's own scaler settings (MiSTer.ini section for the core: vscale_mode, a CRT filter), not the game's.
@@ -66,12 +66,12 @@ its simulated vsync on top of the game's own SDL_Delay pacing and audio-gap spee
   hires; hwsprites jump table "30% faster than MAME's"; "Tier 1: cut per-frame memory work") and small engine
   fixes (32-bit numeric display on the radio screen, traffic brake-check on a stale car-ahead speed,
   consistent wheel slip under fix_bugs, skid on every corner, hi-res sprite geometry). Its video-restart fix
-  ("black screen after GL context restart; virtual ~RenderBase()") is the area of Jess's crashes (he changed
+  ("black screen after GL context restart; virtual ~RenderBase()") is the area of WindyCityJess's crashes (he changed
   video settings in the game). Porting the speedups is a day's work with measurement; not done.
   build-tools: the build with the fps log and the adaptive window (hires -> 640x480) is cannonball.test on
   the SS1 (md5 4f9b4416), to replace cannonball when the core is not running.
 
-2026-11-25 02:00 (Jess: "do it"): CannonBall-SE's engine fixes carried into patch_cannonball_mister.py, on the
+2026-11-25 02:00 (WindyCityJess: "do it"): CannonBall-SE's engine fixes carried into patch_cannonball_mister.py, on the
 djyt text ("JJP" = SE's author): ghost cars near checkpoints (oentry.hpp hidden counter, otraffic.cpp: a
 sprite on the removed side of a split is hidden 4 frames and not collision-checked), the road_y[] out-of-bounds
 read in the traffic incline, the stale "car ahead" speed (engine.fix_traffic, 1 in config.xml), wheel slip from
@@ -85,7 +85,7 @@ audio rewrites, hi-res sprites, CRT/NTSC filters, shaders, MP3, force feedback, 
 Installed on the SS1 (menu up): cannonball md5 ac9b788e, config.xml rate/fix_traffic; cannonball.prev = the
 first (SDL_Renderer) build. A 15 s headless start check ran right after.
 
-2026-11-25 (Jess: "Switch it to Enhanced mode and 60 fps"): the SS1's config.xml set to the enhanced values (fps 2 =
+2026-11-25 (WindyCityJess: "Switch it to Enhanced mode and 60 fps"): the SS1's config.xml set to the enhanced values (fps 2 =
 60 fps smooth, fix_bugs 1, levelobjects 1, preview 1; new_attract and fix_samples were already 1; hires and
 widescreen stay 0; the previous file is config.xml.bak). The menu's ENHANCED quick start (menu.cpp start_game,
 settings 1) also switched hires and widescreen on, which is the core's 640x480 mode at 45-50 fps on this ARM, so
@@ -93,7 +93,7 @@ picking ENHANCED there is the likely way the saved settings fell into the slow m
 both off in that block and applies the rest of the enhanced set. ORIGINAL in the same menu still sets fps 1 and
 fix_bugs 0 (that is what original means); the VIDEO menu's HIRES toggle is untouched.
 
-2026-11-25 10:05 (Jess: "Got no screen after trying to start game"): the 09:42 build died before the menu with
+2026-11-25 10:05 (WindyCityJess: "Got no screen after trying to start game"): the 09:42 build died before the menu with
 "double free or corruption (out)" + SIGABRT (the crash reporter's first catch). Cause: the SE hunk that put the HUD
 digit arrays on the stack (ohud.cpp) was meant to drop the two "delete[] digits;" lines too, but edit_all()'s
 idempotence check ("if new in s: continue") treated the empty replacement as already applied, so both deletes
@@ -101,7 +101,7 @@ survived and the first score draw freed a stack address. The check now ignores a
 delete lines become a comment. The same hunk was in the 02:00 build (md5 ac9b788e), which was never run: the
 last working run (01:14) was the first direct-render build. Rebuilt and reinstalled.
 
-2026-11-25 13:45: the ReNFS core's OSD Cheats page for OutRun (Jess: option A): Turbo = the race timer frozen (infinite
+2026-11-25 13:45: the ReNFS core's OSD Cheats page for OutRun (WindyCityJess: option A): Turbo = the race timer frozen (infinite
 time; not in Time Trial, which freezes anyway), Rally Tracks = the Japanese tracks from the next game (the Japanese
 ROMs load the first time it is switched on; a missing set logs "Rally Tracks: the Japanese track ROMs were not found").
 The other seven entries (Need for Speed's) do nothing. Installed cannonball b635165c.

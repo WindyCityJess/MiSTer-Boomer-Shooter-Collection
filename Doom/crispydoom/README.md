@@ -118,7 +118,7 @@ Furthermore, thanks to VGA for his aid with adding support for his two mods: [Pe
 Doom is © 1993-1996 Id Software, Inc.; 
 Boom 2.02 is © 1999 id Software, Chi Hoang, Lee Killough, Jim Flynn, Rand Phares, Ty Halderman;
 PrBoom+ is © 1999 id Software, Chi Hoang, Lee Killough, Jim Flynn, Rand Phares, Ty Halderman,
-© 1999-2000 Jess Haas, Nicolas Kalkhof, Colin Phipps, Florian Schulze,
+© 1999-2000 WindyCityJess Haas, Nicolas Kalkhof, Colin Phipps, Florian Schulze,
 © 2005-2006 Florian Schulze, Colin Phipps, Neil Stevens, Andrey Budko;
 Chocolate Doom is © 1993-1996 Id Software, Inc., © 2005 Simon Howard; 
 Chocolate Hexen is © 1993-1996 Id Software, Inc., © 1993-2008 Raven Software, © 2008 Simon Howard;

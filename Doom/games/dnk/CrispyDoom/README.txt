@@ -1,5 +1,5 @@
 Crispy Doom on the MiSTer (ItsDanik/CrispyDoom_MiSTer) rebuilt 2026-11-19 with one change,
-build-tools/patch_doomdpad.py: the d-pad walks and strafes (Jess's pad rule) in Doom and Doom II
+build-tools/patch_doomdpad.py: the d-pad walks and strafes (WindyCityJess's pad rule) in Doom and Doom II
 instead of walking and turning. Heretic, Hexen and Strife keep Danik's binaries and d-pad
 (inventory, fly up, jump, mission objectives): their change was rolled back the same day
 (the rebuilt binaries stay on the SS1 as *.dpad next to them). Build: the crispy-doom mister branch (submodule of

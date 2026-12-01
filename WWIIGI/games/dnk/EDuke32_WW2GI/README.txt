@@ -24,6 +24,6 @@ and are not needed; USER.CON is not used by the game.
 Logs: logs/dnk/EDuke32_WW2GI/ww2gi.log and platoonl.log.
 
 Knife (2026-11-19): the quick kick on L2 is the knife; while it plays the gun is
-not drawn (IonFury build-tools/patch_ww2knife.py), as Jess asked for Platoon
+not drawn (IonFury build-tools/patch_ww2knife.py), as WindyCityJess asked for Platoon
 Leader. D-pad: walks and strafes (ControllerButton13/14 = Strafe_Left/Right in
 eduke32.cfg; the engine default too, patch_dpadstrafe.py).

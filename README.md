@@ -2,7 +2,7 @@
 
 Classic PC shooters (and a few racers and strategy games) on MiSTer FPGA through ItsDanik's **hybrid
 cores**: the game runs on the MiSTer's ARM CPU, a small FPGA core shows the picture, plays the sound and
-reads the controllers. Everything here was made for one machine, Jess's Super Station One ("the SS1"),
+reads the controllers. Everything here was made for one machine, WindyCityJess's Super Station One ("the SS1"),
 and the repository is the working folder of that effort, checked in as it is. Since 2026-11-30 it is one
 repository: the engines, the cores, the framework and the tools that used to be separate forks live here.
 
@@ -24,7 +24,7 @@ Many people have myriad opinions on the facets of AI.  We're not debating here: 
 - one folder per game: the files that turn a hybrid core into a new game "set" (launcher, switches, menu
   entry, grpinfo/def files, logo sources), `build-tools/` with the scripts that patch and build the
   engine for the MiSTer, and, where the engine was forked for it, the engine's source tree
-- the cores Jess maintains with their engines: `EDuke32/`, `Doom/` (Crispy Doom), `ShadowWarrior/jfSW_MiSTer`
+- the cores WindyCityJess maintains with their engines: `EDuke32/`, `Doom/` (Crispy Doom), `ShadowWarrior/jfSW_MiSTer`
 - two cores of his own: `Turok/` (running on the SS1) and `UnrealTournament/` (installed, first run pending)
 - the shared trees, once: `Hybrid_MiSTer/` (Danik's framework) and `jfbuild/` (JonoF's Build engine)
 - `MiSTer_Tools/`: the tools, the OSD cheats and gamepad spreadsheets, the performance reports, the
