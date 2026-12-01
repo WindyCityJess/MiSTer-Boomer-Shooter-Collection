@@ -530,6 +530,12 @@ static void gfx_mister_swap_buffers_begin(void) {
         fprintf(stderr, "[soft] frame %ld: %u triangles (%u fast), %u pixels walked, %u shaded, %u texture uploads; per frame: game %.1f ms, gfx %.1f ms, present %.1f ms\n",
                 frames_presented, tris, gfx_soft_stat_fast(), gfx_soft_stat_span(), pixels, uploads,
                 ft_logic * 1000.0 / 300.0, ft_gfx * 1000.0 / 300.0, ft_present * 1000.0 / 300.0);
+        {
+            unsigned px[3], us[3];
+            gfx_soft_stat_paths(px, us);
+            fprintf(stderr, "[soft]   last frame's paths (both threads): direct %u px %u us, shade() %u px %u us, generic %u px %u us\n",
+                    px[0], us[0], px[1], us[1], px[2], us[2]);
+        }
         ft_logic = ft_gfx = ft_present = 0;
     }
 }
