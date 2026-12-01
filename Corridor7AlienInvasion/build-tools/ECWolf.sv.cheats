@@ -1,3 +1,5 @@
+// BUILT 2026-12-01 (WindyCityJess): these two lines are in the core on the SS1, _Other/dnk/dnk-ECWolf_20261201.rbf,
+// compiled with Quartus Lite 17.0.2 from ItsDanik/ecwolf_MiSTer main (the patch: Dune2/build-tools/ecwolf_core_dune2_cheats.patch).
 // Proposed lines for the ECWolf core's CONF_STR (core/ECWolf.sv of ItsDanik/ECWolf_MiSTer), after
 //   "P2T[57],Next Level;",
 // so that Dune II's opendune.ini switches become OSD Cheats entries (Jess, 2026-11-25: "Create or Use the Built In
