@@ -54,12 +54,29 @@ for f in src/PR/tengine/*.c; do
     $CC -std=gnu11 $GAME_D $GAME_I -include port/include/turok_port.h $WARN -c "$f" -o "$OBJ/$b.o"; n=$((n+1))
 done
 echo "[build] game TUs: $n"
+# the N64 audio library (libaudio: the synthesizer, the sound and sequence players). The game's own copy,
+# turoksnd/abi from its source archive, is user-supplied and never committed: at port/src/turoksnd (Jess's
+# location) or turoksnd (upstream's). Without it the stub links and the game is silent.
+TSND=""
+for d in port/src/turoksnd turoksnd; do [ -f "$d/abi/synthesizer.c" ] && { TSND=$d; break; }; done
 for f in port/src/*.c; do
     b=$(basename "$f" .c)
     case $b in *3ds*) continue;; esac
-    # audio_lib_stub.c: silence until turoksnd/abi (the real libaudio) is available
+    [ "$b" = audio_lib_stub ] && [ -n "$TSND" ] && continue
     $CC -std=gnu11 -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG $GFX_DEF $SDL_I $PORT_I -Iport/fast3d -Iport/fast3d/shaders $WARN -c "$f" -o "$OBJ/port_$b.o"
 done
+if [ -n "$TSND" ]; then
+    # as upstream's tools/build_port.sh: the game's libaudio.h first (one ABI for game and library), buildss for em.h
+    TSND_I="-I$TSND/abi -Ilib/ultralib/include/PR -Ilib/ultralib/include -I$TSND/abi/buildss"
+    nta=0
+    for f in "$TSND"/abi/*.c; do
+        b=$(basename "$f" .c)
+        $CC -std=gnu11 -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -DNDEBUG $TSND_I $WARN -c "$f" -o "$OBJ/tsnd_$b.o"; nta=$((nta+1))
+    done
+    echo "[build] libaudio TUs: $nta ($TSND)"
+else
+    echo "[build] no turoksnd/abi: audio_lib_stub.c linked, the game is silent"
+fi
 for f in mtxutil ortho perspective lookat lookatref; do
     $CC -DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -DF3DEX_GBI -DNDEBUG $GU_I $WARN -c lib/ultralib/src/gu/$f.c -o "$OBJ/gu_$f.o"
 done

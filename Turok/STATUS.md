@@ -56,3 +56,17 @@ Not done:
 - Next: NEON for the pixel loop, or less work per pixel (the texture fetch and the eight clamp/shift
 
   conversions are the biggest remaining pieces); the OSD button names of the core; audio.
+
+## 2026-11-30 evening: sound
+
+
+
+- The build links the game's own libaudio when `port/src/turoksnd/abi` (or `turoksnd/abi`) is present in the
+
+  tree; without it the stub links and the game is silent. Verified with the port's WAV dump on the SS1:
+
+  the title music plays (peaks near full scale) after 17 s of silence through the logos.
+
+- The library is user-supplied (the game's 1997 source archive), see NOTES.md. The audio thread costs
+
+  about 4 percent of a CPU; the frame rate did not change.
