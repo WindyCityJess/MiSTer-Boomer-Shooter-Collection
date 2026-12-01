@@ -13,7 +13,7 @@
  * joystick API instead of the game controller API: the hybrid SDL's joysticks carry no game
  * controller mapping. Button order follows the core's "jn" line: A, B, X, Y, L, R, Select, Start.
  *
- * MiSTer port, 2026-11-29 (Jess Anderson with Claude). GPL-2.0-or-later like the rest of port/fast3d. */
+ * MiSTer port, 2026-11-29 (WindyCityJess, written with AI assistance). GPL-2.0-or-later like the rest of port/fast3d. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
