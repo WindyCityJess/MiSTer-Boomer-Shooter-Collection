@@ -433,6 +433,9 @@ int MiSTer_Triggers(void)
 }
 
 // Rumble: a jolt for each motor, its strength fading out from `start` to
+// `end`. The OSD's Rumble line (the strength, Off) is the hybrid library's:
+// MH_Rumble() scales every call by it (2026-12-02).
+// Fading: from `start` to
 // `end`; RumbleUpdate() tells the controller every frame while one goes on
 static struct {
     int level;
@@ -454,7 +457,7 @@ void MiSTer_Rumble(int strong, int weak, int ms)
     uint64_t now = NowUS();
     int motor;
 
-    if (!MH_IsOpen() || MiSTer_Option(MISTER_OSD_NO_RUMBLE) || ms <= 0)
+    if (!MH_IsOpen() || ms <= 0)
         return;
     for (motor = 0; motor < 2; motor++) {
         int level = levels[motor] > 255 ? 255 : levels[motor];
@@ -498,8 +501,6 @@ static void RumbleUpdate(void)
     uint64_t now = NowUS();
     int strong, weak;
 
-    if (MiSTer_Option(MISTER_OSD_NO_RUMBLE))
-        Jolts[0].end = Jolts[1].end = 0;
     strong = JoltNow(0, now);
     weak = JoltNow(1, now);
     // once a frame while it goes on (the motors stop by themselves two

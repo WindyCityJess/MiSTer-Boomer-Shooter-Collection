@@ -1,0 +1,26 @@
+diff --git a/core/ECWolf.sv b/core/ECWolf.sv
+index 1df7149..3837623 100644
+--- a/core/ECWolf.sv
++++ b/core/ECWolf.sv
+@@ -80,6 +80,10 @@ localparam CONF_STR = {
+ 	"O[6:5],Stereo Mix,None,25%,50%,100%;",
+ 	// drawn by the hybrid library over the game's frames (MH_OSD_FPS)
+ 	"O[15],FPS Counter,Off,On;",
++	// The controller's rumble (hybrid/README.md "Rumble"): the strength every
++	// game's rumble is scaled by, in the library (MH_Rumble()); Off stops it.
++	// The same bits in every core, so a game needs no code for it (2026-12-02)
++	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
+ 	"-;",
+ 	"O[33:32],Resolution,320x200,640x200,320x240,640x240;",
+ 	// the music's chip: the one in the core, or the game's own on the ARM
+@@ -93,6 +97,10 @@ localparam CONF_STR = {
+ 	"P2O[35],God Mode,Off,On;",
+ 	"P2T[56],Give Weapons/Ammo/Keys;",
+ 	"P2T[57],Next Level;",
++	// Dune II (OpenDUNE on this core) reads bits 36 and 37 (WindyCityJess, 2026-12-01: its opendune.ini
++	// switches as Cheats entries); the Wolfenstein games ignore them
++	"P2O[36],Control Enemy Units (Dune II),Off,On;",
++	"P2O[37],No Fog (Dune II),Off,On;",
+ 	"-;",
+ 	// Bits 16..23 were Menu OK / Menu Back up to host version 13 (a saved
+ 	// setting may still have them set): 16 is Save Diagnostic Report's since

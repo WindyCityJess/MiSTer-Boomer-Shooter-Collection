@@ -433,6 +433,22 @@ static long long now_ms(void) {
     return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
+// The OSD's Rumble line, the same bits in every core (hybrid/template/core/
+// @NAME@.sv: "O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;"): the
+// strength a game asks for is scaled by it, 200% at most, Off stops the
+// motors. A core without the line has the bits 0, which is 100%.
+int MH_RumbleStrength(void) {
+    static const int percent[8] = { 100, 125, 150, 200, 0, 25, 50, 75 };
+
+    return percent[(MH_OSDStatusHigh() >> (107 - 64)) & 7];
+}
+
+static int rumble_scaled(int level, int percent) {
+    level = level < 0 ? 0 : level > 255 ? 255 : level;
+    level = level * percent / 100;
+    return level > 255 ? 255 : level;
+}
+
 int MH_Rumble(int strong, int weak) {
     static int last_strong, last_weak;
     static long long sent;
@@ -440,8 +456,13 @@ int MH_Rumble(int strong, int weak) {
     int any = 0;
     int i;
 
-    strong = strong < 0 ? 0 : strong > 255 ? 255 : strong;
-    weak = weak < 0 ? 0 : weak > 255 ? 255 : weak;
+    {
+        // the OSD's Rumble line, read every call: a change applies at once
+        int percent = MH_RumbleStrength();
+
+        strong = rumble_scaled(strong, percent);
+        weak = rumble_scaled(weak, percent);
+    }
     refresh();
     if (strong == last_strong && weak == last_weak) {
         // nothing new: only kept going

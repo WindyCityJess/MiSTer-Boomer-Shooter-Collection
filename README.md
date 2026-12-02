@@ -222,6 +222,13 @@ library and the engines read:
   `MiSTer_Tools/tools/mappings/Cheats_Mapping.xlsx`. The labels cannot be changed without a Quartus build of the
   core, hence "No Clipping" flying in Rise of the Triad and Need for Speed's labels on OutRun. The proposed
   CONF_STR lines for a core build are in `Corridor7AlienInvasion/build-tools/ECWolf.sv.cheats`.
+- **Rumble** (2026-12-02): every core built here has the line *Rumble* after *FPS Counter*: 100%, 125%, 150%,
+  200%, Off, 25%, 50%, 75%. The same status bits (109:107) in every core, and the hybrid library scales every
+  rumble call by it (`Hybrid_MiSTer/hps/mister_triggers.c`, `MH_RumbleStrength()`), so a game needs no code;
+  EDuke32's and Crispy Doom's own Rumble lines went. It moves the controller only in the games that rumble at all:
+  the EDuke32 games, Doom, Heretic, Hexen, Strife, TekWar, Witchaven, Witchaven II, Corridor 8 and Corridor 7.
+  Danik's ReNFS and TheForceEngine cores keep their own lines (OutRun, Dark Forces). The ECWolf core's line is
+  `Wolf3D/build-tools/ecwolf_core_osd.patch` on Danik's `ecwolf_MiSTer` (with the Dune II cheats).
 - **Save Diagnostic Report** (the OSD's last line) writes the last 60 seconds of frame pacing and CPU to
   `games/dnk/diagnostics/`. `IonFury/games/dnk/dnk-IonFury/build-tools/perf_report.py` turns those into the
   rows of `MiSTer_Tools/tools/perf/PERF.md`.

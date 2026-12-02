@@ -99,13 +99,14 @@ extern int32_t I_EnterText(char *t, int32_t maxlength, int32_t flags);
 static FORCE_INLINE void I_AddForceFeedback(int lo, int hi, int time)
 {
 #ifdef MISTER_HYBRID
-    // the OSD's Rumble (On, Strong, Off), not the game's option
+    // the pad's rumble, not the game's option; the OSD's Rumble line (the
+    // strength, Off) is applied by the hybrid library in MH_Rumble()
     int const strength = MiSTer_Rumble();
 
     if (!joystick.hasRumble || !strength)
         return;
 
-    // a third of full strength at least (the pad's rumble is weak), doubled by Strong
+    // a third of full strength at least (the pad's rumble is weak)
     if (lo || hi)
     {
         static int flip;

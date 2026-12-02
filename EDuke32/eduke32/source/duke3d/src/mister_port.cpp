@@ -22,7 +22,8 @@
 #define OPT_LSTICK     26 // 3 bits
 #define OPT_RSTICK     29 // 3 bits
 #define OPT_LIMITLOOK  32 // On is 0
-#define OPT_RUMBLE     33 // 2 bits: On, Strong, Off
+// Bits 34:33 were Rumble (On, Strong, Off) up to 2026-12-02: the library applies
+// the framework's Rumble line (bits 109:107) to every MH_Rumble() call
 #define OPT_GOD        35 // the Cheats page
 #define OPT_NOCLIP     36
 #define OPT_SHOWMAP    37
@@ -107,11 +108,11 @@ int MiSTer_StatusBarOverlay(void)
     return ud.statusbarmode || (MH_IsOpen() && ydim > 200);
 }
 
+// 1: the pad rumbles. The OSD's Rumble line (strength, Off) is the hybrid
+// library's: MH_Rumble() scales every call by it (2026-12-02)
 int MiSTer_Rumble(void)
 {
-    static const int rumble[4] = { 1, 2, 0, 0 };
-
-    return MH_IsOpen() ? rumble[OSDOption(OPT_RUMBLE, 2)] : 1;
+    return 1;
 }
 
 int MiSTer_StickSensitivity(int stick)
