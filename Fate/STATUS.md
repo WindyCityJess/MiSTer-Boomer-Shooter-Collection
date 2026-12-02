@@ -65,5 +65,8 @@ load, the intro, the palette fades, the lotag 12/14 bounds the original recorded
 drifting sectors (approximated), network play. The actor route tables cover the four demo
 boards only.
 
-Open: the OSD Cheats page (F8 god mode; RTCM's Fate page lists the demo's cheats), a
-screenshot on the MiSTer, pacing measurements, the pad in play.
+Cheats: the demo's F8 (god mode on and off, with its messages) and the core's OSD Cheats page
+(God Mode; Give All = the demo's inventory override: the three guns with ammo, the keys, the
+locator; Next Level = the four maps in order).
+
+Open: a screenshot on the MiSTer, pacing measurements, the pad in play.
