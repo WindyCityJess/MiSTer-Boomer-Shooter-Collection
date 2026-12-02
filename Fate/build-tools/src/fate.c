@@ -167,6 +167,9 @@ int app_main(int argc, char const * const argv[])
     music_play_track(3);
     lastInputTick = totalclock;
     stepClock = totalclock;
+#ifdef MISTER_HYBRID
+    { extern void setjoystickdpad(int); setjoystickdpad(0); }   // MiSTer: the left stick strafes, it is the d-pad only in the menus (patch_stickdpad.py)
+#endif
 
     while (!done) {
         if (handleevents() && quitevent) { done = 1; quitevent = 0; }
