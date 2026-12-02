@@ -114,6 +114,10 @@ rows = [
  ('Dark Forces', 'TheForceEngine', 'Move and strafe', 'Turn, look up/down', 'Up: head lamp; Down: night vision; Left: previous weapon; Right: gas mask',
   'Use', 'Jump', 'Next weapon', 'Crouch', 'Alternate fire', 'Fire', 'Alternate fire', 'Fire', 'Always run on/off', 'Center view', 'Automap (held + d-pad Up: PDA, Down: ice cleats)', 'Menu',
   'Danik. J1 "Fire, Alt Fire, Use, Jump, Crouch, Next Weapon, Automap, Menu" on R L A B Y X Select Start'),
+ ('Turok: Dinosaur Hunter', 'Turok (its own core)', 'Walk and strafe (analog)', 'Turn and look (a rate with a squared curve; Invert Look in the game\'s options)', 'Walk and strafe (the N64 C buttons); menus',
+  'Jump; also next weapon (the raw N64 A the menus confirm with reaches the game in play too)', 'Previous weapon (the raw N64 B; Menu Back in menus)', 'Walk on/off', '-', 'Previous weapon', 'Next weapon',
+  '-', 'Fire', '-', '-', 'Map', 'Pause menu',
+  'OURS. From source, not pressed live (2026-12-02). turok port/src/config.c turokPadSetDefaults, PC controller: d-pad forward/back/strafe, ZR fire, A jump, Select map, X walk, R/L next/previous weapon (rebindable in the game: Options > gamepad, saved as pad_* in turok.cfg). Turok/mister/gfx_mister.cpp pad_held_mask: J1 order A,B,X,Y,L,R,Select,Start, triggers = axes 4/5 past 16000, d-pad = hat 0; N64 A and B are asserted raw for the menus, and the game cycles weapons on them (tcontrol.c SelectWeaponNext/Prev), so A jumps and switches at once.'),
 
  'SIX DEGREES OF FREEDOM',
  ('Descent; Descent II', 'DXXRebirth', 'Turn and pitch', 'Slide left/right, up/down', 'Turn and pitch',
@@ -167,6 +171,7 @@ j1 = [
  ('YQuake2', 'Jump', 'Crouch', 'Inventory', 'Use Item', 'Walk', 'Attack', 'Help', 'Menu', 'A, B, X, Y, L, R, Select, Start', 'core/YQuake2.sv'),
  ('Xash3D', 'Jump', 'Duck', 'Use', 'Reload', 'Alt Fire', 'Fire', 'Next Weapon', 'Menu', 'A, B, X, Y, L, R, Select, Start', 'core/Xash3D.sv'),
  ('TheForceEngine', 'Fire', 'Alt Fire', 'Use', 'Jump', 'Crouch', 'Next Weapon', 'Automap', 'Menu', 'R, L, A, B, Y, X, Select, Start', 'core/TheForceEngine.sv'),
+ ('Turok', 'Action 1', 'Action 2', 'Action 3', 'Action 4', 'Action 5', 'Action 6', 'Action 7', 'Menu', 'A, B, X, Y, L, R, Select, Start', 'Turok/core/Turok.sv (placeholder names: the game binds its own actions to the buttons)'),
  ('DXXRebirth', 'Fire Flare', 'Drop Bomb', 'Accelerate', 'Reverse', 'Cycle Primary', 'Cycle Secondary', 'Rear View', 'Menu', 'Y, X, B, A, L, R, Select, Start', 'core/DXXRebirth.sv'),
  ('Dethrace', 'Accelerate', 'Brake', 'Handbrake', 'Change View', 'Repair', 'Recover', 'Map', 'Pause (+ Pratcam, 11th, unbound)', 'B, Y, A, X, L, Select, R, Start', 'core/Dethrace.sv'),
  ('OpenMotoRacer', 'Accelerate', 'Brake', 'Turbo/Stunt', 'Camera', 'Gear Down', 'Gear Up', 'Look Back', 'Pause', 'A, B, X, Y, L, R, Select, Start', 'core/OpenMotoRacer.sv (no Menu OK/Back entries)'),
@@ -197,6 +202,8 @@ opts = [
  ('YQuake2', '320x200, 320x240', '-', 'On, Strong, Off', '-', 'God Mode, No Clipping, Invisible to Monsters, Infinite Ammo', 'Options > Customize controls, joystick settings (sensitivity, invert, deadzone, always run)'),
  ('Xash3D', '320x200, 320x240', 'Lock to 30 FPS', 'On, Strong, Off', '-', 'God Mode, No Clip, Invisible to Monsters', 'Options > Controls (binds), Gamepad options (sensitivity, deadzone, invert)'),
  ('TheForceEngine', '320x200, 640x200, 320x240, 640x240', 'Look Sensitivity (50%..300%), Invert Look, Crouch: Hold / Toggle; triggers Quick Save, Quick Load', 'On, Strong, Off', 'Music: MIDI / FM chip', 'God Mode, Freeze Enemies, Map (Normal/Full/+Ledges/+Unexplored), Bug Mode, Climb Anything, No Clipping, Fly, One-Hit Kills, Full Bright, Cheat: All Weapons / All Keys / All Items / Supercharge / Skip Mission', 'TFE Settings > Input: every action rebindable, controller sensitivity/dead zones, invert'),
+ ('Turok', '320x240 (the core\'s one mode; TUROK_MISTER_MODE=320x200 or 640x480 in the set\'s env)', '- (look and move sensitivity, Invert Look, Swap Sticks are in the game\'s own options)', 'Rumble 100%..200%, Off, 25%..75% (the framework line since 2026-12-02; the game rumbles through turok_rumble() in Turok/mister/gfx_mister.cpp: the weapon going off by kind, armor and health hits)', 'Stereo Mix, FPS Counter, HUD (Top / Bottom), CRT Options: the framework lines only; no music lines (no MIDI)', '- (no cheats page)',
+  'Options > gamepad: the 10 actions (forward, back, strafe l/r, fire, jump, map, walk, weap next/prev) rebindable to A, B, X, Y, L, R, ZL, ZR, Select and the d-pad; Options > controls: keyboard and mouse, 13 actions with two slots each; look sensitivity, move sensitivity, invert look, recenter look, swap sticks'),
  ('DXXRebirth', '320x200, 320x240', '-', 'On, Off', 'Music: MIDI / FM chip', 'Invulnerability, Robots Don\'t Fire, Rapid Fire, Ghost (No Clipping), Turbo', 'Options > Controls: joystick buttons and axes rebindable, sensitivities, dead zones'),
  ('Dethrace', '320x200, 320x240', '-', 'On, Off', 'Renderer: Optimized / Fast / Original; Lock to 30 FPS; Cutscenes On/Off', 'Invulnerability', 'Options > Controls: key setup (the pad maps to keys); racing wheel pedals through MH_ReadTriggers'),
  ('OpenMotoRacer', '320x240, 640x240', 'Analog: On / Off', 'On, Off', 'Limit to 30 FPS, Smooth Motion', 'All Tracks, Reverse Tracks, Pocket Bikes, No Time Limit, Slow Rivals', 'The game\'s F1 help lists its keys; no in-game rebinding'),
@@ -231,6 +238,8 @@ acts = [
  ('Quake II (YQuake2)', 'forward/back, step left/right, fire, jump/swim up, crouch/swim down, walk, weapons 1-0 and -, inventory, use item, drop item, help', 'Weapon 1-0 direct', 'YQuake2_MiSTer README'),
  ('Half-Life (Xash3D)', 'move, primary/secondary attack, jump, duck, walk, use, reload, flashlight, weapons 1-5, last weapon, spray, quick save/load, menu', 'Quick save/load, weapons 1-5 direct', 'Xash3D_MiSTer README'),
  ('Dark Forces (TheForceEngine)', 'move, strafe, turn, look up/down, center, fire, alt fire, use, jump, crouch, run, walk slowly, weapons 1-0, next/prev weapon, previous one, automap (zoom, floors, scroll), PDA, night vision, ice cleats, gas mask, head lamp, quick save/load', 'Quick save/load (OSD triggers T56/T57 instead), weapons 1-0 direct, walk slowly', 'TheForceEngine_MiSTer README'),
+ ('Turok: Dinosaur Hunter (Turok core)', 'Gamepad (10): forward, back, strafe l, strafe r, fire, jump, map, walk (toggle), weap next, weap prev. Keyboard and mouse (13) add pause, quicksave (F5), quickload (F9); defaults W S A D, mouse 1 / Left Ctrl fire, mouse 3 / Space jump, Tab / M map, E walk, wheel weapons',
+  'Quick save / quick load; Y, L2, L3 and R3 are unbound', 'turok port/include/turok_padbinds.h, turok_binds.h; port/src/config.c turokPadSetDefaults / turokBindsSetDefaults'),
  ('Descent I/II (DXXRebirth)', 'turn, pitch, accelerate/reverse, slide left/right/up/down, bank left/right, fire primary/secondary, flare, bomb, weapons 1-0, next primary/secondary, rear view, automap, afterburner, headlight, energy to shield, cockpit views', 'Bank, slide up/down (right stick does), afterburner, headlight, energy to shield, cockpit view', 'DXXRebirth_MiSTer README'),
  ('Carmageddon (Dethrace)', 'accelerate, brake, handbrake, steer, change view, repair, recover, map, pause, pratcam', 'Pratcam', 'Dethrace_MiSTer README'),
  ('Moto Racer (OpenMotoRacer)', 'accelerate, brake, steer, gear up/down, turbo/stunts, look back, pause/menu, camera distance, on-board view, dashboard, turn signs, map, smooth motion, resolution', 'Camera distance, turn signs (F-keys)', 'OpenMotoRacer_MiSTer README'),
@@ -276,6 +285,9 @@ recs = [
  (12, 'Info', '-', 'All', 'Menu OK / Menu Back = the MiSTer menu\'s buttons of the controller (A/B on a Nintendo-layout pad)', 'Keep. Start always opens the game menu; Menu Back closes it.', 'Framework rule (hybrid README "Controls"); every core follows it.', '-'),
  (13, 'Medium', 'Us', 'Ion Fury, A.W.O.L. (to check the same way: NAM, WWII GI, Platoon Leader, Zombie Crisis, DukePlus)', 'Verified live with the pad log: Ion Fury puts Quick Swap Baton on L2 and R3 and nothing on L3; A.W.O.L. has nothing on X, L2, L3 and R3', 'A per-game table in the engine: Ion Fury L3 = Alt Fire; A.W.O.L. X / L2 / L3 / R3 = its own functions (flashlight, melee, lean) if its CON has them. NAM and the others: run the pad log once each.',
   'The engine has one pad table for every game of the core; a game that renamed or dropped the Duke functions leaves buttons dead.', 'eduke32 config.cpp CONFIG_SetGameControllerDefaults (misterButtons/misterAxes); test tools: MISTER_HYBRID_PADLOG=1 in the set env (patch_padlog.py), scratchpad keys/uinput_pad2.py + padstep.sh'),
+ (14, 'Medium', 'Us', 'Turok (its own core)', 'A = Jump and Next weapon at once, B = Previous weapon: the raw N64 A / B the menus need are asserted in play too (from source; not pressed live). L / R cycle weapons as well; Y, L2, L3, R3 unbound', 'Assert the raw N64 A / B only while a menu or the pause screen is up; then A = Jump only, B free. House layout: Y = Next weapon, X = Previous weapon (Walk on/off to L3), R2 = Fire as today',
+  'Jumping switches the weapon today. Every other first-person core jumps on A without a side effect.',
+  'Turok/mister/gfx_mister.cpp turok_mister_update_input (the N64_A / N64_B lines after the pad bindings); turok port/src/config.c turokPadSetDefaults'),
 ]
 def mark_dev(ws, row, r):
     if r[1] in ('High',):
@@ -298,6 +310,7 @@ src = [
  ('ECWolf game-side table', 'ecwolf src/wl_play.cpp controlScheme (MISTER_HYBRID block), src/mister/mister.h', 'Tree ~/ionfury/ECWolf_MiSTer/ecwolf.'),
  ('Corridor 7', 'Corridor7AlienInvasion\\games\\dnk\\ECWolf_CORR7\\ec7wolf.cfg (Joystick_* = SDL button index 0..7 in jn order R B A Y X L Select Start)', 'EC7Wolf\'s compiled-in defaults are jeddhor\'s Xbox layout; the cfg overrides them.'),
  ('Live test (EDuke32 core)', 'Done 2026-11-18 23:00-00:00 on the SS1 for A.W.O.L. and Ion Fury: a virtual pad (uinput_pad2.py: the 8 buttons, L2/R2 as BTN_TL2/TR2 + ABS_Z/RZ, L3/R3, sticks) through Main_MiSTer, the engine logging every game function edge (MISTER_HYBRID_PADLOG=1, patch_padlog.py)', 'The joystick word of the core was watched with tools/status.py too (R = slot 1, X = slot 6, A = slot 3, Select = slot 7, Start = slot 8). jfSW and ECWolf games: from source (their key tables), not pressed live.'),
+ ('Turok (its own core)', 'Turok/core/Turok.sv (J1 Action 1..7, Menu; jn A, B, X, Y, L, R, Select, Start); Turok/mister/gfx_mister.cpp (pad_held_mask, turok_mister_update_input); turok port/src/config.c (turokPadSetDefaults, turokBindsSetDefaults), port/include/turok_padbinds.h', 'From source on 2026-12-02; not pressed live.'),
  ('This workbook', 'scratchpad keys\\make_xlsx.py (session 877f9e48)', 'Re-run to regenerate.'),
 ]
 sheet(ws, H6, src, [36, 90, 70])
