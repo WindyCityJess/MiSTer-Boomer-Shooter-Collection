@@ -167,6 +167,9 @@ void weaponfire(int snum)
         pl->isWeaponFire = 1;
         pl->nWeaponShootCount = 1;
         pl->nWeaponState = 1;
+#ifdef MISTER_HYBRID
+        if (snum == myconnectindex) misterrumble(0, 150, 110); // MiSTer: the weapon (2026-12-02)
+#endif
         if (pl->nWeapon == 11) pl->nElectricPic = 0;
     }
 }

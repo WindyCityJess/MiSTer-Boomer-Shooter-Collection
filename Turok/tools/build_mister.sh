@@ -21,6 +21,7 @@ export PATH=$HOME/ionfury/bin:$PATH
 [ -d "$SRC/src/PR/tengine" ] || { echo "$SRC is not the turok-port tree" >&2; exit 1; }
 
 python3 "$HERE/../mister/patch_turok_mister.py" "$SRC"
+python3 "$HERE/../mister/patch_turok_rumble.py" "$SRC"   # gamepad rumble (2026-12-02)
 
 OBJ=$OUT/obj
 rm -rf "$OBJ"; mkdir -p "$OBJ"

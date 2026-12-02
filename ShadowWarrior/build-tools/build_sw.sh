@@ -1,0 +1,31 @@
+#!/bin/bash
+# Build Shadow Warrior (Danik's jfSW_MiSTer, the clone at ~/ionfury/jfSW_MiSTer) for the MiSTer in WSL without
+# Docker, the way the other jfbuild ports are built: the hybrid toolchain of ~/ionfury/bin, the MiSTer SDL2 prefix
+# of the EDuke32 tree, the game's own CMakeLists.txt. The game's CD music needs static libogg/libvorbis in the
+# prefix: tools/vorbis.sh fetches and builds them once (a download from xiph.org; it is skipped when
+# lib/libvorbisfile.a is there). Then the MiSTer patches: TekWar's patch_rumble.py (misterrumble in the engine)
+# and patch_swrumble.py (the game's weapons and hits), both idempotent. (WindyCityJess, written with AI assistance,
+# 2026-12-02)
+#   usage: build_sw.sh            -> ~/ionfury/jfSW_MiSTer/build/mister/jfsw, copied to ShadowWarrior/build-tools/jfSW
+set -u
+export PATH=~/ionfury/bin:$PATH
+E=$WINHOME/Desktop/EDUKE32
+T=~/ionfury/jfSW_MiSTer
+R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix
+cd $T || exit 1
+if [ ! -f $PREFIX/lib/libvorbisfile.a ]; then
+	echo "libvorbisfile.a is not in $PREFIX: run  tools/vorbis.sh mister build/vorbis $PREFIX  first (it downloads libogg and libvorbis)"
+	exit 3
+fi
+python3 "$E/TekWar/build-tools/patch_rumble.py" jfsw || exit 1
+python3 "$E/ShadowWarrior/build-tools/patch_swrumble.py" jfsw || exit 1
+BD=$T/build/mister
+if [ ! -f $BD/CMakeCache.txt ]; then
+	cmake -S jfsw -B $BD -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake \
+		-DCMAKE_FIND_ROOT_PATH=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX -DMISTER_HYBRID=ON \
+		"-DCMAKE_EXE_LINKER_FLAGS=-no-pie -static-libstdc++ -static-libgcc" > $T/build/cmake.log 2>&1 || { tail -20 $T/build/cmake.log; exit 1; }
+fi
+cmake --build $BD -j"$(nproc)" > $T/build/build-mister.log 2>&1; rc=$?
+echo "build exit $rc"
+grep -n "error:\|undefined reference" $T/build/build-mister.log | sed 's/.*: //' | sort | uniq -c | sort -rn | head -20
+[ $rc -eq 0 ] && ls -la $BD/jfsw && cp $BD/jfsw "$E/ShadowWarrior/build-tools/jfSW" && echo "BUILD OK $(md5sum $BD/jfsw | cut -c1-8)"

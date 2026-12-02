@@ -9824,6 +9824,11 @@ void DamagePlayerActor(objtype *ob, int damage)
 	if (ob == player)
 	{
 		damagecount += damage;
+		{ /* MiSTer: hit, harder for a bigger one (patch_rottrumble.py) */
+		    void MiSTerRumble (int strong, int weak, int ms);
+		    int strong = 90 + damage * 3;
+		    MiSTerRumble (strong > 255 ? 255 : strong, 60, 220);
+		}
 		if (SHOW_BOTTOM_STATUS_BAR())
 			DrawBarHealth(false);
 	}

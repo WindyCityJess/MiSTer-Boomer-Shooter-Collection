@@ -4104,6 +4104,11 @@ void T_Attack(objtype *ob)
 
 			case at_pulltrigger:
 				ob->flags |= FL_FULLLIGHT;
+				if (ob == player) /* MiSTer: the gun (patch_rottrumble.py) */
+				{
+				    void MiSTerRumble (int strong, int weak, int ms);
+				    MiSTerRumble (0, 150, 110);
+				}
 
 #if (SHAREWARE == 0)
 
@@ -4131,6 +4136,11 @@ void T_Attack(objtype *ob)
 				ob->flags |= FL_FULLLIGHT;
 				if (ob == player)
 					SetIllumination(2);
+				if (ob == player) /* MiSTer: the missile (patch_rottrumble.py) */
+				{
+				    void MiSTerRumble (int strong, int weak, int ms);
+				    MiSTerRumble (60, 200, 170);
+				}
 				PlayerMissileAttack(ob);
 
 				if (!(ob->flags & FL_GODMODE) && !godmode)

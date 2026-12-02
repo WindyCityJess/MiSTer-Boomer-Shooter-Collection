@@ -521,6 +521,10 @@ BOOL AI_Update_Weapon_Knife(CGameObjectInstance *pMe, CTControl *pCTControl, CTM
 		}
 
 		CScene__DoSoundEffect(&GetApp()->m_Scene, SwishSoundNum , 0, NULL, &vPos, 0);
+		{	/* MiSTer: the knife swings (patch_turok_rumble.py) */
+			void turok_rumble(int strong, int weak, int ms); /* MiSTer: mister/gfx_mister.cpp */
+			turok_rumble(0, 110, 90);
+		}
 
 
 		AI_GetDyn(pMe)->m_dwStatusFlags |= AI_WAITFOR_CYCLE;

@@ -51,6 +51,12 @@ int changehealth(int snum, int deltahealth)
     if (pl->nPlayerStatus == 5) { pl->nHealth = 160; return 0; }
     if (deltahealth <= 0) {
         if (pl->nHealth > 0) TintPalette(16, 0, 0);
+#ifdef MISTER_HYBRID
+        if (snum == myconnectindex && deltahealth < 0 && pl->nHealth > 0) { // MiSTer: hit, harder for a bigger one
+            int strong = 90 - deltahealth * 5;
+            misterrumble(strong > 255 ? 255 : strong, 60, 220);
+        }
+#endif
         switch (nDifficult) {
         case 1: pl->nHealth += deltahealth / 2; break;
         case 3: pl->nHealth += deltahealth * 2; break;
