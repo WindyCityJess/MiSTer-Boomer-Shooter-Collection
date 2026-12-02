@@ -230,8 +230,8 @@ library and the engines read:
   Rock'n Shaolin, Skilander (the take-off of a jump, a crash), Rise of the Triad in both builds
   (`RiseoftheTriad/build-tools/patch_rottrumble.py`), Turok (`Turok/mister/patch_turok_rumble.py`, the service in
   `mister/gfx_mister.cpp`) and Shadow Warrior (`ShadowWarrior/build-tools/patch_swrumble.py` with TekWar's
-  `patch_rumble.py`, built by `build_sw.sh`; the program on the SS1 is still Danik's until that build runs, it
-  needs the static Ogg Vorbis libraries `tools/vorbis.sh` downloads): a light burst when the player's weapon goes off, heavier for the
+  `patch_rumble.py`, built by `build_sw.sh` in WSL with the static Ogg Vorbis libraries `tools/vorbis.sh` puts in
+  the prefix): a light burst when the player's weapon goes off, heavier for the
   heavier weapons, a heavy one when the player is hurt, harder for a bigger hit. Wolfenstein 3D, Dune II and UT
   do not rumble. Danik's ReNFS and TheForceEngine cores keep their own lines (OutRun, Dark Forces). The ECWolf
   core's line is `Wolf3D/build-tools/ecwolf_core_osd.patch` on Danik's `ecwolf_MiSTer` (with the Dune II cheats).
