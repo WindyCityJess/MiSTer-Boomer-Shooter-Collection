@@ -139,7 +139,7 @@ FPGA cores compile with Quartus Prime Lite 17.0.2 on the PC, timing met.
 
 `Blood`, `Powerslave` and `ShadowWarrior/voxel` hold the readmes of voxel and music packs used with Danik's
 NBlood and jfSW sets. `Fate` holds the 1996 Fate demo's readme, the Fate-RE byte-identical reconstruction
-project's docs and tools (no MiSTer port) and the Doom total conversion's readme (`Fate/FateDoom-readme.txt`).
+project's docs and tools, the port assessment (`Fate/PORT_PLAN.md`: a two-week translation of its game code onto jfbuild, not started) and the Doom total conversion's readme (`Fate/FateDoom-readme.txt`).
 `SkyboxReplacements` is empty in the repository (data only). `MalaPetaka` holds the verdict on Mala Petaka (a GZDoom 4.14 game: no hybrid port, `MalaPetaka/README.md`)
 and `RocknRollShaolin` the port plan for Rock'n Shaolin: Legend of the Seven Paladins 3D (the first Build game;
 a C translation of BuildGDX's reimplementation onto jfbuild, `RocknRollShaolin/PORT_PLAN.md`, not started).
