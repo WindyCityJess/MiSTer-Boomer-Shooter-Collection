@@ -108,6 +108,12 @@ class Asm:
                 s = m.group(2).strip()
                 if not s:
                     continue
+            m = re.match(r'^times\s+(.+?)\s*-\s*\(\$\s*-\s*(\w+)\)\s+db\s+0$', s)
+            if m:
+                # pad to label + size
+                end = self.labels[m.group(2)] + self.value(m.group(1))
+                while len(self.blob) < end: self.blob.append(0)
+                continue
             m = re.match(r'^times\s+(.+?)\s+(db|dw|dd)\s+(.*)$', s)
             if m:
                 count = self.value(m.group(1))

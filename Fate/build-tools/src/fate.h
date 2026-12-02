@@ -113,6 +113,7 @@ extern short gGrenadeCharge;
 extern unsigned char gSpecialCaseFlag; extern int gSpecialCaseCounter;
 extern short gDifficultyDivisor;                  // difficulty_divisor (1 easy .. )
 extern short gAlternateFireRequested;
+extern short gPlayerAction;                      // player_action: 1 the player punched, 2 he shot (this step)
 
 // the sprite lists
 #define MAXLISTED 1024
@@ -237,6 +238,7 @@ extern const fateactordef_t gActorDefs[];
 extern const int gNumActorDefs;
 void init_actors_for_board(void);
 void update_board_actors_and_script(void);
+extern short gDeferModeChange;
 void save_board_actors(short level);
 extern unsigned char gActorKind[FATE_MAXACTORS];     // actor_kind: 0 live, 3 dead, 4 hit, 5 hit by player
 extern signed char gActorEnabled[FATE_MAXACTORS];    // actor_enabled/active: template kind or -1
