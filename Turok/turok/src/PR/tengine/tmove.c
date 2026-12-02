@@ -4804,6 +4804,24 @@ void CTMove__FireBullet ( CTMove *pThis, int WFired )
 	pIns = CEngineApp__GetPlayer(pApp);
 	if ( pIns == NULL ) return;
 
+	{	/* MiSTer: the pad rumbles with the shot, by weapon (patch_turok_rumble.py) */
+		void turok_rumble(int strong, int weak, int ms); /* MiSTer: mister/gfx_mister.cpp */
+		switch ( WFired )
+		{
+			case TWEAPON_MINIGUN:				turok_rumble(0, 110, 60); break;
+			case TWEAPON_ASSAULTRIFLE:
+			case TWEAPON_MACHINEGUN:			turok_rumble(0, 130, 70); break;
+			case TWEAPON_TEKBOW:				turok_rumble(0, 120, 100); break;
+			case TWEAPON_RIOTSHOTGUN:
+			case TWEAPON_AUTOMATICSHOTGUN:		turok_rumble(40, 210, 140); break;
+			case TWEAPON_GRENADELAUNCHER:
+			case TWEAPON_ROCKET:				turok_rumble(90, 230, 190); break;
+			case TWEAPON_SHOCKWAVE:
+			case TWEAPON_CHRONOSCEPTER:			turok_rumble(180, 255, 300); break;
+			default:							turok_rumble(0, 150, 100); break;
+		}
+	}
+
 	// do weapon projectile particle fire (straight ahead out of gun)
 	vBaseVelocity.x = vBaseVelocity.y = vBaseVelocity.z = 0;
 

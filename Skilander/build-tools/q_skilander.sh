@@ -19,6 +19,7 @@ python3 "$B/patch_kdmvol.py" $T/src || exit 1
 python3 "$B/patch_skipad.py" $T/jfbuild || exit 1
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpatch_misterpad.py" $T/jfbuild || exit 1
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpatch_padnames.py" $T/src skilander.c || exit 1
+python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_rumble.py" $T || exit 1   # rumble in the engine (2026-12-02)
 if [ ! -f $T/build/CMakeCache.txt ]; then
 	cmake -S $T -B $T/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake \
 		-DCMAKE_FIND_ROOT_PATH=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX -DMISTER_HYBRID=ON \

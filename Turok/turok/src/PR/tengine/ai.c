@@ -9721,6 +9721,11 @@ void AI_Decrease_Health(CGameObjectInstance *pAI, int hits, BOOL FlashScreen, BO
 		{
 			//CTurokMovement.ArmorAmount = max(0, CTurokMovement.ArmorAmount - hits);
 			CTurokMovement.ArmorAmount -= hits ;
+			{	/* MiSTer: the armor takes it, half the shake (patch_turok_rumble.py) */
+				void turok_rumble(int strong, int weak, int ms); /* MiSTer: mister/gfx_mister.cpp */
+				int strong = 60 + hits * 4;
+				turok_rumble(strong > 255 ? 255 : strong, 50, 180);
+			}
 
 			// calc flash size & duration
 			if (FlashScreen)
@@ -9749,6 +9754,11 @@ void AI_Decrease_Health(CGameObjectInstance *pAI, int hits, BOOL FlashScreen, BO
 			// decrease health
 
 			AI_GetDyn(pAI)->m_Health = max(0, AI_GetDyn(pAI)->m_Health - hits);
+			{	/* MiSTer: hit, harder for a bigger one (patch_turok_rumble.py) */
+				void turok_rumble(int strong, int weak, int ms); /* MiSTer: mister/gfx_mister.cpp */
+				int strong = 90 + hits * 8;
+				turok_rumble(strong > 255 ? 255 : strong, 60, 220);
+			}
 
 			// calc flash size & duration
 			if (FlashScreen)

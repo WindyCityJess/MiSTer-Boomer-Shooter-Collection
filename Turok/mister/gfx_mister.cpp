@@ -513,6 +513,32 @@ static inline void sync_framerate_with_timer(void) {
     previous_time = t;
 }
 
+/* MiSTer: the pad's motors (2026-12-02). The game asks for a burst (turok_rumble: strong and weak 0..255, for ms;
+ * mister/patch_turok_rumble.py puts the calls in tmove.c, aiweap.c and ai.c); the hybrid library's MH_Rumble() is
+ * fed at every frame presented while it lasts (the library stops the motors by itself two seconds after the last
+ * call) and told 0 when it is over. The OSD's Rumble line scales it in the library, Off stops it. */
+extern "C" int MH_Rumble(int strong, int weak);
+static int rumble_strong, rumble_weak;
+static Uint32 rumble_until;
+extern "C" void turok_rumble(int strong, int weak, int ms) {
+    Uint32 until = SDL_GetTicks() + (Uint32)ms;
+    if (strong > rumble_strong) rumble_strong = strong;
+    if (weak > rumble_weak) rumble_weak = weak;
+    if (!rumble_until || (Sint32)(until - rumble_until) > 0) rumble_until = until;
+    if (!rumble_until) rumble_until = 1;
+    MH_Rumble(rumble_strong, rumble_weak);
+}
+static void turok_rumble_tick(void) {
+    if (!rumble_until) return;
+    if ((Sint32)(SDL_GetTicks() - rumble_until) >= 0) {
+        rumble_strong = rumble_weak = 0;
+        rumble_until = 0;
+        MH_Rumble(0, 0);
+    } else {
+        MH_Rumble(rumble_strong, rumble_weak);
+    }
+}
+
 static void gfx_mister_swap_buffers_begin(void) {
     const uint64_t t_begin = SDL_GetPerformanceCounter();
     if (ft_events) ft_gfx += (double)(t_begin - ft_events) / (double)qpc_freq;
@@ -530,6 +556,7 @@ static void gfx_mister_swap_buffers_begin(void) {
         SDL_UpdateWindowSurface(wnd);
     }
     frames_presented++;
+    turok_rumble_tick();   /* the motors, every frame */
     {
         const uint64_t t_end = SDL_GetPerformanceCounter();
         ft_present += (double)(t_end - t_begin) / (double)qpc_freq;

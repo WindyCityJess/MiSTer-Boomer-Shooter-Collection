@@ -404,6 +404,11 @@ static int lua_setsky(lua_State *L)
 static int lua_wsay(lua_State *L)
 {
     const char *name = lua_tostring(L, 1);
+    // MiSTer: the pad rumbles with the scripts' sounds, the take-off of a jump and a crash (2026-12-02)
+    if (name && !Bstrcasecmp(name, "JUMP"))
+        misterrumble(0, 120, 120);
+    else if (name && !Bstrcasecmp(name, "DEATH.WAV"))
+        misterrumble(255, 120, 450);
     if (name)
         wsay(name, I_NUM(2), (int)(NUM(3) * 256.0), (int)(NUM(4) * 256.0));
     return 0;
