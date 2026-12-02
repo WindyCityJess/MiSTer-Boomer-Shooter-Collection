@@ -614,9 +614,20 @@ static void turok_sdl_update_input(void) {
         /* right-stick LOOK scales by the "look sensitivity" slider (g_turok_look_sens = m_HAnalog), NOT the
          * mouse's mouse_sensitivity — so a controller player tunes look feel from the same options slider. The
          * base gain reproduces the prior default at slider=1.0 (== the old mouse_sens 6.0 * 0.00004). */
-        float gs = g_turok_look_sens * (6.0f * 0.00004f);
-        if (rx < -8000 || rx > 8000) g_look_yaw   += (float)rx * gs;
-        if (ry < -8000 || ry > 8000) g_look_pitch += (float)ry * gs * (mouse_invert() ? 1.0f : -1.0f);
+        /* the stick is a RATE: full deflection turns 3.5 rad/s (about 200 deg/s) at look sensitivity 1,
+         * by the time since the last update (the port draws few frames a second: a per-frame step of
+         * axis * 0.00024 rad spun the view, 2026-12-01); 20% deadzone, squared response for fine aim */
+        { static Uint32 s_lastticks = 0;
+          Uint32 now = SDL_GetTicks();
+          float dt = s_lastticks ? (float)(now - s_lastticks) / 1000.0f : 0.0f;
+          s_lastticks = now;
+          if (dt > 0.25f) dt = 0.25f;
+          float rate = g_turok_look_sens * 3.5f * dt;
+          #define STICKCURVE(v) ((v) < -6554 || (v) > 6554 ? (((v) < 0 ? -1.0f : 1.0f) * (((float)(v) / 32767.0f) * ((float)(v) / 32767.0f))) : 0.0f)
+          g_look_yaw   += STICKCURVE(rx) * rate;
+          g_look_pitch += STICKCURVE(ry) * rate * (mouse_invert() ? 1.0f : -1.0f);
+          #undef STICKCURVE
+        }
 
         /* buttons: remappable via the options gamepad submenu (config.c g_cfg_padbind). Rebind CAPTURE is
          * serviced by the early-return block near the top of this function, so here we always apply. Held
