@@ -1,0 +1,1 @@
+export MISTER_HYBRID_MAXTICS=auto
