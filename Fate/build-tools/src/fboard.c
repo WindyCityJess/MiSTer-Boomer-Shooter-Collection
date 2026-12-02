@@ -232,6 +232,8 @@ void update_gameplay(void)
     update_level_effects(lvl);
     if (gDestinationLevel != -1) change_level();
     update_board_actors_and_script();
+    gAlternateFireRequested = 0;
+    gPlayerAction = 0;
 }
 
 // process_gameplay_frame (0x2d23e): one movement step

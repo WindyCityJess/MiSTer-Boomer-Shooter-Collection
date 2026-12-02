@@ -9,7 +9,7 @@
 
 short gWeaponAction, gWeaponAnimState, gSelectedWeapon, gDisplayedWeapon, gWeaponTile, gCloseHitTile;
 short gWeaponX, gWeaponY;
-short gAlternateFireRequested;
+short gAlternateFireRequested, gPlayerAction;
 static short gRequestedWeapon, gProjectileType, gProjectileFrame, gFrameDirection, gAnimationLimit;
 static int gLastFrameTick;
 
@@ -55,6 +55,7 @@ void update_weapon_animation(void)
                 gWeaponTile = w->sec_start; gAnimationLimit = w->sec_end; gProjectileFrame = w->sec_fire; gProjectileType = w->sec_proj;
             }
             gWeaponAnimState = 4;
+            gWeaponAction = 0;
             gFrameDirection = gWeaponTile > gAnimationLimit ? -1 : 0;
             if (gProjectileFrame == gWeaponTile) fire_player_projectile(gProjectileType);
         }
@@ -117,7 +118,7 @@ void fire_player_projectile(short type)
     static const short kSound[4] = { 0, 0x1b, 0x2e, 0x40 }, kTile[4] = { 0, 0x31d, 0x30b, 0x302 }, kLotag[4] = { 0, 0x100, 0xa00, 0x100 };
 
     if (type == 0) { gAlternateFireRequested = 1; return; }
-    gWeaponAction = 2;   // player_action
+    gPlayerAction = 2;
     vx = sintable[(pl->ang + 512) & 2047] >> 5;
     vy = sintable[pl->ang & 2047] >> 5;
     vz = (100 - pl->horiz) << 6;

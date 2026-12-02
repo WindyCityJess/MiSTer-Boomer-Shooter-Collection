@@ -548,7 +548,8 @@ void melee_trigger(void)
     short vx = (short)(sintable[(pl->ang + 512) & 2047] >> 5), vy = (short)(sintable[pl->ang & 2047] >> 5);
     short vz = (short)((100 - pl->horiz) << 6);
 
-    if (gWeaponAction == 0) return;
+    if (!gAlternateFireRequested) return;
+    gPlayerAction = 1;
     hitscan(pl->x, pl->y, pl->z + 2048, pl->sect, vx, vy, vz, &hitsect, &hitwall, &hitspr, &hitx, &hity, &hitz, 0xffff0030);
     dx = hitx - pl->x; dy = hity - pl->y;
     if (ksqrt(dx * dx + dy * dy) >= 350) return;
