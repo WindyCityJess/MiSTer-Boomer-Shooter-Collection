@@ -79,6 +79,10 @@ localparam CONF_STR = {
 	"O[6:5],Stereo Mix,None,25%,50%,100%;",
 	// drawn by the hybrid library over the game's frames (MH_OSD_FPS)
 	"O[15],FPS Counter,Off,On;",
+	// The controller's rumble (hybrid/README.md "Rumble"): the strength every
+	// game's rumble is scaled by, in the library (MH_Rumble()); Off stops it.
+	// The same bits in every core, so a game needs no code for it (2026-12-02)
+	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
 	"-;",
 	// A game can hide or grey out lines with MH_SetMenuMask(): "H0".."H3" and
 	// "D0".."D3" in front of a line (hidden / greyed while the bit is set,
@@ -114,8 +118,9 @@ localparam CONF_STR = {
 	"h6O[99:98],MT32-pi ROM,MT-32 v1,MT-32 v2,CM-32L;",
 	"h6O[103:100],MT32-pi SoundFont,Pi's own,0,1,2,3,4,5,6,7;",
 	"h6T[104],Reset Hanging Notes;",
-	// the gamepad's rumble for the player's hits, shots and landings
-	"O[27],Rumble,On,Off;",
+	// Bit 27 was Rumble (On, Off) up to 2026-12-02; the framework's Rumble line
+	// (bits 109:107) took its place. The gamepad's rumble is for the player's
+	// hits, shots and landings
 	// the right stick's turn (left and right) and look (up and down), 150%
 	// the speed up to release 20261023 (Strife greyed the look's line out
 	// with menu mask bit 1 while its look was digital, up to release 20261024)

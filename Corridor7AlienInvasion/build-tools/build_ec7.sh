@@ -12,6 +12,8 @@ cmake --build $R/build/tools -j"$(nproc)" >> $R/build/tools.log 2>&1
 python3 $WINHOME/Desktop/EDUKE32/Corridor7AlienInvasion/build-tools/patch_ec7mister.py $R
 python3 $WINHOME/Desktop/EDUKE32/Corridor7AlienInvasion/build-tools/patch_ec7module.py $R
 python3 $WINHOME/Desktop/EDUKE32/Corridor7AlienInvasion/build-tools/patch_ec7text.py $R
+python3 $WINHOME/Desktop/EDUKE32/Corridor7AlienInvasion/build-tools/patch_ec7cheats.py $R
+python3 $WINHOME/Desktop/EDUKE32/Corridor7AlienInvasion/build-tools/patch_ec7aim.py $R
 # gdtoa asks the target about its floating point: ARMv7 hard-float answers
 mkdir -p $R/build/mister/deps/gdtoa
 printf "#define IEEE_8087\n#define Arith_Kind_ASL 1\n" > $R/build/mister/deps/gdtoa/arith.h

@@ -81,6 +81,10 @@ localparam CONF_STR = {
 	"O[6:5],Stereo Mix,None,25%,50%,100%;",
 	// drawn by the hybrid library over the game's frames (MH_OSD_FPS)
 	"O[15],FPS Counter,Off,On;",
+	// The controller's rumble (hybrid/README.md "Rumble"): the strength every
+	// game's rumble is scaled by, in the library (MH_Rumble()); Off stops it.
+	// The same bits in every core, so a game needs no code for it (2026-12-02)
+	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
 	"-;",
 	// The game's options, read in jfsw/src/mister_port.c
 	"O[25:24],Resolution,320x200,640x200,320x240,640x240;",

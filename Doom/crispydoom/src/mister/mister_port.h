@@ -44,7 +44,8 @@ enum {
     MISTER_OSD_640 = 50,
     MISTER_OSD_240 = 51,
     MISTER_OSD_SOFT_FM = 26,   // FM Music: FPGA, Software
-    MISTER_OSD_NO_RUMBLE = 27, // Rumble: On, Off
+    // bit 27 was Rumble (On, Off) up to 2026-12-02: the library applies the
+    // framework's Rumble line (bits 109:107) to every MH_Rumble() call
     // the Cheats page
     MISTER_OSD_GOD = 32,
     MISTER_OSD_NOCLIP = 33,

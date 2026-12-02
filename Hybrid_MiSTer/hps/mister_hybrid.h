@@ -370,8 +370,14 @@ uint32_t MH_StickDpad(int x, int y);
 // strength until the next call, but a game must repeat the call at least
 // every second or two while it wants rumble (once a frame is fine and costs
 // nothing): left alone the motors stop by themselves after two seconds.
+// The strength is scaled by the OSD's Rumble line before it reaches the
+// controllers (MH_RumbleStrength()), so a game has nothing to do for it.
 // Returns 0 while no controller that can rumble is connected.
 int MH_Rumble(int strong, int weak);
+// The OSD's Rumble line (the template's "O[109:107],Rumble,...", the same
+// bits in every core): 100, 125, 150, 200, 0 (Off), 25, 50 or 75 percent;
+// 100 without the line. For a game that shows it; MH_Rumble() applies it.
+int MH_RumbleStrength(void);
 // Force feedback (a racing wheel, or a joystick that has it): Linux force
 // feedback with constant forces (FF_CONSTANT) on every connected controller
 // that can; Main_MiSTer passes a core none. Effects are in slots of the
