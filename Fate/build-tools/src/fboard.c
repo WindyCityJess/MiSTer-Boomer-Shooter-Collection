@@ -15,6 +15,8 @@ const char *const kLevelNames[FATE_MAXBOARDS + 1] = { "nukeland", "v15", "securi
     "tst08", "tst09", "tst10", "tst11", "tst12", "tst13", "tst14", "tst15", "tst16", "tst17", "tst18", "tst19", "tst20", "tst21",
     "tst22", "tst23", "tst24", "doors" };
 static int gLastStepClock, gLastSequenceClock;
+static int gGodMode;
+int mistercheatbits(int *god, int *clip);
 extern short gSpecialSector;
 extern short gPulseSectors[32], gPulseCount, gScrollSectors[32], gScrollCount, gFloorScrollSectors[32], gFloorScrollCount;
 extern short gScrollWalls[64], gScrollWallCount, gSpinSprites[64], gSpinCount, gDriftSectors[16], gDriftCount;
@@ -211,6 +213,28 @@ void update_gameplay(void)
     // the 8 Hz object clock
     if (gGameClock - gLastStepClock >= 15) { gAdvanceClock = 1; gLastStepClock = gGameClock; }
     else gAdvanceClock = 0;
+    // the cheats: the demo's F8 toggles god mode; the core's OSD Cheats page has God Mode,
+    // Give All (the demo's inventory override: the three guns, their ammo, the keys) and
+    // Next Level (the demo's four maps in order)
+    {
+        int god, clip, triggers = mistercheatbits(&god, &clip);
+        if (keystatus[0x42]) { keystatus[0x42] = 0; gGodMode ^= 1; select_item(gGodMode ? 18 : 19); }
+        if (god || gGodMode) { if (gPlayer[0].health < 1000) gPlayer[0].health = 1000; gStatusLeft = 1000; }
+        if (triggers & 1) {
+            for (i = 1; i <= 3; i++) { gItemEnabled[i] = 1; gItemStock[i] = 250; gItemAltStock[i] = 250; }
+            gLeftIcon = gMiddleIcon = gRightIcon = 1; gEffectCount = 50; gStatusFlag = 1;
+            gPlayer[0].health = 1000; gStatusLeft = 1000;
+            select_item(0x12);
+        }
+        if ((triggers & 2) && gDestinationLevel == -1) {
+            static const short kOrder[4] = { 7, 4, 5, 6 };
+            for (i = 0; i < 4; i++) if (kOrder[i] == gCurrentLevel) break;
+            gDestinationLevel = kOrder[(i + 1) & 3];
+            gDestinationX = gDestinationY = 0;
+            gDestinationEntry = 0;
+        }
+        (void)clip;
+    }
     check_teleport_terminals();
     // the hitag 1 door sectors open when the player or an actor comes within 0x5dc of them
     for (i = 1; i <= gLevelSectorCount[lvl]; i++) {
