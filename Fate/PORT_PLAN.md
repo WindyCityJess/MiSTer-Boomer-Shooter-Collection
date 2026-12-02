@@ -14,7 +14,7 @@ total conversion `FATEDOOM.ipk3` is a different game on GZDoom and is not a port
 | Tiles | `TILES000.ART` to `TILES011.ART`, ART version 1, 17 MB | none |
 | `PALETTE.DAT`, `TABLES.DAT` | standard Build | none |
 | `SOUNDS` (2.8 MB) | the game's own sound archive; its header is not a known group format, the loader is `src/fate/load_sound_archive.asm` | a day: read the loader, write the C |
-| Music | HMI SOS driver (`HMIDRV.386`, `DRUM.BNK`, `MELODIC.BNK`) and CD audio tracks (`play_cd_track`); the demo ships one HMI song, `TEST.HMI`, which is the setup utility's test | the demo has no music of its own to port; HMI playback is a small MIDI conversion if a later build has songs |
+| Music | CD audio in the demo (`initialize_cd_audio`, `play_cd_track`, `next_cd_track`: the game plays the disc's tracks); the soundtrack is in `Music/` as six MP3s (Title: Captain O'Kane; Town 1: The Clergy's Lamentation; Dungeon 1, 2, 3; Town 2: Good Morning To Your Nightcap and Behind the Haystack). The HMI SOS driver files and `TEST.HMI` serve the setup utility only | the port plays the MP3s where the demo asks for CD tracks, the way the Blood and Powerslave sets play their music packs; tracks 5 and 6 arrived as AAC in MP4 containers with `.mp3` names and were re-encoded to MP3 on 2026-12-01 (the originals kept as `.m4a`) |
 | `TEXT.DAT` | fixed-width message strings | none |
 | `VIDEO.DAT`, `CONFIG.DAT`, `SETUP.INI`, `HMISET.CFG` | DOS video and sound setup | replaced by the OSD and config files |
 
@@ -43,7 +43,7 @@ routine already has a name and a known data layout, and 44 of them are already C
 that 344 routines are still Watcom-compiled x86 to be read and rewritten, not Java to be transliterated as
 with Rock'n Shaolin. Estimate: two weeks to a first playable build of the four demo maps on the jfSW core
 as `jfSW_FATE`, then the usual pad, OSD, cheats (the demo's F8 god mode) and pacing work. The game data is
-small (22 MB), fits the MiSTer easily, and runs at 320x200 like the other 1996 Build games here.
+small (22 MB plus the 60 MB soundtrack), fits the MiSTer easily, and runs at 320x200 like the other 1996 Build games here.
 
 ## Before starting
 
