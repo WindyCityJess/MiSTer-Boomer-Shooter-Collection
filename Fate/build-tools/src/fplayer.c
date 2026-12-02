@@ -29,15 +29,11 @@ unsigned char gKeys[K_COUNT] = {
 short gToggledWord;        // toggled_word: run lock
 short gToggledMode;        // toggled_mode: the status meters shown
 unsigned char gCursorMode; // cursor_mode: the inventory panel shown
-short gMapMode;            // map_mode (the held sprite's mode)
 short gMapX, gMapScaleY, gMapOffsetY;  // map_x, map_scale_or_y, map_offset_y
 short gButtonLatchDisabled, gMouseMotionDisabled;
 short gCursorX = 0x200, gCursorY = 0x180;
 int gSelection;            // selection: the weapon asked for (0..7)
-short gItemEnabled[16], gItemStock[16], gItemAltStock[16]; // item_enabled/stock/alternate_stock
 short gBrightness;         // brightness: 0..8
-short gWeaponAction, gSelectedWeapon, gSelectedWeapon2, gWeaponTile, gCloseHitTile;
-short gEffectSpeed, gStatusFlag;
 short gGrenadeCharge;      // motion_state_12c28
 unsigned char gSpecialCaseFlag; int gSpecialCaseCounter;
 
@@ -416,21 +412,21 @@ void update_player_motion(short p)
 
     // the weapon keys
     if (keystatus[gKeys[K_FIRE]]) {
-        if (gSelectedWeapon2 == 0) keystatus[gKeys[K_FIRE]] = 0;
-        if (gSelectedWeapon2 == 1 && gItemStock[1] <= 0) gWeaponAction = 2;
+        if (gDisplayedWeapon == 0) keystatus[gKeys[K_FIRE]] = 0;
+        if (gDisplayedWeapon == 1 && gItemStock[1] <= 0) gWeaponAction = 2;
         if (!gMouseMotionDisabled) {
-            if (gSelectedWeapon2 >= 1) {
-                if (gItemStock[gSelectedWeapon2] > 0) gWeaponAction = 1;
-                if (gItemStock[gSelectedWeapon2] == 0 && gItemAltStock[gSelectedWeapon2] == 0) refresh_inventory();
+            if (gDisplayedWeapon >= 1) {
+                if (gItemStock[gDisplayedWeapon] > 0) gWeaponAction = 1;
+                if (gItemStock[gDisplayedWeapon] == 0 && gItemAltStock[gDisplayedWeapon] == 0) refresh_inventory();
             } else
                 gWeaponAction = 1;
         }
     }
     if (keystatus[gKeys[K_FIRE2]]) {
         keystatus[gKeys[K_FIRE2]] = 0;
-        if (gSelectedWeapon2 >= 1) {
-            if (gItemAltStock[gSelectedWeapon2] > 0) gWeaponAction = 2;
-            if (gItemStock[gSelectedWeapon2] == 0 && gItemAltStock[gSelectedWeapon2] == 0) refresh_inventory();
+        if (gDisplayedWeapon >= 1) {
+            if (gItemAltStock[gDisplayedWeapon] > 0) gWeaponAction = 2;
+            if (gItemStock[gDisplayedWeapon] == 0 && gItemAltStock[gDisplayedWeapon] == 0) refresh_inventory();
         } else
             gWeaponAction = 2;
     }

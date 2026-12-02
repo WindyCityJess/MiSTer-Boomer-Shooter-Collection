@@ -12,7 +12,7 @@ HOSTPREFIX=~/ionfury/tier2/sdl2-host-prefix
 TARGET=${1:-mister}
 mkdir -p $T/src
 cp "$B/CMakeLists.txt" $T/
-rm -f $T/src/*.c $T/src/*.h
+rm -rf $T/src/*.c $T/src/*.h $T/src/data; mkdir -p $T/src/data; cp "$B"/src/data/* $T/src/data/
 cp "$B"/src/*.c "$B"/src/*.h $T/src/
 # the crash reporter of the jfbuild ports (Witchaven/build-tools, 2026-11-19)
 cp "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/mister_crash.c" $T/src/
