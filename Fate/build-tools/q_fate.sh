@@ -1,0 +1,40 @@
+#!/bin/bash
+# Build Fate's MiSTer port (WSL). ~/ionfury/tier2/jffate holds a copy of the Skilander
+# port's jfbuild (the MiSTer branch with its pad, OSD resolution and text patches applied);
+# this copies the sources of build-tools/src in and builds with the hybrid toolchain and the
+# MiSTer SDL2 (q_fate.sh), or for the x86 host with the dummy-driver SDL2 (q_fate.sh host).
+set -u
+export PATH=~/ionfury/bin:$PATH
+B="/mnt/c/Users/Jess/Desktop/EDUKE32/Fate/build-tools"
+T=~/ionfury/tier2/jffate
+R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix
+HOSTPREFIX=~/ionfury/tier2/sdl2-host-prefix
+TARGET=${1:-mister}
+mkdir -p $T/src
+cp "$B/CMakeLists.txt" $T/
+rm -f $T/src/*.c $T/src/*.h
+cp "$B"/src/*.c "$B"/src/*.h $T/src/
+# the crash reporter of the jfbuild ports (Witchaven/build-tools, 2026-11-19)
+cp "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/mister_crash.c" $T/src/
+python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpatch_misterpad.py" $T/jfbuild > /dev/null || exit 1
+python3 "$B/patch_hostbuild.py" $T/jfbuild || exit 1
+if [ "$TARGET" = host ]; then
+	BD=$T/build-host
+	if [ ! -f $BD/CMakeCache.txt ]; then
+		cmake -S $T -B $BD -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMISTER_HYBRID=OFF \
+			-DCMAKE_PREFIX_PATH=$HOSTPREFIX > $T/cmake-host.log 2>&1 || { tail -20 $T/cmake-host.log; exit 1; }
+	fi
+	OUT=jffate-host
+else
+	BD=$T/build
+	if [ ! -f $BD/CMakeCache.txt ]; then
+		cmake -S $T -B $BD -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake \
+			-DCMAKE_FIND_ROOT_PATH=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX -DMISTER_HYBRID=ON \
+			"-DCMAKE_EXE_LINKER_FLAGS=-no-pie -static-libgcc" > $T/cmake.log 2>&1 || { tail -20 $T/cmake.log; exit 1; }
+	fi
+	OUT=jffate
+fi
+cmake --build $BD -j"$(nproc)" > $T/build-$TARGET.log 2>&1; rc=$?
+echo "build $TARGET exit $rc"
+grep -n "error:\|undefined reference" $T/build-$TARGET.log | sed 's/.*: //' | sort | uniq -c | sort -rn | head -30
+[ $rc -eq 0 ] && ls -la $BD/jffate && cp $BD/jffate "$B/$OUT" && echo "BUILD OK"
