@@ -395,11 +395,13 @@ static const MiSTerGame Games[] = {
       "the plunder.grpinfo of the add-on.",
       { (int32_t)0x01A4C223 } },
     // Age of Evil (a Duke 3D Atomic total conversion): AGEOFEVIL.GRP packed from the game's
-    // files by the add-on's build-tools/pack_grp.py, with the add-on's ageofevil.grpinfo
+    // files by the add-on's build-tools/pack_grp.py, with the add-on's ageofevil.grpinfo.
+    // 0x0A59E5DD has Duke's own sounds in it, which the game keeps (2026-12-02);
+    // 0xE1F82069 is the first pack, without them (the game had only its own 87 sounds)
     { "AGEOFEVIL", "Age of Evil", NULL,
-      "Age of Evil was not found. Build AGEOFEVIL.GRP from the game's files with the add-on's "
-      "pack_grp.py and copy it to %s/, with the ageofevil.grpinfo of the add-on.",
-      { (int32_t)0xE1F82069 } },
+      "Age of Evil was not found. Build AGEOFEVIL.GRP from the game's files and DUKE3D.GRP "
+      "with the add-on's pack_grp.py and copy it to %s/, with the ageofevil.grpinfo of the add-on.",
+      { (int32_t)0x0A59E5DD, (int32_t)0xE1F82069 } },
 };
 #define NUM_GAMES ARRAY_SSIZE(Games)
 #define NO_GAME "No game data found. Copy DUKE3D.GRP of Duke Nukem 3D (the full game or " \

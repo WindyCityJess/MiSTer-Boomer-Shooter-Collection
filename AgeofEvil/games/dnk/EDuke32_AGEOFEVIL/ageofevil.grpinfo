@@ -1,3 +1,14 @@
+// Age of Evil packed by the add-on's pack_grp.py with Duke 3D's sounds (2026-12-02)
+grpinfo
+{
+    name "Age of Evil"
+    scriptname "GAME.CON"
+    size 26257420
+    crc 0x0A59E5DD
+    flags GAMEFLAG_DUKE
+    dependency 0
+}
+// the first pack (2026-11-19), without Duke's sounds: the game's weapons were silent
 grpinfo
 {
     name "Age of Evil"

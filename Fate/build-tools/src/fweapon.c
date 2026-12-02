@@ -117,6 +117,9 @@ void fire_player_projectile(short type)
     short hitsect, hitwall, hitspr, sect = -1, s;
     static const short kSound[4] = { 0, 0x1b, 0x2e, 0x40 }, kTile[4] = { 0, 0x31d, 0x30b, 0x302 }, kLotag[4] = { 0, 0x100, 0xa00, 0x100 };
 
+#ifdef MISTER_HYBRID
+    misterrumble(0, type == 0 ? 110 : 160, type == 0 ? 90 : 120); // MiSTer: the punch, the weapon (2026-12-02)
+#endif
     if (type == 0) { gAlternateFireRequested = 1; return; }
     gPlayerAction = 2;
     vx = sintable[(pl->ang + 512) & 2047] >> 5;
@@ -240,6 +243,12 @@ int adjust_status_value(int delta)
     int d;
     if (delta < 0 && gPlayer[0].health < 0) { if (gPlayer[0].health < -1) gPlayer[0].health = -1; return gPlayer[0].health; }
     d = delta / (gDifficultyDivisor < 1 ? 1 : gDifficultyDivisor);
+#ifdef MISTER_HYBRID
+    if (d < 0 && gPlayer[0].health > 0) { // MiSTer: hit, harder for a bigger one (health runs to 999)
+        int strong = 90 - d / 3;
+        misterrumble(strong > 255 ? 255 : strong, 60, 220);
+    }
+#endif
     if (gStatusLeft > 0 && d < 0) {
         gPlayer[0].health += d >> 1;
         gStatusLeft = (short)(gStatusLeft + (d >> 1));

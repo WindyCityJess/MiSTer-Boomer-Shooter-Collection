@@ -1505,6 +1505,30 @@ void CheckCode (int which)
    (the game's own CHOJIN still toggles it between); the triggers do their thing once each time. No Clipping
    (bit 34): the game has no such cheat. */
 #include <mister_hybrid.h>
+/* MiSTer (patch_rottrumble.py): the pad's motors. A burst is asked for (MiSTerRumble: strong and weak 0..255, for
+   ms); the library's MH_Rumble() is fed once a frame while it lasts (the library stops the motors by itself two
+   seconds after the last call) and told 0 when it is over. The OSD's Rumble line (the library) scales it. */
+static int rumblestrong, rumbleweak, rumbleuntil; /* GetTicCount() tics, 35 a second */
+void MiSTerRumble (int strong, int weak, int ms)
+{
+    int until = GetTicCount() + (ms * 35 + 999) / 1000;
+    if (strong > rumblestrong) rumblestrong = strong;
+    if (weak > rumbleweak) rumbleweak = weak;
+    if (!rumbleuntil || until > rumbleuntil) rumbleuntil = until;
+    MH_Rumble (rumblestrong, rumbleweak);
+}
+static void MiSTerRumbleTick (void)
+{
+    if (!rumbleuntil)
+        return;
+    if (GetTicCount() >= rumbleuntil)
+    {
+        rumblestrong = rumbleweak = rumbleuntil = 0;
+        MH_Rumble (0, 0);
+    }
+    else
+        MH_Rumble (rumblestrong, rumbleweak);
+}
 extern boolean godmode;
 static void MiSTerCheats (void)
 {
@@ -1512,6 +1536,8 @@ static void MiSTerCheats (void)
     int god = (int)((MH_OSDStatus() >> 33) & 1);
     int clip = (int)((MH_OSDStatus() >> 34) & 1);
     int triggers = MH_OSDTriggers();
+
+    MiSTerRumbleTick(); /* the motors, every frame */
 
     if (demoplayback || demorecord)
         return;

@@ -86,7 +86,7 @@ The core and the engine are `EDuke32/` and `EDuke32/eduke32`.
 | `ElectricHighways` | `EDuke32_EHIGHWAYS` | Electric Highways (free) | playing but slow: 7.7 fps stock, 32 fps after `patch_ehperf.py` (the whole-map texture walk once per level). Still CPU-bound in its 2D overlay script. |
 | `BorgNukem` | `EDuke32_BORGNUKEM` | Borg Nukem (free TC) | playing |
 | `PlunderandPillage` | `EDuke32_PLUNDER` | Plunder and Pillage demo | playing |
-| `AgeofEvil` | `EDuke32_AGEOFEVIL` | Age of Evil (TC) | playing; its in-game Game Controller Setup menu is the model for the other engines |
+| `AgeofEvil` | `EDuke32_AGEOFEVIL` | Age of Evil (TC) | playing; its in-game Game Controller Setup menu is the model for the other engines. Its GRP is packed from the game's files and Duke 3D's sounds (`build-tools/pack_grp.py`; the first pack left them out and the weapons were silent, fixed 2026-12-02) |
 | `Liquidator` | `EDuke32_LIQUIDATOR` | Liquidator (with the fgsfds/Dzierzan modern-port pack) | playing; the player starts unarmed by design |
 | `ExtremePaintbrawl` | `EDuke32_PAINTBRAWL` | Extreme Paintbrawl | experiment. The DOS game's CON scripts rebuilt for EDuke32 (`make_pbgame.py`, `make_pbmister.py`, `make_pbseason.py`: hits, splats, season rules read from the DOS executable with Ghidra, team AI, red-team markers). Team AI and markers unverified. |
 | `DukeNukem3D` | `EDuke32` (Danik's set) | Duke Nukem 3D | Danik's set as is; only an autoload pack and `duke3d.def` here |
@@ -225,10 +225,16 @@ library and the engines read:
 - **Rumble** (2026-12-02): every core built here has the line *Rumble* after *FPS Counter*: 100%, 125%, 150%,
   200%, Off, 25%, 50%, 75%. The same status bits (109:107) in every core, and the hybrid library scales every
   rumble call by it (`Hybrid_MiSTer/hps/mister_triggers.c`, `MH_RumbleStrength()`), so a game needs no code;
-  EDuke32's and Crispy Doom's own Rumble lines went. It moves the controller only in the games that rumble at all:
-  the EDuke32 games, Doom, Heretic, Hexen, Strife, TekWar, Witchaven, Witchaven II, Corridor 8 and Corridor 7.
-  Danik's ReNFS and TheForceEngine cores keep their own lines (OutRun, Dark Forces). The ECWolf core's line is
-  `Wolf3D/build-tools/ecwolf_core_osd.patch` on Danik's `ecwolf_MiSTer` (with the Dune II cheats).
+  EDuke32's and Crispy Doom's own Rumble lines went. The games that rumble: the EDuke32 games, Doom, Heretic,
+  Hexen, Strife, TekWar, Witchaven, Witchaven II, Corridor 8, Corridor 7, and since later the same day Fate,
+  Rock'n Shaolin, Skilander (the take-off of a jump, a crash), Rise of the Triad in both builds
+  (`RiseoftheTriad/build-tools/patch_rottrumble.py`), Turok (`Turok/mister/patch_turok_rumble.py`, the service in
+  `mister/gfx_mister.cpp`) and Shadow Warrior (`ShadowWarrior/build-tools/patch_swrumble.py` with TekWar's
+  `patch_rumble.py`, built by `build_sw.sh`; the program on the SS1 is still Danik's until that build runs, it
+  needs the static Ogg Vorbis libraries `tools/vorbis.sh` downloads): a light burst when the player's weapon goes off, heavier for the
+  heavier weapons, a heavy one when the player is hurt, harder for a bigger hit. Wolfenstein 3D, Dune II and UT
+  do not rumble. Danik's ReNFS and TheForceEngine cores keep their own lines (OutRun, Dark Forces). The ECWolf
+  core's line is `Wolf3D/build-tools/ecwolf_core_osd.patch` on Danik's `ecwolf_MiSTer` (with the Dune II cheats).
 - **Save Diagnostic Report** (the OSD's last line) writes the last 60 seconds of frame pacing and CPU to
   `games/dnk/diagnostics/`. `IonFury/games/dnk/dnk-IonFury/build-tools/perf_report.py` turns those into the
   rows of `MiSTer_Tools/tools/perf/PERF.md`.
