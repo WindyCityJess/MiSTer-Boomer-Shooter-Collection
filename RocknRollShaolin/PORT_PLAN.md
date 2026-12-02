@@ -55,6 +55,16 @@ and lotspp (Fennel on Lua, Codeberg). The port needs none of them: reading the t
 
 Option 2 is the one worth doing. It is a port project of its own, not a build-and-install.
 
+## Status (2026-12-02)
+
+Done as option 2. `build-tools/src` is the game in C (fourteen files), `build-tools/q_shaolin.sh` builds it in WSL
+for the MiSTer (ARM) and as an x86 test build that captures frames headless (`LSP_CAPTURE_FRAME`,
+`LSP_CAPTURE_PATH`). The set is `games/dnk/jfSW_SHAOLIN` (the menu entry `_Other/dnk-Rock'n Shaolin.mgl`). On
+the SS1 the intro, the hub map and the levels draw through the jfSW core; sound effects play through the core
+and the MIDI songs through its synthesizer. Open: play with the pad (the sticks and the J1 actions are wired
+as the other jfSW ports), a loader logo, the menu font of the Java port (its own extra tiles, not the game's),
+the help pictures of the archive, the intro's full animation, a frame-rate measurement.
+
 ## Before starting
 
 - Decide the set name (`jfSW_SHAOLIN`) and the menu title ("Rock'n Shaolin").
