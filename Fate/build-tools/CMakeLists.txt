@@ -13,11 +13,13 @@ set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_EXTENSIONS ON)
 
 find_package(SDL2 REQUIRED CONFIG)
+find_package(SDL2_mixer REQUIRED CONFIG)
 get_target_property(SDL2_INCLUDES SDL2::SDL2-static INTERFACE_INCLUDE_DIRECTORIES)
+get_target_property(SDL2_MIXER_INCLUDES SDL2_mixer::SDL2_mixer-static INTERFACE_INCLUDE_DIRECTORIES)
 
 set(ENGINE jfbuild/src)
 
-file(GLOB GAME_SOURCES ${CMAKE_SOURCE_DIR}/src/*.c)
+file(GLOB GAME_SOURCES ${CMAKE_SOURCE_DIR}/src/*.c ${CMAKE_SOURCE_DIR}/src/data/*.c)
 
 add_executable(jffate
 	${ENGINE}/a-c.c
@@ -43,10 +45,10 @@ add_executable(jffate
 	${GAME_SOURCES}
 )
 
-target_include_directories(jffate PRIVATE src jfbuild/include jfbuild/src ${SDL2_INCLUDES})
+target_include_directories(jffate PRIVATE src src/data jfbuild/include jfbuild/src ${SDL2_INCLUDES} ${SDL2_MIXER_INCLUDES})
 target_compile_definitions(jffate PRIVATE RENDERTYPESDL=1 HAVE_SDL=2 _GNU_SOURCE)
 if(MISTER_HYBRID)
 	target_compile_definitions(jffate PRIVATE MISTER_HYBRID=1)
 endif()
 target_compile_options(jffate PRIVATE -fno-strict-aliasing -w)
-target_link_libraries(jffate PRIVATE SDL2::SDL2-static m)
+target_link_libraries(jffate PRIVATE SDL2_mixer::SDL2_mixer-static SDL2::SDL2-static m)

@@ -10,10 +10,7 @@
 
 #include <unistd.h>
 
-short gCurrentLevel;
-char gBoardFilename[80];
-static const char *const kLevelNames[] = { "START", "POWER", "POWER2", "BASMENT", NULL };
-
+int gWindowLeft, gWindowTop, gWindowRight, gWindowBottom;
 int done;
 static int lastInputTick;        // last_tick: the movement clock's last sample
 static int stepClock;            // main_state_b: the tick of the last consumed step
@@ -22,6 +19,10 @@ static int resx = 320, resy = 200, resbpp = 8, resf = 0;
 // the input records queued by the movement clock (loop_queue_read/write)
 static fateinput_t inputQueue[64];
 static int queueRead, queueWrite;
+
+void simulation_step_game(void);
+void dointerpolations(int smoothratio);
+void restoreinterpolations(void);
 
 // the engine calls this while it waits (loads): the movement clock keeps sampling
 void faketimerhandler(void)
@@ -56,7 +57,6 @@ static void capture_frame(void)
     if (want < 0 || ++frame != want) return;
     path = getenv("FATE_CAPTURE_PATH");
     if (!path) path = "fate_capture.ppm";
-
     f = fopen(path, "wb");
     if (f) {
         fprintf(f, "P6\n%d %d\n255\n", xdim, ydim);
@@ -70,60 +70,23 @@ static void capture_frame(void)
         fclose(f);
         buildprintf("fate: frame %d captured to %s\n", frame, path);
     }
-
     if (getenv("FATE_CAPTURE_EXIT")) done = 1;
 }
 
-// initialize_destination (0x26a2a), the part a first build needs: the board, the player at
-// its start, the player's sprite
-static void load_level(const char *name)
+// Scripted keys for the host build: FATE_KEYS="frame:scancode:state,..." (state 1 down, 0 up)
+static void scripted_keys(int frame)
 {
-    fateplayer_t *pl = &gPlayer[0];
-    int i;
-
-    snprintf(gBoardFilename, sizeof gBoardFilename, "%s.MAP", name);
-    if (loadboard(gBoardFilename, 0, &pl->x, &pl->y, &pl->z, &pl->ang, &pl->sect) == -1) {
-        char msg[128];
-        snprintf(msg, sizeof msg, "Could not load %s", gBoardFilename);
-        fate_report_error(msg);
+    static const char *script;
+    static int loaded;
+    const char *p;
+    if (!loaded) { loaded = 1; script = getenv("FATE_KEYS"); }
+    if (!script) return;
+    for (p = script; *p;) {
+        int f, k, s;
+        if (sscanf(p, "%d:%i:%d", &f, &k, &s) == 3 && f == frame) keystatus[k & 255] = (char)s;
+        while (*p && *p != ',') p++;
+        if (*p == ',') p++;
     }
-    for (i = 0; i < MAXSPRITES; i++) sprite[i].extra = 0;
-    updatesector(pl->x, pl->y, &pl->sect);
-    pl->z = sector[pl->sect].floorz - 0x2000;   // the initial eye: the floor minus 8192
-    pl->horiz = 100;
-    pl->zoom = 768;
-    pl->mode = 1;
-    pl->health = 1000;
-    pl->usedwall = -1;
-    // initialize_board_entry (0x2e133): the player's sprite, statnum 8, tile 0x78, owner
-    // 0x1000 + the player; hidden from its own view (the original kept a visibility mask)
-    pl->spr = (short)insertsprite(pl->sect, 8);
-    sprite[pl->spr].x = pl->x; sprite[pl->spr].y = pl->y; sprite[pl->spr].z = pl->z + 0x2000;
-    sprite[pl->spr].cstat = 0x101 | 0x8000;
-    sprite[pl->spr].picnum = 0x78;
-    sprite[pl->spr].shade = 0;
-    sprite[pl->spr].pal = 0;
-    sprite[pl->spr].clipdist = 0x20;
-    sprite[pl->spr].xrepeat = sprite[pl->spr].yrepeat = 0x40;
-    sprite[pl->spr].xoffset = sprite[pl->spr].yoffset = 0;
-    sprite[pl->spr].ang = pl->ang;
-    sprite[pl->spr].owner = 0x1000;
-    sprite[pl->spr].xvel = sprite[pl->spr].yvel = sprite[pl->spr].zvel = 0;
-    sprite[pl->spr].lotag = sprite[pl->spr].hitag = sprite[pl->spr].extra = 0;
-    pl->ox = pl->x; pl->oy = pl->y; pl->oz = pl->z; pl->oang = pl->ang; pl->ohoriz = pl->horiz; pl->ozoom = pl->zoom;
-    for (i = 0; i < (int)sizeof show2dsector; i++) show2dsector[i] = 0;
-    gActorClock = 0;
-}
-
-// one movement step: the queued input record applied
-static void simulation_step(const fateinput_t *in)
-{
-    fateplayer_t *pl = &gPlayer[gLocalPlayer];
-
-    pl->ox = pl->x; pl->oy = pl->y; pl->oz = pl->z; pl->oang = pl->ang; pl->ohoriz = pl->horiz; pl->ozoom = pl->zoom;
-    gInput[gLocalPlayer] = *in;
-    gActorClock += FATE_MOVETICS;
-    update_player_motion(gLocalPlayer);
 }
 
 // render_gameplay_frame: the view between the last two steps
@@ -141,6 +104,7 @@ static void render_frame(int smooth)
     choriz = pl->ohoriz + mulscale16(pl->horiz - pl->ohoriz, smooth);
     cang = (short)(pl->oang + mulscale16(((pl->ang + 1024 - pl->oang) & 2047) - 1024, smooth));
 
+    dointerpolations(smooth);
     if (pl->mode != 2) {
         drawrooms(cx, cy, cz, cang, choriz, pl->sect);
         drawmasks();
@@ -150,12 +114,15 @@ static void render_frame(int smooth)
         if (pl->mode == 2) clearview(0);
         drawmapview(cx, cy, zoom, cang);
     }
+    restoreinterpolations();
+    draw_hud();
 }
 
 int app_main(int argc, char const * const argv[])
 {
     const char *level = "START";
-    int i, lastFrameTick = 0;
+    int i, lastFrameTick = 0, frame = 0;
+    short levelnum = 7;
 
     MiSTer_Init();
     pathsearchmode = 1;
@@ -163,6 +130,8 @@ int app_main(int argc, char const * const argv[])
         if (argv[i][0] == '-') continue;
         level = argv[i];
     }
+    for (i = 0; i < FATE_MAXBOARDS; i++)
+        if (!Bstrcasecmp(level, kLevelNames[i])) levelnum = (short)i;
     MiSTer_Loading();
     MiSTer_PickGame();
     if (MiSTer_ScreenWidth() > 0) {
@@ -186,8 +155,16 @@ int app_main(int argc, char const * const argv[])
         fate_report_error("Could not set the video mode");
     grabmouse(1);
     setview(0, 0, xdim - 1, ydim - 1);
+    gWindowLeft = 0; gWindowTop = 0; gWindowRight = xdim - 1; gWindowBottom = ydim - 1;
 
-    load_level(level);
+    hud_init();
+    sound_init();
+    gPlayer[0].health = 1000;
+    gItemEnabled[0] = 1; gItemStock[0] = gItemStock[1] = 1; gItemAltStock[0] = gItemAltStock[1] = 1;
+    gToggledMode = 1;
+    gWeaponAnimState = 2;   // the fists rise into view
+    load_level(levelnum, 0, 0, 0, 0, 0);
+    music_play_track(3);
     lastInputTick = totalclock;
     stepClock = totalclock;
 
@@ -197,17 +174,21 @@ int app_main(int argc, char const * const argv[])
         // the 60 Hz frame loop
         if (totalclock - lastFrameTick < 2) { usleep(500); continue; }
         lastFrameTick = totalclock;
+        frame++;
+        scripted_keys(frame);
         if (keystatus[1]) done = 1;   // Esc
 
         while (queueRead != queueWrite) {
-            simulation_step(&inputQueue[queueRead]);
+            gInput[gLocalPlayer] = inputQueue[queueRead];
             queueRead = (queueRead + 1) & 63;
+            simulation_step_game();
             stepClock = lastInputTick - FATE_MOVETICS * ((queueWrite - queueRead) & 63);
         }
         render_frame((totalclock - stepClock) * 21845);
         capture_frame();
         nextpage();
     }
+    sound_shutdown();
     uninitengine();
     return 0;
 }
