@@ -1,0 +1,45 @@
+#!/bin/bash
+# Build Rock'n Shaolin's MiSTer host (WSL). The tree ~/ionfury/tier2/jfshaolin holds a copy of the
+# Witchaven port's jfbuild and jfaudiolib (the MiSTer branches with the pad, OSD resolution, cheats
+# and text patches applied); this copies the sources of build-tools/src in, applies the second-ART
+# patch and builds with the hybrid toolchain and the MiSTer SDL2 (ARM), and, with "host", an x86
+# build on the desktop SDL2 of ~/ionfury/tier2/sdl2-host-prefix for quick checks.
+#   usage: q_shaolin.sh [arm|host|both]        (default both)
+set -u
+export PATH=~/ionfury/bin:$PATH
+B="/mnt/c/Users/Jess/Desktop/EDUKE32/RocknRollShaolin/build-tools"
+WH="/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools"
+T=~/ionfury/tier2/jfshaolin
+R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix
+HOSTPREFIX=~/ionfury/tier2/sdl2-host-prefix
+what=${1:-both}
+
+mkdir -p $T/src
+cp "$B/CMakeLists.txt" $T/
+cp "$B"/src/*.c "$B"/src/*.h $T/src/
+cp "$WH/mister_port.h" "$WH/mister_crash.c" $T/src/
+python3 "$B/patch_lspart.py" $T/jfbuild || exit 1
+python3 "$B/patch_lsphost.py" $T/jfbuild || exit 1
+
+build() {   # build <dir> <cmake args...>
+	local D=$1; shift
+	if [ ! -f $D/CMakeCache.txt ]; then
+		cmake -S $T -B $D "$@" > $D.cmake.log 2>&1 || { tail -20 $D.cmake.log; return 1; }
+	fi
+	cmake --build $D -j"$(nproc)" > $D.log 2>&1; local rc=$?
+	echo "build $D exit $rc"
+	grep -n "error:\|undefined reference" $D.log | sed 's/^[0-9]*://' | head -40
+	return $rc
+}
+
+ok=0
+if [ "$what" = arm ] || [ "$what" = both ]; then
+	build $T/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake \
+		-DCMAKE_FIND_ROOT_PATH=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX -DMISTER_HYBRID=ON \
+		"-DCMAKE_EXE_LINKER_FLAGS=-no-pie -static-libgcc" && { cp $T/build/jfshaolin "$B/jfshaolin"; echo "ARM BUILD OK $(md5sum $T/build/jfshaolin | cut -c1-8)"; } || ok=1
+fi
+if [ "$what" = host ] || [ "$what" = both ]; then
+	build $T/build-host -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMISTER_HYBRID=OFF -DCMAKE_PREFIX_PATH=$HOSTPREFIX \
+		&& { cp $T/build-host/jfshaolin "$B/jfshaolin-host"; echo "HOST BUILD OK"; } || ok=1
+fi
+exit $ok
