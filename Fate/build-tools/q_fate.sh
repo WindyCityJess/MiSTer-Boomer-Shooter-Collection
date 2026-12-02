@@ -18,6 +18,7 @@ cp "$B"/src/*.c "$B"/src/*.h $T/src/
 cp "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/mister_crash.c" $T/src/
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpatch_misterpad.py" $T/jfbuild > /dev/null || exit 1
 python3 "$B/patch_hostbuild.py" $T/jfbuild || exit 1
+python3 "$B/patch_fatepad.py" $T/jfbuild || exit 1
 if [ "$TARGET" = host ]; then
 	BD=$T/build-host
 	if [ ! -f $BD/CMakeCache.txt ]; then

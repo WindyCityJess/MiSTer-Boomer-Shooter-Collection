@@ -23,3 +23,47 @@ The port of the 1996 demo onto jfbuild for the jfSW hybrid core (set `jfSW_FATE`
 - The host build renders START.MAP: the prison cell with its door and torches.
 
 Not yet: everything else (sprite sequences, actors, weapons, panels, menus, sound, music).
+
+## 2026-12-02: the game runs on the SS1
+
+The set `jfSW_FATE` is on the SS1 (`/media/fat/games/dnk/jfSW_FATE`, menu entry
+`_Other/dnk-Fate.mgl`); the binary ran through the launcher for 30 seconds at 55 MB of memory
+and the SS1 came back to its menu. Unseen by a person yet: the pad mapping and the sticks are
+in but untried, and no screenshot has been taken on the MiSTer.
+
+Ported since milestone 1 (sources in `build-tools/src`):
+- `fseq.c`: the sprite templates and GET_ICON/GET_TYPE, the object sequences (the 74
+  sequences of init_object_sequences.c as `data/fdata_sequences.c`: tile strips, debris
+  spawns, sounds), the listed sprites (barrels and crates pushed and falling), the moving
+  sprite physics (bounces off walls, impacts), the floating effects, the trap sprites, blasts,
+  pickups (the tile table of interact_with_sector_sprites), move_sprite, the punch.
+- `fsector.c`: activate_sector (lotag 6/7/8 ceilings and floors, 16 and 0xa1..0xa3 sliding
+  walls, the keyed 0x3d.., 0x47.., 0x51.. kinds; the sounds and the key messages), the
+  per-step environment (sector triggers, pulsing and scrolling sectors, spinning sprites,
+  drifting and rotating sectors, the lotag 10 teleport), the panning sectors, the teleport
+  terminals (the table of terminal_and_inventory_defaults.asm), hit events, the crushers
+  (Fate-RE's C, lotag 100..114, with their shade ramp and the view kick), Ken's animations.
+- `fweapon.c`: the weapon animation from weapon_animation_tables.asm, the player's shot and
+  its three projectiles, projectiles in flight and their hits, the health and the armor.
+- `fhud.c`: TEXT.DAT messages, the status panel (tile 0x82c), the weapon in hand.
+- `fsound.c`: SOUNDS (the 4 KB index at its end, 164 unsigned 8-bit 11025 Hz samples) through
+  SDL2_mixer with the demo's distance volume and angle pan; the soundtrack from Music/.
+- `fboard.c`: the loaders' sector, wall and sprite scans (doors, pans, movables, traps,
+  switches), update_gameplay and the movement step, the level change through the terminals.
+- `factor.c`: the 115 actors of board_actor_initialization.asm (run through `factors.py` into
+  `data/fdata_actors.c`), their sprites, the dispatcher, the shared hit and death code, the
+  zone and waypoint navigation of sprite_navigation_data.asm (the route tables of the four
+  demo boards transcribed from sprite_path_variants.asm), the behaviors the demo's boards use
+  (profile one modes 2 to 6, profile two modes 2 to 5: shooters, patrols, posted guards),
+  the actors' shots, the START hook and the POWER2 script.
+- The data tables come from the NASM files by `fdata.py` (byte blobs with the original
+  layout); `factors.py` runs the actor initializer's register moves in a small x86 model.
+
+Not ported: the melee brute (profile one mode one, profile two mode one: not on the demo's
+boards), the inventory panel and its grid, the overhead map overlays, the menus, save and
+load, the intro, the palette fades, the lotag 12/14 bounds the original recorded for the
+drifting sectors (approximated), network play. The actor route tables cover the four demo
+boards only.
+
+Open: the OSD Cheats page (F8 god mode; RTCM's Fate page lists the demo's cheats), a
+screenshot on the MiSTer, pacing measurements, the pad in play.

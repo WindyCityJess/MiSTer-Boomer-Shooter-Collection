@@ -1,5 +1,7 @@
 # Fate (1996 demo) on the MiSTer: what it would take (2026-12-01)
 
+Started 2026-12-01 and running on the SS1 on 2026-12-02: see `STATUS.md` for what is ported.
+
 Fate is DogBone Software's unreleased Build engine game; the folder holds the October 18, 1996 preview
 (`FATE.EXE`, 741,347 bytes), its four maps (START, POWER, POWER2, BASMENT) and its data, plus `src/`, the
 Fate-RE project: a byte-identical reconstruction of that executable (Watcom 10.5 C under DOSBox for the

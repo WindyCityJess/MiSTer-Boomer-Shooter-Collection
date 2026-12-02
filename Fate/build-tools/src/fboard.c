@@ -180,8 +180,12 @@ void load_level(short level, int px, int py, short pang, short entry, int modifi
     gLastStepClock = gLastSequenceClock = totalclock;
     gWindowLeft = 0; gWindowTop = 0; gWindowRight = xdim - 1; gWindowBottom = ydim - 1;
     gLoadedLevel = level;
-    buildprintf("fate: %s loaded: %d sectors, %d walls, %d doors, %d actors on board\n", gBoardFilename, numsectors, numwalls,
-                gLevelSectorCount[level], 0);
+    {
+        int k, n = 0;
+        for (k = 0; k <= 500; k++) if (gActorEnabled[k] != -1 && gActorBoard[k] == level && gActorSprite[k] >= 0) n++;
+        buildprintf("fate: %s loaded: %d sectors, %d walls, %d doors, %d actors on board\n", gBoardFilename, numsectors, numwalls,
+                    gLevelSectorCount[level], n);
+    }
 }
 
 // save_level_and_load_board + initialize_destination: a teleport to another board

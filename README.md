@@ -106,6 +106,7 @@ while running, 640-wide text fix, intro skip, wide mode.
 | `Corridor8GalacticWars` | `jfSW_CORR8` | Corridor 8: Galactic Wars (the unfinished 1996 prototype, ported here; source in `Corridor8GalacticWars/jfcorr8`) | playing. All Doom leftovers replaced (Freedoom sounds, own art), hitscan-outside-the-map crash fixed, MIDI music through the core's synthesizer (unverified). Feedback through this repository's Issues. |
 | `RiseoftheTriad` | `jfSW_ROTT` ("Rise of the Triad (rottexpr)"), `jfSW_ROTTTARA` ("Rise of the Triad (Taradino)") | Rise of the Triad: Dark War, two engines side by side (sources in `RiseoftheTriad/rottexpr` and `RiseoftheTriad/taradino`) | pad fixed twice (joystick opened before video; instance ids after a video re-init), OSD cheats, No Clipping = the fly powerup. Both unverified since the pad fixes. The 11/24 report measured 8 fps at 320x200 before them. |
 | `Skilander` | `jfSW_SKILANDER` | Skilander (2024 scene skiing game) | ported: a new host written from the Ghidra decompile of maxbuild.exe (`build-tools/src`), Lua 5.3 and KDM sound on jfbuild. Runs on the SS1. No cheats exist in the game. |
+| `Fate` | `jfSW_FATE` | Fate (DogBone Software's 1996 demo, rewritten in C from the Fate-RE reconstruction onto jfbuild; sources in `Fate/build-tools/src`) | runs on the SS1 (2026-12-02): the four demo maps, doors, crushers, weapons, pickups, the actors with the demo's navigation, sound and the soundtrack; no menus, inventory panel or saves yet. See `Fate/STATUS.md`. |
 | `Turok` (test set) | `jfSW_TUROK` | Turok on the jfSW core, before its own core existed | kept as the fallback for the Turok core below |
 
 ### On the ECWolf core (Wolfenstein 3D engine)
@@ -139,7 +140,7 @@ FPGA cores compile with Quartus Prime Lite 17.0.2 on the PC, timing met.
 
 `Blood`, `Powerslave` and `ShadowWarrior/voxel` hold the readmes of voxel and music packs used with Danik's
 NBlood and jfSW sets. `Fate` holds the 1996 Fate demo's readme, the Fate-RE byte-identical reconstruction
-project's docs and tools, the port assessment (`Fate/PORT_PLAN.md`: a two-week translation of its game code onto jfbuild, not started) and the Doom total conversion's readme (`Fate/FateDoom-readme.txt`).
+project's docs and tools, the port (`Fate/PORT_PLAN.md`, `Fate/STATUS.md`, `Fate/build-tools`: the demo on jfbuild, running on the SS1 since 2026-12-02) and the Doom total conversion's readme (`Fate/FateDoom-readme.txt`).
 `SkyboxReplacements` is empty in the repository (data only). `MalaPetaka` holds the verdict on Mala Petaka (a GZDoom 4.14 game: no hybrid port, `MalaPetaka/README.md`)
 and `RocknRollShaolin` the port plan for Rock'n Shaolin: Legend of the Seven Paladins 3D (the first Build game;
 a C translation of BuildGDX's reimplementation onto jfbuild, `RocknRollShaolin/PORT_PLAN.md`, not started).

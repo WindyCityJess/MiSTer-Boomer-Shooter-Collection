@@ -80,6 +80,15 @@ void collect_input(void)
     if (keystatus[gKeys[K_RUNLOCK]] == 1) { keyclear(K_RUNLOCK); gToggledWord = ~gToggledWord; }
     if (keystatus[gKeys[K_LOOKCENTER]] == 1) { keyclear(K_LOOKCENTER); gPlayer[gLocalPlayer].horiz = 100; }
 
+    // the pad's sticks (the engine's MiSTer layer: 0 strafe, 1 move, 2 turn, 3 look)
+    if (inputdevices & 4) {
+        int sx = joyaxis[0] / 256, sy = joyaxis[1] / 256, tx = joyaxis[2] / 256, ly = joyaxis[3] / 256;
+        if (sy < -24 || sy > 24) kbForward = clampi(kbForward - sy / 2, -0x80, 0x7f);
+        if (sx < -24 || sx > 24) kbStrafe = clampi(kbStrafe - sx / 2, -strafeLimit, strafeLimit);
+        if (tx < -24 || tx > 24) kbTurn = clampi(kbTurn + tx / 2, -0x80, 0x7f);
+        if (ly < -40) { gPlayer[gLocalPlayer].horiz += 2; if (gPlayer[gLocalPlayer].horiz > 200) gPlayer[gLocalPlayer].horiz = 200; }
+        else if (ly > 40) { gPlayer[gLocalPlayer].horiz -= 2; if (gPlayer[gLocalPlayer].horiz < 0) gPlayer[gLocalPlayer].horiz = 0; }
+    }
     // the mouse
     readmousexy(&mx, &my);
     readmousebstatus(&mb);
