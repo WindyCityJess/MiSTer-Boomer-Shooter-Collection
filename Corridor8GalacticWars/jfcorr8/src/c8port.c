@@ -104,6 +104,7 @@ static void c8_padkeys(void) {
 
 void c8_nextpage(void) {
     handleevents();
+    { extern int playingGameFlag, inMenuFlag; extern void setjoystickdpad(int); setjoystickdpad(!playingGameFlag || inMenuFlag); }   // MiSTer: the left stick strafes, it is the d-pad only in the menus (patch_stickdpad.py)
     c8_padkeys();
     OSD_DispatchQueued();
     (nextpage)();

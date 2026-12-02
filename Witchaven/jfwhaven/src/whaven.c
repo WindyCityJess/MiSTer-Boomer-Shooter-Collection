@@ -1538,6 +1538,7 @@ void playloop(void) {
         OSD_DispatchQueued();
 #ifdef MISTER_HYBRID
         mistercheats(gameactivated == 1 && escapetomenu == 0);
+        { extern void setjoystickdpad(int); setjoystickdpad(gameactivated == 0 || escapetomenu == 1); }   // MiSTer: the left stick strafes, it is the d-pad only in the menus (patch_stickdpad.py)
 #endif
 
         if(gameactivated == 0 || escapetomenu == 1) {

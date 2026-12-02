@@ -9,6 +9,7 @@ python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpat
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_whprompt.py" $T || exit 1
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_dpadstrafe.py" $T/jfbuild || exit 1
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_dpadstrafe_game.py" $T whaven || exit 1
+python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_stickdpad.py" $T whaven || exit 1   # the left stick is not the d-pad in play (2026-12-02)
 # the crash reporter (mister_crash.c, 2026-11-19)
 cp "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
 R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix

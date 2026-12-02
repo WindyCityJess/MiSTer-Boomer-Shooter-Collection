@@ -20,6 +20,7 @@ python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpat
 python3 "$B/patch_hostbuild.py" $T/jfbuild || exit 1
 python3 "$B/patch_fatepad.py" $T/jfbuild || exit 1
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_rumble.py" $T || exit 1   # rumble in the engine (2026-12-02)
+python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_stickdpad.py" $T fate || exit 1   # the left stick is not the d-pad in play (2026-12-02)
 if [ "$TARGET" = host ]; then
 	BD=$T/build-host
 	if [ ! -f $BD/CMakeCache.txt ]; then

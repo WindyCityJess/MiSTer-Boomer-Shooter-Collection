@@ -21,6 +21,7 @@ cp "$WH/mister_port.h" "$WH/mister_crash.c" $T/src/
 python3 "$B/patch_lspart.py" $T/jfbuild || exit 1
 python3 "$B/patch_lsphost.py" $T/jfbuild || exit 1
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_rumble.py" $T || exit 1   # rumble in the engine (2026-12-02)
+python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_stickdpad.py" $T shaolin || exit 1   # the left stick is not the d-pad in play (2026-12-02)
 
 build() {   # build <dir> <cmake args...>
 	local D=$1; shift
