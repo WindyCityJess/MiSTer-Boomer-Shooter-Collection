@@ -245,7 +245,13 @@ The layout across all games is in `MiSTer_Tools/tools/mappings/Gamepad_Mapping.x
 move and strafe, right stick turns and looks, Start opens the menu. The 8BitDo Pro 2 in D-input mode needs an
 entry in `/media/fat/linux/gamecontrollerdb/gamecontrollerdb_user.txt` (its USB revision had none, the sticks
 delivered nothing). Rumble reaches it through a HID output report from the hybrid library. The d-pad-strafes
-change is a preference and stays out of the upstream pull requests.
+change is a preference and stays out of the upstream pull requests. Main_MiSTer presses the d-pad together with
+the left stick, and the jfbuild engine turns the d-pad into the arrow keys, so in a jfbuild port the stick tilted
+fully left also turned (or held the strafe key, which blocked the right stick's turning). Every jfbuild port tells
+the engine when a menu is up (`setjoystickdpad()`; `Witchaven/build-tools/patch_stickdpad.py` for TekWar,
+Witchaven, Witchaven II, Corridor 8, Fate and Rock'n Shaolin, 2026-12-02; Shadow Warrior had it): in play the
+left stick only moves and strafes, in the menus it moves the cursor as the d-pad does. EDuke32 and Crispy Doom
+have their own code for the same rule.
 
 ### Building
 

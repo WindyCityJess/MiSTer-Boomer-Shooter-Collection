@@ -12,6 +12,7 @@ ls $T/libsmacker/
 echo "== MH_GameFound"; grep -n -A14 "^int MH_GameFound" ~/ionfury/EDuke32_MiSTer/hybrid/hps/mister_games.c | head -24
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_dpadstrafe.py" $T/jfbuild || exit 1
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_dpadstrafe_game.py" $T tekwar || exit 1
+python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_stickdpad.py" $T tekwar || exit 1   # the left stick is not the d-pad in play (2026-12-02)
 # the crash reporter (mister_crash.c, 2026-11-19)
 cp "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
 R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix

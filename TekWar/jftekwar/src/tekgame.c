@@ -649,6 +649,7 @@ missionselection:
         OSD_DispatchQueued();
 #ifdef MISTER_HYBRID
         mistercheats(activemenu == 0 && option[4] == 0);
+        { extern void setjoystickdpad(int); setjoystickdpad(activemenu != 0); }   // MiSTer: the left stick strafes, it is the d-pad only in the menus (patch_stickdpad.py)
 #endif
           while( movefifoplc != movefifoend ) {
                domovethings();
@@ -659,6 +660,9 @@ missionselection:
           drawscreen(screenpeek,(totalclock-gotlastpacketclock)*(65536/TICSPERFRAME));
      }
      ready2send = 0;
+#ifdef MISTER_HYBRID
+     { extern void setjoystickdpad(int); setjoystickdpad(1); }   // MiSTer: the left stick strafes, it is the d-pad only in the menus (patch_stickdpad.py)
+#endif
 
      if( option[4] == 0 ) {
           debrief=1;

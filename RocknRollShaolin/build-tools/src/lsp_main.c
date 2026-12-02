@@ -231,6 +231,9 @@ int app_main(int argc, char const * const argv[])
     while (!lsp_quit) {
         handleevents();
         if (quitevent) break;
+#ifdef MISTER_HYBRID
+        { extern void setjoystickdpad(int); setjoystickdpad(lsp_menu_isopen() || lsp_screen != SCREEN_GAME); }   // MiSTer: the left stick strafes, it is the d-pad only in the menus (patch_stickdpad.py)
+#endif
         if (lsp_menu_isopen()) lsp_menu_frame();
         else if (lsp_keypressed(0x01) || lsp_padpressed(7)) {   // Esc, the pad's Menu
             if (lsp_screen == SCREEN_GAME) lsp_menu_open();
