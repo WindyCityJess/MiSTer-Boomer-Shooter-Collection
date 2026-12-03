@@ -113,7 +113,11 @@ struct menuOption menu2NamesArr[NUMMENUOPTIONS]={
      {0,MENUOPTION_NONE,"CREDITS",0,0,0,0,FONT_BIGFONT},
      {1,MENUOPTION_NONE,"RESUME MISSION",0,0,0,0,FONT_BIGFONT},
      {0,MENUOPTION_NONE,"HOW TO ORDER",0,0,0,0,FONT_BIGFONT},
+#ifdef MISTER_HYBRID
+     {0,MENUOPTION_NONE,"QUIT",0,0,0,0,FONT_BIGFONT}   // MiSTer: no QUIT in the menu of a running mission (WindyCityJess, 2026-12-02)
+#else
      {1,MENUOPTION_NONE,"QUIT",0,0,0,0,FONT_BIGFONT}
+#endif
 },*menu2Names[NUMMENUOPTIONS];
 
 enum {

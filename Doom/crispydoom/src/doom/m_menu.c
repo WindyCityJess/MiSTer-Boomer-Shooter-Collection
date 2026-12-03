@@ -3222,6 +3222,30 @@ boolean M_Responder (event_t* ev)
 //
 // M_StartControlPanel
 //
+#ifdef MISTER_HYBRID
+// MiSTer (WindyCityJess, 2026-12-02): the menu of a running game has no Quit Game, and End Game is gone
+// from Options: leaving a game is the OSD's Reset or another core. Quit Game stays on the title screen.
+// Quit is the main menu's last item (M_Init moves it up for the commercial games).
+static void M_MiSTerMenuItems(void)
+{
+    static menuitem_t quit_item;
+    static boolean saved = false;
+    menuitem_t *q = &MainMenu[MainDef.numitems - 1];
+    menuitem_t *e = &OptionsMenu[endgame];
+
+    if (!saved) { quit_item = *q; saved = true; }
+    if (usergame && gamestate == GS_LEVEL)
+    {
+        q->status = -1; q->name[0] = '\0'; q->routine = NULL; q->alphaKey = 0; q->alttext = NULL;
+        if (itemOn == MainDef.numitems - 1) itemOn = 0;
+    }
+    else
+        *q = quit_item;
+    e->status = -1; e->name[0] = '\0'; e->routine = NULL; e->alphaKey = 0; e->alttext = NULL;
+    if (OptionsDef.lastOn == endgame) OptionsDef.lastOn = endgame + 1;
+}
+#endif
+
 void M_StartControlPanel (void)
 {
     // intro might call this repeatedly
@@ -3235,6 +3259,9 @@ void M_StartControlPanel (void)
     menuactive = 1;
     currentMenu = &MainDef;         // JDC
     itemOn = currentMenu->lastOn;   // JDC
+#ifdef MISTER_HYBRID
+    M_MiSTerMenuItems();
+#endif
 }
 
 // Display OPL debug messages - hack for GENMIDI development.

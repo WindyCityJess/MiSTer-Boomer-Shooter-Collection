@@ -22,7 +22,9 @@ src = os.path.join(root, 'rott')
 def edit(rel, pairs, base=src):
     p = os.path.join(base, rel); s = open(p, encoding='utf-8', errors='surrogateescape', newline='').read(); n = 0
     for old, new in pairs:
-        if new in s: continue
+        # done already: the whole text, or its first line of its own (a later patch may have changed the rest)
+        marker = next((l for l in new.splitlines() if l.strip() and l not in old), None)
+        if new in s or (marker and marker in s): continue
         assert s.count(old) == 1, (rel, old[:60], s.count(old))
         s = s.replace(old, new); n += 1
     if n: open(p, 'w', encoding='utf-8', errors='surrogateescape', newline='').write(s)

@@ -19,6 +19,7 @@ if [ ! -f $PREFIX/lib/libvorbisfile.a ]; then
 fi
 python3 "$E/TekWar/build-tools/patch_rumble.py" jfsw || exit 1
 python3 "$E/ShadowWarrior/build-tools/patch_swrumble.py" jfsw || exit 1
+python3 "$E/ShadowWarrior/build-tools/patch_swmenu.py" jfsw || exit 1   # Quit greyed out in a running game's menu (2026-12-02)
 BD=$T/build/mister
 if [ ! -f $BD/CMakeCache.txt ]; then
 	cmake -S jfsw -B $BD -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake \

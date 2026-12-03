@@ -188,7 +188,7 @@ static char	text_train2[] = {0x4f, 0x6e, 0x75, 0x7a, 0x53, 0x79, 0x56, 0x4d, -1}
 static char	text_areyousure[] = {0x6D, 0x72, 0x57, 0x4D, 0x7A, 0x57, 0x80, 0x4E, 0x51, -1};
 #endif
 
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && !defined(TUROK_MISTER)
 static char	text_quit[] = {"quit game"} ;		// PC: quit to desktop; 3DS: quit to HOME menu
 #endif
 
@@ -214,7 +214,7 @@ char *pause_text[]=
 	text_entercheat,
 	text_cheatmenu,
 	text_restart,
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && !defined(TUROK_MISTER)
 	text_quit,
 #endif
 } ;
@@ -1589,7 +1589,7 @@ INT32 CPause__Update(CPause *pThis)
 					ReturnValue = -1 ;
 					break ;
 
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && !defined(TUROK_MISTER)
 				case PAUSE_QUIT:
 #if defined(PLATFORM_3DS)
 					/* 3DS: request a clean quit to the HOME menu. gfx_3ds does the GSP + audio-thread

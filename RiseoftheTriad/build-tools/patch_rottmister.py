@@ -30,7 +30,9 @@ src = os.path.join(root, 'src')
 def edit(rel, pairs):
     p = os.path.join(src, rel); s = open(p, encoding='latin1', newline='').read(); n = 0
     for old, new in pairs:
-        if new in s: continue
+        # done already: the whole text, or its first line of its own (a later patch may have changed the rest)
+        marker = next((l for l in new.splitlines() if l.strip() and l not in old), None)
+        if new in s or (marker and marker in s): continue
         assert s.count(old) == 1, (rel, old[:60], s.count(old))
         s = s.replace(old, new); n += 1
     if n: open(p, 'w', encoding='latin1', newline='').write(s)

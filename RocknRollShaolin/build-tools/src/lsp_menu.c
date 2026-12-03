@@ -1,12 +1,13 @@
 // Rock'n Shaolin on the MiSTer: a small menu over the game (Esc or the pad's Menu): go on, save,
-// load, back to the title, quit. The game's own choices (character, difficulty, sound) are rooms
-// of the hub map. (WindyCityJess, written with AI assistance)
+// load. The game's own choices (character, difficulty, sound) are rooms of the hub map. Back to
+// the title and Quit were taken out 2026-12-02 (Jess: no End Game / Quit in a running game's
+// menu; leaving is the OSD's Reset or another core). (WindyCityJess, written with AI assistance)
 #include "lsp.h"
 #include <stdio.h>
 
 static int menuopen, item;
-static const char *const items[] = { "Continue", "Save game", "Load game", "Back to the title", "Quit" };
-#define NITEMS 5
+static const char *const items[] = { "Continue", "Save game", "Load game" };
+#define NITEMS 3
 
 void lsp_menu_open(void)
 {
@@ -47,14 +48,6 @@ void lsp_menu_frame(void)
             if (lsp_loadgame(0) == 0) viewSetMessage("Game loaded");
             else viewSetMessage("No saved game");
             close_(); return;
-        case 3:
-            menuopen = 0;
-            lsp_music_pause(0);
-            lsp_setscreen(SCREEN_INTRO);
-            return;
-        case 4:
-            lsp_quit = 1;
-            return;
         }
     }
     rotatesprite(160 << 16, 100 << 16, 65536, 0, 611, 64, 0, 1 | 2 | 8 | 32, 0, 0, xdim - 1, ydim - 1);

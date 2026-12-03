@@ -393,9 +393,11 @@ static MenuEntry_t *MEL_MAIN_INGAME[] = {
     &ME_MAIN_LOADGAME,
     &ME_MAIN_OPTIONS,
     &ME_MAIN_HELP,
+#ifndef MISTER_HYBRID // MiSTer: no End Game / Quit Game in the menu of a running game (WindyCityJess, 2026-12-02)
     &ME_MAIN_QUITTOTITLE,
 #ifndef EDUKE32_RETAIL_MENU
     &ME_MAIN_QUITGAME,
+#endif
 #endif
 };
 
