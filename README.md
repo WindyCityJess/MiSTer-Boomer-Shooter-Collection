@@ -235,6 +235,15 @@ library and the engines read:
   heavier weapons, a heavy one when the player is hurt, harder for a bigger hit. Wolfenstein 3D, Dune II and UT
   do not rumble. Danik's ReNFS and TheForceEngine cores keep their own lines (OutRun, Dark Forces). The ECWolf
   core's line is `Wolf3D/build-tools/ecwolf_core_osd.patch` on Danik's `ecwolf_MiSTer` (with the Dune II cheats).
+- Blood's cheats on the OSD (2026-12-02): Danik's `NBloodD` core rebuilt here with Blood's other cheats on its Cheats
+  page (`Blood/build-tools/nblood_core_cheats.patch` on `NBlood_MiSTer/core/NBlood.sv`): Infinite Ammo, Invisibility,
+  Jump Boots, Invulnerability and Guns Akimbo + Weapons kept on while their line is on (a power-up given again when it
+  runs out), and a Give line (Medkit, 200% Health, Health + Suit, 200% Armor, All Armor) given once when picked, next
+  to Danik's God Mode, No Clipping, Show Full Map, Give Everything / Weapons / Keys and Next Level. The three programs
+  are built by `Blood/build-tools/build_nblood.sh` in WSL after `patch_nblood_mister.py` (the game code of the cheats,
+  and no End Game / Quit in the menu of a running game in Blood, Redneck Rampage and PowerSlave; the title screen's
+  Quit stays). The rbf is `_Other/dnk/dnk-NBloodD_20261202.rbf` next to Danik's, which the menu entries pick by its
+  newer date; deleting it falls back to his.
 - **Save Diagnostic Report** (the OSD's last line) writes the last 60 seconds of frame pacing and CPU to
   `games/dnk/diagnostics/`. `IonFury/games/dnk/dnk-IonFury/build-tools/perf_report.py` turns those into the
   rows of `MiSTer_Tools/tools/perf/PERF.md`.
