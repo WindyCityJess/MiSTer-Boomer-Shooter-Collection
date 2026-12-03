@@ -2794,8 +2794,8 @@ BOOL CEngineApp__MenuUp(CEngineApp *pThis)
 }
 
 
-#ifdef PLATFORM_3DS
-/* 3DS: is any pause/options/load menu on screen? input_3ds routes the D-pad -> menu nav and A/B -> accept/
+#ifdef PLATFORM_PORT
+/* 3DS and MiSTer: is any pause/options/load menu on screen? input_3ds routes the D-pad -> menu nav and A/B -> accept/
  * cancel while this is true, independent of the in-game control map. Covers the pause menu itself AND the
  * options/load sub-screens (which fade the pause mode down but set m_bOptions/m_bLoad). */
 int turokMenuActive(void)
@@ -2803,6 +2803,15 @@ int turokMenuActive(void)
 	CEngineApp *pApp = GetApp();
 	if (!pApp) return 0;
 	return (pApp->m_Pause.m_Mode != PAUSE_NULL) || pApp->m_bOptions || pApp->m_bLoad;
+}
+/* MiSTer (gfx_mister.cpp): whether the pad's A / B are the menu's confirm / back now: a menu is up, or the
+ * game is not in play (title, gamepak, game over, credits...). In play they would be Turok's next / previous
+ * weapon (tcontrol.c SelectWeaponNext / Prev), which the pad's bound actions cover. */
+int turokMenuInputWanted(void)
+{
+	CEngineApp *pApp = GetApp();
+	if (!pApp) return 1;
+	return turokMenuActive() || pApp->m_Mode != MODE_GAME;
 }
 #endif
 

@@ -44,3 +44,35 @@ edit('port/src/turok_gfx.c', [
 edit('port/src/audio.c', [
     ('#if defined(GFX_USE_SDL2)\n', '#if defined(GFX_USE_SDL2) || defined(GFX_USE_MISTER)\n', 'all'),
 ])
+
+# The pad's A and B in the menus only (2026-12-02): gfx_mister.cpp asserts the raw N64 A / B while a menu is
+# up or the game is not in play, and backs out with g_turok_menu_cancel as the 3DS does. The 3DS-only menu
+# predicate and the two menu-cancel consumers become port-wide (the PC SDL2 backend never sets the flag).
+edit('src/PR/tengine/tengine.c', [
+    ('#ifdef PLATFORM_3DS\n/* 3DS: is any pause/options/load menu on screen?',
+     '#ifdef PLATFORM_PORT\n/* 3DS and MiSTer: is any pause/options/load menu on screen?', 1),
+    ('''	return (pApp->m_Pause.m_Mode != PAUSE_NULL) || pApp->m_bOptions || pApp->m_bLoad;
+}
+#endif
+''', '''	return (pApp->m_Pause.m_Mode != PAUSE_NULL) || pApp->m_bOptions || pApp->m_bLoad;
+}
+/* MiSTer (gfx_mister.cpp): whether the pad's A / B are the menu's confirm / back now: a menu is up, or the
+ * game is not in play (title, gamepak, game over, credits...). In play they would be Turok's next / previous
+ * weapon (tcontrol.c SelectWeaponNext / Prev), which the pad's bound actions cover. */
+int turokMenuInputWanted(void)
+{
+	CEngineApp *pApp = GetApp();
+	if (!pApp) return 1;
+	return turokMenuActive() || pApp->m_Mode != MODE_GAME;
+}
+#endif
+''', 1),
+])
+edit('src/PR/tengine/pause.c', [
+    ('#ifdef PLATFORM_3DS\n		/* 3DS: B (cancel) from the in-game pause menu backs out = resume the game.',
+     '#ifdef PLATFORM_PORT\n		/* 3DS and MiSTer: B (cancel) from the in-game pause menu backs out = resume the game.', 1),
+])
+edit('src/PR/tengine/options.c', [
+    ('#ifdef PLATFORM_3DS\n		/* 3DS: B (cancel) backs out of the options screen',
+     '#ifdef PLATFORM_PORT\n		/* 3DS and MiSTer: B (cancel) backs out of the options screen', 1),
+])
