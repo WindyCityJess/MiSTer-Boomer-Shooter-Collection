@@ -244,6 +244,18 @@ library and the engines read:
   and no End Game / Quit in the menu of a running game in Blood, Redneck Rampage and PowerSlave; the title screen's
   Quit stays). The rbf is `_Other/dnk/dnk-NBloodD_20261202.rbf` next to Danik's, which the menu entries pick by its
   newer date; deleting it falls back to his.
+- No End Game / Quit in the menu of a running game (WindyCityJess, 2026-12-03, at Jess's request: leaving a game is
+  the OSD's Reset or another core; every title screen keeps its Quit). Removed: the EDuke32 games and Ion Fury
+  (`EDuke32/build-tools/patch_menuquit.py`), Doom, Heretic, Hexen and Strife (`Doom/build-tools/patch_menuquit.py`;
+  Heretic, Hexen and Strife run our Crispy Doom builds since), Blood, Redneck Rampage and PowerSlave
+  (`Blood/build-tools/patch_nblood_mister.py`), Rise of the Triad in both builds (`RiseoftheTriad/build-tools/
+  patch_rottmenu.py`: BACK TO GAME takes END GAME's row), Turok's pause menu (`TUROK_MISTER` in `tools/build_mister.sh`),
+  Corridor 8 (`patch_c8quit.py`) and Rock'n Shaolin (its menu is Continue, Save, Load). Greyed out, as their menus
+  cannot hide a row: Shadow Warrior's Quit (`ShadowWarrior/build-tools/patch_swmenu.py`), Wolfenstein 3D's End Game
+  and Quit and Corridor 7's Abort Current Mission and Exit Building (`Wolf3D/build-tools/patch_ecmenuquit.py`).
+  Untouched: Fate (Start pauses, no menu), TekWar (no quit entry), Witchaven and Witchaven II (Esc asks QUIT GAME
+  Y/N, no menu), Skilander (QUIT is on its title menu alone), Dune II, OutRun, Unreal Tournament, and the games on
+  Danik's own cores (Quake, Quake II, Half-Life, Dark Forces, Descent, the racers, ScummVM).
 - **Save Diagnostic Report** (the OSD's last line) writes the last 60 seconds of frame pacing and CPU to
   `games/dnk/diagnostics/`. `IonFury/games/dnk/dnk-IonFury/build-tools/perf_report.py` turns those into the
   rows of `MiSTer_Tools/tools/perf/PERF.md`.

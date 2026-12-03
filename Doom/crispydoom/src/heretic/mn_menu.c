@@ -2961,6 +2961,26 @@ void MN_ActivateMenu(void)
     MenuTime = 0;
     CurrentMenu = &MainMenu;
     CurrentItPos = CurrentMenu->oldItPos;
+#ifdef MISTER_HYBRID
+    // MiSTer (WindyCityJess, 2026-12-02): the menu of a running game has no QUIT GAME, and END GAME is gone
+    // from Options: leaving a game is the OSD's Reset or another core. QUIT GAME stays on the title screen.
+    {
+        static MenuItem_t quit_item;
+        static boolean saved = false;
+        MenuItem_t *q = &MainItems[MainMenu.itemCount - 1];
+
+        if (!saved) { quit_item = *q; saved = true; }
+        if (gamestate == GS_LEVEL)
+        {
+            q->type = ITT_EMPTY; q->text = NULL; q->func = NULL;
+            if (CurrentItPos == MainMenu.itemCount - 1) CurrentItPos = 0;
+        }
+        else
+            *q = quit_item;
+        OptionsItems[0].type = ITT_EMPTY; OptionsItems[0].text = NULL; OptionsItems[0].func = NULL;
+        if (OptionsMenu.oldItPos == 0) OptionsMenu.oldItPos = 1;
+    }
+#endif
     if (!netgame && !demoplayback)
     {
         paused = true;

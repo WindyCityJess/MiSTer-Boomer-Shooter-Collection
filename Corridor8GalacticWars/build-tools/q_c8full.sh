@@ -1,7 +1,8 @@
 # Corridor 8: Galactic Wars on JonoF's jfbuild (MiSTer branch): fresh copies of
 # the DOS sources, the port's modules, the transformations, a build, and a
 # classification of what is left. Idempotent: run it after every script change.
-S=/mnt/c/Users/Jess/AppData/Local/Temp/claude/d3c88340bd34ded3/877f9e48-85c9-4030-aad6-fabad4d7e72d/scratchpad
+# the port's own modules and patch scripts live in this folder (they were in a session scratchpad before 2026-12-03)
+B=/mnt/c/Users/Jess/Desktop/EDUKE32/Corridor8GalacticWars/build-tools
 export PATH=~/ionfury/bin:$PATH
 T=~/ionfury/tier2/jfcorr8; C="/mnt/c/Users/Jess/Desktop/EDUKE32/Corridor8GalacticWars/CORR8 SRC"; JF=~/ionfury/tier2/jfwhaven/src
 rm -rf $T && cp -r ~/ionfury/tier2/jfwhaven $T && rm -rf $T/build $T/src
@@ -13,8 +14,8 @@ done
 for f in $(cd "$C" && ls | grep -i '\.h$\|\.def$'); do lc=$(echo $f | tr A-Z a-z); tr -d '\r' < "$C/$f" | expand -t 4 > $T/src/$lc; done
 # JonoF's modules that carry over, and the port's own
 for f in b5compat.c version.c version.h mister_port.c mister_port.h; do cp $JF/$f $T/src/$f; done
-cp "$S/tier2/c8/sos.h" "$S/tier2/c8/sosemu.c" "$S/tier2/c8/c8port.c" "$S/tier2/c8/c8port.h" $T/src/
-cp "$S/tier2/c8/sos.h" $T/src/sosm.h
+cp "$B/c8/sos.h" "$B/c8/sosemu.c" "$B/c8/c8port.c" "$B/c8/c8port.h" $T/src/
+cp "$B/c8/sos.h" $T/src/sosm.h
 # the DOS compiler's long is the engine's int
 for f in $T/src/corr7*.c $T/src/corr7*.def $T/src/corr7.h $T/src/icorp.h $T/src/c7cntrl.h $T/src/readcfg.c $T/src/readcfg.def $T/src/profile.c $T/src/profile.h; do [ -f $f ] && sed -i -E 's/\blong\b/int/g' $f; done
 # the DOS headers and the libraries the port does not have: their includes dropped
@@ -35,14 +36,15 @@ for f in glob.glob(t + '/src/*.[ch]') + glob.glob(t + '/src/*.def'):
     s = re.sub(r'(?m)^#include[ \t]*"([^"]+)"', keep, s)
     open(f, 'w', encoding='latin1', newline='').write(s)
 PY
-python3 "$S/tier2/c8/port_c8.py" $T || exit 1
-python3 "$S/tier2/patch_cheats.py" $T jfcorr8 || exit 1
-python3 "$S/tier2/patch_c8menu.py" $T || exit 1
-python3 "$S/tier2/patch_c8joy.py" $T || exit 1
-python3 "$S/tier2/patch_c8crash.py" $T || exit 1
-python3 "$S/tier2/patch_c8use.py" $T || exit 1
-python3 "$S/tier2/patch_c8hitscan.py" $T || exit 1
-python3 "$S/tier2/patch_c8music.py" $T || exit 1
+python3 "$B/c8/port_c8.py" $T || exit 1
+python3 "$B/patch_cheats.py" $T jfcorr8 || exit 1
+python3 "$B/patch_c8menu.py" $T || exit 1
+python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Corridor8GalacticWars/build-tools/patch_c8quit.py" $T || exit 1   # no QUIT in a running mission's menu (2026-12-02)
+python3 "$B/patch_c8joy.py" $T || exit 1
+python3 "$B/patch_c8crash.py" $T || exit 1
+python3 "$B/patch_c8use.py" $T || exit 1
+python3 "$B/patch_c8hitscan.py" $T || exit 1
+python3 "$B/patch_c8music.py" $T || exit 1
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpatch_padnames.py" $T src/c8port.c || exit 1
 # CMake: the Witchaven list with the game's modules in place of Witchaven's
 python3 - $T <<'PY'

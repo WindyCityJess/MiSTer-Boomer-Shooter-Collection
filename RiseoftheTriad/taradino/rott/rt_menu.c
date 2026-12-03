@@ -1508,6 +1508,8 @@ menuitems CP_MainMenu(void)
 
 		which = HandleMenu(&MainItems, &MainMenu[0], NULL);
 
+		if (ingame && which == viewscores) which = backtodemo;   // MiSTer: BACK TO GAME on END GAME's row
+
 		switch (which)
 		{
 			case backtodemo:
@@ -2827,6 +2829,7 @@ void AdjustMenuStruct(void)
 	MainMenu[viewscores].texture[7] = '\0';
 	MainMenu[viewscores].letter = 'V';
 	strcpy(MainMenuNames[viewscores], "VIEW SCORES");
+	MainItems.amount = backtodemo + 2;   // MiSTer: VIEW SCORES, BACK TO DEMO and QUIT again at the title
 }
 
 //******************************************************************************
@@ -4578,6 +4581,14 @@ void MenuFixup(void)
 	strcpy(MainMenuNames[viewscores], "END GAME");
 	MainMenu[savegame].active = CP_Active;
 	ingame = true;
+	// MiSTer: BACK TO GAME on END GAME's row, the rows below it (END GAME was here, QUIT) cut off: the menu of a
+	// running game has no END GAME and no QUIT (WindyCityJess, 2026-12-02; DoMainMenu maps the row back)
+	MainMenu[viewscores].routine = (menuptr){ .vv = NULL };
+	MainMenu[viewscores].letter = 'B';
+	strcpy(MainMenu[viewscores].texture, "mm_opt11");
+	strcpy(MainMenuNames[viewscores], "BACK TO GAME");
+	MainItems.amount = viewscores + 1;
+	if (MainItems.curpos >= MainItems.amount) MainItems.curpos = 0;
 }
 
 //******************************************************************************

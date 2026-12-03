@@ -29,7 +29,7 @@ cd "$SRC"
 
 WARN="-w -fcommon -fno-builtin -fno-strict-aliasing -fno-stack-protector -fno-pie -fwrapv \
       -Wno-implicit-function-declaration -Wno-int-conversion -Wno-incompatible-pointer-types -Wno-implicit-int -Wno-return-mismatch"
-GAME_D="-DPLATFORM_PORT=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -DN_MICRO -D_FINALROM -DNDEBUG -DSHIP_IT"
+GAME_D="-DPLATFORM_PORT=1 -DTUROK_MISTER=1 -D_LANGUAGE_C=1 -D_MIPS_SZLONG=32 -DF3DEX_GBI -DN_MICRO -D_FINALROM -DNDEBUG -DSHIP_IT"   # TUROK_MISTER: the MiSTer build (no quit item in the pause menu, 2026-12-02)
 GAME_I="-Isrc/PR/tengine -Ilib/ultralib/include -Ilib/ultralib/include/PR -Iport/include"
 PORT_I="-Ilib/ultralib/include -Ilib/ultralib/include/PRinternal -Iport/include"
 GU_I="$PORT_I -Ilib/ultralib/include/PR"

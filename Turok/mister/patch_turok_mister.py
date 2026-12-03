@@ -76,3 +76,19 @@ edit('src/PR/tengine/options.c', [
     ('#ifdef PLATFORM_3DS\n		/* 3DS: B (cancel) backs out of the options screen',
      '#ifdef PLATFORM_PORT\n		/* 3DS and MiSTer: B (cancel) backs out of the options screen', 1),
 ])
+
+# No "quit game" in the pause menu on the MiSTer (Jess, 2026-12-02: no End Game / Quit in a running game's menu;
+# leaving is the OSD's Reset or another core): the PC port's item, under PLATFORM_PORT, is left out when the
+# build defines TUROK_MISTER (tools/build_mister.sh, GAME_D). The enum, the text and the case go together.
+edit('src/PR/tengine/pause.h', [
+    ('#ifdef PLATFORM_PORT\n	PAUSE_QUIT,',
+     '#if defined(PLATFORM_PORT) && !defined(TUROK_MISTER) /* MiSTer: no quit item (WindyCityJess, 2026-12-02) */\n	PAUSE_QUIT,', 1),
+])
+edit('src/PR/tengine/pause.c', [
+    ('#ifdef PLATFORM_PORT\nstatic char	text_quit[]',
+     '#if defined(PLATFORM_PORT) && !defined(TUROK_MISTER)\nstatic char	text_quit[]', 1),
+    ('#ifdef PLATFORM_PORT\n	text_quit,\n#endif',
+     '#if defined(PLATFORM_PORT) && !defined(TUROK_MISTER)\n	text_quit,\n#endif', 1),
+    ('#ifdef PLATFORM_PORT\n				case PAUSE_QUIT:',
+     '#if defined(PLATFORM_PORT) && !defined(TUROK_MISTER)\n				case PAUSE_QUIT:', 1),
+])

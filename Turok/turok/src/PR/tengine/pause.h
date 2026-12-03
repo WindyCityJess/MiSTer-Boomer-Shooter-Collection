@@ -35,7 +35,7 @@ enum PauseSelections
 	PAUSE_ENTERCHEAT,
 	PAUSE_CHEATMENU,
 	PAUSE_RESTART_GAME,
-#ifdef PLATFORM_PORT
+#if defined(PLATFORM_PORT) && !defined(TUROK_MISTER) /* MiSTer: no quit item (WindyCityJess, 2026-12-02) */
 	PAUSE_QUIT,			// PC: quit to desktop; 3DS: quit to the HOME menu
 #endif
 	PAUSE_END_SELECTION
