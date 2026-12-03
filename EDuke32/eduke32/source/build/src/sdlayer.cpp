@@ -85,6 +85,7 @@ char quitevent=0, appactive=1, novideo=0;
 void (*misterCoreGone)(void);
 uint32_t misterShownField;
 int misterStickDpad = 1;
+int misterQuickSave = 0;   // Start + L3 = 1, Start + R3 = 2 (patch_quicksave_pad.py)
 
 #ifdef MISTER_PROFILE
 // The profiling build (mister.h). The parts of every frame are added up from
@@ -1128,9 +1129,28 @@ static void misterJoyUpdate(void)
     if (button(MISTER_J1_CROUCH))     bits |= 1 << MISTER_CB_CROUCH;
     if (button(MISTER_J1_NEXTWEAPON)) bits |= 1 << MISTER_CB_NEXTWEAPON;
     if (button(MISTER_J1_MAP))        bits |= 1 << MISTER_CB_MAP;
-    if (button(MISTER_J1_MENU))       bits |= 1 << MISTER_CB_MENU;
-    if (button(MISTER_JOY_L3))        bits |= 1 << MISTER_CB_L3;
-    if (button(MISTER_JOY_R3))        bits |= 1 << MISTER_CB_R3;
+    // Start + L3 is the quick save, Start + R3 the quick load (misterQuickSave, taken by the game's
+    // MiSTer_UpdateOptions); Start alone reaches the game on its release, so the menu does not open first
+    // (WindyCityJess, 2026-12-03)
+    {
+        static int menuWas, combo, pulse, l3Was, r3Was;
+        int const menu = button(MISTER_J1_MENU), l3 = button(MISTER_JOY_L3), r3 = button(MISTER_JOY_R3);
+
+        if (menu)
+        {
+            if (l3 && !l3Was) { misterQuickSave = 1; combo = 1; }
+            if (r3 && !r3Was) { misterQuickSave = 2; combo = 1; }
+        }
+        else
+        {
+            if (menuWas && !combo) pulse = 2;
+            combo = 0;
+            if (l3) bits |= 1 << MISTER_CB_L3;
+            if (r3) bits |= 1 << MISTER_CB_R3;
+        }
+        if (pulse) { bits |= 1 << MISTER_CB_MENU; pulse--; }
+        menuWas = menu; l3Was = l3; r3Was = r3;
+    }
     if (button(MISTER_J1_MENUOK) || button(MISTER_JOY_MENUOK))     bits |= 1 << SDL_CONTROLLER_BUTTON_A;
     if (button(MISTER_J1_MENUBACK) || button(MISTER_JOY_MENUBACK)) bits |= 1 << SDL_CONTROLLER_BUTTON_B;
 

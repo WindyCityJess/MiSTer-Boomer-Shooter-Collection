@@ -233,6 +233,13 @@ int app_main(int argc, char const * const argv[])
         if (quitevent) break;
 #ifdef MISTER_HYBRID
         { extern void setjoystickdpad(int); setjoystickdpad(lsp_menu_isopen() || lsp_screen != SCREEN_GAME); }   // MiSTer: the left stick strafes, it is the d-pad only in the menus (patch_stickdpad.py)
+        // Start + L3 saves, Start + R3 loads (slot 0, as the menu does; patch_padquicksave.py sets misterquicksave)
+        { extern int misterquicksave;
+          if (misterquicksave && lsp_screen == SCREEN_GAME && !lsp_menu_isopen()) {
+              if (misterquicksave == 1) viewSetMessage(lsp_savegame(0) == 0 ? "Game saved" : "Could not save");
+              else viewSetMessage(lsp_loadgame(0) == 0 ? "Game loaded" : "No saved game");
+          }
+          misterquicksave = 0; }
 #endif
         if (lsp_menu_isopen()) lsp_menu_frame();
         else if (lsp_keypressed(0x01) || lsp_padpressed(7)) {   // Esc, the pad's Menu

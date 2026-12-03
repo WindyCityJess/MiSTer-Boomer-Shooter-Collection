@@ -123,6 +123,7 @@ static SDL_GameController *controller = NULL;
 #ifdef MISTER_HYBRID
 static SDL_Joystick *misterjoystick = NULL;
 static int misterjoybuttons = 0, misterjoyhat = 0, misterjoystickdpad = 1;
+int misterquicksave = 0;   // Start + L3 = 1, Start + R3 = 2 (patch_padquicksave.py)
 static int misterfollowmodes = 0; // the OSD's Resolution line followed (misterfollowresolution)
 static void misterjoyupdate(void);
 #endif
@@ -1791,6 +1792,23 @@ static void misterjoyupdate(void)
 	if (hat & SDL_HAT_DOWN) b |= 1 << MISTERJOY_DPADDOWN;
 	if (hat & SDL_HAT_LEFT) b |= 1 << MISTERJOY_DPADLEFT;
 	if (hat & SDL_HAT_RIGHT) b |= 1 << MISTERJOY_DPADRIGHT;
+	// Start + L3 is the quick save, Start + R3 the quick load (misterquicksave, taken by the game); Start alone
+	// reaches the game on its release, so its menu does not open first (WindyCityJess, 2026-12-03)
+	{
+		static int startWas = 0, combo = 0, pulse = 0, l3Was = 0, r3Was = 0;
+		int start = (b >> (MISTERJOY_ACTION1 + 7)) & 1;
+		int l3 = (misterjoybuttons >> 30) & 1, r3 = (misterjoybuttons >> 31) & 1;
+		if (start) {
+			if (l3 && !l3Was) { misterquicksave = 1; combo = 1; }
+			if (r3 && !r3Was) { misterquicksave = 2; combo = 1; }
+			b &= ~(1 << (MISTERJOY_ACTION1 + 7));
+		} else {
+			if (startWas && !combo) pulse = 2;
+			combo = 0;
+		}
+		if (pulse) { b |= 1 << (MISTERJOY_ACTION1 + 7); pulse--; }
+		startWas = start; l3Was = l3; r3Was = r3;
+	}
 	joyb = b;
 
 	// The pad as keys for the game's own menus (they read keystatus[] alone):
