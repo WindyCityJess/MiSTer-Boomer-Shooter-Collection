@@ -12,6 +12,7 @@
 
 int gWindowLeft, gWindowTop, gWindowRight, gWindowBottom;
 int done;
+static int paused;               // MiSTer: Start (Esc) pauses the game instead of leaving it
 static int lastInputTick;        // last_tick: the movement clock's last sample
 static int stepClock;            // main_state_b: the tick of the last consumed step
 static int resx = 320, resy = 200, resbpp = 8, resf = 0;
@@ -179,7 +180,13 @@ int app_main(int argc, char const * const argv[])
         lastFrameTick = totalclock;
         frame++;
         scripted_keys(frame);
+#ifdef MISTER_HYBRID
+        // Start (Esc) pauses: the demo has no menu, and leaving the game is the OSD's (Jess, 2026-12-02)
+        if (keystatus[1]) { keystatus[1] = 0; paused ^= 1; }
+        if (paused) { queueRead = queueWrite; stepClock = lastInputTick; }
+#else
         if (keystatus[1]) done = 1;   // Esc
+#endif
 
         while (queueRead != queueWrite) {
             gInput[gLocalPlayer] = inputQueue[queueRead];
@@ -188,6 +195,7 @@ int app_main(int argc, char const * const argv[])
             stepClock = lastInputTick - FATE_MOVETICS * ((queueWrite - queueRead) & 63);
         }
         render_frame((totalclock - stepClock) * 21845);
+        if (paused) draw_status_message(xdim / 2 - 24, ydim / 2, 0x1f, "PAUSED");
         capture_frame();
         nextpage();
     }
