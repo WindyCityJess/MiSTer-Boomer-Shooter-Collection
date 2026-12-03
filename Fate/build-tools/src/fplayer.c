@@ -68,6 +68,14 @@ void collect_input(void)
         else if (i == 2) { if (gItemStock[2] > 0 || gItemAltStock[2] > 0) gSelection = 2; }
         else if (gItemStock[i] > 0) gSelection = i;
     }
+    // MiSTer (patch_fatepad.py, Y): the next weapon the player has, round; scan code 0x5b, no key of the demo's
+    if (keystatus[0x5b]) {
+        keystatus[0x5b] = 0;
+        for (i = 1; i <= 8; i++) {
+            int w = (gSelection + i) & 7;
+            if (w == 0 || (gItemEnabled[w] == 1 && (gItemStock[w] > 0 || gItemAltStock[w] > 0))) { gSelection = w; break; }
+        }
+    }
 
     // keyboard turning, or strafing with the strafe modifier held
     if (!keydown(K_STRAFE)) {

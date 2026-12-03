@@ -265,10 +265,25 @@ static int jbtn_raw(int i) { return g_joy && i < SDL_JoystickNumButtons(g_joy) ?
 extern "C" int turokMenuInputWanted(void);   /* tengine.c: a menu is up or the game is not in play */
 static int jaxis(int a) { return g_joy && a < SDL_JoystickNumAxes(g_joy) ? SDL_JoystickGetAxis(g_joy, a) : 0; }
 static Uint8 jhat(void) { return g_joy && SDL_JoystickNumHats(g_joy) > 0 ? SDL_JoystickGetHat(g_joy, 0) : SDL_HAT_CENTERED; }
+/* The d-pad in play without the directions the left stick points in: Main_MiSTer presses the d-pad along
+ * with a stick pushed past its threshold, and here the d-pad is the N64 stick (Turok's look) and the digital
+ * move, so the left stick moved and looked at once (Jess, 2026-12-02). The menus keep the whole d-pad: the
+ * stick moves through them as the d-pad does. A quarter of the way out counts, as MH_StickDpad() has it. */
+static Uint8 jhat_play(void) {
+    Uint8 hat = jhat();
+    if (hat != SDL_HAT_CENTERED && !turokMenuInputWanted()) {
+        const int lx = jaxis(0), ly = jaxis(1);
+        if (lx < -8192) hat &= ~SDL_HAT_LEFT;
+        if (lx >  8192) hat &= ~SDL_HAT_RIGHT;
+        if (ly < -8192) hat &= ~SDL_HAT_UP;
+        if (ly >  8192) hat &= ~SDL_HAT_DOWN;
+    }
+    return hat;
+}
 
 static unsigned pad_held_mask(void) {
     unsigned m = 0;
-    const Uint8 hat = jhat();
+    const Uint8 hat = jhat_play();
     #define PADSET(bit, cond) do { if (cond) m |= (1u << (bit)); } while (0)
     PADSET(PADBTN_A,      jbtn(JB_A));
     PADSET(PADBTN_B,      jbtn(JB_B));
@@ -372,7 +387,7 @@ static void turok_mister_update_input(void) {
 
         /* the menus want the N64 stick: the left stick doubles as it while the game is paused is not
          * known here, so the d-pad is the menu's stick too (the arrow keys above do the same) */
-        const Uint8 hat = jhat();
+        const Uint8 hat = jhat_play();
         if (hat & SDL_HAT_LEFT)  sx -= 80;
         if (hat & SDL_HAT_RIGHT) sx += 80;
         if (hat & SDL_HAT_UP)    sy += 80;

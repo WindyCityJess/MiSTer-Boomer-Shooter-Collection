@@ -1,28 +1,32 @@
 """Fate on the MiSTer (2026-12-02): the pad as the demo's keys. The engine's MiSTer branch
 presses keys for the pad (patch_padkeys.py of the jfbuild ports; the Skilander tree this copy
 came from has Skilander's table); this puts Fate's table in its place: d-pad the arrows (move
-and turn), A jump (the demo's A key), B open/use (Space), X fire (Left Ctrl), Y duck (Z), L and
-R strafe (, and .), Select the map (Tab), Start the menu (Esc, which for now leaves the game).
-The sticks reach the game through joyaxis[] (fplayer.c). A key is down while any button mapped
-to it is. usage: patch_fatepad.py <jfbuild>  (idempotent)"""
+and turn; the left stick strafes, the right one turns), R fire (Left Ctrl), B open/use (Space),
+A jump (the demo's A key), L duck (Z), Y the next weapon the player has (scan code 0x5b, which
+fplayer.c turns round the weapons: the demo has only the number keys), X smash or punch (Left
+Alt), Select the map (Tab), Start pause (Esc, which fate.c makes a pause on the MiSTer).
+Jess, 2026-12-02 evening: fire was on X and R strafed, so "I could not draw and fire"; Start
+left the game. The sticks reach the game through joyaxis[] (fplayer.c). A key is down while
+any button mapped to it is. usage: patch_fatepad.py <jfbuild>  (idempotent)"""
 import os, sys
 
 p = os.path.join(sys.argv[1], 'src/sdlayer2.c')
 s = open(p, encoding='utf-8', errors='replace').read()
 new = '''\t// Fate (patch_fatepad.py): the pad as the demo's keys. Build scan codes; a key is down
-\t// while any button mapped to it is.
+\t// while any button mapped to it is. The buttons as the jfSW core's J1 list has them:
+\t// R B A L Y X Select Start = actions 0..7.
 \t{
 \t\tstatic const struct { int bit, key; } padkeys[] = {
 \t\t\t{ MISTERJOY_DPADUP, 0xc8 }, { MISTERJOY_DPADDOWN, 0xd0 },
 \t\t\t{ MISTERJOY_DPADLEFT, 0xcb }, { MISTERJOY_DPADRIGHT, 0xcd },
-\t\t\t{ MISTERJOY_ACTION1 + 2, 0x1e },   // A: jump
+\t\t\t{ MISTERJOY_ACTION1 + 0, 0x1d },   // R: Left Ctrl, fire
 \t\t\t{ MISTERJOY_ACTION1 + 1, 0x39 },   // B: Space, open and use
-\t\t\t{ MISTERJOY_ACTION1 + 5, 0x1d },   // X: Left Ctrl, fire
-\t\t\t{ MISTERJOY_ACTION1 + 4, 0x2c },   // Y: Z, duck
-\t\t\t{ MISTERJOY_ACTION1 + 3, 0x33 },   // L: strafe left
-\t\t\t{ MISTERJOY_ACTION1 + 0, 0x34 },   // R: strafe right
+\t\t\t{ MISTERJOY_ACTION1 + 2, 0x1e },   // A: jump
+\t\t\t{ MISTERJOY_ACTION1 + 3, 0x2c },   // L: Z, duck
+\t\t\t{ MISTERJOY_ACTION1 + 4, 0x5b },   // Y: the next weapon (fplayer.c, no key of the demo's)
+\t\t\t{ MISTERJOY_ACTION1 + 5, 0x38 },   // X: Left Alt, smash or punch
 \t\t\t{ MISTERJOY_ACTION1 + 6, 0x0f },   // Select: Tab, the map
-\t\t\t{ MISTERJOY_ACTION1 + 7, 0x01 },   // Start: Esc, the menu
+\t\t\t{ MISTERJOY_ACTION1 + 7, 0x01 },   // Start: Esc, pause (fate.c)
 \t\t};
 \t\tstatic int lastb = 0;
 \t\tint k;

@@ -28,8 +28,15 @@ Not yet: everything else (sprite sequences, actors, weapons, panels, menus, soun
 
 The set `jfSW_FATE` is on the SS1 (`/media/fat/games/dnk/jfSW_FATE`, menu entry
 `_Other/dnk-Fate.mgl`); the binary ran through the launcher for 30 seconds at 55 MB of memory
-and the SS1 came back to its menu. Unseen by a person yet: the pad mapping and the sticks are
-in but untried, and no screenshot has been taken on the MiSTer.
+and the SS1 came back to its menu. Jess played it on 2026-12-02 evening: fire sat on X while R
+strafed ("I could not draw and fire") and Start (Esc) left the game. Since then (patch_fatepad.py):
+R fires, B opens, A jumps, L ducks, Y the next weapon the player has (a scan code of our own, 0x5b,
+that collect_input turns round the weapons: the demo only has the number keys), X smashes or
+punches, Select the map, Start pauses ("PAUSED" in the middle of the screen; the input queue is
+drained meanwhile). The sticks: the left strafes, the right turns. No screenshot taken on the MiSTer
+yet. Still to hear from Jess: whether the use key opens what he meant by buttons (the wall switches,
+lotag 7, and the tagged walls, lotag 2, are in fplayer.c; the cell door of START is meant to be
+smashed or bypassed through the duct, as the demo's readme says).
 
 Ported since milestone 1 (sources in `build-tools/src`):
 - `fseq.c`: the sprite templates and GET_ICON/GET_TYPE, the object sequences (the 74
@@ -69,4 +76,4 @@ Cheats: the demo's F8 (god mode on and off, with its messages) and the core's OS
 (God Mode; Give All = the demo's inventory override: the three guns with ammo, the keys, the
 locator; Next Level = the four maps in order).
 
-Open: a screenshot on the MiSTer, pacing measurements, the pad in play.
+Open: a screenshot on the MiSTer, pacing measurements, Jess's word on the pad after the 2026-12-02 fix.
