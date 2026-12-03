@@ -71,6 +71,8 @@ extern void (*misterCoreGone)(void);
 // other screens), 0 while playing: the stick walks then, by its axes alone
 // (misterJoyUpdate() in sdlayer.cpp; the game sets it every frame)
 extern int misterStickDpad;
+// Start + L3 clicked: 1 (the quick save), Start + R3: 2 (the quick load); the game takes it and clears it
+extern int misterQuickSave;
 
 // The field the last frame was shown at: a frame drawn before the next one
 // waits for it (SDL_MISTER_VSYNC)

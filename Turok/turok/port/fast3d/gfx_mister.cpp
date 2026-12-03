@@ -408,7 +408,20 @@ static void turok_mister_update_input(void) {
                 else if (a == PADACT_WALK)      { g_turok_walk_mode = !g_turok_walk_mode; }
             }
         }
-        if (jbtn(JB_START)) btn |= N64_START;
+        /* Start + L3 is the quick save, Start + R3 the quick load (the port's F5 / F9 seams, loadsave.c); Start
+         * alone pauses on its release, so the pause menu does not open first (WindyCityJess, 2026-12-03) */
+        { static int startWas = 0, combo = 0, pulse = 0, l3Was = 0, r3Was = 0;
+          const int start = jbtn(JB_START), l3 = jbtn_raw(30), r3 = jbtn_raw(31);
+          extern int g_quicksave_req, g_quickload_req;
+          if (start) {
+              if (l3 && !l3Was) { g_quicksave_req = 1; combo = 1; }
+              if (r3 && !r3Was) { g_quickload_req = 1; combo = 1; }
+          } else {
+              if (startWas && !combo) pulse = 2;
+              combo = 0;
+          }
+          if (pulse) { btn |= N64_START; pulse--; }
+          startWas = start; l3Was = l3; r3Was = r3; }
         /* The raw N64 A and B only while a menu is up or the game is not in play (turokMenuInputWanted(),
          * tengine.c): the menus confirm with A (CTControl UseMenu) and the gamepak screen picks with A / B,
          * but in play Turok reads A and B as next / previous weapon (tcontrol.c), so a pad A bound to Jump

@@ -22,7 +22,9 @@ def edit(rel, pairs):
     p = os.path.join(root, rel); s = open(p, encoding='utf-8', errors='replace', newline='').read(); crlf = '\r\n' in s
     for old, new in pairs:
         if crlf: old, new = old.replace('\n', '\r\n'), new.replace('\n', '\r\n')
-        if new in s: continue
+        # done already: the whole text, or its first line of its own (a later patch may have changed the rest)
+        marker = next((l for l in new.splitlines() if l.strip() and l not in old), None)
+        if new in s or (marker and marker in s): continue
         assert s.count(old) == 1, f'{rel}: {old[:70]!r} x{s.count(old)}'
         s = s.replace(old, new)
     open(p, 'w', encoding='utf-8', newline='').write(s); print('patched', rel)

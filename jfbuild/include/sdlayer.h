@@ -34,6 +34,8 @@ int gettimerfraction(void);
 // Menus are moved with that; with 0 here, a d-pad direction the left stick
 // is tilted to does not count, for a game that has the stick as an axis.
 void setjoystickdpad(int enable);
+// Start + L3 clicked: 1 (the quick save), Start + R3: 2 (the quick load); the game takes it and clears it
+extern int misterquicksave;
 #endif
 
 #else
