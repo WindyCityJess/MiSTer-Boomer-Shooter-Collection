@@ -1411,8 +1411,8 @@ INT32 CPause__Update(CPause *pThis)
 		if (CTControl__IsUseMenu(pCTControl))
 			ReturnValue = pThis->m_Selection ;
 
-#ifdef PLATFORM_3DS
-		/* 3DS: B (cancel) from the in-game pause menu backs out = resume the game. Ignored on the title
+#ifdef PLATFORM_PORT
+		/* 3DS and MiSTer: B (cancel) from the in-game pause menu backs out = resume the game. Ignored on the title
 		 * screen (no "back" from title). */
 		{	extern int g_turok_menu_cancel;
 			if (g_turok_menu_cancel && GetApp()->m_Mode != MODE_TITLE)
