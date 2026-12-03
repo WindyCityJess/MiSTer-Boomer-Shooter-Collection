@@ -1,0 +1,22 @@
+diff --git a/core/NBlood.sv b/core/NBlood.sv
+index a605667..8af39d8 100644
+--- a/core/NBlood.sv
++++ b/core/NBlood.sv
+@@ -129,6 +129,17 @@ localparam CONF_STR = {
+ 	"P2T[58],Give Keys;",
+ 	"H3P2T[59],Next Level;",
+ 	"h3P2T[59],Show Full Map;",
++	// Blood's other cheats (WindyCityJess, 2026-12-02; Blood's lines alone,
++	// "h1"): options the game keeps on while they are on (a power-up is
++	// given again when it runs out), and a Give line whose entry is given
++	// once when it is picked (pick Nothing in between to get the same again)
++	"h1P2-;",
++	"h1P2O[39],Infinite Ammo,Off,On;",
++	"h1P2O[40],Invisibility,Off,On;",
++	"h1P2O[41],Jump Boots,Off,On;",
++	"h1P2O[42],Invulnerability,Off,On;",
++	"h1P2O[43],Guns Akimbo + Weapons,Off,On;",
++	"h1P2O[46:44],Give,Nothing,Medkit,200% Health,Health + Suit,200% Armor,All Armor;",
+ 	// The last line of every core's menu (host version 16, docs/diagnostics.md):
+ 	// the library saves a report of the setup and the last 60 seconds in
+ 	// games/dnk/diagnostics/ (bit 16, flipped by hybrid_host at each pulse)

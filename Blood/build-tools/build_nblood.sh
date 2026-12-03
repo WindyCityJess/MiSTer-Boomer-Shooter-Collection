@@ -1,0 +1,27 @@
+#!/bin/bash
+# Build Danik's NBlood programs (nblood-bin, rednukem, pcexhumed) for the MiSTer in WSL, without Docker: the
+# same make options as NBlood_MiSTer/build.sh with the cross toolchain in ~/ionfury/bin and the static SDL2
+# prefix made by hybrid/sdl2/build.sh (sh hybrid/sdl2/build.sh mister build/sdl, once). Applies
+# patch_nblood_mister.py first (Blood's Cheats lines, no End Game / Quit in the running games' menus).
+# (WindyCityJess, written with AI assistance, 2026-12-02)
+# usage: build_nblood.sh [<NBlood_MiSTer clone>]      default ~/ionfury/third/NBlood_MiSTer   -> build/mister/
+set -e
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT=${1:-$HOME/ionfury/third/NBlood_MiSTer}
+export PATH=$HOME/ionfury/bin:$PATH
+PREFIX=$ROOT/build/sdl/mister/prefix
+[ -x "$PREFIX/bin/sdl2-config" ] || { echo "no SDL prefix: sh $ROOT/hybrid/sdl2/build.sh mister $ROOT/build/sdl" >&2; exit 1; }
+python3 "$HERE/patch_nblood_mister.py" "$ROOT/nblood"
+cd "$ROOT"
+MAKEOPTS=(MISTER_HYBRID=1 PRETTY_OUTPUT=0 LTO=0 "obj=$ROOT/build/mister/obj" "SDLCONFIG=$PREFIX/bin/sdl2-config"
+          RELEASE=1 CROSS=arm-linux-gnueabihf- ARCH=armv7l
+          "OPTOPT=-mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-pie"
+          "CUSTOMOPT=-static-libstdc++ -static-libgcc")
+mkdir -p build/mister
+LOG=build/mister/make.log
+make -C nblood -j"$(nproc)" blood rr exhumed "${MAKEOPTS[@]}" > "$LOG" 2>&1 || { tail -40 "$LOG"; exit 1; }
+mv -f nblood/nblood build/mister/nblood-bin
+mv -f nblood/rednukem build/mister/rednukem
+mv -f nblood/pcexhumed build/mister/pcexhumed
+ls -la build/mister/nblood-bin build/mister/rednukem build/mister/pcexhumed
+md5sum build/mister/nblood-bin build/mister/rednukem build/mister/pcexhumed
