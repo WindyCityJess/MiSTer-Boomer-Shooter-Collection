@@ -237,6 +237,14 @@ bool IN_MiSTerMenuPressed()
 	g_misterMenuEdge = false;
 	return r;
 }
+// Start + L3 clicked: 1, Start + R3: 2 (WindyCityJess, 2026-12-03; IN_JoyButtons sets it)
+static int g_misterQuickSave = 0;
+int IN_MiSTerQuickSave()
+{
+	const int r = g_misterQuickSave;
+	g_misterQuickSave = 0;
+	return r;
+}
 #endif
 
 int IN_JoyButtons()
@@ -280,15 +288,26 @@ int IN_JoyButtons()
 	// polled once before the tic clears its command, so a bt_esc set here was read as
 	// held and the menu never opened
 	{
-		static int menuWas = 0;
-		const int menuNow = (res >> 7) & 1;
-		if(menuNow && !menuWas)
+		// Start + L3 is the quick save, Start + R3 the quick load (IN_MiSTerQuickSave, taken by CheckKeys);
+		// Start alone counts on its release, so the menu does not open first (WindyCityJess, 2026-12-03)
+		static int menuWas = 0, combo = 0, l3Was = 0, r3Was = 0;
+		const int menuNow = (res >> 7) & 1, l3 = (res >> 30) & 1, r3 = (res >> 31) & 1;
+		if(menuNow)
 		{
-			g_misterMenuEdge = true;
-			if(getenv("EC7_PADLOG")) fprintf(stderr, "ec7 pad: menu press edge\n");
+			if(l3 && !l3Was) { g_misterQuickSave = 1; combo = 1; }
+			if(r3 && !r3Was) { g_misterQuickSave = 2; combo = 1; }
 		}
-		menuWas = menuNow;
-		res &= ~(1 << 7);
+		else if(menuWas)
+		{
+			if(!combo)
+			{
+				g_misterMenuEdge = true;
+				if(getenv("EC7_PADLOG")) fprintf(stderr, "ec7 pad: menu press edge\n");
+			}
+			combo = 0;
+		}
+		menuWas = menuNow; l3Was = l3; r3Was = r3;
+		res &= ~((1 << 7) | (1 << 30) | (1 << 31));
 	}
 	{
 		// EC7_PADLOG=1: the raw joystick buttons to the log when they change (the pad test)

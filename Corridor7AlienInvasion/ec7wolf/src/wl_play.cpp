@@ -9,6 +9,7 @@
 #include "render/r_interpolation.h"
 #include "render/r_dynamicwalls.h"
 #include "wl_menu.h"
+#include "wl_loadsave.h"   // GameSave::QuickLoadOrSave for Start + L3 / R3
 #ifdef MISTER_HYBRID
 #include "mister/mister.h"
 #endif
@@ -1105,6 +1106,20 @@ void CheckKeys (void)
 	const bool escAsked = (Command::LocalUi().buttonstate[bt_esc] &&
 		!Command::LocalUi().buttonheld[bt_esc]) || IN_MiSTerMenuPressed();
 	if(getenv("EC7_PADLOG") && escAsked) fprintf(stderr, "ec7 pad: menu asked\n");
+	{
+		// Start + L3 / Start + R3 (id_in.cpp): the quick save and the quick load, as F8 and F9 above
+		const int quick = IN_MiSTerQuickSave();
+		if(quick == 1 && players[ConsolePlayer].state != player_t::PST_DEAD)
+		{
+			GameSave::QuickLoadOrSave(false);
+			return;
+		}
+		if(quick == 2)
+		{
+			GameSave::QuickLoadOrSave(true);
+			return;
+		}
+	}
 #else
 	const bool escAsked = Command::LocalUi().buttonstate[bt_esc] &&
 		!Command::LocalUi().buttonheld[bt_esc];

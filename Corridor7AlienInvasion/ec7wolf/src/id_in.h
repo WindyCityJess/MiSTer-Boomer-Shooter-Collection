@@ -234,6 +234,7 @@ void IN_SetJoyCurrent(int joyIndex);
 int IN_JoyButtons (void);
 #ifdef MISTER_HYBRID
 bool IN_MiSTerMenuPressed();   // the core's Menu button, pressed since the last call
+int IN_MiSTerQuickSave();      // Start + L3 clicked since the last call: 1 (quick save); Start + R3: 2 (quick load)
 #endif
 int IN_JoyAxes (void);
 void IN_GetJoyDelta(int *dx,int *dy);

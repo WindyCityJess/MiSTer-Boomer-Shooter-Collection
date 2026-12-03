@@ -256,6 +256,17 @@ library and the engines read:
   Untouched: Fate (Start pauses, no menu), TekWar (no quit entry), Witchaven and Witchaven II (Esc asks QUIT GAME
   Y/N, no menu), Skilander (QUIT is on its title menu alone), Dune II, OutRun, Unreal Tournament, and the games on
   Danik's own cores (Quake, Quake II, Half-Life, Dark Forces, Descent, the racers, ScummVM).
+- Quick save and quick load on the pad (WindyCityJess, 2026-12-03, at Jess's request): Start + L3 saves, Start + R3
+  loads, through each game's own quick save and its message on the screen; Start alone opens the menu when it is
+  released, so holding it for the combo does not open the menu first. In: the EDuke32 games and Ion Fury, Blood and
+  Redneck Rampage (`EDuke32/build-tools/patch_quicksave_pad.py`, the shared build layer of both engines), Doom,
+  Heretic, Hexen and Strife (`Doom/build-tools/patch_quicksave_pad.py`), Shadow Warrior (`Witchaven/build-tools/
+  patch_padquicksave.py` in the jfbuild layer with `ShadowWarrior/build-tools/patch_swquicksave.py`), Rock'n Shaolin
+  (slot 0, as its menu), Rise of the Triad in both builds (`RiseoftheTriad/build-tools/patch_rottquicksave.py`), Turok
+  (the port's quick save file, no message yet) and Corridor 7 (`Wolf3D/build-tools/patch_ecquicksave.py`). Not yet:
+  Wolfenstein 3D (Danik's ECWolf opens its menu another way), TekWar, Witchaven, Witchaven II and Corridor 8 (their
+  saves are menus with a slot to pick), PowerSlave (no quick save in the game), Fate and Skilander (no saves at all),
+  Dune II, OutRun and Unreal Tournament.
 - **Save Diagnostic Report** (the OSD's last line) writes the last 60 seconds of frame pacing and CPU to
   `games/dnk/diagnostics/`. `IonFury/games/dnk/dnk-IonFury/build-tools/perf_report.py` turns those into the
   rows of `MiSTer_Tools/tools/perf/PERF.md`.

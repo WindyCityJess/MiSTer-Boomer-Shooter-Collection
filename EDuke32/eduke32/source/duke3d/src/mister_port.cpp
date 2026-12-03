@@ -267,6 +267,14 @@ static void UpdateSticks(void)
 
 void MiSTer_UpdateOptions(void)
 {
+    // Start + L3 / Start + R3 (sdlayer.cpp): the quick save and the quick load, in play
+    if (misterQuickSave)
+    {
+        int const gm = g_player[myconnectindex].ps->gm;
+        if ((gm & MODE_GAME) && !(gm & MODE_MENU))
+            g_doQuickSave = misterQuickSave;
+        misterQuickSave = 0;
+    }
     if (!MH_IsOpen())
         return;
     UpdateResolution();

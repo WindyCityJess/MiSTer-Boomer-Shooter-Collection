@@ -20,6 +20,8 @@ fi
 python3 "$E/TekWar/build-tools/patch_rumble.py" jfsw || exit 1
 python3 "$E/ShadowWarrior/build-tools/patch_swrumble.py" jfsw || exit 1
 python3 "$E/ShadowWarrior/build-tools/patch_swmenu.py" jfsw || exit 1   # Quit greyed out in a running game's menu (2026-12-02)
+python3 "$E/Witchaven/build-tools/patch_padquicksave.py" jfsw || exit 1   # Start + L3 / R3 in the engine layer (2026-12-03)
+python3 "$E/ShadowWarrior/build-tools/patch_swquicksave.py" jfsw || exit 1   # ... taken as F6 / F9 (2026-12-03)
 BD=$T/build/mister
 if [ ! -f $BD/CMakeCache.txt ]; then
 	cmake -S jfsw -B $BD -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake \
