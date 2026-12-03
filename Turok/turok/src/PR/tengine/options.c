@@ -711,8 +711,8 @@ INT32 COptions__Update(COptions *pThis)
 		if (CTControl__IsUseMenu(pCTControl))
 			ReturnValue = pThis->m_Selection ;
 
-#ifdef PLATFORM_3DS
-		/* 3DS: B (cancel) backs out of the options screen = the EXIT action (saves cfg + returns to pause). */
+#ifdef PLATFORM_PORT
+		/* 3DS and MiSTer: B (cancel) backs out of the options screen = the EXIT action (saves cfg + returns to pause). */
 		{	extern int g_turok_menu_cancel;
 			if (g_turok_menu_cancel) { g_turok_menu_cancel = 0; ReturnValue = OPTIONS_EXIT; }
 		}

@@ -78,21 +78,32 @@ Run it from the `Scripts` menu again whenever you want to change something. Its 
 
 | Key | Action |
 |---|---|
-| TODO | |
+| W, S | Walk forward, back |
+| A, D | Strafe left, right |
+| Mouse | Turn and look |
+| Left mouse button, Left Ctrl | Fire |
+| Right mouse button, Space | Jump |
+| Mouse wheel | Next / previous weapon |
+| Tab, M | Map |
+| E | Walk on/off |
+| Enter, Esc | Pause menu |
+| F5, F9 | Quick save, quick load |
 
 - **Gamepad** (default mapping):
 
 | Button | Action |
 |---|---|
-| Left stick | TODO |
-| D-pad | TODO |
-| A (Xbox B / PlayStation Circle) | TODO |
-| B (Xbox A / PlayStation Cross) | TODO |
-| X (Xbox Y / PlayStation Triangle) | TODO |
-| Y (Xbox X / PlayStation Square) | TODO |
-| L (LB / L1) | TODO |
-| R (RB / R1) | TODO |
-| Select | TODO |
+| Left stick | Walk and strafe |
+| Right stick | Turn and look |
+| D-pad | Walk and strafe; moves the menus |
+| A (Xbox B / PlayStation Circle) | Jump; confirms in the menus |
+| B (Xbox A / PlayStation Cross) | Backs out of the menus; nothing in play |
+| X (Xbox Y / PlayStation Triangle) | Walk on/off |
+| Y (Xbox X / PlayStation Square) | - |
+| L (LB / L1) | Previous weapon |
+| R (RB / R1) | Next weapon |
+| R2 (RT / R2) | Fire |
+| Select | Map |
 | Start | Menu |
 
 Change the buttons in the OSD under *Define Turok buttons*. The game's menus confirm and go back with your MiSTer menu's *Menu OK* / *Menu Back* buttons, also when they are game actions too. While the OSD is open, the game gets no input.
@@ -100,7 +111,7 @@ Change the buttons in the OSD under *Define Turok buttons*. The game's menus con
 > [!WARNING]
 > A button left without a name in *Define Turok buttons* does not reach the game at all, except L2/R2, L3/R3 and *Menu OK* / *Menu Back*. Name every button there, or leave the definition as it is. To go back to the default buttons, delete `config/inputs/Turok_input_*_v3.map` on the SD card.
 
-TODO, where the game's own menu can bind the gamepad's buttons, else delete: The game's own menu can change what each gamepad button does: TODO *its menu's path*. Change the actions there rather than in the OSD; a button the OSD leaves without a name never reaches the game, so its menu cannot bind it.
+The game's own menu can change what each gamepad button does: *Options > gamepad* in the pause menu (ten actions; saved in `turok.cfg`). Change the actions there rather than in the OSD; a button the OSD leaves without a name never reaches the game, so its menu cannot bind it. A and B are the menus' confirm and back only: in play they do what the gamepad menu binds to them (since 2026-12-02; before, the game read them as the Nintendo 64's weapon-select buttons too, so A jumped and switched the weapon at once).
 
 TODO, where the game names saved games or high scores, else delete: how to type a name without a keyboard (ECWolf: "Naming a saved game without a keyboard: up/down changes the letter, left/right moves the cursor, Menu OK confirms.").
 

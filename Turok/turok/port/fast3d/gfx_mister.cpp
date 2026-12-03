@@ -259,6 +259,10 @@ static void map_jn(void) {
             jb_index[JB_A], jb_index[JB_B], jb_index[JB_X], jb_index[JB_Y], jb_index[JB_L], jb_index[JB_R], jb_index[JB_SELECT], jb_index[JB_START]);
 }
 static int jbtn(int b) { return g_joy ? SDL_JoystickGetButton(g_joy, jb_index[b]) : 0; }
+/* a button of the hybrid SDL joystick by its index: 28 and 29 are the MiSTer menu's Menu OK / Menu Back
+ * (hybrid/README.md "Controls"), whatever those buttons do in the game */
+static int jbtn_raw(int i) { return g_joy && i < SDL_JoystickNumButtons(g_joy) ? SDL_JoystickGetButton(g_joy, i) : 0; }
+extern "C" int turokMenuInputWanted(void);   /* tengine.c: a menu is up or the game is not in play */
 static int jaxis(int a) { return g_joy && a < SDL_JoystickNumAxes(g_joy) ? SDL_JoystickGetAxis(g_joy, a) : 0; }
 static Uint8 jhat(void) { return g_joy && SDL_JoystickNumHats(g_joy) > 0 ? SDL_JoystickGetHat(g_joy, 0) : SDL_HAT_CENTERED; }
 
@@ -390,9 +394,23 @@ static void turok_mister_update_input(void) {
             }
         }
         if (jbtn(JB_START)) btn |= N64_START;
-        /* the menus: A confirms, B backs out, as on the N64 */
-        if (jbtn(JB_A)) btn |= N64_A;
-        if (jbtn(JB_B)) btn |= N64_B;
+        /* The raw N64 A and B only while a menu is up or the game is not in play (turokMenuInputWanted(),
+         * tengine.c): the menus confirm with A (CTControl UseMenu) and the gamepak screen picks with A / B,
+         * but in play Turok reads A and B as next / previous weapon (tcontrol.c), so a pad A bound to Jump
+         * jumped and switched the weapon at once, and B cycled backwards (found 2026-12-02). The MiSTer
+         * menu's own Menu OK / Menu Back (hybrid SDL buttons 28 / 29) confirm and back out too, and B or
+         * Menu Back backs out of the pause and options screens through g_turok_menu_cancel, as on the 3DS:
+         * set on the press, cleared on the release if no screen took it. */
+        { extern int g_turok_menu_cancel;
+          static int s_back_prev = 0;
+          const int back = jbtn(JB_B) || jbtn_raw(29);
+          if (turokMenuInputWanted()) {
+              if (jbtn(JB_A) || jbtn_raw(28)) btn |= N64_A;
+              if (jbtn(JB_B)) btn |= N64_B;
+              if (back && !s_back_prev) g_turok_menu_cancel = 1;
+          }
+          if (!back && s_back_prev) g_turok_menu_cancel = 0;
+          s_back_prev = back; }
     }
 
     if (sx > 80) sx = 80; if (sx < -80) sx = -80;
@@ -513,6 +531,32 @@ static inline void sync_framerate_with_timer(void) {
     previous_time = t;
 }
 
+/* MiSTer: the pad's motors (2026-12-02). The game asks for a burst (turok_rumble: strong and weak 0..255, for ms;
+ * mister/patch_turok_rumble.py puts the calls in tmove.c, aiweap.c and ai.c); the hybrid library's MH_Rumble() is
+ * fed at every frame presented while it lasts (the library stops the motors by itself two seconds after the last
+ * call) and told 0 when it is over. The OSD's Rumble line scales it in the library, Off stops it. */
+extern "C" int MH_Rumble(int strong, int weak);
+static int rumble_strong, rumble_weak;
+static Uint32 rumble_until;
+extern "C" void turok_rumble(int strong, int weak, int ms) {
+    Uint32 until = SDL_GetTicks() + (Uint32)ms;
+    if (strong > rumble_strong) rumble_strong = strong;
+    if (weak > rumble_weak) rumble_weak = weak;
+    if (!rumble_until || (Sint32)(until - rumble_until) > 0) rumble_until = until;
+    if (!rumble_until) rumble_until = 1;
+    MH_Rumble(rumble_strong, rumble_weak);
+}
+static void turok_rumble_tick(void) {
+    if (!rumble_until) return;
+    if ((Sint32)(SDL_GetTicks() - rumble_until) >= 0) {
+        rumble_strong = rumble_weak = 0;
+        rumble_until = 0;
+        MH_Rumble(0, 0);
+    } else {
+        MH_Rumble(rumble_strong, rumble_weak);
+    }
+}
+
 static void gfx_mister_swap_buffers_begin(void) {
     const uint64_t t_begin = SDL_GetPerformanceCounter();
     if (ft_events) ft_gfx += (double)(t_begin - ft_events) / (double)qpc_freq;
@@ -530,6 +574,7 @@ static void gfx_mister_swap_buffers_begin(void) {
         SDL_UpdateWindowSurface(wnd);
     }
     frames_presented++;
+    turok_rumble_tick();   /* the motors, every frame */
     {
         const uint64_t t_end = SDL_GetPerformanceCounter();
         ft_present += (double)(t_end - t_begin) / (double)qpc_freq;

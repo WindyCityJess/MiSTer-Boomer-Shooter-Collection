@@ -259,6 +259,10 @@ static void map_jn(void) {
             jb_index[JB_A], jb_index[JB_B], jb_index[JB_X], jb_index[JB_Y], jb_index[JB_L], jb_index[JB_R], jb_index[JB_SELECT], jb_index[JB_START]);
 }
 static int jbtn(int b) { return g_joy ? SDL_JoystickGetButton(g_joy, jb_index[b]) : 0; }
+/* a button of the hybrid SDL joystick by its index: 28 and 29 are the MiSTer menu's Menu OK / Menu Back
+ * (hybrid/README.md "Controls"), whatever those buttons do in the game */
+static int jbtn_raw(int i) { return g_joy && i < SDL_JoystickNumButtons(g_joy) ? SDL_JoystickGetButton(g_joy, i) : 0; }
+extern "C" int turokMenuInputWanted(void);   /* tengine.c: a menu is up or the game is not in play */
 static int jaxis(int a) { return g_joy && a < SDL_JoystickNumAxes(g_joy) ? SDL_JoystickGetAxis(g_joy, a) : 0; }
 static Uint8 jhat(void) { return g_joy && SDL_JoystickNumHats(g_joy) > 0 ? SDL_JoystickGetHat(g_joy, 0) : SDL_HAT_CENTERED; }
 
@@ -390,9 +394,23 @@ static void turok_mister_update_input(void) {
             }
         }
         if (jbtn(JB_START)) btn |= N64_START;
-        /* the menus: A confirms, B backs out, as on the N64 */
-        if (jbtn(JB_A)) btn |= N64_A;
-        if (jbtn(JB_B)) btn |= N64_B;
+        /* The raw N64 A and B only while a menu is up or the game is not in play (turokMenuInputWanted(),
+         * tengine.c): the menus confirm with A (CTControl UseMenu) and the gamepak screen picks with A / B,
+         * but in play Turok reads A and B as next / previous weapon (tcontrol.c), so a pad A bound to Jump
+         * jumped and switched the weapon at once, and B cycled backwards (found 2026-12-02). The MiSTer
+         * menu's own Menu OK / Menu Back (hybrid SDL buttons 28 / 29) confirm and back out too, and B or
+         * Menu Back backs out of the pause and options screens through g_turok_menu_cancel, as on the 3DS:
+         * set on the press, cleared on the release if no screen took it. */
+        { extern int g_turok_menu_cancel;
+          static int s_back_prev = 0;
+          const int back = jbtn(JB_B) || jbtn_raw(29);
+          if (turokMenuInputWanted()) {
+              if (jbtn(JB_A) || jbtn_raw(28)) btn |= N64_A;
+              if (jbtn(JB_B)) btn |= N64_B;
+              if (back && !s_back_prev) g_turok_menu_cancel = 1;
+          }
+          if (!back && s_back_prev) g_turok_menu_cancel = 0;
+          s_back_prev = back; }
     }
 
     if (sx > 80) sx = 80; if (sx < -80) sx = -80;
