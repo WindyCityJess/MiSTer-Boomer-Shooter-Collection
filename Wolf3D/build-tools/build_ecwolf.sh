@@ -10,6 +10,7 @@ mkdir -p $B
 cmake -S $R -B $B/tools -DCMAKE_BUILD_TYPE=Release -DTOOLS_ONLY=ON -DINTERNAL_ZLIB=ON -DINTERNAL_BZIP2=ON > $B/tools.log 2>&1
 cmake --build $B/tools -j"$(nproc)" >> $B/tools.log 2>&1
 python3 $WINHOME/Desktop/EDUKE32/Wolf3D/build-tools/patch_ecdpad.py $R
+python3 $WINHOME/Desktop/EDUKE32/Wolf3D/build-tools/patch_ecmenuquit.py $R   # End Game / Quit greyed out in a running game (2026-12-02)
 mkdir -p $B/mister/deps/gdtoa
 printf "#define IEEE_8087\n#define Arith_Kind_ASL 1\n" > $B/mister/deps/gdtoa/arith.h
 printf "#define f_QNAN 0x7fc00000\n#define d_QNAN0 0x0\n#define d_QNAN1 0x7ff80000\n" > $B/mister/deps/gdtoa/gd_qnan.h

@@ -11,6 +11,7 @@ export PATH=$W/bin:$PATH
 [ -d $R ] || git clone -q --depth 50 https://github.com/fabiangreffrath/taradino.git $R
 python3 $T/build-tools/patch_taradino_mister.py $R $T/build-tools
 python3 $T/build-tools/patch_rottrumble.py $R rott || exit 1   # gamepad rumble (2026-12-02)
+python3 $T/build-tools/patch_rottmenu.py $R rott || exit 1   # no END GAME / QUIT in a running game's menu (2026-12-02)
 n=$(sed -n '/typedef enum/,/}/p' $W/tier2/jfcorr8/jfaudiolib/include/sndcards.h | grep -o '^ *ASS_[A-Za-z0-9]*' | grep -n ASS_MisterFM | cut -d: -f1)
 [ "$((n-1))" = 8 ] || { echo "ASS_MisterFM is $((n-1)), mister_music_tara.c says 8"; exit 1; }
 mkdir -p $R/build/jfa

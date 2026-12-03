@@ -1928,7 +1928,11 @@ void US_ControlPanel (ScanCode scancode)
 			mainMenu[C7MENU_NEW]->setEnabled(Session::CanLeaveSessionUnilaterally());
 			mainMenu[C7MENU_STORE]->setEnabled(Session::AllowsSaving() && players[ConsolePlayer].state != player_t::PST_DEAD);
 			mainMenu[C7MENU_RESUME]->setEnabled(true);
+#ifdef MISTER_HYBRID
+			mainMenu[C7MENU_ABORT]->setEnabled(false); // MiSTer: no Abort / Exit in a running mission (WindyCityJess, 2026-12-02)
+#else
 			mainMenu[C7MENU_ABORT]->setEnabled(Net::IsArbiter());
+#endif
 		}
 		else
 		{
@@ -1939,13 +1943,22 @@ void US_ControlPanel (ScanCode scancode)
 		}
 		mainMenu[C7MENU_OPTIONS]->setEnabled(true);
 		mainMenu[C7MENU_HIGHSCORES]->setEnabled(gameinfo.TrackHighScores == true && Session::TracksHighScores());
+#ifdef MISTER_HYBRID
+		mainMenu[C7MENU_EXIT]->setEnabled(!ingame);
+#else
 		mainMenu[C7MENU_EXIT]->setEnabled(true);
+#endif
 	}
 	else if(ingame)
 	{
 		mainMenu[0]->setEnabled(Session::CanLeaveSessionUnilaterally()); // explicit end game rather than stranding others
 		mainMenu[mainMenu.countItems()-3]->setText(language["STR_EG"]);
+#ifdef MISTER_HYBRID
+		mainMenu[mainMenu.countItems()-3]->setEnabled(false); // MiSTer: no End Game / Quit in a running game (WindyCityJess, 2026-12-02)
+		mainMenu[mainMenu.countItems()-1]->setEnabled(false);
+#else
 		mainMenu[mainMenu.countItems()-3]->setEnabled(Net::IsArbiter());
+#endif
 		mainMenu[mainMenu.countItems()-2]->setText(language["STR_BG"]);
 		mainMenu[mainMenu.countItems()-2]->setEnabled(true);
 		mainMenu[mainMenu.countItems()-2]->setHighlighted(true);
@@ -1954,6 +1967,9 @@ void US_ControlPanel (ScanCode scancode)
 	else
 	{
 		mainMenu[0]->setEnabled(true);
+#ifdef MISTER_HYBRID
+		mainMenu[mainMenu.countItems()-1]->setEnabled(true); // the title screen keeps Quit
+#endif
 		if (gameinfo.TrackHighScores == true && Session::TracksHighScores())
 		{
 			mainMenu[mainMenu.countItems()-3]->setText(language["STR_VS"]);
