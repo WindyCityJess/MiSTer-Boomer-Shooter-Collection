@@ -627,11 +627,25 @@ def dlg(args):
     return r.returncode, r.stderr.decode('utf-8', 'replace').strip()
 
 
+def term_size():
+    """The console's rows and columns (dialog's own auto size cut the lists down on the MiSTer's console)."""
+    try:
+        sz = os.get_terminal_size()
+        return max(sz.lines, 12), max(sz.columns, 40)
+    except OSError:
+        return 24, 80
+
+
 def menu(title, text, items, default=None, ok='Select', cancel='Back'):
+    rows, cols = term_size()
+    nlines = text.count('\n') + 1
+    width = min(cols - 2, max([len(l) for l in text.split('\n')] + [len(t) + len(l) + 6 for t, l in items] + [40]) + 6)
+    listh = max(1, min(len(items), rows - nlines - 8))
+    height = min(rows - 1, listh + nlines + 7)
     args = ['--title', title, '--ok-label', ok, '--cancel-label', cancel]
     if default is not None:
         args += ['--default-item', default]
-    args += ['--menu', text, '0', '0', '0']
+    args += ['--menu', text, str(height), str(width), str(listh)]
     for tag, label in items:
         args += [tag, label]
     rc, out = dlg(args)
@@ -678,7 +692,7 @@ def category_menu(a, cat):
         choice = menu('%s - new' % cat,
                       'Install = download now    Block = add to the downloader.ini filter for good\n'
                       'Defer = not now, ask again next run\n'
-                      'Press Enter on an item to switch it: Install -> Block -> Defer.', entries, default=cursor)
+                      'Enter on an item: choose what happens to it.', entries, default=cursor)
         if choice is None or choice == 'D':
             return
         cursor = choice
@@ -687,7 +701,17 @@ def category_menu(a, cat):
                 it['action'] = BULK_KEYS[choice]
         else:
             it = items[int(choice) - 1]
-            it['action'] = NEXT_ACTION[it['action']]
+            # a choice, not a cycle of states (Jess, 2026-12-04: Enter switched the item and redrew the list)
+            act = menu(it['label'], 'What should happen to %s?' % it['label'],
+                       [('I', 'Install it'), ('B', 'Block it - add to the filter for good'),
+                        ('L', 'Defer it - ask again next run')],
+                       default={'install': 'I', 'block': 'B', 'defer': 'L'}[it['action']])
+            if act == 'I':
+                it['action'] = 'install'
+            elif act == 'B':
+                it['action'] = 'block'
+            elif act == 'L':
+                it['action'] = 'defer'
 
 
 def summary_text(a):
