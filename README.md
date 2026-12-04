@@ -267,6 +267,12 @@ library and the engines read:
   2026-12-04, Wolfenstein 3D (`Wolf3D/build-tools/patch_ecwolfquicksave.py`). Not yet: TekWar, Witchaven, Witchaven II and Corridor 8 (their
   saves are menus with a slot to pick), PowerSlave (no quick save in the game), Fate and Skilander (no saves at all),
   Dune II, OutRun and Unreal Tournament.
+- Projected crosshair (WindyCityJess, 2026-12-04, Jess: "Give all games a projected crosshair"): the crosshair sits
+  where the shot would land, as Crispy Doom's projected crosshair: the player's hitscan is traced each frame the way
+  the game aims it (the auto aim, no spread) and the hit point is projected to the screen with the renderer's own
+  arithmetic. In: Duke Nukem 3D and its mods, Ion Fury, NAM and WWII GI (`EDuke32/build-tools/patch_crosshair_projected.py`),
+  Redneck Rampage, Blood and PowerSlave (`Blood/build-tools/patch_crosshair_projected.py`). Coming: Shadow Warrior,
+  the jfbuild ports, Fate, Shaolin, Skilander, Rise of the Triad, Wolfenstein 3D, Corridor 7, Turok.
 - Doom: L3 (a click of the left stick) jumps when Crispy's *Allow Jumping* is on (WindyCityJess, 2026-12-04,
   `Doom/build-tools/patch_doomjump.py`; Jess: "Crispydoom allows jump but there is no button mapped to it").
   Hexen and Strife keep jumping on Prev Weapon.
