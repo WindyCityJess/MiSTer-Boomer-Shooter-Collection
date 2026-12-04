@@ -16,6 +16,8 @@ python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_dpadstraf
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_stickdpad.py" $T tekwar || exit 1   # the left stick is not the d-pad in play (2026-12-02)
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_padads.py" $T || exit 1   # R3: aim down the barrel (2026-12-04)
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_padtriggers.py" $T || exit 1   # R2 fires like R (2026-12-04)
+python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_padtriggerl.py" $T || exit 1   # L2 as a pad bit / key (2026-12-04)
+python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/TekWar/build-tools/patch_tektriggerl.py" $T || exit 1   # L2 crouches (2026-12-04)
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_tier2crosshair.py" $T tekwar || exit 1   # the cross where the shot lands (2026-12-04)
 # the crash reporter (mister_crash.c, 2026-11-19)
 cp "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
