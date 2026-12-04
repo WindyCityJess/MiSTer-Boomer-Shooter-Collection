@@ -32,41 +32,47 @@ edit('src/weapon.c', [
 // would land, aimed as InitUzi aims a shot (the auto aim's target through DoPickTarget, no spread, no flags set
 // on the target). TRUE with the point.
 BOOL
-MiSTer_AimPoint(PLAYERp pp, int *hx, int *hy, int *hz)
+MiSTer_AimPoint(PLAYERp pp, int camx, int camy, int camz, short camang, int camhoriz, int *hx, int *hy, int *hz)
     {
+    // from the camera of the frame (drawscreen's view between two tics), not the tic's position: traced from
+    // the latter the point jumped between two spots every frame ("Duke Nukem was drawing 2 crosshairs", Jess)
     SPRITEp sp = pp->SpriteP;
     int daz, nz, xvect, yvect, zvect, hitx, hity, hitz;
-    short daang, hitsect, hitwall, hitsprite;
+    short daang, hitsect, hitwall, hitsprite, camsect;
     int target = -1;
 
     if (!sp || pp->cursectnum < 0)
         return FALSE;
-    nz = daz = pp->posz + pp->bob_z;
+    camsect = pp->cursectnum;
+    updatesector(camx, camy, &camsect);
+    if (camsect < 0)
+        return FALSE;
+    nz = daz = camz;
     if (TEST(pp->Flags, PF_AUTO_AIM))
         target = DoPickTarget(sp, 32, FALSE);
     if (target != -1)
         {
         SPRITEp hp = &sprite[target];
         int zh = SPRITEp_TOS(hp) + DIV4(SPRITEp_SIZE_Z(hp));
-        daang = NORM_ANGLE(getangle(hp->x - sp->x, hp->y - sp->y));
+        daang = NORM_ANGLE(getangle(hp->x - camx, hp->y - camy));
         xvect = sintable[NORM_ANGLE(daang + 512)];
         yvect = sintable[NORM_ANGLE(daang)];
-        if (hp->x - sp->x != 0)
-            daz = scale(xvect, zh - daz, hp->x - sp->x);
-        else if (hp->y - sp->y != 0)
-            daz = scale(yvect, zh - daz, hp->y - sp->y);
+        if (hp->x - camx != 0)
+            daz = scale(xvect, zh - daz, hp->x - camx);
+        else if (hp->y - camy != 0)
+            daz = scale(yvect, zh - daz, hp->y - camy);
         else
             daz = 0;
         }
     else
         {
-        daang = NORM_ANGLE(pp->pang);
-        daz = (100 - pp->horiz) * 2000;
+        daang = NORM_ANGLE(camang);
+        daz = (100 - camhoriz) * 2000;
         }
     xvect = sintable[NORM_ANGLE(daang + 512)];
     yvect = sintable[NORM_ANGLE(daang)];
     zvect = daz;
-    FAFhitscan(pp->posx, pp->posy, nz, pp->cursectnum, xvect, yvect, zvect,
+    FAFhitscan(camx, camy, nz, camsect, xvect, yvect, zvect,
         &hitsect, &hitwall, &hitsprite, &hitx, &hity, &hitz, CLIPMASK_MISSILE);
     if (hitsect < 0)
         return FALSE;
@@ -87,7 +93,7 @@ edit('src/draw.c', [
 // the camera of the frame drawn (drawscreen), for the projected crosshair (WindyCityJess, 2026-12-04)
 static int MiSTer_CamX, MiSTer_CamY, MiSTer_CamZ, MiSTer_CamHoriz;
 static short MiSTer_CamAng;
-extern BOOL MiSTer_AimPoint(PLAYERp pp, int *hx, int *hy, int *hz);
+extern BOOL MiSTer_AimPoint(PLAYERp pp, int camx, int camy, int camz, short camang, int camhoriz, int *hx, int *hy, int *hz);
 
 // The projected crosshair: the point the shot would hit, on the screen in SetCrosshair's 320x200 units (the
 // renderer's projection: the lateral and the depth of the point in the camera's frame). TRUE with *cx, *cy set.
@@ -95,7 +101,7 @@ static BOOL MiSTer_ProjectCrosshair(PLAYERp pp, int *cx, int *cy)
     {
     int hx, hy, hz, xdimen, ydimen, halfx, xdsc, cosang, sinang, cvr, svr, dx, dy, depth, lat, horizpix, sx, sy;
 
-    if (!MiSTer_AimPoint(pp, &hx, &hy, &hz))
+    if (!MiSTer_AimPoint(pp, MiSTer_CamX, MiSTer_CamY, MiSTer_CamZ, MiSTer_CamAng, MiSTer_CamHoriz, &hx, &hy, &hz))
         return FALSE;
     xdimen = windowx2 - windowx1 + 1; ydimen = windowy2 - windowy1 + 1; halfx = xdimen >> 1;
     xdsc = scale(xdimen, yxaspect, 320);
