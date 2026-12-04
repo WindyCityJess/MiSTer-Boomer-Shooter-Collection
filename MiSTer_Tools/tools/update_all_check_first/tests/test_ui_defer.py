@@ -1,6 +1,6 @@
 # Scripted UI test for "Defer": fakes every dialog call and writes only to copies under /tmp/ucf_test.
 # Run on the MiSTer:  python3 tests/test_ui_defer.py   (set UCF_DIR if ucf.py is elsewhere)
-# Flow: continue past the warning (if shown) -> Computer: defer all, switch #1 to install -> continue
+# Flow: continue past the warning (if shown) -> Computer: defer all, #1 -> Install (its choice menu) -> continue
 # + confirm. Then checks the deferred terms are in the filter, releases them the way the launcher
 # does after Update All, and checks the ini filter is back to what it was.
 # Needs at least two new Computer cores in the current databases.
@@ -33,7 +33,7 @@ def filter_terms():
 
 BEFORE = filter_terms()
 script = [
-    ('--menu', 0, '2'), ('--menu', 0, '~'), ('--menu', 0, '1'), ('--menu', 0, 'D'),  # defer all, #1 -> install
+    ('--menu', 0, '2'), ('--menu', 0, '~'), ('--menu', 0, '1'), ('--menu', 0, 'I'), ('--menu', 0, 'D'),  # defer all, #1 -> install (1.2.0: Enter opens Install / Block / Defer)
     ('--menu', 0, 'G'), ('--yesno', 0, ''),
 ]
 log = []
