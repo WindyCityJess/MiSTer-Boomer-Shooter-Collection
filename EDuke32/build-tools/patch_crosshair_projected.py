@@ -43,10 +43,12 @@ int MiSTer_AimPoint(int playerNum, vec3_t *out)
     if ((unsigned)spriteNum >= MAXSPRITES || (unsigned)pPlayer->cursectnum >= MAXSECTORS || sprite[spriteNum].sectnum < 0)
         return 0;
 
-    vec3_t startPos = pPlayer->pos;
-    startPos.z += pPlayer->pyoff + ZOFFSET6;
-    int shootAng = fix16_to_int(pPlayer->q16ang);
-    int32_t zvel = fix16_to_int(F16(100) - pPlayer->q16horiz - pPlayer->q16horizoff) << 5;
+    // from the camera of the frame (the view between two tics), not the tic's position: traced from the
+    // latter the point jumped between two spots every frame ("Duke Nukem was drawing 2 crosshairs", Jess)
+    vec3_t startPos = CAMERA(pos);
+    startPos.z += ZOFFSET6;
+    int shootAng = fix16_to_int(CAMERA(q16ang));
+    int32_t zvel = fix16_to_int(F16(100) - CAMERA(q16horiz)) << 5;
 
     if (pPlayer->auto_aim)
         GetAutoAimAng(spriteNum, playerNum, SHOTSPARK1, 5 << 8, 0 + 1, &startPos, 256, &zvel, &shootAng);
