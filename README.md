@@ -295,7 +295,11 @@ library and the engines read:
   every game): R2 fires in the jfSW core's games too (Shadow Warrior, TekWar, Witchaven, Witchaven II, Corridor 8,
   Fate, Shaolin, Skilander: `Witchaven/build-tools/patch_padtriggers.py` in the jfbuild engine), and in Wolfenstein 3D
   and Corridor 7, where L2 runs (`Wolf3D/build-tools/patch_ectriggers.py`), as the Duke, Blood and Doom games already
-  had. The sheet `MiSTer_Tools/tools/mappings/Gamepad_Mapping.xlsx` has every game's pad.
+  had. L2 got the function each game was missing (`Witchaven/build-tools/patch_padtriggerl.py` makes it a pad bit
+  the games read, or a key the engine presses for them): Previous Weapon in Shadow Warrior, crouch in TekWar, the next
+  weapon in Witchaven, Witchaven II and Corridor 8 (they had only the number keys). The sheet
+  `MiSTer_Tools/tools/mappings/Gamepad_Mapping.xlsx` has every game's pad, now with rows for Rise of the Triad, Fate,
+  Shaolin, Skilander and Turok too.
   Hexen and Strife keep jumping on Prev Weapon.
 - **Save Diagnostic Report** (the OSD's last line) writes the last 60 seconds of frame pacing and CPU to
   `games/dnk/diagnostics/`. `IonFury/games/dnk/dnk-IonFury/build-tools/perf_report.py` turns those into the
