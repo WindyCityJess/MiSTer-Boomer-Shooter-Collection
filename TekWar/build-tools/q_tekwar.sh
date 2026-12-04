@@ -1,11 +1,12 @@
 S=$WINHOME/AppData/Local/Temp/claude/d3c88340bd34ded3/877f9e48-85c9-4030-aad6-fabad4d7e72d/scratchpad
+E=$WINHOME/Desktop/EDUKE32   # the repo: the tier-2 files live in each game's build-tools (the scratchpad of a session is gone, 2026-12-04)
 export PATH=~/ionfury/bin:$PATH
 T=~/ionfury/tier2/jftekwar
-cp "$S/tier2/tekwar/CMakeLists.txt" $T/; cp "$S/tier2/tekwar/mister_port.c" "$S/tier2/tekwar/mister_port.h" $T/src/
+cp "$E/TekWar/build-tools/CMakeLists.txt" $T/; cp "$E/TekWar/build-tools/mister_port.c" "$E/TekWar/build-tools/mister_port.h" $T/src/
 grep -n "^#include \"tekwar.h\"" $T/src/tekgame.c | head -2
-python3 "$S/tier2/tekwar/patch_tekwar.py" $T || exit 1
-python3 "$S/tier2/patch_nointro.py" $T jftekwar || exit 1
-python3 "$S/tier2/patch_teksmk.py" $T || exit 1
+python3 "$E/TekWar/build-tools/patch_tekwar.py" $T || exit 1
+python3 "$E/TekWar/build-tools/patch_nointro.py" $T jftekwar || exit 1
+python3 "$E/TekWar/build-tools/patch_teksmk.py" $T || exit 1
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpatch_misterpad.py" $T/jfbuild || exit 1
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpatch_padnames.py" $T src/tekgame.c || exit 1
 ls $T/libsmacker/
