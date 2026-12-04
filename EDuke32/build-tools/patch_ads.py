@@ -98,6 +98,12 @@ edit('source/blood/src/view.cpp', [
      '        // aiming down the barrel (R3, misterAds): the field of view narrowed (WindyCityJess, 2026-12-04)\n'
      '        const int viewingRange_fov = Blrintf(float(viewingrange) * tanf((misterAds ? gFov * MISTER_ADS_FOV / 100 : gFov) * (PI/360.f)));\n'),
 ], must=False)
+# PowerSlave's Look Straight Ahead moves from R3 (now aim down the barrel) to the free L2
+edit('source/exhumed/src/mister_port.cpp', [
+    ('    JoystickDigitalFunctions[CONTROLLER_AXIS_TRIGGERRIGHT][1] = gamefunc_Fire;\n',
+     '    JoystickDigitalFunctions[CONTROLLER_AXIS_TRIGGERRIGHT][1] = gamefunc_Fire;\n'
+     '    JoystickDigitalFunctions[CONTROLLER_AXIS_TRIGGERLEFT][1] = gamefunc_Look_Straight;   // L2: R3 aims down the barrel since 2026-12-04 (WindyCityJess)\n'),
+], must=False)
 edit('source/exhumed/src/view.cpp', [
     ('        int const vr = Blrintf(65536.f * tanf(gFov * (fPI / 360.f)));\n',
      '        // aiming down the barrel (R3, misterAds): the field of view narrowed (WindyCityJess, 2026-12-04)\n'
