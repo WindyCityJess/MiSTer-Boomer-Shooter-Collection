@@ -102,6 +102,8 @@ void drawscreen(int snum, int smoothratio)
         drawrooms(cposx, cposy, cposz, (short)cang, (int)choriz, csect);
         analyzesprites(snum);
         drawmasks();
+        // the camera of this frame, for the projected crosshair (drawweapons; WindyCityJess, 2026-12-04)
+        gCamX = cposx; gCamY = cposy; gCamZ = cposz; gCamAng = (short)cang; gCamHoriz = (int)choriz; gCamSect = csect;
         for (i = 0; i < numsectors; i++)
             if (gotsector[i >> 3] & (1 << (i & 7))) MarkSectorSeen(i);
     }

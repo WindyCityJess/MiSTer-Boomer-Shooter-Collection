@@ -3,6 +3,39 @@
 #include "lsp.h"
 
 int cfg_crosshair = 1;
+int gCamX, gCamY, gCamZ, gCamHoriz;
+short gCamAng = 0, gCamSect = -1;
+
+// The projected crosshair (WindyCityJess, written with AI assistance, 2026-12-04): where the shot would land, traced
+// as the weapons aim (the angle and the pitch of the view) from the camera of the frame, projected with the
+// renderer's arithmetic; the screen point in *px, *py (pixels), or nothing changed
+static void projected_crosshair(int *px, int *py)
+{
+    int hitx, hity, hitz, dx, dy, depth, lat, xdimen, ydimen, halfx, xdsc, cosang, sinang, cvr, svr, horizpix, sx, sy, eyez;
+    short hitsect, hitwall, hitspr, sect;
+    if (gCamSect < 0) return;
+    sect = gCamSect;
+    updatesector(gCamX, gCamY, &sect);
+    if (sect < 0) return;
+    eyez = gCamZ;
+    hitscan(gCamX, gCamY, eyez, sect, sintable[(gCamAng + 512) & 0x7FF], sintable[gCamAng & 0x7FF], 2000 * (100 - gCamHoriz),
+            &hitsect, &hitwall, &hitspr, &hitx, &hity, &hitz, CLIPMASK1);
+    if (hitsect < 0) return;
+    xdimen = windowx2 - windowx1 + 1; ydimen = windowy2 - windowy1 + 1; halfx = xdimen >> 1;
+    xdsc = scale(xdimen, yxaspect, 320);
+    cosang = sintable[(gCamAng + 512) & 2047]; sinang = sintable[gCamAng & 2047];
+    cvr = mulscale16(cosang, viewingrange); svr = mulscale16(sinang, viewingrange);
+    dx = hitx - gCamX; dy = hity - gCamY;
+    depth = dmulscale14(dx, cvr, dy, svr);
+    if (depth <= 64) return;
+    lat = dmulscale14(dy, cosang, -dx, sinang);
+    horizpix = scale(gCamHoriz - 100, xdsc, viewingrange) + (ydimen >> 1);
+    sx = windowx1 + halfx + scale(lat, halfx, depth);
+    sy = windowy1 + horizpix + (scale(hitz - eyez, xdsc, depth) >> 13);
+    if (sx < windowx1 + 16 || sx > windowx2 - 16 || sy < windowy1 + 16 || sy > windowy2 - 16) return;
+    *px = sx; *py = sy;
+}
+
 static int weapx, weapy, nFrameTicks;
 
 // the weapon's tile: 1..6 thrown, 7..12 magic, 13..24 the hand weapons (13..17 and 18..24 of the paladins)
@@ -309,8 +342,10 @@ void drawweapons(int snum)
     int curr = pl->nWeapon, tile = (curr >= 0 && curr < 27) ? nWeaponTile[curr] : 0, i;
 
     if (cfg_crosshair) {
-        int cx = xdim << 11, cy = ydim << 11, col = 4, s = ydim / 200;
+        int cx = xdim << 11, cy = ydim << 11, col = 4, s = ydim / 200, px = xdim >> 1, py = ydim >> 1;
         if (s < 1) s = 1;
+        projected_crosshair(&px, &py);   // the projected crosshair: where the shot would land
+        cx = px << 12; cy = py << 12;
         drawline256(cx - (16 * s << 12), cy, cx - (4 * s << 12), cy, (unsigned char)col);
         drawline256(cx + (4 * s << 12), cy, cx + (16 * s << 12), cy, (unsigned char)col);
         drawline256(cx, cy - (16 * s << 12), cx, cy - (4 * s << 12), (unsigned char)col);

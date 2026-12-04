@@ -146,6 +146,8 @@ extern int dragx1[16], dragy1[16], dragx2[16], dragy2[16], dragfloorz[16];
 
 // options (Config.java), fixed or from the OSD
 extern int cfg_autorun, cfg_headbob, cfg_crosshair, cfg_original, cfg_showexit, cfg_showmessages;
+extern int gCamX, gCamY, gCamZ, gCamHoriz;   // the camera of the frame drawn (lsp_view.c), for the crosshair
+extern short gCamAng, gCamSect;
 extern int cfg_hudsize;     // 65536 = as the game draws it
 
 // ---- lsp_data.c ----
