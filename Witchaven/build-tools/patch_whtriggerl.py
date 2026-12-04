@@ -17,7 +17,7 @@ else:
     press = 'keystatus[0x02 + w] = 1;'
     ind = '     '
 new = old + ind + '{   // MiSTer: L2 (joyb bit MISTERJOY_TRIGGERL) = the next weapon the player carries, as its number key (patch_whtriggerl.py, 2026-12-04)\n' + \
-    ind + '    extern int selectedgun; static int l2was; int l2 = (joyb >> 10) & 1;   /* bit 10 = the engine's MISTERJOY_TRIGGERL */\n' + \
+    ind + '    extern int selectedgun; static int l2was; int l2 = (joyb >> 10) & 1;   /* bit 10 = the engine bit MISTERJOY_TRIGGERL */\n' + \
     ind + '    if (l2 && !l2was) { struct player *lp = &player[pyrn]; int n; for (n = 1; n < MAXWEAPONS; n++) { int w = (selectedgun + n) % MAXWEAPONS; if (lp->weapon[w] > 0) { ' + press + ' break; } } }\n' + \
     ind + '    l2was = l2;\n' + ind + '}\n'
 old, new = old.replace('\n', nl), new.replace('\n', nl)
