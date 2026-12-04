@@ -22,6 +22,7 @@ python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpatch_padnam
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_rumble.py" $T || exit 1   # rumble in the engine (2026-12-02)
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_padads.py" $T || exit 1   # R3: aim down the barrel (2026-12-04)
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_padtriggers.py" $T || exit 1   # R2 fires like R (2026-12-04)
+python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_padtriggerl.py" $T || exit 1   # L2 as a pad bit / key (2026-12-04)
 if [ ! -f $T/build/CMakeCache.txt ]; then
 	cmake -S $T -B $T/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake \
 		-DCMAKE_FIND_ROOT_PATH=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX -DMISTER_HYBRID=ON \
