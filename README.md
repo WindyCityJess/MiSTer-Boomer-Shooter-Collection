@@ -291,6 +291,12 @@ library and the engines read:
   Hexen, Strife, Wolfenstein 3D, Corridor 7 (their renderers have no field of view to change) and Turok.
 - Doom: L3 (a click of the left stick) jumps when Crispy's *Allow Jumping* is on (WindyCityJess, 2026-12-04,
   `Doom/build-tools/patch_doomjump.py`; Jess: "Crispydoom allows jump but there is no button mapped to it").
+- Turok has a Cheats page in the OSD (WindyCityJess, 2026-12-04; Jess's goal: every game's cheats in the OSD Cheat
+  menu). From the menu entry (the jfSW core) its four entries are God Mode, Fly Mode (the core's No Clipping line),
+  Give All (all weapons and keys) and Next Level; the Turok core of its own (`_Other/Turok_20261204.rbf`) adds
+  Spirit Mode, Unlimited Ammo, Infinite Lives, Full Map, Big Heads, Tiny Enemies, Pen and Ink, Purdy Colors, Disco
+  and Quack Mode (`Turok/core/Turok.sv`, `Turok/mister/patch_turok_cheats.py`). Fate's page gained No Clipping. The
+  cheats workbook `MiSTer_Tools/tools/mappings/Cheats_Mapping.xlsx` has every game's codes and OSD coverage.
 - The triggers everywhere (WindyCityJess, 2026-12-04; Jess's goal: every game function on the pad, the same way in
   every game): R2 fires in the jfSW core's games too (Shadow Warrior, TekWar, Witchaven, Witchaven II, Corridor 8,
   Fate, Shaolin, Skilander: `Witchaven/build-tools/patch_padtriggers.py` in the jfbuild engine), and in Wolfenstein 3D
