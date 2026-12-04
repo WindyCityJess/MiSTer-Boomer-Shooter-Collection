@@ -10,3 +10,6 @@ export MISTER_HYBRID_2DCLAMP=12000-12199
 # cheats work at the top skill too (the game refuses them at Damn I'm Good; patch_anyskill.py, 2026-11-19)
 export MISTER_HYBRID_CHEATS_ANYSKILL=1
 export MISTER_HYBRID_PACE=1   # frame pacing to the log every 300 frames (perf goal, 2026-11-24)
+
+# A.W.O.L. has its own aim down sights (R2): the MiSTer build's R3 aim down the barrel is off here (2026-12-04)
+export MISTER_NO_ADS=1

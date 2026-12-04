@@ -279,6 +279,16 @@ library and the engines read:
   `RiseoftheTriad/build-tools/patch_rottcrosshair.py`), Wolfenstein 3D and Corridor 7
   (`Wolf3D/build-tools/patch_eccrosshair.py`), Turok (`Turok/mister/gfx_mister.cpp`). Coming: TekWar, Witchaven,
   Witchaven II, Corridor 8. Not planned: Skilander (its view is scripted in Lua), Dune II, OutRun, Unreal Tournament.
+- Aim down the barrel (WindyCityJess, 2026-12-04, Jess: "Give all games an aim down the barrel option like AWOL"): a
+  click of R3 aims, another lets go. While aiming the view zooms (the field of view at 60% of the game's setting), the
+  right stick turns and looks at half speed, and in Duke, Ion Fury, NAM, WWII GI and Redneck Rampage the weapon is drawn
+  pulled toward the middle. In every Build game (`EDuke32/build-tools/patch_ads.py` for Duke, Ion Fury, NAM, WWII GI,
+  Blood, Redneck, PowerSlave; `Witchaven/build-tools/patch_padads.py` in the jfbuild engine for Shadow Warrior, TekWar,
+  Witchaven, Witchaven II, Corridor 8, Fate, Shaolin, Skilander) and Rise of the Triad (`RiseoftheTriad/build-tools/
+  patch_rottads.py`, its focal width). Start + R3 stays the quick load. R3 no longer reaches the games as a button:
+  Duke's Quick Kick keeps L2, Blood's Turn Around and PowerSlave's Look Straight Ahead are off the pad. A.W.O.L. keeps
+  its own aim down sights (R2): `MISTER_NO_ADS=1` in its `eduke32_env.sh` turns ours off there. Not in: Doom, Heretic,
+  Hexen, Strife, Wolfenstein 3D, Corridor 7 (their renderers have no field of view to change) and Turok.
 - Doom: L3 (a click of the left stick) jumps when Crispy's *Allow Jumping* is on (WindyCityJess, 2026-12-04,
   `Doom/build-tools/patch_doomjump.py`; Jess: "Crispydoom allows jump but there is no button mapped to it").
   Hexen and Strife keep jumping on Prev Weapon.
