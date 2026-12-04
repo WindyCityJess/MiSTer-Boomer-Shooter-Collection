@@ -22,6 +22,7 @@ python3 "$B/patch_lspart.py" $T/jfbuild || exit 1
 python3 "$B/patch_lsphost.py" $T/jfbuild || exit 1
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_rumble.py" $T || exit 1   # rumble in the engine (2026-12-02)
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_stickdpad.py" $T shaolin || exit 1   # the left stick is not the d-pad in play (2026-12-02)
+python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_padads.py" $T || exit 1   # R3: aim down the barrel (2026-12-04)
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_padquicksave.py" $T || exit 1   # Start + L3 / R3 quick save and load (2026-12-03)
 
 build() {   # build <dir> <cmake args...>
