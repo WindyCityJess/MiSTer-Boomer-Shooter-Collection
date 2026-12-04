@@ -110,6 +110,8 @@ static void render_frame(int smooth)
         drawrooms(cx, cy, cz, cang, choriz, pl->sect);
         drawmasks();
     }
+    // the camera of this frame, for the projected crosshair (draw_hud; WindyCityJess, 2026-12-04)
+    gCamX = cx; gCamY = cy; gCamZ = cz; gCamAng = cang; gCamHoriz = choriz; gCamSect = pl->sect;
     if (pl->mode >= 2) {
         int zoom = pl->ozoom + mulscale16(pl->zoom - pl->ozoom, smooth);
         if (pl->mode == 2) clearview(0);

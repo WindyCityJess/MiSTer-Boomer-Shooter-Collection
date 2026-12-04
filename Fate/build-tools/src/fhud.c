@@ -66,10 +66,49 @@ static void draw_number(int x, int y, int value, int shade)
     draw_small_text(x, y, shade, buf);
 }
 
+int gCamX, gCamY, gCamZ, gCamHoriz;
+short gCamAng, gCamSect;
+
+// The projected crosshair (WindyCityJess, written with AI assistance, 2026-12-04; Jess: "Give all games a projected
+// crosshair"): a small cross where the player's shot would land, traced as fire_player_projectile aims it (the
+// angle and the pitch of the view) from the camera of the frame, and projected with the renderer's arithmetic.
+static void draw_crosshair(fateplayer_t *pl)
+{
+    int vx, vy, vz, hitx, hity, hitz, dx, dy, depth, lat, xdimen, ydimen, halfx, xdsc, cosang, sinang, cvr, svr, horizpix, sx, sy, s, eyez;
+    short hitsect, hitwall, hitspr, sect;
+    if (pl->mode == 2 || pl->health < 0 || gCamSect < 0) return;
+    sect = gCamSect;
+    updatesector(gCamX, gCamY, &sect);
+    if (sect < 0) return;
+    eyez = gCamZ + 0x800;
+    vx = sintable[(gCamAng + 512) & 2047] >> 5; vy = sintable[gCamAng & 2047] >> 5; vz = (100 - gCamHoriz) << 6;
+    hitscan(gCamX, gCamY, eyez, sect, vx, vy, vz, &hitsect, &hitwall, &hitspr, &hitx, &hity, &hitz, 0xffff0030);
+    if (hitsect < 0) return;
+    xdimen = windowx2 - windowx1 + 1; ydimen = windowy2 - windowy1 + 1; halfx = xdimen >> 1;
+    xdsc = scale(xdimen, yxaspect, 320);
+    cosang = sintable[(gCamAng + 512) & 2047]; sinang = sintable[gCamAng & 2047];
+    cvr = mulscale16(cosang, viewingrange); svr = mulscale16(sinang, viewingrange);
+    dx = hitx - gCamX; dy = hity - gCamY;
+    depth = dmulscale14(dx, cvr, dy, svr);
+    if (depth <= 64) return;
+    lat = dmulscale14(dy, cosang, -dx, sinang);
+    horizpix = scale(gCamHoriz - 100, xdsc, viewingrange) + (ydimen >> 1);
+    sx = windowx1 + halfx + scale(lat, halfx, depth);
+    sy = windowy1 + horizpix + (scale(hitz - eyez, xdsc, depth) >> 13);
+    if (sx < windowx1 + 16 || sx > windowx2 - 16 || sy < windowy1 + 16 || sy > windowy2 - 16) return;
+    s = ydim / 200; if (s < 1) s = 1;
+    drawline256((sx - 12 * s) << 12, sy << 12, (sx - 4 * s) << 12, sy << 12, 0x1f);
+    drawline256((sx + 4 * s) << 12, sy << 12, (sx + 12 * s) << 12, sy << 12, 0x1f);
+    drawline256(sx << 12, (sy - 12 * s) << 12, sx << 12, (sy - 4 * s) << 12, 0x1f);
+    drawline256(sx << 12, (sy + 4 * s) << 12, sx << 12, (sy + 12 * s) << 12, 0x1f);
+}
+
 void draw_hud(void)
 {
     fateplayer_t *pl = &gPlayer[gListener];
     int bottom = ydim - 1, right = xdim - 1, paneltop;
+
+    draw_crosshair(pl);
 
     // the weapon in hand, swaying with the walk (draw_weapon_overlay)
     if (gWeaponTile && pl->mode != 2) {
