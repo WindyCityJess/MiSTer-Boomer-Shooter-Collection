@@ -144,6 +144,13 @@ G += [
   'wired (ours, 2026-11-19)', 'jfcorr8/src/corr7gam.c mistercheats'),
  ('Rise of the Triad (rottexpr and Taradino sets)', 'jfSW (jfSW_ROTT, jfSW_ROTTTARA)', 'God Mode -> the game\'s god mode (CHOJIN, DoGodMode). No Clipping -> the fly powerup (mercury mode, FLYBOY), kept up while the entry is on (Jess, 2026-11-25; the label can only change in the core: Corridor7AlienInvasion/build-tools/ECWolf.sv.cheats). Give All -> HUNTPACK (all keys, armor, 100% health, MP40, heatseeker) + Items Aplenty. Next Level -> end the current level (GOARCH).',
   'wired today (2026-11-25), unverified', 'RiseoftheTriad/build-tools/patch_rottcheats.py and patch_taradino_mister.py -> rt_debug.c MiSTerCheats'),
+ ('Fate', 'jfSW (jfSW_FATE)', 'God Mode -> health and armor held at 1000 (the demo F8 too). No Clipping -> gMisterNoClip: the player walks through walls (added 2026-12-04). Give All -> the three guns, 250 rounds each, the keys, full health. Next Level -> the demo maps in order (START, POWER, POWER2, BASMENT).',
+  'wired (ours; No Clipping 2026-12-04, unverified)', 'Fate/build-tools/src/fboard.c update_gameplay, fplayer.c'),
+ ('Rock\'n Shaolin', 'jfSW (jfSW_SHAOLIN)', 'God Mode -> player status 5 (no damage, ammo and mana held). No Clipping -> lsp_osdclip in the player move. Give All -> every weapon\'s ammo 160, mana and health full. Next Level -> the stats screen then the next map.',
+  'wired (ours)', 'RocknRollShaolin/build-tools/src/lsp_input.c, lsp_game.c lsp_processframe, lsp_player.c'),
+ ('Turok: Dinosaur Hunter', 'jfSW (jfSW_TUROK, the menu entry) and its own Turok core', 'God Mode -> CHEATFLAG_INVINCIBILITY. No Clipping -> the game\'s Fly Mode (no walls to pass in the N64 engine; Fly Mode lifts the player). Give All -> all weapons + all keys flags on. Next Level -> the next level\'s start (the game\'s own warp cheats, levels 1..7). '
+  'The Turok core\'s Cheats page has these plus Spirit Mode, Unlimited Ammo, Infinite Lives, Full Map, Big Heads, Tiny Enemies, Pen and Ink, Purdy Colors, Disco Mode, Quack Mode (bits 35..44, read only on that core).',
+  'wired today (2026-12-04), unverified; the core page needs the new Turok.rbf installed', 'Turok/mister/gfx_mister.cpp turok_osd_cheats, mister/patch_turok_cheats.py -> tengine.c, core/Turok.sv'),
  ('Skilander', 'jfSW (jfSW_SKILANDER)', 'The game has no cheats of its own (a Lua-scripted Build game); nothing to switch. The four entries do nothing.',
   'no equivalent', 'jfskilander/src (no cheat code)'),
 ]
@@ -197,6 +204,11 @@ C = [
  ('Carmageddon (Dethrace)', 'Type while playing', 'IWISHIHADAMIKE, NAUGHTYBITS, BIGBOTTOM ... (the PC codes differ by version: the Dethrace table lists them; the OSD entries cover invulnerability, repair, credits, lap)', 'dethrace cheat table'),
  ('OutRun (CannonBall)', 'Settings menu', 'No cheats. Settings > Game Engine: Freeze Timer (infinite time), Fix Original Bugs, Japanese Tracks, Level Objects, Time difficulty (DIP)', 'cannonball config.hpp'),
  ('Extreme Paintbrawl', 'EDuke32 engine codes (DN*)', 'The Duke codes work through the engine (DNKROZ, DNCLIP, DNSHOWMAP, DNSTUFF, DNSCOTTY##); the game itself shipped no cheats.', 'eduke32 engine'),
+ ('Turok: Dinosaur Hunter', 'Enter Cheat screen (pause menu), then switch each on in the Cheats menu', 'The port\'s table (loadsave.c cht_*): Invincibility DDDNSTBR (as the N64 letters, spelled in the port\'s key codes); Spirit Mode; All Weapons; Unlimited Ammo; Big Heads; All Map; Tiny Enemies; Pen and Ink; Purdy Colors; Disco; Quack; Fly; Infinite Lives; All Keys; level warps 1..8 and the four bosses; Gallery; Credits; The Big Cheat (everything). Published N64 codes: Infinite Lives FRTHSTHTTRLSCK, All Weapons CMGTSMMGGTS, Big Cheat NTHGTHDGDCRTDTRK (sources disagree by platform).', 'turok-port src/PR/tengine/loadsave.c, cheats.h; cheathappens.com, retro gamer'),
+ ('Ion Fury', 'Options > Cheats > Enter Cheat Code', 'IMGOD god mode; IMAFK all weapons, ammo, keys; IMD4N both; IMFREE no clipping; IMLOST full map; IMREALBUILDER debug data. The OSD page covers god, clip, map, give, next level.', 'gameranx / gamepur lists (check in game)'),
+ ('A.W.O.L.', 'Typed codes are disabled by the game (quote 254 "Cheat codes are disabled")', 'The CON handles EVENT_ACTIVATECHEAT (CHEAT_STUFF, ITEMS, HYPER = infinite sprint, WEAPONS, INVENTORY, KEYS, COMEGETSOME), so the OSD page\'s Give Everything / Weapons / Keys reach it through the engine; God Mode, No Clipping, Full Map, Next Level are engine-side. Unverified in play.', 'awol.grp data/awol_player.con, awol_ui.con'),
+ ('Fate', 'F8 in the demo (god mode)', 'The demo has no typed codes; the OSD page gives god, no clipping, everything, the next map.', 'Fate/build-tools/src/fboard.c'),
+ ('Rock\'n Shaolin', 'none in the game', 'No typed codes found in the recovered game; the OSD page gives god, no clipping, everything, the next map.', 'RocknRollShaolin/build-tools/src'),
  ('Skilander', 'none', 'The game has no cheats.', 'jfskilander'),
 ]
 sheet(ws, H3, C, [30, 34, 120, 36])
@@ -212,8 +224,8 @@ D = [
   'Wired under the core\'s label; the proposed renamed line is in Corridor7AlienInvasion/build-tools/ECWolf.sv.cheats.'),
  ('Dune II ini switches (DECIDED 2026-11-25: OSD entries)', 'The ECWolf core\'s three cheat entries are all used. Two more (Control Enemy Units, No Fog) are read by the game on status bits 36/37 and written as CONF_STR lines, but adding them to the OSD needs a Quartus build of the ECWolf core, not available here.',
   'Until a core build: opendune.ini is the way to set them. debug_skip_dialogs and dune2_enhanced stay ini-only by design (start-up only / unsafe mid-mission).'),
- ('A new core bitstream', 'Labels that fit a game (e.g. "Credits" for Dune II) need a CONF_STR change in the FPGA core: Quartus build of the .rbf, not available here.',
-  'Out of scope unless you want to build cores.'),
+ ('A new core bitstream (Quartus Lite 17.0 is on the PC since 2026-12-01)', 'Labels that fit a game (e.g. "Credits" for Dune II, ROTT\'s Dog Mode / Shrooms / Elasto, Duke\'s Unlock Doors) need a CONF_STR change in the FPGA core. Turok\'s own core got its full Cheats page 2026-12-04; Danik\'s cores (jfSW, EDuke32, ECWolf, NBloodD, CrispyDoom) serve many games each, so an extra line is shared by all of them, and the menu masks can hide at most four game lines.',
+  'NEEDS YOUR OK per core: rebuild the WindyCityJess forks (jfSW_MiSTer, EDuke32_MiSTer, ecwolf_MiSTer, NBlood_MiSTer) with extra generic lines ("Cheat 5".."Cheat 8" named per game in the README), or leave the four generic entries as they are.'),
 ]
 sheet(ws, H4, D, [34, 80, 90])
 wb.save(out)

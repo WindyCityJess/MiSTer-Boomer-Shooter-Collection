@@ -204,6 +204,8 @@ static void change_level(void)
     load_level(next, gDestinationX, gDestinationY, gPlayer[0].ang, gDestinationEntry, 0);
 }
 
+int gMisterNoClip;   // the OSD Cheats page's No Clipping, as it stands (fplayer.c reads it)
+
 // update_gameplay (0x14133)
 void update_gameplay(void)
 {
@@ -233,7 +235,7 @@ void update_gameplay(void)
             gDestinationX = gDestinationY = 0;
             gDestinationEntry = 0;
         }
-        (void)clip;
+        gMisterNoClip = clip;   // No Clipping: fplayer.c moves the player straight (2026-12-04)
     }
     check_teleport_terminals();
     // the hitag 1 door sectors open when the player or an actor comes within 0x5dc of them

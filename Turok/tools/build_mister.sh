@@ -22,6 +22,7 @@ export PATH=$HOME/ionfury/bin:$PATH
 
 python3 "$HERE/../mister/patch_turok_mister.py" "$SRC"
 python3 "$HERE/../mister/patch_turok_rumble.py" "$SRC"   # gamepad rumble (2026-12-02)
+python3 "$HERE/../mister/patch_turok_cheats.py" "$SRC"   # the OSD Cheats page (2026-12-04)
 
 OBJ=$OUT/obj
 rm -rf "$OBJ"; mkdir -p "$OBJ"

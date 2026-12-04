@@ -585,6 +585,34 @@ static void turok_rumble_tick(void) {
     }
 }
 
+/* MiSTer: the OSD's Cheats page (WindyCityJess, written with AI assistance, 2026-12-04; mister/patch_turok_cheats.py
+ * puts the consumer in tengine.c). Bits 33 and 34 (God Mode, No Clipping) and the triggers 56 (Give) and 57 (Next
+ * Level) are the jfSW core's Cheats page, which Turok runs on from its menu entry (dnk-Turok.mgl); Turok's own core
+ * (core/Turok.sv) has the same and its extras on bits 35..44, read only there (/tmp/CORENAME says which core is
+ * loaded). Returns bit i = switch i is on: 0 God Mode, 1 Fly Mode (the jfSW core's No Clipping), 2 Spirit Mode,
+ * 3 Unlimited Ammo, 4 Infinite Lives, 5 Full Map, 6 Big Heads, 7 Tiny Enemies, 8 Pen and Ink, 9 Purdy Colors,
+ * 10 Disco Mode, 11 Quack Mode; *triggers bit 0 = Give Weapons and Keys, bit 1 = Next Level (once each). The one
+ * place MH_OSDTriggers() is called from, every frame. */
+extern "C" uint64_t MH_OSDStatus(void);
+extern "C" int MH_OSDTriggers(void);
+extern "C" int MH_IsOpen(void);
+extern "C" unsigned turok_osd_cheats(int *triggers) {
+    static int own_core = -1;
+    if (own_core < 0) {
+        char name[64] = "";
+        FILE *f = fopen("/tmp/CORENAME", "r");
+        if (f) { if (!fgets(name, sizeof name, f)) name[0] = 0; fclose(f); }
+        own_core = strncmp(name, "Turok", 5) == 0;
+    }
+    *triggers = 0;
+    if (!MH_IsOpen()) return 0;
+    uint64_t s = MH_OSDStatus();
+    *triggers = MH_OSDTriggers() & 3;
+    unsigned m = (unsigned)((s >> 33) & 3);
+    if (own_core) m |= (unsigned)((s >> 35) & 0x3ff) << 2;
+    return m;
+}
+
 static void gfx_mister_swap_buffers_begin(void) {
     const uint64_t t_begin = SDL_GetPerformanceCounter();
     if (ft_events) ft_gfx += (double)(t_begin - ft_events) / (double)qpc_freq;

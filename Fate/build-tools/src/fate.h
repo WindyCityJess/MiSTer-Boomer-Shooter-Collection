@@ -88,6 +88,7 @@ extern short gAdvanceClock;   // advance_clock: 1 on the steps where the 10 Hz o
 extern short gCurrentLevel;   // current_level: the board index (START = 7)
 extern short gLoadedLevel;    // loaded_level
 extern short gDestinationLevel, gDestinationEntry;  // destination_level/entry: a pending teleport
+extern int gMisterNoClip;                           // the OSD's No Clipping cheat (fboard.c sets it, fplayer.c moves through walls)
 extern int gDestinationX, gDestinationY;
 extern unsigned char gModifiedLevels[FATE_MAXBOARDS];
 extern char gBoardFilename[80];
