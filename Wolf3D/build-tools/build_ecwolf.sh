@@ -11,6 +11,7 @@ cmake -S $R -B $B/tools -DCMAKE_BUILD_TYPE=Release -DTOOLS_ONLY=ON -DINTERNAL_ZL
 cmake --build $B/tools -j"$(nproc)" >> $B/tools.log 2>&1
 python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Wolf3D/build-tools/patch_ecdpad.py $R
 python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Wolf3D/build-tools/patch_ecmenuquit.py $R   # End Game / Quit greyed out in a running game (2026-12-02)
+python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Wolf3D/build-tools/patch_ecwolfquicksave.py $R   # Start + L3 / R3 quick save and load (2026-12-04)
 mkdir -p $B/mister/deps/gdtoa
 printf "#define IEEE_8087\n#define Arith_Kind_ASL 1\n" > $B/mister/deps/gdtoa/arith.h
 printf "#define f_QNAN 0x7fc00000\n#define d_QNAN0 0x0\n#define d_QNAN1 0x7ff80000\n" > $B/mister/deps/gdtoa/gd_qnan.h

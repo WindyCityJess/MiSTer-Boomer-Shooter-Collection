@@ -93,7 +93,7 @@ rows = [
   'Drop mine', 'Open, use', 'Previous weapon', 'Next weapon', 'Run', 'Attack', '-', '-', '-', '-', 'Automap', 'Main menu',
   'OURS. ec7wolf.cfg Joystick_* (buttons 0..7 = R B A Y X L Select Start). A "Run" in the OSD drops a mine, L "Strafe" runs. Visor mode, floor map, alt attack, reload: no button.'),
  ('Doom; Doom II; SIGIL; SIGIL II; No Rest for the Living; Master Levels; TNT Evilution; Plutonia', 'CrispyDoom', 'Move and strafe', 'Turn (look up/down with Free Look)', 'Move and turn',
-  'Run (held)', 'Use (doors, switches)', 'Previous weapon', 'Next weapon', 'Strafe (held)', 'Fire', 'Run (held)', 'Fire', '-', '-', 'Automap', 'Menu', 'Danik. CrispyDoom_MiSTer README'),
+  'Run (held)', 'Use (doors, switches)', 'Previous weapon', 'Next weapon', 'Strafe (held)', 'Fire', 'Run (held)', 'Fire', 'Jump (with Allow Jumping on; 2026-12-04)', '-', 'Automap', 'Menu', 'Danik. CrispyDoom_MiSTer README; Doom/build-tools/patch_doomjump.py'),
  ('Heretic', 'CrispyDoom (CrispyHeretic)', 'Move and strafe', 'Turn', 'Left/right: choose artifact; Down: use it; Up: fly up',
   'Fly down', 'Use', 'Previous weapon', 'Next weapon', 'Strafe (held)', 'Fire', 'Run (held)', 'Fire', '-', '-', 'Automap', 'Menu', 'Danik. CrispyDoom_MiSTer README'),
  ('Hexen; Deathkings', 'CrispyDoom (CrispyHexen)', 'Move and strafe', 'Turn', 'Left/right: artifact; Down: use it; Up: fly up',
