@@ -23,6 +23,7 @@ python3 "$E/ShadowWarrior/build-tools/patch_swmenu.py" jfsw || exit 1   # Quit g
 python3 "$E/Witchaven/build-tools/patch_padquicksave.py" jfsw || exit 1   # Start + L3 / R3 in the engine layer (2026-12-03)
 python3 "$E/ShadowWarrior/build-tools/patch_swquicksave.py" jfsw || exit 1   # ... taken as F6 / F9 (2026-12-03)
 python3 "$E/ShadowWarrior/build-tools/patch_swcrosshair.py" jfsw || exit 1   # the crosshair where the shot lands (2026-12-04)
+python3 "$E/Witchaven/build-tools/patch_padads.py" jfsw || exit 1   # R3: aim down the barrel (2026-12-04)
 BD=$T/build/mister
 if [ ! -f $BD/CMakeCache.txt ]; then
 	cmake -S jfsw -B $BD -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake \
