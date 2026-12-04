@@ -34,7 +34,7 @@ BEFORE = len(filter_terms())
 script = [
     ('--menu', 0, '2'), ('--menu', 0, '+'), ('--menu', 0, '1'), ('--menu', 0, 'B'), ('--menu', 0, 'D'),   # 1.2.0: Enter on #1 opens its choice menu: Block
     ('--menu', 0, 'A'), ('--textbox', 0, ''),
-    ('--menu', 0, 'F'), ('--menu', 0, '1'), ('--menu', 0, 'I'), ('--menu', 1, ''),
+    ('--menu', 0, 'F'), ('--menu', 0, '1'), ('--menu', 0, 'I'),   # the filter menu returns by itself once nothing is left to block
     ('--menu', 0, 'G'), ('--yesno', 0, ''),
 ]
 log = []
