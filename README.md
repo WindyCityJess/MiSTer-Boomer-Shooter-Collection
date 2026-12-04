@@ -82,7 +82,7 @@ The core and the engine are `EDuke32/` and `EDuke32/eduke32`.
 | `WWIIGI` | `EDuke32_WW2GI`, `EDuke32_PLATOONL` | WWII GI, Platoon Leader | playing. Knife fix (gun not drawn during the quick kick) in upstream PR eduke32#2. Intros kept on purpose. |
 | `ZombieCrisis` | `EDuke32_ZOMBIECRISIS` | Zombie Crisis | playing (its grpinfo needs `dependency 0`) |
 | `DukePlus` | `EDuke32_DUKEPLUS` | Duke Nukem 3D with DukePlus 2.40 | playing. Deflated GRP preload fix. |
-| `AWOL` | `EDuke32_AWOL` | A.W.O.L. | playing. Tutorial crash fixed; OpenGL-only art replaced by rendered sprites (`render_models.py`). Open: large slowdown with four enemies in a room (the CON A* path), a once-a-second flashing never pinned down, a CON-side crash family (the crash handler now prints the CON line). |
+| `AWOL` | `EDuke32_AWOL` | A.W.O.L. | playing. Tutorial crash fixed; OpenGL-only art replaced by rendered sprites (`render_models.py`; since 2026-12-04 every model prop is a rotating sprite with eight views and a top view, anchored to the floor and shifted to the near edge of its footprint, picked in `mister/awol_views.con` when the sprite is drawn). Open: large slowdown with four enemies in a room (the CON A* path), a once-a-second flashing never pinned down, a CON-side crash family (the crash handler now prints the CON line). |
 | `ElectricHighways` | `EDuke32_EHIGHWAYS` | Electric Highways (free) | playing but slow: 7.7 fps stock, 32 fps after `patch_ehperf.py` (the whole-map texture walk once per level). Still CPU-bound in its 2D overlay script. |
 | `BorgNukem` | `EDuke32_BORGNUKEM` | Borg Nukem (free TC) | playing |
 | `PlunderandPillage` | `EDuke32_PLUNDER` | Plunder and Pillage demo | playing |
@@ -263,10 +263,13 @@ library and the engines read:
   Heretic, Hexen and Strife (`Doom/build-tools/patch_quicksave_pad.py`), Shadow Warrior (`Witchaven/build-tools/
   patch_padquicksave.py` in the jfbuild layer with `ShadowWarrior/build-tools/patch_swquicksave.py`), Rock'n Shaolin
   (slot 0, as its menu), Rise of the Triad in both builds (`RiseoftheTriad/build-tools/patch_rottquicksave.py`), Turok
-  (the port's quick save file, no message yet) and Corridor 7 (`Wolf3D/build-tools/patch_ecquicksave.py`). Not yet:
-  Wolfenstein 3D (Danik's ECWolf opens its menu another way), TekWar, Witchaven, Witchaven II and Corridor 8 (their
+  (the port's quick save file, no message yet), Corridor 7 (`Wolf3D/build-tools/patch_ecquicksave.py`) and, since
+  2026-12-04, Wolfenstein 3D (`Wolf3D/build-tools/patch_ecwolfquicksave.py`). Not yet: TekWar, Witchaven, Witchaven II and Corridor 8 (their
   saves are menus with a slot to pick), PowerSlave (no quick save in the game), Fate and Skilander (no saves at all),
   Dune II, OutRun and Unreal Tournament.
+- Doom: L3 (a click of the left stick) jumps when Crispy's *Allow Jumping* is on (WindyCityJess, 2026-12-04,
+  `Doom/build-tools/patch_doomjump.py`; Jess: "Crispydoom allows jump but there is no button mapped to it").
+  Hexen and Strife keep jumping on Prev Weapon.
 - **Save Diagnostic Report** (the OSD's last line) writes the last 60 seconds of frame pacing and CPU to
   `games/dnk/diagnostics/`. `IonFury/games/dnk/dnk-IonFury/build-tools/perf_report.py` turns those into the
   rows of `MiSTer_Tools/tools/perf/PERF.md`.

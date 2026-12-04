@@ -9,7 +9,7 @@
 short gCurrentLevel = 7, gLoadedLevel = 7;
 unsigned char gModifiedLevels[FATE_MAXBOARDS];
 char gBoardFilename[80];
-int gTicksPerStep = FATE_MOVETICS;
+int gTicksPerStep = 1;   // the demo's loop_updates: the records consumed this frame so far (fate.c)
 short gAdvanceClock;
 const char *const kLevelNames[FATE_MAXBOARDS + 1] = { "nukeland", "v15", "security", "alter", "power", "power2", "basment", "start",
     "tst08", "tst09", "tst10", "tst11", "tst12", "tst13", "tst14", "tst15", "tst16", "tst17", "tst18", "tst19", "tst20", "tst21",

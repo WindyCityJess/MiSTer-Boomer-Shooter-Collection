@@ -122,8 +122,9 @@ Crispy Doom's own options are in its menu, under *Options* and *Crispness*. Its 
 | L (LB / L1) | strafe (held: the d-pad and the right stick strafe) |
 | R (RB / R1), R2 | fire |
 | L2 | run (held) |
+| L3 (click the left stick) | jump, with *Allow Jumping* on in Crispy's options (Doom; Hexen and Strife jump with X) |
 | Select | automap |
-| Start | Menu |
+| Start | Menu (on its release; Start + L3 is the quick save, Start + R3 the quick load) |
 
 In Heretic, Hexen and Strife the d-pad is for the inventory, and the left stick moves:
 
