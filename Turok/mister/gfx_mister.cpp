@@ -595,6 +595,17 @@ static void gfx_mister_swap_buffers_begin(void) {
         gfx_soft_color_buffer(&w, &h);
         if (w == s->w && h == s->h) {
             gfx_soft_present_rgb565((uint16_t *)s->pixels, s->pitch);
+            /* The projected crosshair (WindyCityJess, 2026-12-04; Jess: "Give all games a projected crosshair"):
+             * Turok's shots go along the middle of the view, so a small cross there is where a shot lands on the
+             * screen; in play only (the menus and the title have none) */
+            if (!turokMenuInputWanted()) {
+                uint16_t *px = (uint16_t *)s->pixels;
+                const int pitch = s->pitch / 2, cx = s->w / 2, cy = s->h / 2;
+                for (int i = 4; i <= 10; i++) {
+                    px[cy * pitch + cx - i] = 0xFFFF; px[cy * pitch + cx + i] = 0xFFFF;
+                    px[(cy - i) * pitch + cx] = 0xFFFF; px[(cy + i) * pitch + cx] = 0xFFFF;
+                }
+            }
         } else {
             static int warned = 0;
             if (warned++ < 3) fprintf(stderr, "[mister] frame %dx%d does not fit the surface %dx%d\n", w, h, s->w, s->h);

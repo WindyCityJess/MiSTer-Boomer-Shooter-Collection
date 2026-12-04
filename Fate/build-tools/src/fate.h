@@ -81,6 +81,8 @@ extern fateinput_t gInput[FATE_MAXPLAYERS];
 // the clocks
 extern int gActorClock;       // actor_clock / pan_clock: the 40 Hz movement clock
 extern int gGameClock;        // game_clock: totalclock at the step
+extern int gCamX, gCamY, gCamZ, gCamHoriz;   // the camera of the frame drawn (render_frame), for the crosshair
+extern short gCamAng, gCamSect;
 extern int gTicksPerStep;     // ticks_per_step: the demo's loop_updates, the records consumed this frame so far
 extern short gAdvanceClock;   // advance_clock: 1 on the steps where the 10 Hz object clock ticks
 extern short gCurrentLevel;   // current_level: the board index (START = 7)

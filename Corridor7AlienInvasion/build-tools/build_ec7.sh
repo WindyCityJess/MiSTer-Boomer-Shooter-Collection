@@ -14,6 +14,9 @@ python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Corridor7AlienInvasion/build-tools/pat
 python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Corridor7AlienInvasion/build-tools/patch_ec7text.py $R
 python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Corridor7AlienInvasion/build-tools/patch_ec7cheats.py $R
 python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Corridor7AlienInvasion/build-tools/patch_ec7aim.py $R
+python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Wolf3D/build-tools/patch_ecmenuquit.py $R   # Abort / Exit greyed out in a running mission (2026-12-02)
+python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Wolf3D/build-tools/patch_ecquicksave.py $R   # Start + L3 / R3 quick save and load (2026-12-03)
+python3 /mnt/c/Users/Jess/Desktop/EDUKE32/Wolf3D/build-tools/patch_eccrosshair.py $R   # the center cross: where a shot lands (2026-12-04)
 # gdtoa asks the target about its floating point: ARMv7 hard-float answers
 mkdir -p $R/build/mister/deps/gdtoa
 printf "#define IEEE_8087\n#define Arith_Kind_ASL 1\n" > $R/build/mister/deps/gdtoa/arith.h
