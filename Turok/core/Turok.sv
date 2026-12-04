@@ -85,6 +85,28 @@ localparam CONF_STR = {
 	// game's rumble is scaled by, in the library (MH_Rumble()); Off stops it.
 	// The same bits in every core, so a game needs no code for it (2026-12-02)
 	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
+	// Cheats (WindyCityJess, 2026-12-04): the same bits as the jfSW core's
+	// Cheats page (33, 34, 56, 57), which Turok runs on from its menu entry,
+	// plus Turok's own on 35..44; the game reads them in mister/gfx_mister.cpp
+	// (turok_osd_cheats) and applies them in tengine.c
+	// (mister/patch_turok_cheats.py). The switches stay on until switched
+	// off; the triggers (T, bits 56..59, MH_OSDTriggers()) act once each time
+	"P2,Cheats;",
+	"P2-;",
+	"P2O[33],God Mode,Off,On;",
+	"P2O[34],Fly Mode,Off,On;",
+	"P2O[35],Spirit Mode,Off,On;",
+	"P2O[36],Unlimited Ammo,Off,On;",
+	"P2O[37],Infinite Lives,Off,On;",
+	"P2O[38],Full Map,Off,On;",
+	"P2O[39],Big Heads,Off,On;",
+	"P2O[40],Tiny Enemies,Off,On;",
+	"P2O[41],Pen and Ink,Off,On;",
+	"P2O[42],Purdy Colors,Off,On;",
+	"P2O[43],Disco Mode,Off,On;",
+	"P2O[44],Quack Mode,Off,On;",
+	"P2T[56],Give Weapons and Keys;",
+	"P2T[57],Next Level;",
 	"-;",
 	// A game can hide or grey out lines with MH_SetMenuMask(): "H0".."H3" and
 	// "D0".."D3" in front of a line (hidden / greyed while the bit is set,

@@ -222,6 +222,11 @@ void update_player_motion(short p)
             xvect += (s * sintable[pl->ang & 2047]) >> 2;
             yvect += (s * sintable[(pl->ang + 1536) & 2047]) >> 2;
         }
+        if (gMisterNoClip) {   // the OSD's No Clipping cheat (2026-12-04): straight through walls and sprites
+            pl->x += xvect >> 14; pl->y += yvect >> 14;
+            updatesector(pl->x, pl->y, &pl->sect);
+            hit = 0;
+        } else
         hit = clipmove(&pl->x, &pl->y, &pl->z, &pl->sect, xvect, yvect, 128, 3000, 5000, 0);
         if ((short)hit == 0) { ps->xvel = (short)(xvect >> 12); ps->yvel = (short)(yvect >> 12); }
         else ps->xvel = ps->yvel = ps->zvel = 0;
@@ -233,6 +238,7 @@ void update_player_motion(short p)
 
     // the room around the player, the player's own sprite not blocking
     ps->cstat &= ~1;
+    if (!gMisterNoClip)   // No Clipping: not pushed back out of the walls walked into
     pushmove(&pl->x, &pl->y, &pl->z, &pl->sect, 128, 1024, 1024, 0);
     getzrange(pl->x, pl->y, pl->z, pl->sect, &ceilz, &ceilhit, &florz, &florhit, 127, 0);
     ps->cstat |= 1;
