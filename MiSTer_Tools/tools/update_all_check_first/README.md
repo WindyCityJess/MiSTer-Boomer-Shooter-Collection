@@ -44,10 +44,10 @@ installed file that would be removed, asks you to confirm (default **No**), dele
 
 ## Menus
 
-All menus use `dialog` and work with arrows, Enter and Esc, so a controller can drive them. Enter switches an item.
+All menus use `dialog` and work with arrows, Enter and Esc, so a controller can drive them. Enter on an item opens its choice: Install, Block or Defer.
 
-- **Categories:** install all / block all / defer all, or switch items one at a time (Enter cycles
-  `[Install]` → `[Block]` → `[Defer]`)
+- **Categories:** install all / block all / defer all, or pick items one at a time (Enter opens Install / Block / Defer;
+  the mark in front of the item shows the choice)
 - **Main menu `*`, `/`, `~`:** install, block or defer every new core and script at once
 - **W – Shared-tag content:** install (default) or block + delete
 - **F – Add to filter:** review everything that will be blocked; switch any to install or defer

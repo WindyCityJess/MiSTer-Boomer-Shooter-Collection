@@ -1,5 +1,11 @@
 # update_all_check_first changes
 
+## 1.2.0 (2026-12-04)
+- The menus size themselves from the console (dialog's own auto size cut the lists down on the MiSTer's console
+  under the help text: "building the menus wrong").
+- Enter on an item in a category opens a small menu, Install / Block / Defer, instead of cycling the item's state
+  and redrawing the list ("when I try to select an option it redraws the menu").
+
 ## 1.1.0 (2026-11-25)
 - New choice **Defer**: a new core or script is not installed and not blocked; it is offered again next run.
   It is filtered for this run only and released after Update All finishes (or at the start of the next run).
