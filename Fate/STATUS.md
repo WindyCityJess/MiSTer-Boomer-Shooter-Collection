@@ -77,3 +77,25 @@ Cheats: the demo's F8 (god mode on and off, with its messages) and the core's OS
 locator; Next Level = the four maps in order).
 
 Open: a screenshot on the MiSTer, pacing measurements, Jess's word on the pad after the 2026-12-02 fix.
+
+## 2026-12-04: the step speed, the enemy shots, the weapon in hand
+
+Jess (2026-12-04): "In fate, no gun sprite is drawn, enemies move too quick and the shots on the
+enemies have no effect. Enemy shots on player cause no damage." Three things found against the
+demo's code, all in `build-tools/src`:
+- `gTicksPerStep` was a fixed 3 (the 120 Hz ticks of a 40 Hz step); the demo's `ticks_per_step`
+  (0x7a994) is its game loop's `loop_updates`, the count of the input records consumed in the
+  frame so far: 1 for the first, usually the only one (`src/fate/game_loop.c`). Actors, projectiles,
+  the floating sprites and the pushed things all scale by it, so they ran three times too fast.
+  `fate.c` now counts the records of the frame like the demo.
+- `update_projectiles` had the owner test the other way round: the demo's "owner 1" branch is the
+  player's own shot (it flies through his sprite; a hit within 0x100 of him hurts him), while an
+  actor's shot that hits the player's sprite goes the ordinary way, `apply_projectile_hit` ->
+  `adjust_status_value`. The port skipped those hits, so enemy fire did nothing.
+- The weapon frame table holds screen positions (320x200: the pistol at rest is at 142,144), not
+  offsets from the middle of the screen; `draw_hud` added the middle and drew every weapon below the
+  screen. Fists at rest are tile 0 and are not drawn, as in the demo (`render_save_slot_preview.asm`,
+  which is the real `render_gameplay_frame`, skips tile 0): a gun shows once one is picked up.
+The player's own shots at actors go through `apply_projectile_hit` (health, the reaction, the death
+sequence) and were not changed; if they still do nothing after the speed fix, that is the next thing
+to look at with the host build. Built and installed on the SS1 (jffate a3f7735a), not yet played.

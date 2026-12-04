@@ -202,23 +202,23 @@ void update_projectiles(void)
         short osect = sp->sectnum;
         hit = move_sprite(s, (sp->xvel * gTicksPerStep) << 12, (sp->yvel * gTicksPerStep) << 12, (sp->zvel * gTicksPerStep) >> 2, 0x10, 0x10, 1);
         if (!(short)hit) continue;
-        if (sp->owner != 1) {
-            // an actor's shot: at the player?
-            if ((hit & 0xffff) >= 0xc000 && (hit & 0xffff) - 0xc000 == gPlayer[0].spr) {
-                // keeps flying through the player's sprite
-            } else {
-                int dx = sp->x - gPlayer[0].x, dy = sp->y - gPlayer[0].y;
-                if (ksqrt(dx * dx + dy * dy) < 0x100) {
-                    gPlayer[0].hittimer = -50;
-                    gPlayer[0].hitx = -dx << 14; gPlayer[0].hity = -dy << 14;
-                    adjust_status_value(-350);
-                    if (gPlayer[0].mode != 2) {
-                        if (gSelectedWeapon == 1) gCloseHitTile = 0x323;
-                        else if (gSelectedWeapon == 2 || gSelectedWeapon == 3) gCloseHitTile = 0x327;
-                    }
+        if (sp->owner == 1) {
+            // the player's own shot (projectile_update.asm): it flies on through his sprite, and a hit within
+            // 0x100 of him hurts him (the rocket at a wall in his face). An actor's shot that hits his sprite
+            // goes the way of every sprite hit below, apply_projectile_hit -> adjust_status_value (the port
+            // had this test the other way round: "enemy shots on player cause no damage", Jess, 2026-12-04)
+            int dx, dy;
+            if ((hit & 0xffff) >= 0xc000 && (hit & 0xffff) - 0xc000 == gPlayer[0].spr) continue;
+            dx = sp->x - gPlayer[0].x; dy = sp->y - gPlayer[0].y;
+            if (ksqrt(dx * dx + dy * dy) < 0x100) {
+                gPlayer[0].hittimer = -50;
+                gPlayer[0].hitx = -dx << 14; gPlayer[0].hity = -dy << 14;
+                adjust_status_value(-350);
+                if (gPlayer[0].mode != 2) {
+                    if (gSelectedWeapon == 1) gCloseHitTile = 0x323;
+                    else if (gSelectedWeapon == 2 || gSelectedWeapon == 3) gCloseHitTile = 0x327;
                 }
             }
-            if ((hit & 0xffff) >= 0xc000 && (hit & 0xffff) - 0xc000 == gPlayer[0].spr) continue;
         }
         // out of the list; the sprite stays half a step back
         gProjectiles[i] = gProjectiles[gProjectileCount];

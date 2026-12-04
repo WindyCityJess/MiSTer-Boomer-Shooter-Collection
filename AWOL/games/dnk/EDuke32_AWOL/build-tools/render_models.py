@@ -1,5 +1,6 @@
 """AWOL on the MiSTer (software renderer): sprites for the tiles the game only
-draws as OpenGL models or pictures (2026-11-18).
+draws as OpenGL models or pictures (2026-11-18; every model as a rotating
+sprite with eight views and a top view, 2026-12-04).
 
 AWOL defines ~130 sprite tiles as blank `dummytile` boxes (plus 34 tiles with
 no art at all) and layers an MD3/MD2 model or a hightile picture on them for
@@ -31,7 +32,7 @@ def find(name):
     return lower.get(n.lower())
 
 # ---------------------------------------------------------------- the DEFs
-dummy, tex, models, mscale = {}, {}, {}, {}
+dummy, tex, models, mscale, mzadd = {}, {}, {}, {}, {}
 for n in [x for x in z.namelist() if x.lower().endswith('.def')]:
     d = z.read(n).decode('latin1')
     for t, w, h in re.findall(r'^\s*dummytile\s+(\d+)\s+(\d+)\s+(\d+)', d, re.M):
@@ -47,6 +48,7 @@ for n in [x for x in z.namelist() if x.lower().endswith('.def')]:
         body = d[m.end():i - 1]; mf = m.group(1)
         scale = re.search(r'\bscale\s+([\d.]+)', body); zadd = re.search(r'\bzadd\s+(-?[\d.]+)', body)
         mscale[mf] = float(scale.group(1)) if scale else 1.0
+        mzadd[mf] = float(zadd.group(1)) if zadd else 0.0
         skins = {}
         for sk in re.finditer(r'skin\s*\{([^}]*)\}', body):
             sb = sk.group(1)
@@ -107,9 +109,11 @@ def load_skin(path):
     except Exception: return None
 
 # --------------------------------------------------------------- rendering
-def render(frames, surfs, skins, frame_name, W, H, yaw_deg=35.0, pitch_deg=12.0, tpu=None):
+def render(frames, surfs, skins, frame_name, W, H, yaw_deg=35.0, pitch_deg=12.0, tpu=None, zbase=None):
     """Orthographic view of one frame, fitted into W x H, RGBA uint8. With
-    tpu (texels per model unit) the box is sized to the view instead."""
+    tpu (texels per model unit) the box is sized to the view instead. With zbase
+    (a model z, level views only) the bottom edge is that height: what is below
+    it (under the floor) is cut off, a model above it hangs in the air."""
     fi = frames.index(frame_name) if frame_name in frames else 0
     allv = np.concatenate([s[2][fi] for s in surfs]);
     # model space: z up; the view turns the model by yaw and looks slightly down
@@ -119,7 +123,10 @@ def render(frames, surfs, skins, frame_name, W, H, yaw_deg=35.0, pitch_deg=12.0,
         x = v[:, 0] * cy - v[:, 1] * sy; y = v[:, 0] * sy + v[:, 1] * cy; zz = v[:, 2]
         # camera along +y after yaw: screen x = x, screen up = z*cp - y*sp, depth = y*cp + z*sp
         return np.stack([x, zz * cp + y * sp, y * cp - zz * sp], axis=1)
-    pv = view(allv); mn, mx = pv[:, :2].min(0), pv[:, :2].max(0); ext = np.maximum(mx - mn, 1e-3)
+    pv = view(allv); mn, mx = pv[:, :2].min(0), pv[:, :2].max(0)
+    if zbase is not None:
+        mn[1] = zbase; mx[1] = max(mx[1], zbase + 1e-3)
+    ext = np.maximum(mx - mn, 1e-3)
     S = 4  # supersampling
     if tpu is not None:
         W, H = int(np.ceil(ext[0] * tpu)) + 2, int(np.ceil(ext[1] * tpu)) + 2
@@ -275,165 +282,237 @@ if want:
         lines.append('tilefromtexture %d { file "mister/tiles/%d.png" }' % (t, t)); ncap += 1
     del art
 print('cutscene caption tiles pre-shrunk:', ncap)
-# ------------------------------------------------- the rotating vehicles
-# A single view of a car always faces the player while the shadow decal the
-# mappers stretched under it lies along the car's real heading (Jess,
-# 2026-11-18: "shadows going the wrong way", "cars floating"). The vehicles
-# become CON actors with an 8-view action (mister/awol_views.con, included
-# from awol_mods.con): the engine then picks one of eight tiles by the angle
-# between the sprite and the camera, like Duke's own enemies. View k is the
-# model turned by 90 - 45k degrees (0 = its front toward the camera, 2 = its
-# left side, 4 = its back, 6 = its right side), a little from above, standing
-# on the bottom edge. The tiles are VIEW_OVERSAMPLE times the size the game's
-# repeats would give (a Polymost model of scale s covers 0.64 s texels per
-# model unit at any repeat) and the CON shifts the sprite's repeats right by
-# 2 on its first tic, so the sprites are four times sharper than the 40x40
-# previews. mdflags 1 (SPREXT_NOTMD) makes the engine use the view tiles
-# although a model is defined for the tile.
-VEHICLES = ['ARMYTANKER', 'HUMVEE', 'ARMYTRUCK', 'ARMYTRUCKSNOW', 'CONTAINER', 'CITYBUS', 'OLDCAR', 'COPCAR',
-            'SEMICAB', 'SEMITRAILER', 'TRUCKSUV', 'TAXICAB', 'PANELVAN', 'STATIONWAGON', 'SEDAN', 'ARMYJEEP',
-            'PANELVAN2', 'CARDAMAGE2']
-# The views are taken level (pitch 0): a billboard stands on the floor at its near edge,
-# so anything the camera saw from above (the far wheels, higher in the picture by the
-# length times the sine of the pitch) floats in the game. The 6 degree views had the
-# rear end of every car off the ground (Jess, 2026-11-18 15:50).
-VIEW_OVERSAMPLE, VIEW_PITCH = 4, 0.0
+# ------------------------------------------------- the props as rotating sprites
+# A single view of a model always faces the player and turns as the player walks
+# around it; a billboard standing at the center of the footprint also stands on
+# the middle of the shadow decal the mappers laid under it and looks like it
+# floats (Jess, 2026-11-18 cars, 2026-12-04 "awol sprites still floating in the
+# air, need to be anchored at the bottom to the floor", "render all the sprites
+# from 8 different angles"). Every model tile gets nine tiles: eight level views
+# (view k = the model turned by 90 - 45k degrees: 0 its front toward the camera,
+# 2 its left side, 4 its back, 6 its right side) with the bottom edge at the
+# floor (model z = -zadd, where Polymost puts the sprite's z), and a top view for
+# floor-aligned sprites (the model's front up in the picture). The tiles are
+# OVERSAMPLE times the size the game's repeats would give (a Polymost model of
+# scale s covers 0.64 s texels per model unit at any repeat), the largest of 4,
+# 2, 1 that keeps a view within VIEW_MAX pixels. mister/awol_views.con (included
+# from awol_mods.con, after every other CON) picks the view and the size when
+# the sprite is drawn, in EVENT_ANIMATESPRITES, so no actor of the game is
+# redefined: the drawn tile becomes the view the camera angle asks for (the
+# engine's viewtype 8 arithmetic), the drawn repeats shrink by the oversample,
+# a center-aligned sprite (cstat 128) is anchored at the bottom of its tile like
+# the model was, and a sprite near its floor moves from the center of the
+# footprint to its near edge. EVENT_SPAWN gives every such sprite the tsprite
+# access the event needs (mdflags 16, the event is skipped without it: the
+# 2026-11-18 vehicle code set mdflags 1 only and its shift never ran).
+VIEW_MAX = 256
 names = {}
 for l in z.read(find('data/awol_names.con')).decode('latin1').splitlines():
     m = re.match(r'\s*define\s+(\w+)\s+(\d+)', l)
-    if m: names[m.group(1)] = int(m.group(2))
+    if m: names.setdefault(int(m.group(2)), m.group(1))
 VIEW_BASE = (max([_e] + list(dummy) + list(tex) + list(models)) // 1000 + 1) * 1000
-con = ['// AWOL on the MiSTer: the vehicles as 8-view rotating sprites (build-tools/render_models.py,',
-       '// 2026-11-18): tiles %d and up, eight per vehicle, in mister/awol_mister.def. Included from' % VIEW_BASE,
-       '// awol_mods.con, after every other CON. The actor code runs once per sprite: the repeats go',
-       "// down to a quarter (the view tiles are four times the size the game's repeats expect) and",
-       "// mdflags 1 keeps the engine from treating the tile as its model, which would draw view 0 only.",
-       '// VEH_HX / VEH_HY: half the footprint along and across the sprite angle, in world units per',
-       '// 256 of the (quartered) xrepeat. EVENT_ANIMATESPRITES below moves the drawn sprite from the',
-       "// center of the footprint to its near edge (a billboard at the center stands on the middle of",
-       '// the shadow decal the mappers laid under the car and looks like it floats, 2026-11-18).',
-       'var VEH_INIT 0 2', 'var VEH_HX 0 2', 'var VEH_HY 0 2', 'var VEH_T 0 0', '']
-nveh = 0
-for vi, nm in enumerate(VEHICLES):
-    t = names.get(nm)
-    if t is None or t not in models:
-        print('vehicle skipped (no model):', nm, t); continue
-    mf, fname, skins = models[t]; sc = mscale.get(mf, 1.0)
+rows = []        # (tile, base, shift, dummy height, cx, cy, hx, hy)
+viewcache = {}   # (model, frame) -> (base tile of the first tile that rendered it, shift, footprint)
+nview = 0
+for t in sorted(models):
+    mf, fname, skins = models[t]; sc = mscale.get(mf, 1.0); zadd = mzadd.get(mf, 0.0)
+    key = (mf, fname)
     try:
+        if key in viewcache:
+            base, sh, fp = viewcache[key]
+            rows.append((t, base, sh, dummy.get(t, (0, 0))[1]) + fp); continue
         if mf not in cache: cache[mf] = load_model(mf)
         frames, surfs = cache[mf]
         sk = {k: load_skin(v) for k, v in skins.items()}
-        base = VIEW_BASE + 8 * nveh
         fi = frames.index(fname) if fname in frames else 0
         allv = np.concatenate([s[2][fi] for s in surfs])
-        # half footprint in world units per 256 of the quartered repeat: a model unit is
-        # 0.01 * scale * (4 * repeat / 64) * 1024 world units = 0.64 * scale * repeat
-        hx = int(round((allv[:, 0].max() - allv[:, 0].min()) / 2 * 0.64 * sc * 256))
-        hy = int(round((allv[:, 1].max() - allv[:, 1].min()) / 2 * 0.64 * sc * 256))
+        xmin, xmax = allv[:, 0].min(), allv[:, 0].max(); ymin, ymax = allv[:, 1].min(), allv[:, 1].max()
+        zfloor = -zadd; zmax = max(allv[:, 2].max(), zfloor + 1e-3)
+        # the oversample: the largest of 4, 2, 1 with the widest level view and the height within VIEW_MAX
+        diag = float(np.hypot(xmax - xmin, ymax - ymin)); height = float(zmax - zfloor)
+        over = next((o for o in (4, 2, 1) if max(diag, height) * 0.64 * sc * o <= VIEW_MAX), 1)
+        tpu = 0.64 * sc * over
+        base = VIEW_BASE + nview * 9
         for k in range(8):
-            img = render(frames, surfs, sk, fname, 0, 0, yaw_deg=90.0 - 45.0 * k, pitch_deg=VIEW_PITCH, tpu=0.64 * sc * VIEW_OVERSAMPLE)
+            img = render(frames, surfs, sk, fname, 0, 0, yaw_deg=90.0 - 45.0 * k, pitch_deg=0.0, tpu=tpu, zbase=zfloor)
             img.save(os.path.join(out, '%d.png' % (base + k)))
             lines.append('tilefromtexture %d { file "mister/tiles/%d.png" }' % (base + k, base + k))
-        con += ['action VIEW_%s %d 1 8 1 1' % (nm, base - t), 'useractor notenemy %s 0 VIEW_%s' % (nm, nm),
-                '    ife VEH_INIT 0', '    {', '        set VEH_INIT 1',
-                '        geta .xrepeat VEH_T', '        shiftr VEH_T 2', '        seta .xrepeat VEH_T',
-                '        geta .yrepeat VEH_T', '        shiftr VEH_T 2', '        seta .yrepeat VEH_T',
-                '        seta .mdflags 1', '        set VEH_HX %d' % hx, '        set VEH_HY %d' % hy, '    }', 'enda', '']
-        nveh += 1; print('vehicle', nm, t, mf, 'scale', sc, 'tiles', base, '..', base + 7, 'size', img.size)
+        # the top view: camera above, the model's front (+x) up in the picture, its left (+y) on the left
+        img = render(frames, surfs, sk, fname, 0, 0, yaw_deg=-90.0, pitch_deg=-90.0, tpu=tpu)
+        img.save(os.path.join(out, '%d.png' % (base + 8)))
+        lines.append('tilefromtexture %d { file "mister/tiles/%d.png" }' % (base + 8, base + 8))
+        # the footprint in world units per 1024 of the sprite's xrepeat: a model unit is 0.16 * scale
+        # world units per unit of repeat (0.01 * scale * repeat / 64 * 1024)
+        wu = 0.16 * sc * 1024
+        fp = (int(round((xmin + xmax) / 2 * wu)), int(round((ymin + ymax) / 2 * wu)),
+              int(round((xmax - xmin) / 2 * wu)), int(round((ymax - ymin) / 2 * wu)))
+        sh = {4: 2, 2: 1, 1: 0}[over]
+        viewcache[key] = (base, sh, fp); nview += 1
+        rows.append((t, base, sh, dummy.get(t, (0, 0))[1]) + fp)
+        print('views', t, names.get(t, ''), mf, 'scale', sc, 'zadd', zadd, 'over', over, 'tiles', base, '..', base + 8, 'top', img.size)
     except Exception as e:
-        print('vehicle failed', nm, mf, e)
-con += '''// The drawn sprite moves from the center of the vehicle to the near edge of its footprint
-// (a, b: along and across the sprite angle; the offset is a*hx*(a.v) + b*hy*(b.v) with v the
-// unit vector toward the player), after the game's own EVENT_ANIMATESPRITES code, which puts
-// the sprite back at the stored model position first.
-var VEH_I 0 0
-var VEH_A 0 0
-var VEH_CA 0 0
-var VEH_SA 0 0
-var VEH_DX 0 0
-var VEH_DY 0 0
-var VEH_D 0 0
-var VEH_DA 0 0
-var VEH_DB 0 0
-var VEH_HXW 0 0
-var VEH_HYW 0 0
-var VEH_OX 0 0
-var VEH_OY 0 0
-appendevent EVENT_ANIMATESPRITES
-{
-    gettspr .tsprowner VEH_I
-    ifg actorvar[VEH_I].VEH_HX 0
+        print('views failed', t, mf, e)
+con = ['// AWOL on the MiSTer: every model prop as a rotating sprite (build-tools/render_models.py, 2026-12-04):',
+       '// tiles %d and up, nine per model (eight level views, then a top view for floor-aligned sprites), in' % VIEW_BASE,
+       '// mister/awol_mister.def. Included from awol_mods.con, after every other CON. Nothing of the game is',
+       '// redefined: EVENT_SPAWN gives the model sprites tsprite access (mdflags 16) and EVENT_ANIMATESPRITES,',
+       "// run last, swaps the drawn tile for the view the camera angle asks for (the engine's viewtype 8",
+       '// arithmetic), shrinks the drawn repeats by the oversample of the views, anchors a center-aligned',
+       '// sprite (cstat 128) at the bottom of its tile where Polymost put the model, and moves a sprite',
+       '// near its floor from the center of its footprint to the near edge, so it stands on the front of',
+       '// the shadow decal under it instead of floating over the middle. The table: view base tile, repeat',
+       '// shift, dummy tile height, footprint center (along, across the sprite angle) and half extents, in',
+       "// world units per 1024 of the sprite's xrepeat.",
+       'var MH_I 0 0', 'var MH_P 0 0', 'var MH_T 0 0', 'var MH_VB 0 0', 'var MH_SH 0 0', 'var MH_H 0 0',
+       'var MH_CX 0 0', 'var MH_CY 0 0', 'var MH_HX 0 0', 'var MH_HY 0 0', 'var MH_C 0 0', 'var MH_XR 0 0',
+       'var MH_YR 0 0', 'var MH_X 0 0', 'var MH_Y 0 0', 'var MH_Z 0 0', 'var MH_A 0 0', 'var MH_CA 0 0',
+       'var MH_SA 0 0', 'var MH_VA 0 0', 'var MH_K 0 0', 'var MH_UX 0 0', 'var MH_UY 0 0', 'var MH_DA 0 0',
+       'var MH_DB 0 0', 'var MH_AL 0 0', 'var MH_AC 0 0', 'var MH_OX 0 0', 'var MH_OY 0 0', 'var MH_S 0 0',
+       'var MH_FZ 0 0', '',
+       '// the sprites of these tiles get tsprite access, or EVENT_ANIMATESPRITES is not run for them',
+       'appendevent EVENT_SPAWN', '{', '    switch sprite[].picnum', '    {']
+con += ['        case %d' % r[0] for r in rows]
+con += ['            geta .mdflags MH_T', '            or MH_T 16', '            seta .mdflags MH_T', '            break',
+        '    }', '    endswitch', '}', 'endevent', '',
+        'appendevent EVENT_ANIMATESPRITES', '{', '    gettspr .tsprowner MH_I', '    ifl MH_I 0 break', '    ifge MH_I 16384 break',
+        '    gettspr .tsprpicnum MH_P', '    set MH_VB 0', '    switch MH_P', '    {']
+for t, base, sh, h, cx, cy, hx, hy in rows:
+    con += ['        case %d' % t, '            set MH_VB %d' % base, '            set MH_SH %d' % sh, '            set MH_H %d' % h,
+            '            set MH_CX %d' % cx, '            set MH_CY %d' % cy, '            set MH_HX %d' % hx, '            set MH_HY %d' % hy,
+            '            break']
+con += '''    }
+    endswitch
+    ife MH_VB 0 break
+    gettspr .tsprcstat MH_C
+    // the drawn size: the views are 1 << MH_SH times the size the repeats expect
+    gettspr .tsprxrepeat MH_XR
+    set MH_T MH_XR
+    shiftr MH_T MH_SH
+    ifl MH_T 1 set MH_T 1
+    settspr .tsprxrepeat MH_T
+    gettspr .tspryrepeat MH_YR
+    set MH_T MH_YR
+    shiftr MH_T MH_SH
+    ifl MH_T 1 set MH_T 1
+    settspr .tspryrepeat MH_T
+    // a center-aligned sprite: Polymost put the model's floor at the bottom of the (dummy) tile
+    ifand MH_C 128
     {
-        geta[VEH_I].ang VEH_A
-        cos VEH_CA VEH_A
-        sin VEH_SA VEH_A
-        set VEH_DX player[].posx
-        sub VEH_DX sprite[VEH_I].x
-        set VEH_DY player[].posy
-        sub VEH_DY sprite[VEH_I].y
-        shiftr VEH_DX 4
-        shiftr VEH_DY 4
-        set VEH_D VEH_DX
-        mul VEH_D VEH_DX
-        set VEH_T VEH_DY
-        mul VEH_T VEH_DY
-        add VEH_D VEH_T
-        sqrt VEH_D VEH_D
-        ifg VEH_D 0
+        set MH_T MH_H
+        mul MH_T MH_YR
+        shiftl MH_T 1
+        gettspr .tsprz MH_Z
+        add MH_Z MH_T
+        settspr .tsprz MH_Z
+        and MH_C -129
+        settspr .tsprcstat MH_C
+    }
+    gettspr .tsprx MH_X
+    gettspr .tspry MH_Y
+    gettspr .tsprang MH_A
+    cos MH_CA MH_A
+    sin MH_SA MH_A
+    // the footprint in world units: center and half extents along and across the sprite angle
+    set MH_T MH_XR
+    mul MH_T MH_CX
+    shiftr MH_T 10
+    set MH_AL MH_T
+    set MH_T MH_XR
+    mul MH_T MH_CY
+    shiftr MH_T 10
+    set MH_AC MH_T
+    ifand MH_C 32
+    {
+        // floor aligned: the top view, centered on the footprint
+        set MH_T MH_VB
+        add MH_T 8
+        settspr .tsprpicnum MH_T
+    }
+    else
+    {
+        // the view the camera angle asks for, as the engine picks viewtype 8 frames
+        set MH_UX MH_X
+        sub MH_UX player[].posx
+        set MH_UY MH_Y
+        sub MH_UY player[].posy
+        getangle MH_VA MH_UX MH_UY
+        set MH_K MH_A
+        sub MH_K MH_VA
+        add MH_K 3072
+        and MH_K 2047
+        shiftl MH_K 3
+        add MH_K 1024
+        shiftr MH_K 11
+        and MH_K 7
+        add MH_K MH_VB
+        settspr .tsprpicnum MH_K
+        // a sprite standing on its floor (not wall aligned) moves to the near edge of its footprint
+        set MH_S 0
+        ifand MH_C 16 nullop else
         {
-            set VEH_DA VEH_CA
-            mul VEH_DA VEH_DX
-            set VEH_T VEH_SA
-            mul VEH_T VEH_DY
-            add VEH_DA VEH_T
-            div VEH_DA VEH_D
-            set VEH_DB VEH_SA
-            mul VEH_DB VEH_DX
-            mul VEH_DB -1
-            set VEH_T VEH_CA
-            mul VEH_T VEH_DY
-            add VEH_DB VEH_T
-            div VEH_DB VEH_D
-            geta[VEH_I].xrepeat VEH_HXW
-            mul VEH_HXW actorvar[VEH_I].VEH_HX
-            shiftr VEH_HXW 8
-            geta[VEH_I].xrepeat VEH_HYW
-            mul VEH_HYW actorvar[VEH_I].VEH_HY
-            shiftr VEH_HYW 8
-            set VEH_OX VEH_CA
-            mul VEH_OX VEH_HXW
-            shiftr VEH_OX 14
-            mul VEH_OX VEH_DA
-            shiftr VEH_OX 14
-            set VEH_T VEH_SA
-            mul VEH_T VEH_HYW
-            shiftr VEH_T 14
-            mul VEH_T VEH_DB
-            shiftr VEH_T 14
-            sub VEH_OX VEH_T
-            set VEH_OY VEH_SA
-            mul VEH_OY VEH_HXW
-            shiftr VEH_OY 14
-            mul VEH_OY VEH_DA
-            shiftr VEH_OY 14
-            set VEH_T VEH_CA
-            mul VEH_T VEH_HYW
-            shiftr VEH_T 14
-            mul VEH_T VEH_DB
-            shiftr VEH_T 14
-            add VEH_OY VEH_T
-            gettspr .tsprx VEH_T
-            add VEH_T VEH_OX
-            settspr .tsprx VEH_T
-            gettspr .tspry VEH_T
-            add VEH_T VEH_OY
-            settspr .tspry VEH_T
+            gettspr .tsprsectnum MH_T
+            ifge MH_T 0
+            {
+                gettspr .tsprz MH_Z
+                getflorzofslope MH_T MH_X MH_Y MH_FZ
+                sub MH_FZ MH_Z
+                ifl MH_FZ 0 mul MH_FZ -1
+                ifl MH_FZ 2048 set MH_S 1
+            }
+        }
+        ife MH_S 1
+        {
+            // the unit vector toward the camera, and its parts along (MH_DA) and across (MH_DB) the sprite angle
+            add MH_VA 1024
+            cos MH_UX MH_VA
+            sin MH_UY MH_VA
+            set MH_DA MH_UX
+            mul MH_DA MH_CA
+            set MH_T MH_UY
+            mul MH_T MH_SA
+            add MH_DA MH_T
+            shiftr MH_DA 14
+            set MH_DB MH_UX
+            mul MH_DB MH_SA
+            set MH_T MH_UY
+            mul MH_T MH_CA
+            sub MH_DB MH_T
+            shiftr MH_DB 14
+            set MH_T MH_XR
+            mul MH_T MH_HX
+            shiftr MH_T 10
+            mul MH_T MH_DA
+            shiftr MH_T 14
+            add MH_AL MH_T
+            set MH_T MH_XR
+            mul MH_T MH_HY
+            shiftr MH_T 10
+            mul MH_T MH_DB
+            shiftr MH_T 14
+            add MH_AC MH_T
         }
     }
+    // along = (cos a, sin a), across (the model's left) = (sin a, -cos a)
+    set MH_OX MH_CA
+    mul MH_OX MH_AL
+    set MH_T MH_SA
+    mul MH_T MH_AC
+    add MH_OX MH_T
+    shiftr MH_OX 14
+    set MH_OY MH_SA
+    mul MH_OY MH_AL
+    set MH_T MH_CA
+    mul MH_T MH_AC
+    sub MH_OY MH_T
+    shiftr MH_OY 14
+    add MH_X MH_OX
+    settspr .tsprx MH_X
+    add MH_Y MH_OY
+    settspr .tspry MH_Y
 }
 endevent
 '''.splitlines()
 open(os.path.join(setdir, 'mister', 'awol_views.con'), 'w', newline='\n').write('\n'.join(con) + '\n')
-print('vehicles with 8 views:', nveh)
+print('model tiles with views:', len(rows), 'models rendered:', nview)
 open(os.path.join(setdir, 'mister', 'awol_mister.def'), 'w', newline='\n').write('\n'.join(lines) + '\n')
 print(done, 'tiles written to', out)

@@ -188,9 +188,14 @@ int app_main(int argc, char const * const argv[])
         if (keystatus[1]) done = 1;   // Esc
 #endif
 
+        // ticks_per_step is the demo's loop_updates: the count of the records consumed this frame so far
+        // (1 for the first, usually the only one), not a fixed 3: at 3 the actors, the projectiles and the
+        // pushed things ran three times too fast (Jess, 2026-12-04: "enemies move too quick")
+        gTicksPerStep = 0;
         while (queueRead != queueWrite) {
             gInput[gLocalPlayer] = inputQueue[queueRead];
             queueRead = (queueRead + 1) & 63;
+            gTicksPerStep++;
             simulation_step_game();
             stepClock = lastInputTick - FATE_MOVETICS * ((queueWrite - queueRead) & 63);
         }
