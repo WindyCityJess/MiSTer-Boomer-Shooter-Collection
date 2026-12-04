@@ -271,8 +271,14 @@ library and the engines read:
   where the shot would land, as Crispy Doom's projected crosshair: the player's hitscan is traced each frame the way
   the game aims it (the auto aim, no spread) and the hit point is projected to the screen with the renderer's own
   arithmetic. In: Duke Nukem 3D and its mods, Ion Fury, NAM and WWII GI (`EDuke32/build-tools/patch_crosshair_projected.py`),
-  Redneck Rampage, Blood and PowerSlave (`Blood/build-tools/patch_crosshair_projected.py`). Coming: Shadow Warrior,
-  the jfbuild ports, Fate, Shaolin, Skilander, Rise of the Triad, Wolfenstein 3D, Corridor 7, Turok.
+  Redneck Rampage, Blood and PowerSlave (`Blood/build-tools/patch_crosshair_projected.py`), Shadow Warrior
+  (`ShadowWarrior/build-tools/patch_swcrosshair.py`), Fate and Rock'n Shaolin (a small cross drawn by their own
+  code). The trace starts at the camera of the frame, not the tic's position, or the point jumps between two spots
+  ("Duke Nukem was drawing 2 crosshairs"). Games whose shots go along the middle of the view get a center cross,
+  which is where their shot lands: Rise of the Triad (its aim cross, now on by default and at 320 wide too,
+  `RiseoftheTriad/build-tools/patch_rottcrosshair.py`), Wolfenstein 3D and Corridor 7
+  (`Wolf3D/build-tools/patch_eccrosshair.py`), Turok (`Turok/mister/gfx_mister.cpp`). Coming: TekWar, Witchaven,
+  Witchaven II, Corridor 8. Not planned: Skilander (its view is scripted in Lua), Dune II, OutRun, Unreal Tournament.
 - Doom: L3 (a click of the left stick) jumps when Crispy's *Allow Jumping* is on (WindyCityJess, 2026-12-04,
   `Doom/build-tools/patch_doomjump.py`; Jess: "Crispydoom allows jump but there is no button mapped to it").
   Hexen and Strife keep jumping on Prev Weapon.
