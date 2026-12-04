@@ -54,6 +54,7 @@ python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_padads.py" $T || e
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_padtriggers.py" $T || exit 1   # R2 fires like R (2026-12-04)
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_padtriggerl.py" $T || exit 1   # L2 as a pad bit / key (2026-12-04)
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_whtriggerl.py" $T wh2 || exit 1   # L2 = next weapon (2026-12-04)
+python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_whhelp.py" $T wh2 || exit 1   # Options > HELP: the RTCM help pages (claude-b0, 2026-12-04)
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/patch_tier2crosshair.py" $T wh2 || exit 1   # the cross where the shot lands (2026-12-04)
 # the crash reporter (mister_crash.c, 2026-11-19)
 cp "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
