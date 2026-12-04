@@ -11,7 +11,10 @@ nl = '\r\n' if '\r\n' in s else '\n'
 def edit(old, new):
     global s, n
     old, new = old.replace('\n', nl), new.replace('\n', nl)
-    marker = next((l for l in new.splitlines() if l.strip() and l not in old), None)
+    # the mark of an applied edit: the first line of the new text that is not in the old one and is not a bare
+    # directive or brace ("#ifdef MISTER_HYBRID" or "{" are everywhere: such a mark skipped the edit, 2026-12-04)
+    marker = next((l for l in new.splitlines() if l.strip() and l not in old and not l.strip().startswith('#')
+                   and l.strip().strip('{}();') != ''), None)
     if new in s or (marker and marker in s):
         return
     assert s.count(old) == 1, (old[:60], s.count(old))
