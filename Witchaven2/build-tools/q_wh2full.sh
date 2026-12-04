@@ -1,5 +1,6 @@
 # Witchaven II port: fresh DOS sources + JonoF's modules + the port's transformations, then a build
 S=$WINHOME/AppData/Local/Temp/claude/d3c88340bd34ded3/877f9e48-85c9-4030-aad6-fabad4d7e72d/scratchpad
+E=$WINHOME/Desktop/EDUKE32   # the repo: the tier-2 files live in each game's build-tools (the scratchpad of a session is gone, 2026-12-04)
 export PATH=~/ionfury/bin:$PATH
 T=~/ionfury/tier2/jfwhaven2; W2="$WINHOME/Desktop/EDUKE32/Witchaven2/WHAVEN2/SRC"; JF=~/ionfury/tier2/jfwhaven/src
 rm -rf $T && cp -r ~/ionfury/tier2/jfwhaven $T && rm -rf $T/build
@@ -11,7 +12,7 @@ for f in NAMES.H WHDEFS.H KEYDEFS.H JEFF.H LES.H RAF.H SNDNAMES.H WH2CNTRL.H PRO
 done
 for f in whsndmod.c whsmk.c whnet.c datascan.c datascan.h b5compat.c version.c version.h mister_port.c mister_port.h; do cp $JF/$f $T/src/$f; done
 rm -f $T/src/whmsc.c $T/src/extern.h $T/src/3d.h $T/src/config.c $T/src/icorp.h
-cp "$S/tier2/wh2/sos.h" "$S/tier2/wh2/sosm.h" $T/src/
+cp "$E/Witchaven2/build-tools/wh2/sos.h" "$E/Witchaven2/build-tools/wh2/sosm.h" $T/src/
 # the sound header: JonoF's structures with the sequel's sound numbers
 python3 - "$JF/sndmod.h" "$W2/SNDMOD.H" "$T/src/sndmod.h" <<'PY'
 import sys, re
@@ -30,14 +31,14 @@ done
 sed -i 's|#include <sys\types.h>|#include <sys/types.h>|; s|#include <sys\stat.h>|#include <sys/stat.h>|' $T/src/*.c
 cp $JF/jeff.h $T/src/jeff.h
 for f in whaven.c whani.c whinp.c whmenu.c whobj.c whplr.c whfx.c whtag.c names.h whdefs.h raf.h les.h wh2cntrl.h; do sed -i -E 's/\blong\b/int/g' $T/src/$f; done
-python3 "$S/tier2/wh2/make_icorp.py" $T $W2 || exit 1
-python3 "$S/tier2/wh2/port_wh2.py" $T || exit 1
-python3 "$S/tier2/wh2/port_wh2b.py" $T || exit 1
-python3 "$S/tier2/patch_rumble.py" $T || exit 1
-python3 "$S/tier2/patch_whrumble.py" $T || exit 1
-python3 "$S/tier2/patch_cheats.py" $T jfwhaven2 || exit 1
-python3 "$S/tier2/patch_nointro.py" $T jfwhaven2 || exit 1
-python3 "$S/tier2/patch_wh2menu.py" $T || exit 1
+python3 "$E/Witchaven2/build-tools/wh2/make_icorp.py" $T $W2 || exit 1
+python3 "$E/Witchaven2/build-tools/wh2/port_wh2.py" $T || exit 1
+python3 "$E/Witchaven2/build-tools/wh2/port_wh2b.py" $T || exit 1
+python3 "$E/Witchaven2/build-tools/patch_rumble.py" $T || exit 1
+python3 "$E/Witchaven2/build-tools/patch_whrumble.py" $T || exit 1
+python3 "$E/Witchaven2/build-tools/patch_cheats.py" $T jfwhaven2 || exit 1
+python3 "$E/Witchaven2/build-tools/patch_nointro.py" $T jfwhaven2 || exit 1
+python3 "$E/Witchaven2/build-tools/patch_wh2menu.py" $T || exit 1
 python3 "$WINHOME/Desktop/EDUKE32/Witchaven/build-tools/misterpad/unpatch_padnames.py" $T src/whaven.c || exit 1
 sed -i '/src\/whmsc.c/d; /src\/config.c/d' $T/CMakeLists.txt
 grep -q "src/readcfg.c" $T/CMakeLists.txt || sed -i 's|\tsrc/datascan.c|\tsrc/datascan.c\n\tsrc/readcfg.c\n\tsrc/profile.c\n\tsrc/wh2globals.c|' $T/CMakeLists.txt
