@@ -11,7 +11,8 @@ folder is the hybrid port written in C from that reference, in phases:
    sprites with their transparency runs, the solid colours of TEXTURE.000/001) with the palette SKYNET.COL from
    MDMDIMGS.BSA; `xnmesh info|obj` reads the meshes (frame tables, faces, texture types) and writes OBJ; `xnmap
    info|entities` walks a map's cell grid (meshes and actors, lights, billboards, the markers with the enemy starts).
-   All four checked on both games' data on 2026-12-04. Build: `gcc -O2 -o xntool xntool.c` (the same for the others).
+   `xnwld info|pgm|layer` reads the WLD heightmaps (the 2 x 2 chunks, the height curve, the material layer) and writes PGMs.
+   All five checked on both games' data on 2026-12-04 (mission 1's canyon shows in the WLD.210 heights). Build: `gcc -O2 -o xntool xntool.c` (the same for the others).
 2. A software renderer at 320x200 on the template core (terrain, meshes, billboards, the palette).
 3. The rules: movers, triggers, enemies, weapons, vehicles, the campaign.
 
