@@ -147,7 +147,10 @@ struct PathTimer {
 unsigned stat_uploads = 0;
 unsigned last_tris = 0, last_pixels = 0, last_uploads = 0, last_span = 0, last_fast_tris = 0;
 
-inline bool row_mine(int py) { return tl_bands <= 1 || ((py >> 3) & 1) == tl_band; }
+/* the two threads' rows: stripes of 1 << stripe_shift rows, alternating. 3 (8 rows) was the first choice; a wider
+ * stripe lets a small triangle be set up by one thread only (TUROK_SOFT_STRIPE, 2026-12-05) */
+int stripe_shift = 3;
+inline bool row_mine(int py) { return tl_bands <= 1 || ((py >> stripe_shift) & 1) == tl_band; }
 
 inline uint32_t pack_rgba(int r, int g, int b, int a) {
     return (uint32_t)r | ((uint32_t)g << 8) | ((uint32_t)b << 16) | ((uint32_t)a << 24);
@@ -1607,7 +1610,7 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     if (span_skip == 7) return;
     /* both threads walk every triangle: one whose rows all lie in one stripe of 8 is the other thread's
      * half the time, and leaves before the setup below (2026-12-04, the perf goal) */
-    if (tl_bands > 1 && (miny >> 3) == ((maxy - 1) >> 3) && ((miny >> 3) & 1) != tl_band) return;
+    if (tl_bands > 1 && (miny >> stripe_shift) == ((maxy - 1) >> stripe_shift) && ((miny >> stripe_shift) & 1) != tl_band) return;
 
     /* edge functions e_i(x, y) = A_i x + B_i y + C_i, normalised so that they sum to 1 inside */
     const float A[3] = { (v1.sy - v2.sy) * inv_area, (v2.sy - v0.sy) * inv_area, (v0.sy - v1.sy) * inv_area };
@@ -2315,6 +2318,7 @@ void soft_init(void) {
     { const char *e = getenv("TUROK_SOFT_SKIP"); if (e && *e) span_skip = atoi(e); }
     { const char *e = getenv("TUROK_SOFT_SMALL"); if (e && *e) small_max = atoi(e); }
     { const char *e = getenv("TUROK_SOFT_SORT"); if (e && *e) sort_opaque = atoi(e); }
+    { const char *e = getenv("TUROK_SOFT_STRIPE"); if (e && *e) stripe_shift = atoi(e); }
     worker_start_once();
     resize_frame(fb_w, fb_h);
     fprintf(stderr, "[soft] software rasterizer %dx%d (integer pixel path%s, %d thread%s)\n", fb_w, fb_h,
