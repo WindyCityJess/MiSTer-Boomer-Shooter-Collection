@@ -148,3 +148,8 @@ Not done:
   Level-1 start 119 -> 114 ms a frame (8.8 fps); the interpreter 31 -> 24 ms. The setup split by skip points
   (in play, both threads): the record's replay with projection 10 ms, the planes +2.5, the fast-path arguments
   +5.7, the span choice and vectors +4, the rows and spans 61. Installed 38efddd2 in both sets.
+- 02:40: runs of opaque draw calls sorted near to far (`TUROK_SOFT_SORT=1`): no change at the level-1 start (164,000
+  shaded against 165,000), off by default. The remaining rasterizer time is the rows and spans themselves (61 ms of 85,
+  ~100 ns a pixel walked, memory and branches), the setup 22, the interpreter 24, the game 4: 114 ms, 8.8 fps.
+  Structural next steps for a fresh session: the triangle setup done once (not by both threads), a tiled split of the
+  work instead of row stripes, the interpreter's per-triangle vertex path in NEON.
