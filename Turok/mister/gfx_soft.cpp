@@ -1306,37 +1306,49 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
                 xe = xn; f0 = g0; f1 = g1; ff = gf; u = un; v = vn; u1 = u1n; v1 = v1n;
                 continue;
             }
-            for (int i = 0; i < n; i += 2, d += ddx2, cr += 2, zr += 2,
-                     u += dux2, v += dvx2, u1 += du1x2, v1 += dv1x2, q0 = vaddq_s32(q0, d0x2), q1 = vaddq_s32(q1, d1x2), qf = vaddq_s32(qf, dfx2)) {
-                const unsigned pp = (pass >> i) & 3u;
-                if (!pp) continue;
-                if (span_skip == 5) { npx += (pp & 1u) + (pp >> 1); continue; }
-                uint8x8_t t8 = v255, t8b = v255, s1 = v255, c;
-                if (TEX0 && span_skip != 1) t8 = sample2x<FILT, MASK>(T0, u, v, u + du, v + dv);
-                if (TEX1 && span_skip != 1) t8b = sample2x<FILT1, MASK>(T1, u1, v1, u1 + du1, v1 + dv1);
-                if (IN1) s1 = neon_pair_u8(q0, d0);
-                switch (CK) {
-                    case CK_TEX:       c = t8; break;
-                    case CK_SHADE:     c = s1; break;
-                    case CK_TEX_SHADE: c = span_skip == 3 ? t8 : neon_mul255(t8, s1); break;
-                    case CK_SHADE_IN2: c = neon_mul255(s1, neon_pair_u8(q1, d1)); break;
-                    case CK_MIX_TEX:   c = neon_lerp8(neon_pair_u8(q1, d1), s1, neon_w7(t8)); break;
-                    case CK_MIX_IN_TEX1: c = neon_lerp8(neon_pair_u8(q1, d1), s1, neon_w7(t8b)); break;
-                    default:           c = neon_mul255(neon_lerp8(t8, t8b, neon_w7(s1)), neon_pair_u8(q1, d1)); break;
+            /* the set pairs only: the interpolants advanced by the gap (2026-12-05) */
+            {
+                int at = 0;
+                unsigned m = pass;
+                while (m) {
+                    const int i = __builtin_ctz(m) & ~1;
+                    const unsigned pp = (m >> i) & 3u;
+                    m &= ~(3u << i);
+                    const int gap = i - at;
+                    if (gap) {
+                        d += dd * gap; cr += gap; zr += gap;
+                        u += du * gap; v += dv * gap; u1 += du1 * gap; v1 += dv1 * gap;
+                        q0 = vmlaq_n_s32(q0, d0, gap); q1 = vmlaq_n_s32(q1, d1, gap); qf = vmlaq_n_s32(qf, df, gap);
+                        at = i;
+                    }
+                    uint8x8_t t8 = v255, t8b = v255, s1 = v255, c;
+                    if (TEX0) t8 = sample2x<FILT, MASK>(T0, u, v, u + du, v + dv);
+                    if (TEX1) t8b = sample2x<FILT1, MASK>(T1, u1, v1, u1 + du1, v1 + dv1);
+                    if (IN1) s1 = neon_pair_u8(q0, d0);
+                    switch (CK) {
+                        case CK_TEX:       c = t8; break;
+                        case CK_SHADE:     c = s1; break;
+                        case CK_TEX_SHADE: c = neon_mul255(t8, s1); break;
+                        case CK_SHADE_IN2: c = neon_mul255(s1, neon_pair_u8(q1, d1)); break;
+                        case CK_MIX_TEX:   c = neon_lerp8(neon_pair_u8(q1, d1), s1, neon_w7(t8)); break;
+                        case CK_MIX_IN_TEX1: c = neon_lerp8(neon_pair_u8(q1, d1), s1, neon_w7(t8b)); break;
+                        default:           c = neon_mul255(neon_lerp8(t8, t8b, neon_w7(s1)), neon_pair_u8(q1, d1)); break;
+                    }
+                    if (FOG) {
+                        const int16x4_t fA = vshrn_n_s32(qf, 16), fB = vshrn_n_s32(vaddq_s32(qf, df), 16);
+                        const uint8x8_t fg = vqmovun_s16(vcombine_s16(fA, fB));
+                        const int16x8_t w7 = vshlq_n_s16(vcombine_s16(vdup_lane_s16(fA, 3), vdup_lane_s16(fB, 3)), 7);
+                        c = neon_lerp8(c, fg, w7);
+                    }
+                    const uint32x2_t c32 = vorr_u32(vreinterpret_u32_u8(c), lane3x2);
+                    if (pp & 1u) { vst1_lane_u32(cr, c32, 0); zr[0] = d; }
+                    if (pp & 2u) { vst1_lane_u32(cr + 1, c32, 1); zr[1] = d + dd; }
+                    npx += (pp & 1u) + (pp >> 1);
                 }
-                if (FOG && span_skip != 2) {
-                    const int16x4_t fA = vshrn_n_s32(qf, 16), fB = vshrn_n_s32(vaddq_s32(qf, df), 16);
-                    const uint8x8_t fg = vqmovun_s16(vcombine_s16(fA, fB));
-                    const int16x8_t w7 = vshlq_n_s16(vcombine_s16(vdup_lane_s16(fA, 3), vdup_lane_s16(fB, 3)), 7);
-                    c = neon_lerp8(c, fg, w7);
-                }
-                const uint32x2_t c32 = vorr_u32(vreinterpret_u32_u8(c), lane3x2);
-                if (span_skip == 4) { npx += (pp & 1u) + (pp >> 1); asm volatile("" : : "w"(c32)); continue; }
-                if (pp & 1u) { vst1_lane_u32(cr, c32, 0); zr[0] = d; }
-                if (pp & 2u) { vst1_lane_u32(cr + 1, c32, 1); zr[1] = d + dd; }
-                npx += (pp & 1u) + (pp >> 1);
+                /* to the block's end from the last pair visited */
+                const int rest = n - at;
+                d += dd * rest; cr += rest; zr += rest;
             }
-            if (n & 1) { d -= dd; cr--; zr--; }   /* the last pair stepped one too far */
             if (aligned && pass == 0xFFFFu) zmrow[px >> 4] = std::max(dblock0, dblock1);   /* written whole: the coarse depth exact again */
             px += n;
             xe = xn; f0 = g0; f1 = g1; ff = gf; u = un; v = vn; u1 = u1n; v1 = v1n;
