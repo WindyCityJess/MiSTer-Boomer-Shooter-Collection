@@ -124,6 +124,7 @@ bool blur_enabled = false;
 bool fast_disabled = false;   /* TUROK_SOFT_FAST=0: the generic path for every triangle (to compare) */
 bool neon_enabled = true;     /* TUROK_SOFT_NEON=0: the scalar fast path on ARM too (to compare) */
 int span_version = 2;         /* TUROK_SOFT_SPAN=1: the first NEON span (patch_span2.py, 2026-12-04) */
+int span_skip = 0;            /* TUROK_SOFT_SKIP, the benchmark's bisection of the plain pair loop: 1 no texel, 2 no fog, 3 no shade, 4 no store, 5 the walk alone */
 thread_local unsigned stat_tris = 0, stat_pixels = 0, stat_span = 0, stat_fast_tris = 0;
 /* per path (0 direct/NEON, 1 fast with shade(), 2 generic): pixels shaded and microseconds, this thread, this frame */
 thread_local unsigned stat_px[3] = { 0, 0, 0 }, stat_us[3] = { 0, 0, 0 };
@@ -1164,6 +1165,7 @@ template <int CK, int AK, bool FOG, int FILT, int FILT1, bool MASK, int PL>
 __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const CombPlan &pl, const FastArgs &fa,
                                               int py, int x0, int x1, uint32_t *crow, int32_t *zrow) {
     (void)pl;
+    if (span_skip == 6) return;
     constexpr bool TEX0 = (CK != CK_SHADE && CK != CK_SHADE_IN2) || AK == AK_TEX || AK == AK_TEX_SHADE;
     constexpr bool TEX1 = CK == CK_MIX_IN_TEX1 || CK == CK_TEX_LERP_TEX1_X_IN2 || AK == AK_TEX1_SHADE;
     constexpr bool IN1 = CK != CK_TEX || AK == AK_SHADE || AK == AK_TEX_SHADE || AK == AK_TEX1_SHADE;
@@ -1200,6 +1202,10 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
     const uint8x8_t v255 = vdup_n_u8(255);
     const uint8x8_t lane3 = vreinterpret_u8_u32(vdup_n_u32(0xFF000000u));
     unsigned npx = 0;
+    /* the block's depth test: the depths of four pixels in a row and the bits of the gathered results */
+    const int32_t dkv[4] = { 0, dd, 2 * dd, 3 * dd };
+    const int32x4_t dk = vld1q_s32(dkv), dd4 = vdupq_n_s32(4 * dd);
+    const uint8x8_t bitsel = vcreate_u8(0x8040201008040201ULL);
 
     /* the block's start: the quantities as floats x 255 x 65536, the texture coordinates 16.16 */
     float xe = xc;
@@ -1251,40 +1257,60 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
             const int dA0x2 = dA0 * 2, dA1x2 = dA1 * 2, dA2x2 = dA2 * 2, ddx2 = dd * 2, dux2 = du * 2, dvx2 = dv * 2, du1x2 = du1 * 2, dv1x2 = dv1 * 2;
             const int32x4_t d0x2 = vaddq_s32(d0, d0), d1x2 = vaddq_s32(d1, d1), dfx2 = vaddq_s32(df, df);
             const uint32x2_t lane3x2 = vdup_n_u32(0xFF000000u);
-            /* the block's pass mask first (the edges and the depth test of every pixel): the pixel loop then carries
-             * neither the edges nor the depth reads, which kept 49 reloads from the stack in it (2026-12-04) */
-            unsigned pass = 0;
+            /* the block's pass mask first: the depth test of 16 pixels in NEON (four compares, the results gathered
+             * into bits, one crossing), the edges only in a block at the span's ends. The bench of 2026-12-04 showed
+             * the walk of the hidden pixels, not the shading, to be the cost: ~100 ns a pixel walked scalar. */
+            unsigned pass;
             {
+                const int32x4_t dv0 = vaddq_s32(vdupq_n_s32(d - zadj), dk), dv1 = vaddq_s32(dv0, dd4), dv2 = vaddq_s32(dv1, dd4), dv3 = vaddq_s32(dv2, dd4);
+                const uint16x4_t m0 = vmovn_u32(vcltq_s32(dv0, vld1q_s32(zr))), m1 = vmovn_u32(vcltq_s32(dv1, vld1q_s32(zr + 4)));
+                const uint16x4_t m2 = vmovn_u32(vcltq_s32(dv2, vld1q_s32(zr + 8))), m3 = vmovn_u32(vcltq_s32(dv3, vld1q_s32(zr + 12)));
+                const uint8x8_t b0 = vand_u8(vmovn_u16(vcombine_u16(m0, m1)), bitsel), b1 = vand_u8(vmovn_u16(vcombine_u16(m2, m3)), bitsel);
+                const uint8x8_t t1 = vpadd_u8(b0, b1), t2 = vpadd_u8(t1, t1), t3 = vpadd_u8(t2, t2);
+                pass = vget_lane_u16(vreinterpret_u16_u8(t3), 0) & ((1u << n) - 1u);
+            }
+            if (ends) {
+                unsigned emask = 0;
                 int ee0 = e0, ee1 = e1, ee2 = e2;
-                int32_t dz = d;
-                for (int k = 0; k < n; k++, ee0 += dA0, ee1 += dA1, ee2 += dA2, dz += dd)
-                    if (!(ends && (ee0 | ee1 | ee2) < 0) && (dz - zadj < zr[k])) pass |= 1u << k;
-                e0 = ee0; e1 = ee1; e2 = ee2;
+                for (int k = 0; k < n; k++, ee0 += dA0, ee1 += dA1, ee2 += dA2)
+                    if ((ee0 | ee1 | ee2) >= 0) emask |= 1u << k;
+                pass &= emask;
+            }
+            e0 += dA0 * n; e1 += dA1 * n; e2 += dA2 * n;
+            if (!pass) {   /* the block hidden or outside: step over it */
+                d += dd * n; cr += n; zr += n;
+                u += du * n; v += dv * n; u1 += du1 * n; v1 += dv1 * n;
+                q0 = vmlaq_n_s32(q0, d0, n); q1 = vmlaq_n_s32(q1, d1, n); qf = vmlaq_n_s32(qf, df, n);
+                px += n;
+                xe = xn; f0 = g0; f1 = g1; ff = gf; u = un; v = vn; u1 = u1n; v1 = v1n;
+                continue;
             }
             for (int i = 0; i < n; i += 2, d += ddx2, cr += 2, zr += 2,
                      u += dux2, v += dvx2, u1 += du1x2, v1 += dv1x2, q0 = vaddq_s32(q0, d0x2), q1 = vaddq_s32(q1, d1x2), qf = vaddq_s32(qf, dfx2)) {
                 const unsigned pp = (pass >> i) & 3u;
                 if (!pp) continue;
+                if (span_skip == 5) { npx += (pp & 1u) + (pp >> 1); continue; }
                 uint8x8_t t8 = v255, t8b = v255, s1 = v255, c;
-                if (TEX0) t8 = sample2x<FILT, MASK>(T0, u, v, u + du, v + dv);
-                if (TEX1) t8b = sample2x<FILT1, MASK>(T1, u1, v1, u1 + du1, v1 + dv1);
+                if (TEX0 && span_skip != 1) t8 = sample2x<FILT, MASK>(T0, u, v, u + du, v + dv);
+                if (TEX1 && span_skip != 1) t8b = sample2x<FILT1, MASK>(T1, u1, v1, u1 + du1, v1 + dv1);
                 if (IN1) s1 = neon_pair_u8(q0, d0);
                 switch (CK) {
                     case CK_TEX:       c = t8; break;
                     case CK_SHADE:     c = s1; break;
-                    case CK_TEX_SHADE: c = neon_mul255(t8, s1); break;
+                    case CK_TEX_SHADE: c = span_skip == 3 ? t8 : neon_mul255(t8, s1); break;
                     case CK_SHADE_IN2: c = neon_mul255(s1, neon_pair_u8(q1, d1)); break;
                     case CK_MIX_TEX:   c = neon_lerp8(neon_pair_u8(q1, d1), s1, neon_w7(t8)); break;
                     case CK_MIX_IN_TEX1: c = neon_lerp8(neon_pair_u8(q1, d1), s1, neon_w7(t8b)); break;
                     default:           c = neon_mul255(neon_lerp8(t8, t8b, neon_w7(s1)), neon_pair_u8(q1, d1)); break;
                 }
-                if (FOG) {
+                if (FOG && span_skip != 2) {
                     const int16x4_t fA = vshrn_n_s32(qf, 16), fB = vshrn_n_s32(vaddq_s32(qf, df), 16);
                     const uint8x8_t fg = vqmovun_s16(vcombine_s16(fA, fB));
                     const int16x8_t w7 = vshlq_n_s16(vcombine_s16(vdup_lane_s16(fA, 3), vdup_lane_s16(fB, 3)), 7);
                     c = neon_lerp8(c, fg, w7);
                 }
                 const uint32x2_t c32 = vorr_u32(vreinterpret_u32_u8(c), lane3x2);
+                if (span_skip == 4) { npx += (pp & 1u) + (pp >> 1); asm volatile("" : : "w"(c32)); continue; }
                 if (pp & 1u) { vst1_lane_u32(cr, c32, 0); zr[0] = d; }
                 if (pp & 2u) { vst1_lane_u32(cr + 1, c32, 1); zr[1] = d + dd; }
                 npx += (pp & 1u) + (pp >> 1);
@@ -1465,6 +1491,7 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     miny = std::max(miny, std::max(0, std::max(vp_top, sc_top)));
     maxy = std::min(maxy, std::min(fb_h, std::min(vp_bot, sc_bot)));
     if (minx >= maxx || miny >= maxy) return;
+    if (span_skip == 7) return;
     /* both threads walk every triangle: one whose rows all lie in one stripe of 8 is the other thread's
      * half the time, and leaves before the setup below (2026-12-04, the perf goal) */
     if (tl_bands > 1 && (miny >> 3) == ((maxy - 1) >> 3) && ((miny >> 3) & 1) != tl_band) return;
@@ -1616,6 +1643,7 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
 #endif
     PathTimer path_timer(direct ? 0 : (fast ? 1 : 2));
 
+    if (span_skip == 8) return;   /* the setup alone, with the planes and the span choice */
     /* the span of each row: where all three edge functions are >= 0, from the edges themselves
      * (a triangle partly off screen has a bounding box as big as the screen: walking that box
      * was the title screen's whole frame time) */
@@ -2070,7 +2098,7 @@ void resize_frame(int w, int h) {
     execute_frame();
     fb_w = w; fb_h = h;
     color_buf.assign((size_t)w * h, pack_rgba(0, 0, 0, 255));
-    depth_buf.assign((size_t)w * h, (int32_t)DEPTH_ONE);
+    depth_buf.assign((size_t)w * h + 16, (int32_t)DEPTH_ONE);   /* 16 of slack: span 2 tests a block's depths at once */
     vp_x = 0; vp_y = 0; vp_w = w; vp_h = h;
     sc_x = 0; sc_y = 0; sc_w = w; sc_h = h;
 }
@@ -2083,6 +2111,7 @@ void soft_init(void) {
     { const char *e = getenv("TUROK_SOFT_NEON"); if (e && *e) neon_enabled = atoi(e) != 0; }
     { const char *e = getenv("TUROK_SOFT_SPAN"); if (e && *e) span_version = atoi(e); }
     { const char *e = getenv("TUROK_SOFT_PATHS"); path_timing = e && atoi(e) != 0; }
+    { const char *e = getenv("TUROK_SOFT_SKIP"); if (e && *e) span_skip = atoi(e); }
     worker_start_once();
     resize_frame(fb_w, fb_h);
     fprintf(stderr, "[soft] software rasterizer %dx%d (integer pixel path%s, %d thread%s)\n", fb_w, fb_h,
