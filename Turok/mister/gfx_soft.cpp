@@ -1032,9 +1032,20 @@ static bool classify_direct2(const ShaderProgram &p, int &ck, int &ak) {
     return true;
 }
 
+/* the fields of a texture the sampler needs, by value: locals the compiler keeps in registers (through the Texture
+ * pointer every field was reloaded after each store to the frame, a store that might alias it: 51 loads in the
+ * two-pixel loop of 207 instructions, 2026-12-04) */
+struct TexLocal { const uint32_t *pix; int w, h, wmask, hmask; uint32_t cms, cmt; float inv_pw, inv_ph; };
+inline TexLocal texlocal(const Texture *t) {
+    TexLocal l;
+    if (t) { l.pix = t->pix; l.w = t->w; l.h = t->h; l.wmask = t->wmask; l.hmask = t->hmask; l.cms = t->cms; l.cmt = t->cmt; l.inv_pw = t->inv_pw; l.inv_ph = t->inv_ph; }
+    else { l.pix = nullptr; l.w = l.h = 1; l.wmask = l.hmask = 0; l.cms = l.cmt = 0; l.inv_pw = l.inv_ph = 1.f; }
+    return l;
+}
+
 /* the texel at 16.16 texel coordinates, in lanes 0..3; as neon_sample, specialised on the filter and the sampler */
 template <int FILT, bool MASK>
-inline __attribute__((always_inline)) uint8x8_t sample2(const Texture &t, int fu, int fv) {
+inline __attribute__((always_inline)) uint8x8_t sample2(const TexLocal &t, int fu, int fv) {
     const uint32_t *pix = t.pix;
     const int w = t.w;
     if (FILT == FILTER_NONE) {
@@ -1086,6 +1097,69 @@ inline __attribute__((always_inline)) float neon_recip(float x) {
 /* PL: 0 the general pixel loop (its flags at run time); 1 plain: depth test and update, no blend, no alpha test, no
  * clamp; 2 as 1 with the alpha test (sprites). The two plain loops carry no flag at all: the general loop's seven
  * booleans were reloaded from the stack and branched on at every pixel (the disassembly of 2026-12-04). */
+
+/* two texels at once: pixel A in lanes 0..3, pixel B in lanes 4..7 (the filter arithmetic on 16-bit lanes for both) */
+template <int FILT, bool MASK>
+inline __attribute__((always_inline)) uint8x8_t sample2x(const TexLocal &t, int fuA, int fvA, int fuB, int fvB) {
+    const uint32_t *pix = t.pix;
+    const int w = t.w;
+    if (FILT == FILTER_NONE) {
+        int xA, yA, xB, yB;
+        if (MASK) { xA = (fuA >> 16) & t.wmask; yA = (fvA >> 16) & t.hmask; xB = (fuB >> 16) & t.wmask; yB = (fvB >> 16) & t.hmask; }
+        else {
+            int x1, y1;
+            axis_indices(fuA >> 16, w, t.wmask, t.cms, t.inv_pw, xA, x1); axis_indices(fvA >> 16, t.h, t.hmask, t.cmt, t.inv_ph, yA, y1);
+            axis_indices(fuB >> 16, w, t.wmask, t.cms, t.inv_pw, xB, x1); axis_indices(fvB >> 16, t.h, t.hmask, t.cmt, t.inv_ph, yB, y1);
+        }
+        return vreinterpret_u8_u32(vld1_lane_u32(&pix[(size_t)yB * w + xB], vld1_dup_u32(&pix[(size_t)yA * w + xA]), 1));
+    }
+    fuA -= 32768; fvA -= 32768; fuB -= 32768; fvB -= 32768;
+    int xA0, xA1, yA0, yA1, xB0, xB1, yB0, yB1;
+    if (MASK) {
+        xA0 = (fuA >> 16) & t.wmask; xA1 = (xA0 + 1) & t.wmask; yA0 = (fvA >> 16) & t.hmask; yA1 = (yA0 + 1) & t.hmask;
+        xB0 = (fuB >> 16) & t.wmask; xB1 = (xB0 + 1) & t.wmask; yB0 = (fvB >> 16) & t.hmask; yB1 = (yB0 + 1) & t.hmask;
+    } else {
+        axis_indices(fuA >> 16, w, t.wmask, t.cms, t.inv_pw, xA0, xA1); axis_indices(fvA >> 16, t.h, t.hmask, t.cmt, t.inv_ph, yA0, yA1);
+        axis_indices(fuB >> 16, w, t.wmask, t.cms, t.inv_pw, xB0, xB1); axis_indices(fvB >> 16, t.h, t.hmask, t.cmt, t.inv_ph, yB0, yB1);
+    }
+    const uint32_t *rA0 = &pix[(size_t)yA0 * w], *rA1 = &pix[(size_t)yA1 * w], *rB0 = &pix[(size_t)yB0 * w], *rB1 = &pix[(size_t)yB1 * w];
+    if (FILT == FILTER_THREE_POINT) {
+        int oxA = fuA & 0xFFFF, oyA = fvA & 0xFFFF, oxB = fuB & 0xFFFF, oyB = fvB & 0xFFFF;
+        const uint32_t *cA0, *cA1, *cA2, *cB0, *cB1, *cB2;
+        if (oxA + oyA >= 65536) { oxA = 65536 - oxA; oyA = 65536 - oyA; cA0 = &rA1[xA1]; cA1 = &rA1[xA0]; cA2 = &rA0[xA1]; }
+        else { cA0 = &rA0[xA0]; cA1 = &rA0[xA1]; cA2 = &rA1[xA0]; }
+        if (oxB + oyB >= 65536) { oxB = 65536 - oxB; oyB = 65536 - oyB; cB0 = &rB1[xB1]; cB1 = &rB1[xB0]; cB2 = &rB0[xB1]; }
+        else { cB0 = &rB0[xB0]; cB1 = &rB0[xB1]; cB2 = &rB1[xB0]; }
+        const int16x8_t v0 = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vld1_lane_u32(cB0, vld1_dup_u32(cA0), 1))));
+        const int16x8_t v1 = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vld1_lane_u32(cB1, vld1_dup_u32(cA1), 1))));
+        const int16x8_t v2 = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vld1_lane_u32(cB2, vld1_dup_u32(cA2), 1))));
+        const int16x8_t wx = vcombine_s16(vdup_n_s16((int16_t)((oxA >> 8) << 7)), vdup_n_s16((int16_t)((oxB >> 8) << 7)));
+        const int16x8_t wy = vcombine_s16(vdup_n_s16((int16_t)((oyA >> 8) << 7)), vdup_n_s16((int16_t)((oyB >> 8) << 7)));
+        const int16x8_t res = vaddq_s16(v0, vaddq_s16(vqdmulhq_s16(vsubq_s16(v1, v0), wx), vqdmulhq_s16(vsubq_s16(v2, v0), wy)));
+        return vqmovun_s16(res);
+    }
+    const int16x8_t va = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vld1_lane_u32(&rB0[xB0], vld1_dup_u32(&rA0[xA0]), 1))));
+    const int16x8_t vb = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vld1_lane_u32(&rB0[xB1], vld1_dup_u32(&rA0[xA1]), 1))));
+    const int16x8_t vc = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vld1_lane_u32(&rB1[xB0], vld1_dup_u32(&rA1[xA0]), 1))));
+    const int16x8_t vd = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vld1_lane_u32(&rB1[xB1], vld1_dup_u32(&rA1[xA1]), 1))));
+    const int16x8_t wx = vcombine_s16(vdup_n_s16((int16_t)(((fuA >> 8) & 255) << 7)), vdup_n_s16((int16_t)(((fuB >> 8) & 255) << 7)));
+    const int16x8_t wy = vcombine_s16(vdup_n_s16((int16_t)(((fvA >> 8) & 255) << 7)), vdup_n_s16((int16_t)(((fvB >> 8) & 255) << 7)));
+    const int16x8_t h0 = vaddq_s16(va, vqdmulhq_s16(vsubq_s16(vb, va), wx));
+    const int16x8_t h1 = vaddq_s16(vc, vqdmulhq_s16(vsubq_s16(vd, vc), wx));
+    return vqmovun_s16(vaddq_s16(h0, vqdmulhq_s16(vsubq_s16(h1, h0), wy)));
+}
+
+/* a + (b - a) * w on 8 lanes, w per lane 0..255 (as 16-bit lanes << 7 for vqdmulh: (d * w) >> 8, within 1 of /255) */
+inline __attribute__((always_inline)) uint8x8_t neon_lerp8(uint8x8_t a, uint8x8_t b, int16x8_t w7) {
+    const int16x8_t a16 = vreinterpretq_s16_u16(vmovl_u8(a)), b16 = vreinterpretq_s16_u16(vmovl_u8(b));
+    return vqmovun_s16(vaddq_s16(a16, vqdmulhq_s16(vsubq_s16(b16, a16), w7)));
+}
+inline __attribute__((always_inline)) int16x8_t neon_w7(uint8x8_t w) { return vshlq_n_s16(vreinterpretq_s16_u16(vmovl_u8(w)), 7); }
+/* two pixels' shade from the accumulator q (pixel A) and q + dq (pixel B): lanes 0..3 and 4..7, 8-bit */
+inline __attribute__((always_inline)) uint8x8_t neon_pair_u8(int32x4_t q, int32x4_t dq) {
+    return vqmovun_s16(vcombine_s16(vshrn_n_s32(q, 16), vshrn_n_s32(vaddq_s32(q, dq), 16)));
+}
+
 template <int CK, int AK, bool FOG, int FILT, int FILT1, bool MASK, int PL>
 __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const CombPlan &pl, const FastArgs &fa,
                                               int py, int x0, int x1, uint32_t *crow, int32_t *zrow) {
@@ -1114,7 +1188,7 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
     const int vmin = fa.vmax >= 0 ? fa.vmin : INT32_MIN, vmax = fa.vmax >= 0 ? fa.vmax : INT32_MAX;
     const int u1min = fa.u1max >= 0 ? fa.u1min : INT32_MIN, u1max = fa.u1max >= 0 ? fa.u1max : INT32_MAX;
     const int v1min = fa.v1max >= 0 ? fa.v1min : INT32_MIN, v1max = fa.v1max >= 0 ? fa.v1max : INT32_MAX;
-    const Texture *t0 = fa.tex, *t1 = fa.tex1;
+    const TexLocal T0 = texlocal(TEX0 ? fa.tex : nullptr), T1 = texlocal(TEX1 ? fa.tex1 : nullptr);
     const float piwA = fa.piw.A, iw_y = fa.piw.B * yc + fa.piw.C;
     const float32x4_t tY = vmlaq_n_f32(fv.tC, fv.tB, yc);
     const float32x4_t inY0 = vmlaq_n_f32(fv.inC[0], fv.inB[0], yc), inY1 = vmlaq_n_f32(fv.inC[1], fv.inB[1], yc);
@@ -1172,14 +1246,62 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
         /* the edge test only near the span's ends: raster_triangle's spans come from the edges themselves, a
          * pixel wide each side, so the pixels further in are inside */
         const bool ends = px < x0 + 3 || px + n > x1 - 3;
+        if (PL == 1) {
+            /* two pixels at a time: A in lanes 0..3, B in lanes 4..7 (the fog alpha of each as its half's weight) */
+            const int dA0x2 = dA0 * 2, dA1x2 = dA1 * 2, dA2x2 = dA2 * 2, ddx2 = dd * 2, dux2 = du * 2, dvx2 = dv * 2, du1x2 = du1 * 2, dv1x2 = dv1 * 2;
+            const int32x4_t d0x2 = vaddq_s32(d0, d0), d1x2 = vaddq_s32(d1, d1), dfx2 = vaddq_s32(df, df);
+            const uint32x2_t lane3x2 = vdup_n_u32(0xFF000000u);
+            /* the block's pass mask first (the edges and the depth test of every pixel): the pixel loop then carries
+             * neither the edges nor the depth reads, which kept 49 reloads from the stack in it (2026-12-04) */
+            unsigned pass = 0;
+            {
+                int ee0 = e0, ee1 = e1, ee2 = e2;
+                int32_t dz = d;
+                for (int k = 0; k < n; k++, ee0 += dA0, ee1 += dA1, ee2 += dA2, dz += dd)
+                    if (!(ends && (ee0 | ee1 | ee2) < 0) && (dz - zadj < zr[k])) pass |= 1u << k;
+                e0 = ee0; e1 = ee1; e2 = ee2;
+            }
+            for (int i = 0; i < n; i += 2, d += ddx2, cr += 2, zr += 2,
+                     u += dux2, v += dvx2, u1 += du1x2, v1 += dv1x2, q0 = vaddq_s32(q0, d0x2), q1 = vaddq_s32(q1, d1x2), qf = vaddq_s32(qf, dfx2)) {
+                const unsigned pp = (pass >> i) & 3u;
+                if (!pp) continue;
+                uint8x8_t t8 = v255, t8b = v255, s1 = v255, c;
+                if (TEX0) t8 = sample2x<FILT, MASK>(T0, u, v, u + du, v + dv);
+                if (TEX1) t8b = sample2x<FILT1, MASK>(T1, u1, v1, u1 + du1, v1 + dv1);
+                if (IN1) s1 = neon_pair_u8(q0, d0);
+                switch (CK) {
+                    case CK_TEX:       c = t8; break;
+                    case CK_SHADE:     c = s1; break;
+                    case CK_TEX_SHADE: c = neon_mul255(t8, s1); break;
+                    case CK_SHADE_IN2: c = neon_mul255(s1, neon_pair_u8(q1, d1)); break;
+                    case CK_MIX_TEX:   c = neon_lerp8(neon_pair_u8(q1, d1), s1, neon_w7(t8)); break;
+                    case CK_MIX_IN_TEX1: c = neon_lerp8(neon_pair_u8(q1, d1), s1, neon_w7(t8b)); break;
+                    default:           c = neon_mul255(neon_lerp8(t8, t8b, neon_w7(s1)), neon_pair_u8(q1, d1)); break;
+                }
+                if (FOG) {
+                    const int16x4_t fA = vshrn_n_s32(qf, 16), fB = vshrn_n_s32(vaddq_s32(qf, df), 16);
+                    const uint8x8_t fg = vqmovun_s16(vcombine_s16(fA, fB));
+                    const int16x8_t w7 = vshlq_n_s16(vcombine_s16(vdup_lane_s16(fA, 3), vdup_lane_s16(fB, 3)), 7);
+                    c = neon_lerp8(c, fg, w7);
+                }
+                const uint32x2_t c32 = vorr_u32(vreinterpret_u32_u8(c), lane3x2);
+                if (pp & 1u) { vst1_lane_u32(cr, c32, 0); zr[0] = d; }
+                if (pp & 2u) { vst1_lane_u32(cr + 1, c32, 1); zr[1] = d + dd; }
+                npx += (pp & 1u) + (pp >> 1);
+            }
+            if (n & 1) { d -= dd; cr--; zr--; }   /* the last pair stepped one too far */
+            px += n;
+            xe = xn; f0 = g0; f1 = g1; ff = gf; u = un; v = vn; u1 = u1n; v1 = v1n;
+            continue;
+        }
         if (PL != 0) {
             for (int i = 0; i < n; i++, e0 += dA0, e1 += dA1, e2 += dA2, d += dd, cr++, zr++,
                      u += du, v += dv, u1 += du1, v1 += dv1, q0 = vaddq_s32(q0, d0), q1 = vaddq_s32(q1, d1), qf = vaddq_s32(qf, df)) {
                 if (ends && (e0 | e1 | e2) < 0) continue;
                 if (!(d - zadj < *zr)) continue;
                 uint8x8_t t8 = v255, t8b = v255, s1 = v255, c;
-                if (TEX0) t8 = sample2<FILT, MASK>(*t0, u, v);
-                if (TEX1) t8b = sample2<FILT1, MASK>(*t1, u1, v1);
+                if (TEX0) t8 = sample2<FILT, MASK>(T0, u, v);
+                if (TEX1) t8b = sample2<FILT1, MASK>(T1, u1, v1);
                 if (IN1) s1 = neon_to_u8(q0);
                 if (PL == 2) {   /* the alpha test first: a discarded pixel costs no colour */
                     uint8x8_t a8;
@@ -1220,8 +1342,8 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
             if (ends && (e0 | e1 | e2) < 0) continue;
             if (dtest && !(d - zadj < *zr)) continue;
             uint8x8_t t8 = v255, t8b = v255, s1 = v255, c, a8;
-            if (TEX0) t8 = sample2<FILT, MASK>(*t0, clampi(u, umin, umax), clampi(v, vmin, vmax));
-            if (TEX1) t8b = sample2<FILT1, MASK>(*t1, clampi(u1, u1min, u1max), clampi(v1, v1min, v1max));
+            if (TEX0) t8 = sample2<FILT, MASK>(T0, clampi(u, umin, umax), clampi(v, vmin, vmax));
+            if (TEX1) t8b = sample2<FILT1, MASK>(T1, clampi(u1, u1min, u1max), clampi(v1, v1min, v1max));
             if (IN1) s1 = neon_to_u8(q0);
             switch (CK) {
                 case CK_TEX:       c = t8; break;
