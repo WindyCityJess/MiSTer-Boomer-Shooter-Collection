@@ -27,6 +27,7 @@ python3 "$E/Witchaven/build-tools/patch_padads.py" jfsw || exit 1   # R3: aim do
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_padtriggers.py" jfsw || exit 1   # R2 fires like R (2026-12-04)
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/Witchaven/build-tools/patch_padtriggerl.py" jfsw || exit 1   # L2 as a pad bit / key (2026-12-04)
 python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/ShadowWarrior/build-tools/patch_swtriggerl.py" jfsw || exit 1   # L2 = Previous Weapon (2026-12-04)
+python3 "/mnt/c/Users/Jess/Desktop/EDUKE32/ShadowWarrior/build-tools/patch_swcheatsextra.py" jfsw || exit 1   # the core's Full Map line (2026-12-04)
 BD=$T/build/mister
 if [ ! -f $BD/CMakeCache.txt ]; then
 	cmake -S jfsw -B $BD -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake \

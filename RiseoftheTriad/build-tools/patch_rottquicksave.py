@@ -13,7 +13,10 @@ nl = '\r\n' if '\r\n' in s else '\n'
 def edit(old, new):
     global s, n
     old, new = old.replace('\n', nl), new.replace('\n', nl)
-    if new in s:
+    # applied already when the block's own first line is there (another patch may have edited inside it)
+    marker = next((l for l in new.splitlines() if l.strip() and l not in old and not l.strip().startswith('/*')
+                   and l.strip() not in ('{', '}')), None)
+    if new in s or (marker and marker in s):
         return
     assert s.count(old) == 1, (old[:60], s.count(old))
     s = s.replace(old, new); n += 1
