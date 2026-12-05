@@ -117,10 +117,15 @@ Not done:
   general again (MASK), the second texture's own filter (FILT1), the plain opaque loop two pixels at a time
   (`sample2x`, lanes 0..3 and 4..7, `neon_lerp8`), the block's pass mask (edges and depth) computed before the pixel
   loop, the texture's fields in locals. Benchmark frame 278 -> 125 ms. Title screen 43 -> 31 ms, the menu 58 -> 49 ms.
-- The riddle left: ~580 ns a shaded pixel whatever the shape of the loop. Halving the NEON operations (pairs) gained
-  5%, reading the depths ahead of the NEON stores nothing, the texture size little, nearest instead of bilinear 10%;
-  the pair loop is 153 instructions for two pixels with 28 reloads. The next tool is a micro-benchmark of one span
-  on fixed data with stages removed one at a time (sample only, shade only, store only), on the SS1.
+- The riddle solved by bisection (TUROK_SOFT_SKIP=1..8 in the benchmark, the stages removed one at a time): the
+  shading of a pixel costs next to nothing (the whole pixel body removed: the same frame time); the cost is the
+  WALK of the pixels that end up hidden or outside, ~100 ns each scalar, and behind it the depth buffer's reads from
+  DRAM (300 KB of depth plus 300 KB of colour do not fit the 512 KB L2) and the per-block and per-row setup. The
+  bench's SIZE=6 frame walks 19.4 M pixels to shade 450,000. Now: the depth test of a block of 16 in NEON (four
+  compares, the results as bits, one crossing) and a hidden block skipped whole: big triangles 13 percent faster,
+  small ones unchanged. Next: a coarse depth (one value per 16x8 block, kept on the writes) to skip hidden blocks
+  without reading their depths, and the per-row setup (the lo/hi of a row through float compares, the span call's
+  prologue of some thirty registers).
 - Installed in both sets (games/dnk/Turok and jfSW_TUROK, .prev kept). The title screen: logo 64 ms a frame (465
   big triangles, 265,000 pixels: the per-pixel chain), title 43 ms. The in-play figure needs Jess (the diagnostic
   report, or the log's "[soft] frame" lines).
