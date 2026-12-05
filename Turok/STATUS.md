@@ -153,3 +153,8 @@ Not done:
   ~100 ns a pixel walked, memory and branches), the setup 22, the interpreter 24, the game 4: 114 ms, 8.8 fps.
   Structural next steps for a fresh session: the triangle setup done once (not by both threads), a tiled split of the
   work instead of row stripes, the interpreter's per-triangle vertex path in NEON.
+- 03:00: the stripe height as a switch (`TUROK_SOFT_STRIPE`, log2 rows; 3 = 8 rows, the default). At the level-1 start:
+  16 rows 114 ms, 8 rows 114-115, 32 rows 118, 64 rows 117: a wider stripe spares the setup of a small triangle to
+  one thread (fewer triangles counted, fewer pixels walked) but the two threads' loads drift apart and the frame is
+  no shorter. So the duplicated setup is not the lever either; the rows and spans are (61 ms), and after them the
+  interpreter (24 ms).
