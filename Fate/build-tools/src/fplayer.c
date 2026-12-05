@@ -224,7 +224,7 @@ void update_player_motion(short p)
         }
         if (gMisterNoClip) {   // the OSD's No Clipping cheat (2026-12-04): straight through walls and sprites
             pl->x += xvect >> 14; pl->y += yvect >> 14;
-            updatesector(pl->x, pl->y, &pl->sect);
+            { short ns = pl->sect; updatesector(pl->x, pl->y, &ns); if (ns >= 0) pl->sect = ns; }   // never a sector of -1 (the void)
             hit = 0;
         } else
         hit = clipmove(&pl->x, &pl->y, &pl->z, &pl->sect, xvect, yvect, 128, 3000, 5000, 0);

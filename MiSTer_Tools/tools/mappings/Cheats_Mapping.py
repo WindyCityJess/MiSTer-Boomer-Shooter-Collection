@@ -209,6 +209,9 @@ C = [
  ('A.W.O.L.', 'Typed codes are disabled by the game (quote 254 "Cheat codes are disabled")', 'The CON handles EVENT_ACTIVATECHEAT (CHEAT_STUFF, ITEMS, HYPER = infinite sprint, WEAPONS, INVENTORY, KEYS, COMEGETSOME), so the OSD page\'s Give Everything / Weapons / Keys reach it through the engine; God Mode, No Clipping, Full Map, Next Level are engine-side. Unverified in play.', 'awol.grp data/awol_player.con, awol_ui.con'),
  ('Fate', 'F8 in the demo (god mode)', 'The demo has no typed codes; the OSD page gives god, no clipping, everything, the next map.', 'Fate/build-tools/src/fboard.c'),
  ('Rock\'n Shaolin', 'none in the game', 'No typed codes found in the recovered game; the OSD page gives god, no clipping, everything, the next map.', 'RocknRollShaolin/build-tools/src'),
+ ('The Terminator: Future Shock; SkyNET (DOS; a MiSTer port is planned, Terminator/)', 'Type while playing; GARBLE first (turns the codes on and off), then',
+  'WILLNOTSTOP invincibility; ARNOLD all weapons; SLUGS full ammo; SURGERY full health; SUPERUZI the super uzi; ILLBEBACK skip to the next scene; NITROUS speeds the game up; ICANTSEE shows the viewscreen. '
+  'For the port OSD page: God Mode = WILLNOTSTOP, Give All = ARNOLD + SLUGS + SURGERY + SUPERUZI, Next Level = ILLBEBACK; NITROUS and ICANTSEE as extra lines.', 'Jess, 2026-12-04 (pasted list); skynet-godot reads the rules from the DOS exe'),
  ('Skilander', 'none', 'The game has no cheats.', 'jfskilander'),
 ]
 sheet(ws, H3, C, [30, 34, 120, 36])

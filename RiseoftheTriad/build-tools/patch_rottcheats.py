@@ -50,6 +50,22 @@ static void MiSTerCheats (void)
        while the entry is on (Jess, 2026-11-25) */
     if (clip && !(PLAYER[0]->flags & FL_FLEET))
         DoMercuryModePowerup();
+    /* the jfSW core's Rise of the Triad lines (menu-mask bit 2; WindyCityJess, 2026-12-04): the powerups kept up
+       while an entry is on (Dog, Shrooms, Elasto, God Powerup: bits 45..48), the fog as it stands (bit 50, LONDON /
+       NODNOL), Full Map revealed when its line goes on (bit 51, CARTIER) */
+    {
+        static int maskSet = 0, lastfog = -1, lastmap = -1;
+        uint64_t st = MH_OSDStatus();
+        int dog = (int)((st >> 45) & 1), shrooms = (int)((st >> 46) & 1), elasto = (int)((st >> 47) & 1);
+        int godp = (int)((st >> 48) & 1), fog = (int)((st >> 50) & 1), map = (int)((st >> 51) & 1);
+        if (!maskSet) { MH_SetMenuMask(1 << 2); maskSet = 1; }
+        if (dog && !(PLAYER[0]->flags & FL_DOGMODE)) DoDogModePowerup();
+        if (shrooms && !(PLAYER[0]->flags & FL_SHROOMS)) DoShroomsModePowerup();
+        if (elasto && !(PLAYER[0]->flags & FL_ELASTO)) DoElastoModePowerup();
+        if (godp && !(PLAYER[0]->flags & FL_GODMODE)) DoGodModePowerup();
+        if (fog != lastfog) { if (lastfog >= 0 || fog) SetFog(fog != 0); lastfog = fog; }
+        if (map != lastmap) { if (map) DoMapCheat(); lastmap = map; }
+    }
     if (triggers & 1)
     {
         OutfitPlayer();
