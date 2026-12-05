@@ -160,3 +160,6 @@ Not done:
   interpreter (24 ms).
 - 03:25: the small-triangle path's rows as a branch-free pass mask with only the set bits visited (the interpolants
   advanced by the gap): level-1 start 114 -> 111 ms (9.0 fps), the picture the same. Installed 223f47e3.
+- 04:00: the big spans' blocks visited by set pairs only (as the small path's rows): no change at the level-1 start
+  (111-112 ms); kept, the picture the same. Installed acceeaf3. The cheap levers are exhausted; what remains is in
+  the list above.
