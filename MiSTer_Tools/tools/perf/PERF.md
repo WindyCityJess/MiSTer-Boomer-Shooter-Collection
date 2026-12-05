@@ -126,3 +126,12 @@ mask up front): benchmark 278 -> 125 ms; title screen 43 -> 31 ms a frame; the i
 unchanged; the time is the walk of hidden and outside pixels (~100 ns each) with the depth buffer's DRAM reads behind
 it, plus the per-row and per-block setup. The block's depth test is NEON now and hidden blocks are skipped whole (big
 triangles 13 percent faster). Next: a coarse per-block depth to skip without reading, and cheaper rows.
+**Sweep of 2026-12-04 23:20** (perftest, each set's first level for 40 s, frames of 300 arriving late):
+Duke Nukem 3D 0, Liquidator 0, Extreme Paintbrawl 0, Age of Evil 0 (all 60 fps); NAM 103-123 (sampled next).
+Unreal Tournament must never be in such a sweep: its leak took the SS1 down for four minutes until the OOM killer
+ended it.
+**NAM, sampled** (23:45, its first level, 121-132 late of 300): the classic renderer again, spread wide:
+`classicDrawSprite` ~210 of 1800 samples, `vlineasm4`/`mvlineasm4` 190, `hlineasm4` 43, `renderDrawRoomsQ16` 58,
+`sortsprites` 25, `classicDrawBunches` 23, and `tabledivide64` 70 (the software 64-bit divide: the Cortex-A9 has
+no divider; used in the sprite setup). The jungle's many sprites. Skilander and Fate title screens: 300 of 300
+on time.
