@@ -155,3 +155,10 @@ float work, and the setup done by both threads.
 **Turok, 02:00**: + the small-triangle path 133 ms, + the RGBA16 texture import in NEON (the hottest spot sampled in
 play) 119-124 ms a frame at the level-1 start: 5.7 fps at dusk, 8.3 now. Interpreter 31-35 ms, rasterizer ~84 ms,
 the game's own 4 ms. Installed (57b1cb0b) in both sets.
+**Danik's own ports, their titles and attract demos** (2026-12-05 01:25; the launch daemon restarted for the sweep
+with MISTER_HYBRID_PACE=1 in its environment, since their launchers read no env file, and restarted plain after;
+60 s each, frames of 300 arriving late): Doom (Crispy) 0, Quake II 0-1, Quake Scourge of Armagon (Chocolate) 0,
+Blood (NBlood) 0, Descent (DXX) 0, Moto Racer 0, Dark Forces (TFE) 0; Carmageddon (Dethrace) 77-78 and Half-Life
+(Xash3D) 92-93 at their title scenes (Carmageddon's "0.0 ms into a field" looks like a frame cap of its own rather
+than a stall). Play data for them still needs a diagnostic report from the OSD. To log pacing in them for good, the
+daemon's environment would need the switch (a line in linux/user-startup.sh: not done, a system file; Jess's call).
