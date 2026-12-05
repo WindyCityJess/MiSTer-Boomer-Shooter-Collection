@@ -158,3 +158,5 @@ Not done:
   one thread (fewer triangles counted, fewer pixels walked) but the two threads' loads drift apart and the frame is
   no shorter. So the duplicated setup is not the lever either; the rows and spans are (61 ms), and after them the
   interpreter (24 ms).
+- 03:25: the small-triangle path's rows as a branch-free pass mask with only the set bits visited (the interpolants
+  advanced by the gap): level-1 start 114 -> 111 ms (9.0 fps), the picture the same. Installed 223f47e3.
