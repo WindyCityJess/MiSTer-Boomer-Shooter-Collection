@@ -133,3 +133,12 @@ Not done:
   block of a triangle whose nearest depth is behind it is skipped without reading its depths; exact again after a
   block written whole). Blocks on the grid of 16 now. Benchmark: big triangles 5 percent, small ones unchanged,
   the picture the same. The gain in play depends on the draw order; the title screen will tell little.
+- 2026-12-05 00:30-02:00, IN PLAY at last: `TUROK_WARP=0` in the set's env (jfSW_TUROK: the menu entry's set) boots
+  level 1 directly, so the frame can be measured standing at its start (the scratchpad's turok_inplay.sh). Level 1
+  start, gfx ms a frame: the old span 176; span 2 157; + the small-triangle path (`span2_small_t`, bounding box within
+  32, affine, one setup per triangle, `TUROK_SOFT_SMALL`) 133; + the RGBA16 texture import in NEON (patch_turok_mister.py,
+  gfx_pc.cpp: 224 imports a frame were the game's hottest spot) 119-124. That is 5.7 -> 8.3 fps. The stats line now
+  splits the frame (the game's own 4 ms, the interpreter 31-35, the rasterizer ~84); `TUROK_PCPROFILE=1` samples the
+  program counter ("[pc]" lines, addr2line against turok.sym). Next: the rasterizer's per-triangle work done by both
+  threads (draw_cmd/project/planes ~7 percent of samples), the interpreter's per-triangle gfx_sp_tri1, the two-texture
+  lerp shader that dominates level 1, the present's RGB565 conversion in NEON.

@@ -129,6 +129,7 @@ bool blur_enabled = false;
 bool fast_disabled = false;   /* TUROK_SOFT_FAST=0: the generic path for every triangle (to compare) */
 bool neon_enabled = true;     /* TUROK_SOFT_NEON=0: the scalar fast path on ARM too (to compare) */
 int span_version = 2;         /* TUROK_SOFT_SPAN=1: the first NEON span (patch_span2.py, 2026-12-04) */
+int small_max = 32;           /* TUROK_SOFT_SMALL: the largest bounding box (pixels) taking the small-triangle path, 0 = never */
 int span_skip = 0;            /* TUROK_SOFT_SKIP, the benchmark's bisection of the plain pair loop: 1 no texel, 2 no fog, 3 no shade, 4 no store, 5 the walk alone */
 thread_local unsigned stat_tris = 0, stat_pixels = 0, stat_span = 0, stat_fast_tris = 0;
 /* per path (0 direct/NEON, 1 fast with shade(), 2 generic): pixels shaded and microseconds, this thread, this frame */
@@ -1431,6 +1432,98 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
     stat_pixels += npx;
 }
 
+
+/* ---- small triangles (2026-12-05): one setup, affine, rows stepped in integers, no span call per row ---- */
+struct SmallTri {
+    int32_t e[3], dex[3], dey[3];     /* the edges 9.23 at the box's top-left pixel centre, their steps */
+    int32_t d, ddx, ddy;              /* the depth 2.30 */
+    int u, v, dux, duy, dvx, dvy;     /* texture 0, 16.16 texels */
+    int u1, v1, du1x, du1y, dv1x, dv1y;
+    int32x4_t q0, q0x, q0y, q1, q1x, q1y, qf, qfx, qfy;   /* the inputs and the fog, x 255 x 65536 */
+};
+typedef void (*SmallFn)(const ShaderProgram &, const FastArgs &, const SmallTri &, int, int, int, int);
+
+template <int CK, int AK, bool FOG, int FILT, int FILT1, bool MASK>
+__attribute__((noinline)) static void span2_small_t(const ShaderProgram &p, const FastArgs &fa, const SmallTri &st,
+                                                    int minx, int maxx, int miny, int maxy) {
+    (void)p;
+    constexpr bool TEX0 = (CK != CK_SHADE && CK != CK_SHADE_IN2) || AK == AK_TEX || AK == AK_TEX_SHADE;
+    constexpr bool TEX1 = CK == CK_MIX_IN_TEX1 || CK == CK_TEX_LERP_TEX1_X_IN2 || AK == AK_TEX1_SHADE;
+    constexpr bool IN1 = CK != CK_TEX || AK == AK_SHADE || AK == AK_TEX_SHADE || AK == AK_TEX1_SHADE;
+    constexpr bool IN2 = CK == CK_SHADE_IN2 || CK == CK_MIX_TEX || CK == CK_MIX_IN_TEX1 || CK == CK_TEX_LERP_TEX1_X_IN2;
+    const TexLocal T0 = texlocal(TEX0 ? fa.tex : nullptr), T1 = texlocal(TEX1 ? fa.tex1 : nullptr);
+    const int zadj = fa.fv->zadj;
+    const uint8x8_t v255 = vdup_n_u8(255);
+    const uint8x8_t lane3 = vreinterpret_u8_u32(vdup_n_u32(0xFF000000u));
+    const int w = maxx - minx;
+    unsigned npx = 0;
+    for (int py = miny; py < maxy; py++) {
+        if (!row_mine(py)) continue;
+        const int k = py - miny;
+        int e0 = st.e[0] + k * st.dey[0], e1 = st.e[1] + k * st.dey[1], e2 = st.e[2] + k * st.dey[2];
+        int32_t d = st.d + k * st.ddy;
+        int u = st.u + k * st.duy, v = st.v + k * st.dvy, u1 = st.u1 + k * st.du1y, v1 = st.v1 + k * st.dv1y;
+        int32x4_t q0 = vmlaq_n_s32(st.q0, st.q0y, k), q1 = vmlaq_n_s32(st.q1, st.q1y, k), qf = vmlaq_n_s32(st.qf, st.qfy, k);
+        uint32_t *cr = &color_buf[(size_t)py * fb_w + minx];
+        int32_t *zr = &depth_buf[(size_t)py * fb_w + minx];
+        for (int i = 0; i < w; i++, e0 += st.dex[0], e1 += st.dex[1], e2 += st.dex[2], d += st.ddx, cr++, zr++,
+                 u += st.dux, v += st.dvx, u1 += st.du1x, v1 += st.dv1x, q0 = vaddq_s32(q0, st.q0x), q1 = vaddq_s32(q1, st.q1x), qf = vaddq_s32(qf, st.qfx)) {
+            if ((e0 | e1 | e2) < 0) continue;
+            if (!(d - zadj < *zr)) continue;
+            uint8x8_t t8 = v255, t8b = v255, s1 = v255, c;
+            if (TEX0) t8 = sample2<FILT, MASK>(T0, u, v);
+            if (TEX1) t8b = sample2<FILT1, MASK>(T1, u1, v1);
+            if (IN1) s1 = neon_to_u8(q0);
+            switch (CK) {
+                case CK_TEX:       c = t8; break;
+                case CK_SHADE:     c = s1; break;
+                case CK_TEX_SHADE: c = neon_mul255(t8, s1); break;
+                case CK_SHADE_IN2: c = neon_mul255(s1, neon_to_u8(q1)); break;
+                case CK_MIX_TEX:   c = neon_lerp255(neon_to_u8(q1), s1, neon_lanes16(t8)); break;
+                case CK_MIX_IN_TEX1: c = neon_lerp255(neon_to_u8(q1), s1, neon_lanes16(t8b)); break;
+                default:           c = neon_mul255(neon_lerp255(t8, t8b, neon_lanes16(s1)), neon_to_u8(q1)); break;
+            }
+            if (FOG) {
+                const uint8x8_t fg = neon_to_u8(qf);
+                c = neon_lerp255(c, fg, neon_lanes16(vdup_lane_u8(fg, 3)));
+            }
+            c = vorr_u8(c, lane3);
+            vst1_lane_u32(cr, vreinterpret_u32_u8(c), 0);
+            *zr = d;
+            npx++;
+        }
+    }
+    stat_pixels += npx;
+    stat_span += (unsigned)(w * (maxy - miny));
+}
+template <int CK, int AK, bool FOG, int FILT, int FILT1> static SmallFn ps_small_m(bool mask) { return mask ? span2_small_t<CK, AK, FOG, FILT, FILT1, true> : span2_small_t<CK, AK, FOG, FILT, FILT1, false>; }
+template <int CK, int AK, bool FOG, int FILT> static SmallFn ps_small_f1(int filt1, bool mask) {
+    constexpr bool TEX1 = CK == CK_MIX_IN_TEX1 || CK == CK_TEX_LERP_TEX1_X_IN2 || AK == AK_TEX1_SHADE;
+    if (!TEX1 || filt1 == FILT) return ps_small_m<CK, AK, FOG, FILT, FILT>(mask);
+    if (filt1 == FILTER_NONE) return ps_small_m<CK, AK, FOG, FILT, FILTER_NONE>(mask);
+    return nullptr;
+}
+template <int CK, int AK, bool FOG> static SmallFn ps_small_f(int filt, int filt1, bool mask) {
+    switch (filt) {
+        case FILTER_NONE:        return ps_small_f1<CK, AK, FOG, FILTER_NONE>(filt1, mask);
+        case FILTER_LINEAR:      return ps_small_f1<CK, AK, FOG, FILTER_LINEAR>(filt1, mask);
+        case FILTER_THREE_POINT: return ps_small_f1<CK, AK, FOG, FILTER_THREE_POINT>(filt1, mask);
+        default:                 return nullptr;
+    }
+}
+template <int CK, int AK> static SmallFn ps_small_fog(bool fog, int filt, int filt1, bool mask) { return fog ? ps_small_f<CK, AK, true>(filt, filt1, mask) : ps_small_f<CK, AK, false>(filt, filt1, mask); }
+static SmallFn pick_small(int ck, int ak, bool fog, int filt, int filt1, bool mask) {
+#define S3(CK_, AK_) if (ck == CK_ && ak == AK_) return ps_small_fog<CK_, AK_>(fog, filt, filt1, mask)
+    S3(CK_TEX, AK_ONE); S3(CK_TEX, AK_TEX); S3(CK_TEX, AK_TEX_SHADE);
+    S3(CK_SHADE, AK_ONE); S3(CK_SHADE, AK_SHADE);
+    S3(CK_TEX_SHADE, AK_ONE); S3(CK_TEX_SHADE, AK_TEX_SHADE); S3(CK_TEX_SHADE, AK_TEX1_SHADE);
+    S3(CK_SHADE_IN2, AK_ONE); S3(CK_SHADE_IN2, AK_SHADE);
+    S3(CK_MIX_TEX, AK_TEX_SHADE);
+    S3(CK_MIX_IN_TEX1, AK_TEX_SHADE);
+    S3(CK_TEX_LERP_TEX1_X_IN2, AK_ONE);
+#undef S3
+    return nullptr;
+}
 template <int CK, int AK, bool FOG, int FILT, int FILT1, bool MASK> static SpanFn ps2_p(int pl) {
     return pl == 1 ? span2_t<CK, AK, FOG, FILT, FILT1, MASK, 1> : (pl == 2 ? span2_t<CK, AK, FOG, FILT, FILT1, MASK, 2> : span2_t<CK, AK, FOG, FILT, FILT1, MASK, 0>);
 }
@@ -1629,6 +1722,8 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     }
     SpanFn span_fn = nullptr;
     FastVec fvec;
+    int sel_ck = CK_GENERIC, sel_ak = AK_GENERIC, sel_filt = 0, sel_filt1 = 0, sel_pl = 0;
+    bool sel_mask = false;
     if (fast && neon_enabled) {
         const int ck = fast2 ? ck2 : plan.ck, ak = fast2 ? ak2 : plan.ak;
         if (ck != CK_GENERIC) {
@@ -1643,7 +1738,7 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
                     const bool plain = fvec.dtest && fvec.dupdate && !fa.blend && !(p.cc.opt_alpha && p.cc.opt_invisible)
                                        && fa.umax < 0 && fa.vmax < 0 && fa.u1max < 0 && fa.v1max < 0;
                     span_fn = pick_span2(ck, ak, fa.has_fog, filt, filt1, mask, plain ? (atest ? 2 : 1) : 0);
-                    if (span_fn) fa.fv = &fvec;
+                    if (span_fn) { fa.fv = &fvec; sel_ck = ck; sel_ak = ak; sel_filt = filt; sel_filt1 = filt1; sel_mask = mask; sel_pl = plain ? (atest ? 2 : 1) : 0; }
                     else {   /* once per shader: why not (the log's "-> generic" is classify_fast's word, not this path's) */
                         static int noted = 0;
                         if (noted++ < 8) fprintf(stderr, "[soft] span 2 not taken for shader %016llx:%08x: kinds %d/%d fog %d filters %d/%d mask %d\n",
@@ -1665,6 +1760,46 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     /* the span of each row: where all three edge functions are >= 0, from the edges themselves
      * (a triangle partly off screen has a bounding box as big as the screen: walking that box
      * was the title screen's whole frame time) */
+#ifdef SOFT_NEON
+    if (direct && sel_pl == 1 && maxx - minx <= small_max && maxy - miny <= small_max) {
+        const SmallFn sf = pick_small(sel_ck, sel_ak, fa.has_fog, sel_filt, sel_filt1, sel_mask);
+        if (sf) {
+            /* the triangle once: the edges and the depth as planes, the attributes affinely (their true values at the
+             * vertices, linear in the screen) as fixed-point values at the box's top-left pixel centre with x and y steps */
+            SmallTri st;
+            const float xc0 = (float)minx + 0.5f, yc0 = (float)miny + 0.5f, ES = 8388608.f;
+            for (int k = 0; k < 3; k++) {
+                st.e[k] = (int32_t)(clampf(A[k] * xc0 + B[k] * yc0 + C[k], -255.f, 255.f) * ES);
+                st.dex[k] = (int32_t)(clampf(A[k], -255.f, 255.f) * ES); st.dey[k] = (int32_t)(clampf(B[k], -255.f, 255.f) * ES);
+            }
+            st.d = depth_fixed(clampf(pd.A * xc0 + pd.B * yc0 + pd.C + zoff, -1.9f, 1.9f));
+            st.ddx = depth_fixed(clampf(pd.A, -1.9f, 1.9f)); st.ddy = depth_fixed(clampf(pd.B, -1.9f, 1.9f));
+            const float w0 = 1.f / v0.iw, w1 = 1.f / v1.iw, w2 = 1.f / v2.iw;
+            auto affine = [&](int off, float scale, int &val, int &dx, int &dy) {
+                const Plane pl2 = make_plane(v0.a[off] * w0, v1.a[off] * w1, v2.a[off] * w2, A, B, C);
+                val = ifloor((pl2.A * xc0 + pl2.B * yc0 + pl2.C) * scale); dx = (int)(pl2.A * scale); dy = (int)(pl2.B * scale);
+            };
+            st.u = st.v = st.u1 = st.v1 = 0; st.dux = st.duy = st.dvx = st.dvy = st.du1x = st.du1y = st.dv1x = st.dv1y = 0;
+            if (fa.has_tex) { affine(p.off_tc[0], fa.su, st.u, st.dux, st.duy); affine(p.off_tc[0] + 1, fa.sv, st.v, st.dvx, st.dvy); }
+            if (fa.has_tex1) { affine(p.off_tc[1], fa.su1, st.u1, st.du1x, st.du1y); affine(p.off_tc[1] + 1, fa.sv1, st.v1, st.dv1x, st.dv1y); }
+            const float CS = 255.f * 65536.f;
+            auto affine4 = [&](int off, bool has, bool with_alpha, int32x4_t &val, int32x4_t &dx, int32x4_t &dy) {
+                float vv[4] = { 0, 0, 0, with_alpha ? 0.f : CS }, dxx[4] = { 0, 0, 0, 0 }, dyy[4] = { 0, 0, 0, 0 };
+                if (has)
+                    for (int c = 0; c < (with_alpha ? 4 : 3); c++) {
+                        const Plane pl2 = make_plane(v0.a[off + c] * w0, v1.a[off + c] * w1, v2.a[off + c] * w2, A, B, C);
+                        vv[c] = (pl2.A * xc0 + pl2.B * yc0 + pl2.C) * CS + 0.5f; dxx[c] = pl2.A * CS; dyy[c] = pl2.B * CS;
+                    }
+                val = vcvtq_s32_f32(vld1q_f32(vv)); dx = vcvtq_s32_f32(vld1q_f32(dxx)); dy = vcvtq_s32_f32(vld1q_f32(dyy));
+            };
+            affine4(p.off_in[0], fa.ninputs > 0, fa.in_alpha, st.q0, st.q0x, st.q0y);
+            affine4(p.off_in[1], fa.ninputs > 1, fa.in_alpha, st.q1, st.q1x, st.q1y);
+            affine4(p.off_fog, fa.has_fog, true, st.qf, st.qfx, st.qfy);
+            sf(p, fa, st, minx, maxx, miny, maxy);
+            return;
+        }
+    }
+#endif
     float invA[3];
     for (int k = 0; k < 3; k++) invA[k] = std::fabs(A[k]) > 1e-12f ? 1.f / A[k] : 0.f;
     float e[3], d, iw, av[MAX_ATTR];
@@ -1918,8 +2053,10 @@ static void worker_start_once(void) {
     if (!worker_up) fprintf(stderr, "[soft] no worker thread: one thread\n");
 }
 
+static uint64_t raster_us_frame = 0, raster_us_last = 0;   /* the rasterization's wall time (both threads), per frame */
 static void execute_frame(void) {
     if (frame_ncmds == 0) return;
+    const uint64_t t_raster0 = now_us();
     DrawState saved;
     snapshot_state(saved);
     BandStats mine = {};
@@ -1942,6 +2079,7 @@ static void execute_frame(void) {
     load_state(saved);
     for (int t = 0; t < 2; t++) tex_cur[t] = nullptr;
     frame_ncmds = 0;
+    raster_us_frame += now_us() - t_raster0;
 }
 
 static DrawCmd &new_cmd(void) {
@@ -2135,6 +2273,7 @@ void soft_init(void) {
     { const char *e = getenv("TUROK_SOFT_SPAN"); if (e && *e) span_version = atoi(e); }
     { const char *e = getenv("TUROK_SOFT_PATHS"); path_timing = e && atoi(e) != 0; }
     { const char *e = getenv("TUROK_SOFT_SKIP"); if (e && *e) span_skip = atoi(e); }
+    { const char *e = getenv("TUROK_SOFT_SMALL"); if (e && *e) small_max = atoi(e); }
     worker_start_once();
     resize_frame(fb_w, fb_h);
     fprintf(stderr, "[soft] software rasterizer %dx%d (integer pixel path%s, %d thread%s)\n", fb_w, fb_h,
@@ -2152,6 +2291,7 @@ void soft_start_frame(void) {
     execute_frame();   /* in case a frame was recorded and never ended */
     frame_count++;
     last_tris = stat_tris; last_pixels = stat_pixels; last_uploads = stat_uploads; last_span = stat_span; last_fast_tris = stat_fast_tris;
+    raster_us_last = raster_us_frame; raster_us_frame = 0;
     stat_tris = stat_pixels = stat_uploads = stat_span = stat_fast_tris = 0;
     for (int k = 0; k < 3; k++) { last_px[k] = stat_px[k]; last_us[k] = stat_us[k]; stat_px[k] = stat_us[k] = 0; }
 }
@@ -2284,3 +2424,4 @@ extern "C" void gfx_soft_stats(unsigned *tris, unsigned *pixels, unsigned *tex_u
 extern "C" unsigned gfx_soft_stat_span(void) { return last_span; }
 extern "C" void gfx_soft_stat_paths(unsigned px[3], unsigned us[3]) { for (int k = 0; k < 3; k++) { px[k] = last_px[k]; us[k] = last_us[k]; } }
 extern "C" unsigned gfx_soft_stat_fast(void) { return last_fast_tris; }
+extern "C" unsigned gfx_soft_stat_raster_us(void) { return (unsigned)raster_us_last; }   /* the last frame's rasterization, wall microseconds */
