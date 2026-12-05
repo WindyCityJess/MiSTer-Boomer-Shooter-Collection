@@ -135,3 +135,7 @@ ended it.
 `sortsprites` 25, `classicDrawBunches` 23, and `tabledivide64` 70 (the software 64-bit divide: the Cortex-A9 has
 no divider; used in the sprite setup). The jungle's many sprites. Skilander and Fate title screens: 300 of 300
 on time.
+Witchaven II's title screen: 300 of 300 on time (its lines are in /tmp/whaven2.log until the launcher's savelog copies
+them). Wolfenstein 3D (ECWolf) prints no pacing line at its title in 50 s; its play logs (Dune II had one) do.
+Not measured: NBlood, Chocolate Quake, Crispy Doom, DXX, Dethrace, OpenMotoRacer, TFE, Xash3D, YQuake2 (Danik's
+ports, no pacing switch in their envs) - a play session's log of each is the next data.
