@@ -1086,11 +1086,10 @@ inline __attribute__((always_inline)) float neon_recip(float x) {
 /* PL: 0 the general pixel loop (its flags at run time); 1 plain: depth test and update, no blend, no alpha test, no
  * clamp; 2 as 1 with the alpha test (sprites). The two plain loops carry no flag at all: the general loop's seven
  * booleans were reloaded from the stack and branched on at every pixel (the disassembly of 2026-12-04). */
-template <int CK, int AK, bool FOG, int FILT, int PL>
+template <int CK, int AK, bool FOG, int FILT, int FILT1, bool MASK, int PL>
 __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const CombPlan &pl, const FastArgs &fa,
                                               int py, int x0, int x1, uint32_t *crow, int32_t *zrow) {
     (void)pl;
-    constexpr bool MASK = true;
     constexpr bool TEX0 = (CK != CK_SHADE && CK != CK_SHADE_IN2) || AK == AK_TEX || AK == AK_TEX_SHADE;
     constexpr bool TEX1 = CK == CK_MIX_IN_TEX1 || CK == CK_TEX_LERP_TEX1_X_IN2 || AK == AK_TEX1_SHADE;
     constexpr bool IN1 = CK != CK_TEX || AK == AK_SHADE || AK == AK_TEX_SHADE || AK == AK_TEX1_SHADE;
@@ -1180,7 +1179,7 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
                 if (!(d - zadj < *zr)) continue;
                 uint8x8_t t8 = v255, t8b = v255, s1 = v255, c;
                 if (TEX0) t8 = sample2<FILT, MASK>(*t0, u, v);
-                if (TEX1) t8b = sample2<FILT, MASK>(*t1, u1, v1);
+                if (TEX1) t8b = sample2<FILT1, MASK>(*t1, u1, v1);
                 if (IN1) s1 = neon_to_u8(q0);
                 if (PL == 2) {   /* the alpha test first: a discarded pixel costs no colour */
                     uint8x8_t a8;
@@ -1222,7 +1221,7 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
             if (dtest && !(d - zadj < *zr)) continue;
             uint8x8_t t8 = v255, t8b = v255, s1 = v255, c, a8;
             if (TEX0) t8 = sample2<FILT, MASK>(*t0, clampi(u, umin, umax), clampi(v, vmin, vmax));
-            if (TEX1) t8b = sample2<FILT, MASK>(*t1, clampi(u1, u1min, u1max), clampi(v1, v1min, v1max));
+            if (TEX1) t8b = sample2<FILT1, MASK>(*t1, clampi(u1, u1min, u1max), clampi(v1, v1min, v1max));
             if (IN1) s1 = neon_to_u8(q0);
             switch (CK) {
                 case CK_TEX:       c = t8; break;
@@ -1266,19 +1265,30 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
     stat_pixels += npx;
 }
 
-template <int CK, int AK, bool FOG, int FILT> static SpanFn ps2_m(int pl) { return pl == 1 ? span2_t<CK, AK, FOG, FILT, 1> : (pl == 2 ? span2_t<CK, AK, FOG, FILT, 2> : span2_t<CK, AK, FOG, FILT, 0>); }
-/* the filters: nearest and the N64's three-point (bilinear, an option, takes the first NEON span) */
-template <int CK, int AK, bool FOG> static SpanFn ps2_f(int filt, int pl) {
+template <int CK, int AK, bool FOG, int FILT, int FILT1, bool MASK> static SpanFn ps2_p(int pl) {
+    return pl == 1 ? span2_t<CK, AK, FOG, FILT, FILT1, MASK, 1> : (pl == 2 ? span2_t<CK, AK, FOG, FILT, FILT1, MASK, 2> : span2_t<CK, AK, FOG, FILT, FILT1, MASK, 0>);
+}
+template <int CK, int AK, bool FOG, int FILT, int FILT1> static SpanFn ps2_m(bool mask, int pl) { return mask ? ps2_p<CK, AK, FOG, FILT, FILT1, true>(pl) : ps2_p<CK, AK, FOG, FILT, FILT1, false>(pl); }
+/* the second texture's filter: the first's, or nearest for an unfiltered texture (the one-texture kinds: one instance) */
+template <int CK, int AK, bool FOG, int FILT> static SpanFn ps2_f1(int filt1, bool mask, int pl) {
+    constexpr bool TEX1 = CK == CK_MIX_IN_TEX1 || CK == CK_TEX_LERP_TEX1_X_IN2 || AK == AK_TEX1_SHADE;
+    if (!TEX1 || filt1 == FILT) return ps2_m<CK, AK, FOG, FILT, FILT>(mask, pl);
+    if (filt1 == FILTER_NONE) return ps2_m<CK, AK, FOG, FILT, FILTER_NONE>(mask, pl);
+    return nullptr;
+}
+/* the filters: nearest, bilinear (the port's default here) and the N64's three-point */
+template <int CK, int AK, bool FOG> static SpanFn ps2_f(int filt, int filt1, bool mask, int pl) {
     switch (filt) {
-        case FILTER_NONE:        return ps2_m<CK, AK, FOG, FILTER_NONE>(pl);
-        case FILTER_THREE_POINT: return ps2_m<CK, AK, FOG, FILTER_THREE_POINT>(pl);
+        case FILTER_NONE:        return ps2_f1<CK, AK, FOG, FILTER_NONE>(filt1, mask, pl);
+        case FILTER_LINEAR:      return ps2_f1<CK, AK, FOG, FILTER_LINEAR>(filt1, mask, pl);
+        case FILTER_THREE_POINT: return ps2_f1<CK, AK, FOG, FILTER_THREE_POINT>(filt1, mask, pl);
         default:                 return nullptr;
     }
 }
-template <int CK, int AK> static SpanFn ps2_fog(bool fog, int filt, int pl) { return fog ? ps2_f<CK, AK, true>(filt, pl) : ps2_f<CK, AK, false>(filt, pl); }
+template <int CK, int AK> static SpanFn ps2_fog(bool fog, int filt, int filt1, bool mask, int pl) { return fog ? ps2_f<CK, AK, true>(filt, filt1, mask, pl) : ps2_f<CK, AK, false>(filt, filt1, mask, pl); }
 /* the span of a combiner kind pair, or null when the pair is not one of the game's */
-static SpanFn pick_span2(int ck, int ak, bool fog, int filt, int pl) {
-#define S2(CK_, AK_) if (ck == CK_ && ak == AK_) return ps2_fog<CK_, AK_>(fog, filt, pl)
+static SpanFn pick_span2(int ck, int ak, bool fog, int filt, int filt1, bool mask, int pl) {
+#define S2(CK_, AK_) if (ck == CK_ && ak == AK_) return ps2_fog<CK_, AK_>(fog, filt, filt1, mask, pl)
     S2(CK_TEX, AK_ONE); S2(CK_TEX, AK_TEX); S2(CK_TEX, AK_TEX_SHADE);
     S2(CK_SHADE, AK_ONE); S2(CK_SHADE, AK_SHADE);
     S2(CK_TEX_SHADE, AK_ONE); S2(CK_TEX_SHADE, AK_TEX_SHADE); S2(CK_TEX_SHADE, AK_TEX1_SHADE);
@@ -1456,17 +1466,21 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
         const int ck = fast2 ? ck2 : plan.ck, ak = fast2 ? ak2 : plan.ak;
         if (ck != CK_GENERIC) {
             if (span_version >= 2) {
-                const bool lin0 = !fa.has_tex || fa.tex->linear, lin1 = !fa.has_tex1 || fa.tex1->linear;
-                if (lin0 == lin1) {
-                    const int filt = (fa.has_tex || fa.has_tex1) ? (lin0 ? (int)filter_mode : (int)FILTER_NONE) : (int)FILTER_NONE;
+                {
+                    const bool lin0 = !fa.has_tex || fa.tex->linear, lin1 = !fa.has_tex1 || fa.tex1->linear;
+                    const int filt = fa.has_tex ? (lin0 ? (int)filter_mode : (int)FILTER_NONE) : (int)FILTER_NONE;
+                    const int filt1 = fa.has_tex1 ? (lin1 ? (int)filter_mode : (int)FILTER_NONE) : filt;
                     const bool mask = (!fa.has_tex || sampler_masked(*fa.tex)) && (!fa.has_tex1 || sampler_masked(*fa.tex1));
-                    if (mask) {
-                        make_fastvec(fa, fvec);
-                        const bool atest = p.cc.opt_alpha && (p.cc.opt_texture_edge || p.cc.opt_alpha_threshold);
-                        const bool plain = fvec.dtest && fvec.dupdate && !fa.blend && !(p.cc.opt_alpha && p.cc.opt_invisible)
-                                           && fa.umax < 0 && fa.vmax < 0 && fa.u1max < 0 && fa.v1max < 0;
-                        span_fn = pick_span2(ck, ak, fa.has_fog, filt, plain ? (atest ? 2 : 1) : 0);
-                        if (span_fn) fa.fv = &fvec;
+                    make_fastvec(fa, fvec);
+                    const bool atest = p.cc.opt_alpha && (p.cc.opt_texture_edge || p.cc.opt_alpha_threshold);
+                    const bool plain = fvec.dtest && fvec.dupdate && !fa.blend && !(p.cc.opt_alpha && p.cc.opt_invisible)
+                                       && fa.umax < 0 && fa.vmax < 0 && fa.u1max < 0 && fa.v1max < 0;
+                    span_fn = pick_span2(ck, ak, fa.has_fog, filt, filt1, mask, plain ? (atest ? 2 : 1) : 0);
+                    if (span_fn) fa.fv = &fvec;
+                    else {   /* once per shader: why not (the log's "-> generic" is classify_fast's word, not this path's) */
+                        static int noted = 0;
+                        if (noted++ < 8) fprintf(stderr, "[soft] span 2 not taken for shader %016llx:%08x: kinds %d/%d fog %d filters %d/%d mask %d\n",
+                                                 (unsigned long long)p.id0, p.id1, ck, ak, (int)fa.has_fog, filt, filt1, (int)mask);
                     }
                 }
             }
