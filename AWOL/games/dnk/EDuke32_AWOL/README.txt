@@ -176,3 +176,11 @@ log. Fire stays on R. The dialogue box (Jock-3's and the others): the portrait s
 edge and the text after it at 1.4 times the size: data/awol_choreo.con from build-tools/patch_dialogue.py
 (the box background is drawn centered and scaled, the pieces were placed by fixed offsets).
 autoexec.cfg sets r_showfps 0 (a saved settings.cfg had the frame timing on).
+
+## The view tiles as ART (2026-12-04)
+
+The 1,053 view tiles of the props and the 167 model stand-ins were PNGs the engine decoded at every start, minutes
+on the SS1 (Jess: "AWOL not loading"). `games/dnk/EDuke32_AWOL/build-tools/views_to_art.py <awol.grp> <set>` (after
+`render_models.py`) packs them into `tiles001.art` (13000..14052) and `tiles002.art` (12001..12169, the game's own tiles
+between them copied in), which the engine loads after the game's `tiles000.art` with no decoding; only the 144 low overrides
+stay PNG lines in `mister/awol_mister.def`.
