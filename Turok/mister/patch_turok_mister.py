@@ -142,3 +142,22 @@ edit('port/fast3d/gfx_pc.cpp', [
     }
 ''', 1),
 ])
+
+# The texture cache keyed by the texture's content signature instead of its address (2026-12-05). Turok's cart cache
+# streams textures through reused addresses, so an address-keyed entry is found stale (the content check) and the
+# texture imported again: 224 imports a frame standing at the level-1 start, with their uploads and cold caches.
+# With the signature as the key the same content is the same entry whatever its address. An entry freed by address
+# (gfx_texture_cache_delete) is no longer found that way and ages out through the LRU instead; the content check
+# stays and still catches a hash collision's wrong content.
+edit('port/fast3d/gfx_pc.cpp', [
+    ('''    const uint32_t content_sig = tex_content_sig(orig_addr, loaded_texture.size_bytes);
+#else
+    const uint32_t content_sig = 0;
+#endif
+    if (gfx_texture_cache_lookup(i, key, content_sig)) {''', '''    const uint32_t content_sig = tex_content_sig(orig_addr, loaded_texture.size_bytes);
+    if (content_sig) key.texture_addr = (const uint8_t *)(uintptr_t)content_sig;   /* keyed by its content (MiSTer, 2026-12-05) */
+#else
+    const uint32_t content_sig = 0;
+#endif
+    if (gfx_texture_cache_lookup(i, key, content_sig)) {''', 1),
+])
