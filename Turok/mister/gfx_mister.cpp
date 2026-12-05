@@ -596,21 +596,17 @@ static void turok_rumble_tick(void) {
 extern "C" uint64_t MH_OSDStatus(void);
 extern "C" int MH_OSDTriggers(void);
 extern "C" int MH_IsOpen(void);
+extern "C" void MH_SetMenuMask(int mask);
 extern "C" unsigned turok_osd_cheats(int *triggers) {
-    static int own_core = -1;
-    if (own_core < 0) {
-        char name[64] = "";
-        FILE *f = fopen("/tmp/CORENAME", "r");
-        if (f) { if (!fgets(name, sizeof name, f)) name[0] = 0; fclose(f); }
-        own_core = strncmp(name, "Turok", 5) == 0;
-    }
+    /* the extras on 35..44 are on both cores now: the jfSW core shows its copies while menu-mask bit 1 is set
+     * (its "h1" lines; WindyCityJess, 2026-12-04), so the game sets that bit once; the Turok core ignores it */
+    static int mask_set = 0;
     *triggers = 0;
     if (!MH_IsOpen()) return 0;
+    if (!mask_set) { MH_SetMenuMask(1 << 1); mask_set = 1; }
     uint64_t s = MH_OSDStatus();
     *triggers = MH_OSDTriggers() & 3;
-    unsigned m = (unsigned)((s >> 33) & 3);
-    if (own_core) m |= (unsigned)((s >> 35) & 0x3ff) << 2;
-    return m;
+    return (unsigned)((s >> 33) & 3) | ((unsigned)((s >> 35) & 0x3ff) << 2);
 }
 
 static void gfx_mister_swap_buffers_begin(void) {

@@ -23,6 +23,9 @@
 !pull-request/**
 # Turok: the whole scaffold of the Turok hybrid core (Turok/README.md), the bundle it came as stays out
 !Turok/**
+# Terminator (SkyNET / Future Shock): the MiSTer port project folder (tools, notes); the game data stays out
+!Terminator/**
+Terminator/data/
 # Unreal Tournament: the SurrealEngine hybrid core (UnrealTournament/README.md); the engine itself is the submodule
 !UnrealTournament/**
 # EDuke32: the core and the engine (EDuke32/README.md), merged in from the two forks
