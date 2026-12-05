@@ -1620,6 +1620,7 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     const Plane piw = make_plane(v0.iw, v1.iw, v2.iw, A, B, C);
     Plane pa[MAX_ATTR];
     for (int i = 0; i < nattr; i++) pa[i] = make_plane(v0.a[i], v1.a[i], v2.a[i], A, B, C);
+    if (span_skip == 10) { asm volatile("" : : "r"(pa) : "memory"); return; }   /* the planes made */
     const bool const_w = v0.iw == v1.iw && v1.iw == v2.iw;   /* 2D: no perspective division per pixel */
     const float const_w_val = const_w ? 1.f / v0.iw : 0.f;
 
@@ -1722,6 +1723,7 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
         fast = true; fast2 = true;
         stat_fast_tris++;
     }
+    if (span_skip == 9) return;   /* the fast-path arguments filled */
     SpanFn span_fn = nullptr;
     FastVec fvec;
     int sel_ck = CK_GENERIC, sel_ak = AK_GENERIC, sel_filt = 0, sel_filt1 = 0, sel_pl = 0;

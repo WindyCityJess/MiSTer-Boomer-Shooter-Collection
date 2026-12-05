@@ -162,3 +162,6 @@ Blood (NBlood) 0, Descent (DXX) 0, Moto Racer 0, Dark Forces (TFE) 0; Carmageddo
 (Xash3D) 92-93 at their title scenes (Carmageddon's "0.0 ms into a field" looks like a frame cap of its own rather
 than a stall). Play data for them still needs a diagnostic report from the OSD. To log pacing in them for good, the
 daemon's environment would need the switch (a line in linux/user-startup.sh: not done, a system file; Jess's call).
+
+**Turok, 02:10**: the texture cache keyed by content (224 re-imports a frame -> 0): level-1 start 114 ms a frame, 8.8 fps
+(5.7 at dusk). Installed 38efddd2.
