@@ -93,3 +93,21 @@ and installed in both Turok sets (`.prev` kept) with a title-screen test; the in
 `patch_worldprofile.py` (the "world 2 s:" part of the `mister con:` line, with `aexec`/`vmmove`) shows G_MoveActors
 ~17 ms a tic: the engine's own per-actor work, not the scripts. EVENT_DISPLAYREST costs 7.5 ms a frame only during the
 level intro (full-screen alpha sprites), 0.8 ms in play.
+
+**clock_gettime is a system call on the SS1** (the clocksource is "timer1", no vDSO): 1.3 us a call measured idle
+(10.6 us when another core run was loading the machine), and a system call in a hot loop costs more than itself: the
+caches and the branch predictor pay afterwards. EDuke32's CON profiler (`MISTER_HYBRID_CONPROFILE=1`, two reads per
+actor and event) plus the world-phase profiler (six reads per actor) took Electric Highways from 143-178 late frames
+of 300 to 212-241: a profiler that reads the clock per actor distorts what it measures here. The set's env had the
+CON profiler on since 2026-11-20 (off now; on only for a measurement). Turok's per-path timers read the clock twice
+per triangle and thread (24,000 reads a frame of 6,000 triangles); off now unless `TUROK_SOFT_PATHS=1`. For the
+engine's hot spots a sampling profiler (a SIGPROF histogram of the program counter) is the honest tool.
+
+**Electric Highways, sampled** (`patch_pcprofile.py`, 2026-12-04 21:50, the level start, no CON profiler): of ~1800
+samples a 2 s, half are the classic renderer's column routines on the render thread: `mvlineasm4` (masked walls)
+275, `tvlineasm2` (translucent columns) 240, `tspritevline`/`tsetupspritevline` (translucent sprites) 235,
+`vlineasm4` 70, `hlineasm4` 30, `renderDrawRoomsQ16` 78; the game's own work (`VM_Execute`, `G_MoveActors`,
+`inside`) is under 100. The level is render-bound in its translucent, masked drawing (windows, neon, 4221 sprites),
+not script-bound as the CON profiler suggested while it ran. The game thread idles waiting for the render thread.
+Levers without a quality loss: a faster engine build (LTO/PGO: `eduke32.lto` A/B), NEON or table-friendlier
+translucent column routines; not fewer sprites or lower resolution.

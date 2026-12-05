@@ -93,3 +93,28 @@ Not done:
 - Next: two pixels per vector (lanes 0-3 and 4-7) to halve the chain cost; a direct path for the
   two-texture shaders; the in-game rendering artifacts (reported 2026-12-01, not yet seen here: a
   diagnostic report taken while they show, OSD "Save Diagnostic Report", would have the screenshot).
+
+## 2026-12-04: span 2 and the benchmark
+
+- `mister/softbench.cpp` + `tools/build_softbench.sh`: the rasterizer timed on the SS1 itself with a frame like the
+  game's (the shaders of the in-game logs by id, two textures, 1204 triangles of 6-40 px, two screen quads), no game:
+  `scp softbench_arm root@192.168.1.111:/tmp/ && ssh ... /tmp/softbench_arm 8` at MENU with the lock. Switches:
+  SOFTBENCH_SIZE (triangle scale), SOFTBENCH_FILTER, SOFTBENCH_TEXSIZE, TUROK_SOFT_THREADS/NEON/SPAN as the game.
+- Found with it: the two-texture shaders of play (mix(in1, in2, tex1) with a = tex0 * in1; (tex0 + (tex1 - tex0) *
+  in1) * in2; tex0 * in1 with a = tex1 * in1) were 40 percent of a frame's pixels on the generic path at 2 us each;
+  the NEON span's block loop compiled to 626 instructions with 72 spills and 16 float compares; the per-path timers
+  cost two clock_gettime (a system call here, 1.3 us) per triangle and thread.
+- Span 2 (`span2_t`, the default; `TUROK_SOFT_SPAN=1` is the old one): the two-texture kinds direct
+  (CK_MIX_IN_TEX1, CK_TEX_LERP_TEX1_X_IN2, AK_TEX1_SHADE; `classify_direct2`), 16-pixel blocks, the reciprocal in
+  NEON, the row setup as one vector, one instance per combiner kind, fog, filter (nearest, bilinear, three-point),
+  sampler (both axes power-of-two WRAP by masks, or general) and pixel loop (plain opaque, plain alpha-tested, or
+  general with the flags), the edge test only near a span's ends, a triangle whose rows are all the other thread's
+  leaves before its setup, the per-path timers only with TUROK_SOFT_PATHS=1. Benchmark frame 278 -> 131 ms, the
+  picture the same to within 4/255. Tried and dropped: the rows' spans and edges stepped in integers (slower, a pixel
+  off at some edges).
+- Per shaded pixel still ~600 ns (the chain of ~27 dependent NEON operations at the Cortex-A9's latencies: the
+  texture size hardly matters, 16x16 651 ns against 256x256 822 ns); the walk of a hidden pixel ~60 ns. Next: two
+  pixels per NEON vector in the combine and fog stages, and the texel filter for two pixels at once.
+- Installed in both sets (games/dnk/Turok and jfSW_TUROK, .prev kept). The title screen: logo 64 ms a frame (465
+  big triangles, 265,000 pixels: the per-pixel chain), title 43 ms. The in-play figure needs Jess (the diagnostic
+  report, or the log's "[soft] frame" lines).

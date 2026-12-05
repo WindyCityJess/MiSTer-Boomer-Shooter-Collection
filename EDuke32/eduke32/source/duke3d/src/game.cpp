@@ -7435,6 +7435,8 @@ MAIN_LOOP_RESTART:
         {
             extern void MiSTer_ConProfileLog(double updateMs, double frameMs);
             MiSTer_ConProfileLog(g_gameUpdateAvgTime, (double)g_lastFrameDuration * 1000.0 / (double)timerGetNanoTickRate());
+            extern void MiSTer_PcProfileTick(void);
+            MiSTer_PcProfileTick();
         }
 #endif
 
