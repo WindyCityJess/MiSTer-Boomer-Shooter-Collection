@@ -26,6 +26,13 @@ def edit(rel, pairs):
     print(rel, 'patched' if n else 'already')
 
 edit('jfbuild/src/sdlayer2.c', [
+    # the host build (no MISTER_HYBRID) compiles the axis lines below too: misterads is 0 there (2026-12-04)
+    ('''#include "sdlayer.h"
+''', '''#include "sdlayer.h"
+#ifndef MISTER_HYBRID
+#define misterads 0   /* the host build has no aim down the barrel (patch_padads.py) */
+#endif
+'''),
     # above the pad's variables: patch_padquicksave.py's own block follows that line and must stay whole
     ('static int misterjoybuttons = 0, misterjoyhat = 0, misterjoystickdpad = 1;\n',
      'int misterads = 0;   // R3 alone: aim down the barrel on / off (patch_padads.py, 2026-12-04; engine.c zooms, the games may read it)\n'
@@ -59,7 +66,11 @@ edit('jfbuild/src/engine.c', [
 	// aiming; the range put back when aiming ends. A range the game sets meanwhile becomes the new base.
 	// (WindyCityJess, written with AI assistance, 2026-12-04)
 	{
+#ifdef MISTER_HYBRID
 		extern int misterads;
+#else
+		enum { misterads = 0 };   /* the host build has no aim down the barrel */
+#endif
 		static int adsBase = 0, adsZoom = 0;
 		if (misterads) {
 			if (viewingrange != adsZoom) {
@@ -73,4 +84,14 @@ edit('jfbuild/src/engine.c', [
 		}
 	}
 ''' % (ADS_PERCENT, ADS_PERCENT)),
+    # a tree patched before 2026-12-04 evening: the plain extern made the host build fail to link
+    ('''		extern int misterads;
+		static int adsBase = 0, adsZoom = 0;
+''', '''#ifdef MISTER_HYBRID
+		extern int misterads;
+#else
+		enum { misterads = 0 };   /* the host build has no aim down the barrel */
+#endif
+		static int adsBase = 0, adsZoom = 0;
+'''),
 ])

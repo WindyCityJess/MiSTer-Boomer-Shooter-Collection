@@ -14,7 +14,7 @@ new = '''\t// R2 (axis 5) fires like the R button, the first action of the jfSW 
 \tif (joyaxis[5] > 8192) b |= 1 << MISTERJOY_ACTION1;
 \tjoyb = b;
 '''.replace('\n', nl)
-if new in s:
+if new in s or 'fires like the R button' in s:   # the line stays once other patches came between it and joyb = b
     print('sdlayer2.c already')
 else:
     assert s.count(old) == 1, ('sdlayer2.c', s.count(old))

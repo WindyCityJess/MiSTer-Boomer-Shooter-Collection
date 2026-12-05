@@ -175,6 +175,8 @@ void apply_projectile_hit(short target, short projectile)
     else if (lotag == 0x3000) damage = -300;
     else if (lotag == 0x4200) damage = -25;
     if (a != -1) {
+        buildprintf("fate: hit actor %d (sprite %d, tile %d) by %s lotag 0x%x: health %d -> %d%c", a, target, sprite[target].picnum,
+            sprite[projectile].owner == 1 ? "the player" : "an actor", lotag, gActorHealth[a], gActorHealth[a] + damage, 10);   // Jess, 2026-12-04: shots seem to do no damage (the newline as %c: no backslash in this edit)
         gActorHealth[a] = (short)(gActorHealth[a] + damage);
         if (gActorHealth[a] <= 0) {
             sprite[target].z = sector[sprite[target].sectnum].floorz;

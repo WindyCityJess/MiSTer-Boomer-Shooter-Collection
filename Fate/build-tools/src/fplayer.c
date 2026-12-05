@@ -90,10 +90,7 @@ void collect_input(void)
 
     // the pad's sticks (the engine's MiSTer layer: 0 strafe, 1 move, 2 turn, 3 look)
     if (inputdevices & 4) {
-        int sx = joyaxis[0] / 256, sy = joyaxis[1] / 256, tx = joyaxis[2] / 256, ly = joyaxis[3] / 256;
-        if (sy < -24 || sy > 24) kbForward = clampi(kbForward - sy / 2, -0x80, 0x7f);
-        if (sx < -24 || sx > 24) kbStrafe = clampi(kbStrafe - sx / 2, -strafeLimit, strafeLimit);
-        if (tx < -24 || tx > 24) kbTurn = clampi(kbTurn + tx / 2, -0x80, 0x7f);
+        int ly = joyaxis[3] / 256;
         if (ly < -40) { gPlayer[gLocalPlayer].horiz += 2; if (gPlayer[gLocalPlayer].horiz > 200) gPlayer[gLocalPlayer].horiz = 200; }
         else if (ly > 40) { gPlayer[gLocalPlayer].horiz -= 2; if (gPlayer[gLocalPlayer].horiz < 0) gPlayer[gLocalPlayer].horiz = 0; }
     }
@@ -112,6 +109,16 @@ void collect_input(void)
     if (kbStrafe > 0) { kbStrafe -= 6; if (kbStrafe < 0) kbStrafe = 0; }
     if (kbForward < 0) { kbForward += 6; if (kbForward > 0) kbForward = 0; }
     if (kbForward > 0) { kbForward -= 6; if (kbForward < 0) kbForward = 0; }
+    // the sticks, in proportion (Jess, 2026-12-04: "the player weaves back and forth": the stick used to ramp the
+    // keyboard's strafe to full within a few ticks whenever the thumb drifted past the dead zone, so a slightly
+    // tilted forward push became full side bursts). Beyond the dead zone the stick sets the value itself, over the
+    // keyboard's ramp; the right stick turns at up to the keys' speed
+    if (inputdevices & 4) {
+        int sx = joyaxis[0] / 256, sy = joyaxis[1] / 256, tx = joyaxis[2] / 256;
+        if (sy < -16 || sy > 16) kbForward = clampi(-(sy - (sy > 0 ? 16 : -16)) * 0x80 / 112, -0x80, 0x7f);
+        if (sx < -16 || sx > 16) kbStrafe = clampi(-(sx - (sx > 0 ? 16 : -16)) * strafeLimit / 112, -strafeLimit, strafeLimit);
+        if (tx < -16 || tx > 16) kbTurn = clampi((tx - (tx > 0 ? 16 : -16)) * 0x80 / 112, -0x80, 0x7f);
+    }
     in->fwd = (signed char)clampi(kbForward, -0x78, 0x77);
     in->strafe = (signed char)clampi(kbStrafe, -0x78, 0x77);
     in->turn = (signed char)clampi(kbTurn, -0x70, 0x6f);
