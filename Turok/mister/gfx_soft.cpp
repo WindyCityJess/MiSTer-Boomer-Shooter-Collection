@@ -1227,7 +1227,7 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
     }
     uint32_t *cr = crow + x0;
     int32_t *zr = zrow + x0;
-    int32_t *const zmrow = &zmax_buf[(size_t)py * zmax_w];
+    int32_t *const zmrow = zmax_buf.data() + (size_t)py * zmax_w;
     int px = x0;
     while (px < x1) {
         /* a block of up to 16 pixels on the grid of 16: the perspective divide at its ends, everything linear between */
@@ -1457,6 +1457,8 @@ __attribute__((noinline)) static void span2_small_t(const ShaderProgram &p, cons
     const uint8x8_t lane3 = vreinterpret_u8_u32(vdup_n_u32(0xFF000000u));
     const int w = maxx - minx;
     unsigned npx = 0;
+    uint32_t *const cbuf = color_buf.data();
+    int32_t *const zbuf = depth_buf.data();
     for (int py = miny; py < maxy; py++) {
         if (!row_mine(py)) continue;
         const int k = py - miny;
@@ -1464,8 +1466,8 @@ __attribute__((noinline)) static void span2_small_t(const ShaderProgram &p, cons
         int32_t d = st.d + k * st.ddy;
         int u = st.u + k * st.duy, v = st.v + k * st.dvy, u1 = st.u1 + k * st.du1y, v1 = st.v1 + k * st.dv1y;
         int32x4_t q0 = vmlaq_n_s32(st.q0, st.q0y, k), q1 = vmlaq_n_s32(st.q1, st.q1y, k), qf = vmlaq_n_s32(st.qf, st.qfy, k);
-        uint32_t *cr = &color_buf[(size_t)py * fb_w + minx];
-        int32_t *zr = &depth_buf[(size_t)py * fb_w + minx];
+        uint32_t *cr = cbuf + (size_t)py * fb_w + minx;
+        int32_t *zr = zbuf + (size_t)py * fb_w + minx;
         for (int i = 0; i < w; i++, e0 += st.dex[0], e1 += st.dex[1], e2 += st.dex[2], d += st.ddx, cr++, zr++,
                  u += st.dux, v += st.dvx, u1 += st.du1x, v1 += st.dv1x, q0 = vaddq_s32(q0, st.q0x), q1 = vaddq_s32(q1, st.q1x), qf = vaddq_s32(qf, st.qfx)) {
             if ((e0 | e1 | e2) < 0) continue;
@@ -1803,6 +1805,8 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     float invA[3];
     for (int k = 0; k < 3; k++) invA[k] = std::fabs(A[k]) > 1e-12f ? 1.f / A[k] : 0.f;
     float e[3], d, iw, av[MAX_ATTR];
+    uint32_t *const cbuf = color_buf.data();
+    int32_t *const zbuf = depth_buf.data();
     for (int py = miny; py < maxy; py++) {
         if (!row_mine(py)) continue;
         const float yc = (float)py + 0.5f;
@@ -1822,10 +1826,10 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
         if (fast) {
 #ifdef SOFT_NEON
             if (direct)
-                span_fn(p, plan, fa, py, x0, x1, &color_buf[(size_t)py * fb_w], &depth_buf[(size_t)py * fb_w]);
+                span_fn(p, plan, fa, py, x0, x1, cbuf + (size_t)py * fb_w, zbuf + (size_t)py * fb_w);
             else
 #endif
-            fast_span(p, plan, fa, f, py, x0, x1, &color_buf[(size_t)py * fb_w], &depth_buf[(size_t)py * fb_w]);
+            fast_span(p, plan, fa, f, py, x0, x1, cbuf + (size_t)py * fb_w, zbuf + (size_t)py * fb_w);
             continue;
         }
         const float xc = (float)x0 + 0.5f;
@@ -1833,8 +1837,8 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
         d = pd.A * xc + pd.B * yc + pd.C + zoff;
         iw = piw.A * xc + piw.B * yc + piw.C;
         for (int i = 0; i < nattr; i++) av[i] = pa[i].A * xc + pa[i].B * yc + pa[i].C;
-        uint32_t *crow = &color_buf[(size_t)py * fb_w];
-        int32_t *zrow = &depth_buf[(size_t)py * fb_w];
+        uint32_t *crow = cbuf + (size_t)py * fb_w;
+        int32_t *zrow = zbuf + (size_t)py * fb_w;
         for (int px = x0; px < x1; px++,
              e[0] += A[0], e[1] += A[1], e[2] += A[2], d += pd.A, iw += piw.A) {
             /* the attributes step with the pixel whatever happens to it */
@@ -2388,10 +2392,22 @@ extern "C" const uint32_t *gfx_soft_color_buffer(int *width, int *height) {
 
 extern "C" void gfx_soft_present_rgb565(uint16_t *dst, int pitch) {
     execute_frame();
+    const uint32_t *const cbuf = color_buf.data();
     for (int y = 0; y < fb_h; y++) {
-        const uint32_t *src = &color_buf[(size_t)y * fb_w];
+        const uint32_t *src = cbuf + (size_t)y * fb_w;
         uint16_t *d = (uint16_t *)((uint8_t *)dst + (size_t)y * pitch);
-        for (int x = 0; x < fb_w; x++) {
+        int x = 0;
+#ifdef SOFT_NEON
+        /* eight pixels a step (2026-12-05): the bytes deinterleaved, r and b to 5 bits, g to 6, packed */
+        for (; x + 8 <= fb_w; x += 8) {
+            const uint8x8x4_t px = vld4_u8((const uint8_t *)(src + x));
+            const uint16x8_t r = vshlq_n_u16(vshrq_n_u16(vmovl_u8(px.val[0]), 3), 11);
+            const uint16x8_t g = vshlq_n_u16(vshrq_n_u16(vmovl_u8(px.val[1]), 2), 5);
+            const uint16x8_t b = vshrq_n_u16(vmovl_u8(px.val[2]), 3);
+            vst1q_u16(d + x, vorrq_u16(vorrq_u16(r, g), b));
+        }
+#endif
+        for (; x < fb_w; x++) {
             const uint32_t p = src[x];
             d[x] = (uint16_t)(((p & 0xF8) << 8) | (((p >> 8) & 0xFC) << 3) | ((p >> 16) & 0xF8) >> 3);
         }
