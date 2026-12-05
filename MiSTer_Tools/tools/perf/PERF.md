@@ -122,3 +122,7 @@ The 52.6 fps of 2026-11-15 is history.
 
 **Turok, the evening's end**: span 2 complete (bilinear, the general sampler, two pixels at a time, the block's pass
 mask up front): benchmark 278 -> 125 ms; title screen 43 -> 31 ms a frame; the in-play number needs Jess's report.
+**Turok, bisected** (TUROK_SOFT_SKIP in softbench, 22:40): removing the whole shading of a pixel leaves the frame time
+unchanged; the time is the walk of hidden and outside pixels (~100 ns each) with the depth buffer's DRAM reads behind
+it, plus the per-row and per-block setup. The block's depth test is NEON now and hidden blocks are skipped whole (big
+triangles 13 percent faster). Next: a coarse per-block depth to skip without reading, and cheaper rows.
