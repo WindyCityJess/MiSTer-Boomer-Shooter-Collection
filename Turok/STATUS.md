@@ -112,9 +112,15 @@ Not done:
   leaves before its setup, the per-path timers only with TUROK_SOFT_PATHS=1. Benchmark frame 278 -> 131 ms, the
   picture the same to within 4/255. Tried and dropped: the rows' spans and edges stepped in integers (slower, a pixel
   off at some edges).
-- Per shaded pixel still ~600 ns (the chain of ~27 dependent NEON operations at the Cortex-A9's latencies: the
-  texture size hardly matters, 16x16 651 ns against 256x256 822 ns); the walk of a hidden pixel ~60 ns. Next: two
-  pixels per NEON vector in the combine and fog stages, and the texel filter for two pixels at once.
+- Later the same evening: bilinear in span 2 (the port runs with FILTER_LINEAR, not the N64's three-point: the
+  one-texture shaders had fallen back to the old span and the two-texture ones to the generic path), the sampler
+  general again (MASK), the second texture's own filter (FILT1), the plain opaque loop two pixels at a time
+  (`sample2x`, lanes 0..3 and 4..7, `neon_lerp8`), the block's pass mask (edges and depth) computed before the pixel
+  loop, the texture's fields in locals. Benchmark frame 278 -> 125 ms. Title screen 43 -> 31 ms, the menu 58 -> 49 ms.
+- The riddle left: ~580 ns a shaded pixel whatever the shape of the loop. Halving the NEON operations (pairs) gained
+  5%, reading the depths ahead of the NEON stores nothing, the texture size little, nearest instead of bilinear 10%;
+  the pair loop is 153 instructions for two pixels with 28 reloads. The next tool is a micro-benchmark of one span
+  on fixed data with stages removed one at a time (sample only, shade only, store only), on the SS1.
 - Installed in both sets (games/dnk/Turok and jfSW_TUROK, .prev kept). The title screen: logo 64 ms a frame (465
   big triangles, 265,000 pixels: the per-pixel chain), title 43 ms. The in-play figure needs Jess (the diagnostic
   report, or the log's "[soft] frame" lines).

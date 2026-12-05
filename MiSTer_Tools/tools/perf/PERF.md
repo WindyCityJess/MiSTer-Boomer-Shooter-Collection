@@ -111,3 +111,14 @@ samples a 2 s, half are the classic renderer's column routines on the render thr
 not script-bound as the CON profiler suggested while it ran. The game thread idles waiting for the render thread.
 Levers without a quality loss: a faster engine build (LTO/PGO: `eduke32.lto` A/B), NEON or table-friendlier
 translucent column routines; not fewer sprites or lower resolution.
+
+**LTO: no.** Electric Highways at the level start, late frames of 300 (lower is better): the shipped engine (LTO=0)
+143-178; `eduke32.lto` of 2026-11-24 (r10680) 179-229; an LTO build of the current tree (r10681-dce2c78, 2026-12-04)
+186-234. Whole-program optimization makes the Build renderer slower here (its inlining of the column routines,
+presumably); the candidate is dropped and the shipped builds stay LTO=0.
+
+**Ion Fury** (perftest FURY, the level start, 2026-12-04 22:00): 300 of 300 frames in the next field, none late: 60 fps.
+The 52.6 fps of 2026-11-15 is history.
+
+**Turok, the evening's end**: span 2 complete (bilinear, the general sampler, two pixels at a time, the block's pass
+mask up front): benchmark 278 -> 125 ms; title screen 43 -> 31 ms a frame; the in-play number needs Jess's report.
