@@ -1954,6 +1954,39 @@ struct DrawCmd {
 
 std::vector<DrawCmd> frame_cmds;   /* the main thread records, the frame's end draws */
 size_t frame_ncmds = 0;            /* entries in use (the vectors keep their capacity) */
+/* the order the calls are drawn in (2026-12-05): each run of consecutive plain opaque calls (depth test and
+ * update, no blend, no decal) sorted near to far by the mean depth of its vertices, so the depth test and the
+ * coarse depth reject the hidden before it is shaded; everything else, and the runs' places, stay in the game's
+ * order. Tried at the level-1 start, 2026-12-05: no change (164,000 shaded pixels against 165,000: the runs are
+ * short or already near to far), so it is off; TUROK_SOFT_SORT=1 turns it on. */
+std::vector<uint32_t> frame_order;
+int sort_opaque = 0;
+static bool cmd_plain_opaque(const DrawCmd &c) {
+    return !c.clear && c.st.depth_test && c.st.depth_update && !c.st.blend && !c.st.depth_decal && c.st.depth_func != 2 && c.prg && c.ntris > 0;
+}
+static float cmd_depth_key(const DrawCmd &c) {
+    const int stride = c.prg->num_floats;
+    const size_t nv = c.ntris * 3;
+    const float *v = c.vbo.data();
+    float sum = 0.f;
+    for (size_t i = 0; i < nv; i++, v += stride) sum += v[3] > 1e-6f ? v[2] / v[3] : -1.f;
+    return sum / (float)nv;
+}
+static void make_frame_order(void) {
+    frame_order.resize(frame_ncmds);
+    for (size_t i = 0; i < frame_ncmds; i++) frame_order[i] = (uint32_t)i;
+    if (!sort_opaque) return;
+    static std::vector<float> keys;
+    keys.resize(frame_ncmds);
+    size_t i = 0;
+    while (i < frame_ncmds) {
+        if (!cmd_plain_opaque(frame_cmds[i])) { i++; continue; }
+        size_t j = i;
+        while (j < frame_ncmds && cmd_plain_opaque(frame_cmds[j])) { keys[j] = cmd_depth_key(frame_cmds[j]); j++; }
+        if (j - i > 1) std::sort(frame_order.begin() + i, frame_order.begin() + j, [](uint32_t a, uint32_t b) { return keys[a] < keys[b]; });
+        i = j;
+    }
+}
 
 static void snapshot_state(DrawState &ds) {
     ds.depth_test = st_depth_test; ds.depth_update = st_depth_update; ds.depth_decal = st_depth_decal;
@@ -2012,7 +2045,7 @@ struct BandStats { unsigned tris, pixels, span, fast_tris; unsigned px[3], us[3]
 static void run_band(int band, int bands, BandStats &out) {
     tl_band = band; tl_bands = bands;
     for (size_t i = 0; i < frame_ncmds; i++) {
-        const DrawCmd &c = frame_cmds[i];
+        const DrawCmd &c = frame_cmds[frame_order[i]];
         load_state(c.st);
         if (c.clear) clear_rows(c.clear_color, c.clear_depth);
         else draw_cmd(c);
@@ -2065,6 +2098,7 @@ static void execute_frame(void) {
     const uint64_t t_raster0 = now_us();
     DrawState saved;
     snapshot_state(saved);
+    make_frame_order();
     BandStats mine = {};
     if (worker_up) {
         pthread_mutex_lock(&worker_mx);
@@ -2280,6 +2314,7 @@ void soft_init(void) {
     { const char *e = getenv("TUROK_SOFT_PATHS"); path_timing = e && atoi(e) != 0; }
     { const char *e = getenv("TUROK_SOFT_SKIP"); if (e && *e) span_skip = atoi(e); }
     { const char *e = getenv("TUROK_SOFT_SMALL"); if (e && *e) small_max = atoi(e); }
+    { const char *e = getenv("TUROK_SOFT_SORT"); if (e && *e) sort_opaque = atoi(e); }
     worker_start_once();
     resize_frame(fb_w, fb_h);
     fprintf(stderr, "[soft] software rasterizer %dx%d (integer pixel path%s, %d thread%s)\n", fb_w, fb_h,
