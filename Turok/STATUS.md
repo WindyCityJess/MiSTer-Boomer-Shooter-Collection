@@ -142,3 +142,9 @@ Not done:
   program counter ("[pc]" lines, addr2line against turok.sym). Next: the rasterizer's per-triangle work done by both
   threads (draw_cmd/project/planes ~7 percent of samples), the interpreter's per-triangle gfx_sp_tri1, the two-texture
   lerp shader that dominates level 1, the present's RGB565 conversion in NEON.
+
+- 2026-12-05 02:10: the interpreter's texture cache keyed by the content signature instead of the address (Turok
+  streams textures through reused addresses: 224 imports a frame, now 0; patch_turok_mister.py, gfx_pc.cpp).
+  Level-1 start 119 -> 114 ms a frame (8.8 fps); the interpreter 31 -> 24 ms. The setup split by skip points
+  (in play, both threads): the record's replay with projection 10 ms, the planes +2.5, the fast-path arguments
+  +5.7, the span choice and vectors +4, the rows and spans 61. Installed 38efddd2 in both sets.
