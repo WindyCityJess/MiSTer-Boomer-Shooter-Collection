@@ -184,3 +184,11 @@ on the SS1 (Jess: "AWOL not loading"). `games/dnk/EDuke32_AWOL/build-tools/views
 `render_models.py`) packs them into `tiles001.art` (13000..14052) and `tiles002.art` (12001..12169, the game's own tiles
 between them copied in), which the engine loads after the game's `tiles000.art` with no decoding; only the 144 low overrides
 stay PNG lines in `mister/awol_mister.def`.
+
+## The compass (2026-12-05)
+
+The compass at the top of the screen drew its letters at 0.15 of the font, about three rows of pixels at 200 lines
+(Jess: "The compass directions at the top of the screen in AWOL are unreadable"). `build-tools/patch_compass.py
+<awol.grp> <set>` writes `data/awol_ui.con`, a copy of the GRP's with the compass's letters, dots, enemy markers and
+end arrows at 2.5 times the size; the dots and the icons are moved to stay centered on the bigger letters. The
+icons keep their size. Compiled clean on the PC build (0 errors).
