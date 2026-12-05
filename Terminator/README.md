@@ -7,7 +7,11 @@ folder is the hybrid port written in C from that reference, in phases:
 
 1. **Data tools** (`tools/xntool.c`): the BSA archives, the maps, the `.3D` meshes, the `TEXTURE.NNN` banks, the WLD
    heightmaps, checked against the real game data on the PC. `xntool list|extract|extractall` works on both games'
-   archives (SkyNET key `-v skynet`, Future Shock `-v fsfull`).
+   archives (SkyNET key `-v skynet`, Future Shock `-v fsfull`). `xntex info|bmp` decodes the texture banks (walls,
+   sprites with their transparency runs, the solid colours of TEXTURE.000/001) with the palette SKYNET.COL from
+   MDMDIMGS.BSA; `xnmesh info|obj` reads the meshes (frame tables, faces, texture types) and writes OBJ; `xnmap
+   info|entities` walks a map's cell grid (meshes and actors, lights, billboards, the markers with the enemy starts).
+   All four checked on both games' data on 2026-12-04. Build: `gcc -O2 -o xntool xntool.c` (the same for the others).
 2. A software renderer at 320x200 on the template core (terrain, meshes, billboards, the palette).
 3. The rules: movers, triggers, enemies, weapons, vehicles, the campaign.
 
