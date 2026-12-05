@@ -221,6 +221,8 @@ C = [
  ('Skilander', 'none', 'The game has no cheats.', 'jfskilander'),
 ]
 sheet(ws, H3, C, [30, 34, 120, 36])
+ws.append([]); ws.append(['Core check 2026-12-04 19:30: with God Mode, No Clipping and the ROTT line Dog Mode preset in config/jfSW_WHAVEN.CFG, the new jfSW core (dnk-jfSW_20261204.rbf) handed Witchaven status 00002006b5000004: god 1, noclip 1, bit 45 set. The OSD bits reach the games; what the workbook calls unverified is the in-game effect, for Jess to play.'])
+ws.cell(row=ws.max_row, column=1).font = NOTE; ws.merge_cells(start_row=ws.max_row, start_column=1, end_row=ws.max_row, end_column=4)
 ws.append([]); ws.append(['Codes listed from the ports\' own cheat tables where read (ROTT, Duke, Shadow Warrior, Witchaven, Corridor 8, OpenDUNE, CannonBall); the rest are the games\' well-known lists and should be checked against each port\'s table before being relied on.'])
 ws.cell(row=ws.max_row, column=1).font = NOTE; ws.merge_cells(start_row=ws.max_row, start_column=1, end_row=ws.max_row, end_column=4)
 
