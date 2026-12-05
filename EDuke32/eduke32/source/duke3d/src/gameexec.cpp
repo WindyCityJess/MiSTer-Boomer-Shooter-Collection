@@ -161,6 +161,11 @@ static int32_t misterActorCalls[MAXTILES];
 static double  misterEventMs[MAXEVENTS];
 static int32_t misterEventCalls[MAXEVENTS];
 static int     misterConProfile = -1;
+// the phases of G_MoveWorld (actors.cpp), ms over the 2 s: patch_worldprofile.py (2026-12-04)
+double         misterWorldMs[16];
+static double  misterMoveMs[MAXTILES];     // VM_Move per tile (the engine's movement of each actor kind)
+static int32_t misterMoveCalls[MAXTILES];
+static const char *const misterWorldNames[16] = { "pre", "zombie", "weapons", "transports", "players", "fallers", "misc", "actors", "effectors", "standables", "events", "sectors", "fx", "aexec", "vmmove", "serve" };
 
 static inline int MiSTer_ConProfile(void)
 {
@@ -212,7 +217,26 @@ void MiSTer_ConProfileLog(double updateMs, double frameMs)
         len += Bsnprintf(buf + len, sizeof(buf) - len, " %s %.0f ms/%d", EventNames[best], misterEventMs[best], misterEventCalls[best]);
         misterEventMs[best] = 0;
     }
-    Bsnprintf(buf + len, sizeof(buf) - len, "; update avg %.1f ms, frame %.1f ms", updateMs, frameMs);
+    len += Bsnprintf(buf + len, sizeof(buf) - len, "; update avg %.1f ms, frame %.1f ms", updateMs, frameMs);
+    len += Bsnprintf(buf + len, sizeof(buf) - len, "; world 2 s:");
+    for (int i = 0; i < 16 && len < (int)sizeof(buf) - 24; i++)
+        len += Bsnprintf(buf + len, sizeof(buf) - len, " %s %.0f", misterWorldNames[i], misterWorldMs[i]);
+    len += Bsnprintf(buf + len, sizeof(buf) - len, " ms");
+    Bmemset(misterWorldMs, 0, sizeof(misterWorldMs));
+    len += Bsnprintf(buf + len, sizeof(buf) - len, "; moves:");
+    for (int n = 0; n < 5 && len < (int)sizeof(buf) - 40; n++)
+    {
+        int best = -1;
+        for (int i = 0; i < MAXTILES; i++)
+            if (misterMoveMs[i] > 0 && (best < 0 || misterMoveMs[i] > misterMoveMs[best]))
+                best = i;
+        if (best < 0)
+            break;
+        len += Bsnprintf(buf + len, sizeof(buf) - len, " (%d) %.0f ms/%d", best, misterMoveMs[best], misterMoveCalls[best]);
+        misterMoveMs[best] = 0;
+    }
+    Bmemset(misterMoveMs, 0, sizeof(misterMoveMs));
+    Bmemset(misterMoveCalls, 0, sizeof(misterMoveCalls));
     LOG_F(INFO, "%s", buf);
     Bmemset(misterActorMs, 0, sizeof(misterActorMs));
     Bmemset(misterActorCalls, 0, sizeof(misterActorCalls));
@@ -7126,7 +7150,13 @@ void A_Execute(int const spriteNum, int const playerNum, int const playerDist)
 
     if ((vm.flags & VM_KILL) == 0)
     {
+#ifdef MISTER_HYBRID
+        double const misterTm = MiSTer_ConProfile() ? timerGetFractionalTicks() : 0;
+#endif
         VM_Move();
+#ifdef MISTER_HYBRID
+        if (MiSTer_ConProfile()) { double const dt_ = timerGetFractionalTicks() - misterTm; misterWorldMs[14] += dt_; misterMoveMs[vm.pSprite->picnum] += dt_; misterMoveCalls[vm.pSprite->picnum]++; }
+#endif
 
         if (vm.pSprite->statnum == STAT_ACTOR)
         {

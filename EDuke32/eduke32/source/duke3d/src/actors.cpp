@@ -31,6 +31,13 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
 #include "input.h"
 #include "microprofile.h"
 #include "screens.h"
+#ifdef MISTER_HYBRID
+// the tic's phases for the CON profiler's line (patch_worldprofile.py, 2026-12-04)
+extern double misterWorldMs[16];
+static double misterWorldT;
+static int    misterWorldOn;
+#define MISTER_WORLD_STAMP(i) do { if (misterWorldOn) { double const t_ = timerGetFractionalTicks(); misterWorldMs[i] += t_ - misterWorldT; misterWorldT = t_; } } while (0)
+#endif
 
 #if KRANDDEBUG
 # define ACTOR_STATIC
@@ -5628,7 +5635,13 @@ DETONATEB:
         {
             int32_t playerDist;
             int const playerNum = A_FindPlayer(pSprite, &playerDist);
+#ifdef MISTER_HYBRID
+            double const misterTa = misterWorldOn ? timerGetFractionalTicks() : 0;
+#endif
             A_Execute(spriteNum, playerNum, playerDist);
+#ifdef MISTER_HYBRID
+            if (misterWorldOn) misterWorldMs[13] += timerGetFractionalTicks() - misterTa;
+#endif
         }
 next_sprite:
         A_MaybeAwakenBadGuys(spriteNum);
@@ -9335,6 +9348,10 @@ static void G_DoEventGame(int const nEventID, bool const allowDrawing = true)
 
 void G_MoveWorld(void)
 {
+#ifdef MISTER_HYBRID
+    misterWorldOn = getenv("MISTER_HYBRID_CONPROFILE") && atoi(getenv("MISTER_HYBRID_CONPROFILE"));
+    if (misterWorldOn) misterWorldT = timerGetFractionalTicks();
+#endif
     //Bassert(mco_running() != co_drawframe);
 
     double worldTime = timerGetFractionalTicks();
@@ -9347,26 +9364,41 @@ void G_MoveWorld(void)
     G_RecordOldSpritePos();
     MISTER_RENDER_POLL();
     MISTER_TRACE(mainWorldPhase, 1);
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(0);
+#endif
 
     {
         MICROPROFILE_SCOPEI("MoveWorld", "MoveZombieActors", MP_YELLOW2);
         G_MoveZombieActors();  //ST 2
     }
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(1);
+#endif
 
     {
         MICROPROFILE_SCOPEI("MoveWorld", "MoveWeapons", MP_YELLOW3);
         G_MoveWeapons();  //ST 4
     }
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(2);
+#endif
 
     {
         MICROPROFILE_SCOPEI("MoveWorld", "MoveTransports", MP_YELLOW4);
         G_MoveTransports();  //ST 9
     }
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(3);
+#endif
 
     {
         MICROPROFILE_SCOPEI("MoveWorld", "MovePlayers", MP_YELLOW);
         G_MovePlayers();  //ST 10
     }
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(4);
+#endif
     MISTER_RENDER_POLL();
     MISTER_TRACE(mainWorldPhase, 2);
 
@@ -9377,11 +9409,17 @@ void G_MoveWorld(void)
         MICROPROFILE_SCOPEI("MoveWorld", "MoveFallers", MP_YELLOW2);
         G_MoveFallers();  //ST 12
     }
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(5);
+#endif
 
     {
         MICROPROFILE_SCOPEI("MoveWorld", "MoveMisc", MP_YELLOW3);
         G_MoveMisc();  //ST 5
     }
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(6);
+#endif
     MISTER_RENDER_POLL();
     MISTER_TRACE(mainWorldPhase, 3);
 
@@ -9392,6 +9430,9 @@ void G_MoveWorld(void)
         MICROPROFILE_SCOPEI("MoveWorld", "MoveActors", MP_YELLOW4);
         G_MoveActors();  //ST 1
     }
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(7);
+#endif
     MISTER_RENDER_POLL();
     MISTER_TRACE(mainWorldPhase, 4);
 
@@ -9412,6 +9453,9 @@ void G_MoveWorld(void)
         MICROPROFILE_SCOPEI("MoveWorld", "MoveEffectors", MP_YELLOW);
         G_MoveEffectors();  //ST 3
     }
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(8);
+#endif
     MISTER_RENDER_POLL();
     MISTER_TRACE(mainWorldPhase, 5);
 
@@ -9419,6 +9463,9 @@ void G_MoveWorld(void)
         MICROPROFILE_SCOPEI("MoveWorld", "MoveStandables", MP_YELLOW2);
         G_MoveStandables();  //ST 6
     }
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(9);
+#endif
     MISTER_RENDER_POLL();
     MISTER_TRACE(mainWorldPhase, 6);
 
@@ -9427,9 +9474,15 @@ void G_MoveWorld(void)
     MISTER_TRACE(mainWorldPhase, 7);
 
     G_DoEventGame(EVENT_GAME);
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(10);
+#endif
 
     G_RefreshLights();
     G_DoSectorAnimations();
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(11);
+#endif
     MISTER_RENDER_POLL();
     MISTER_TRACE(mainWorldPhase, 8);
 
@@ -9437,6 +9490,9 @@ void G_MoveWorld(void)
         MICROPROFILE_SCOPEI("MoveWorld", "MoveFX", MP_YELLOW3);
         G_MoveFX();  //ST 11
     }
+#ifdef MISTER_HYBRID
+    MISTER_WORLD_STAMP(12);
+#endif
 
     worldTime = timerGetFractionalTicks() - worldTime;
 
