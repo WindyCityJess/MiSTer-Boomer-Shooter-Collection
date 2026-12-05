@@ -94,6 +94,11 @@ int active_tile = 0;
 int fb_w = 320, fb_h = 240;
 std::vector<uint32_t> color_buf;
 std::vector<int32_t> depth_buf;   /* 2.30 fixed point: 1.0 = DEPTH_ONE (the depths are 0..1) */
+/* the coarse depth (2026-12-05): per row and per aligned block of 16 pixels, a value no pixel of the block is
+ * behind: a block of a triangle whose nearest depth is behind it is skipped without a read of its 16 depths;
+ * exact again after a block written whole (span 2's plain loop), kept as it was after a partial write */
+std::vector<int32_t> zmax_buf;
+int zmax_w = 20;
 enum { DEPTH_ONE = 1 << 30 };
 inline int32_t depth_fixed(float d) { return (int32_t)(d * 1073741824.f); }
 
@@ -1221,10 +1226,11 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
     }
     uint32_t *cr = crow + x0;
     int32_t *zr = zrow + x0;
+    int32_t *const zmrow = &zmax_buf[(size_t)py * zmax_w];
     int px = x0;
     while (px < x1) {
-        /* a block of up to 16 pixels: the perspective divide at its ends, everything linear between */
-        const int n = x1 - px < 16 ? x1 - px : 16;
+        /* a block of up to 16 pixels on the grid of 16: the perspective divide at its ends, everything linear between */
+        const int n = std::min(x1 - px, 16 - (px & 15));
         const float xn = xe + (float)n;
         w = neon_recip(piwA * xn + iw_y);
         cw = w * (255.f * 65536.f);
@@ -1260,6 +1266,17 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
             /* the block's pass mask first: the depth test of 16 pixels in NEON (four compares, the results gathered
              * into bits, one crossing), the edges only in a block at the span's ends. The bench of 2026-12-04 showed
              * the walk of the hidden pixels, not the shading, to be the cost: ~100 ns a pixel walked scalar. */
+            const bool aligned = (px & 15) == 0 && n == 16;
+            const int32_t dblock0 = d, dblock1 = d + 15 * dd;
+            if (aligned && std::min(dblock0, dblock1) - zadj >= zmrow[px >> 4]) {   /* the whole block behind what is there */
+                e0 += dA0 * n; e1 += dA1 * n; e2 += dA2 * n;
+                d += dd * n; cr += n; zr += n;
+                u += du * n; v += dv * n; u1 += du1 * n; v1 += dv1 * n;
+                q0 = vmlaq_n_s32(q0, d0, n); q1 = vmlaq_n_s32(q1, d1, n); qf = vmlaq_n_s32(qf, df, n);
+                px += n;
+                xe = xn; f0 = g0; f1 = g1; ff = gf; u = un; v = vn; u1 = u1n; v1 = v1n;
+                continue;
+            }
             unsigned pass;
             {
                 const int32x4_t dv0 = vaddq_s32(vdupq_n_s32(d - zadj), dk), dv1 = vaddq_s32(dv0, dd4), dv2 = vaddq_s32(dv1, dd4), dv3 = vaddq_s32(dv2, dd4);
@@ -1316,6 +1333,7 @@ __attribute__((noinline)) static void span2_t(const ShaderProgram &p, const Comb
                 npx += (pp & 1u) + (pp >> 1);
             }
             if (n & 1) { d -= dd; cr--; zr--; }   /* the last pair stepped one too far */
+            if (aligned && pass == 0xFFFFu) zmrow[px >> 4] = std::max(dblock0, dblock1);   /* written whole: the coarse depth exact again */
             px += n;
             xe = xn; f0 = g0; f1 = g1; ff = gf; u = un; v = vn; u1 = u1n; v1 = v1n;
             continue;
@@ -1840,7 +1858,10 @@ static void clear_rows(bool clear_color, bool clear_depth) {
     for (int py = 0; py < fb_h; py++) {
         if (!row_mine(py)) continue;
         if (clear_color) std::fill(color_buf.begin() + (size_t)py * fb_w, color_buf.begin() + (size_t)(py + 1) * fb_w, pack_rgba(0, 0, 0, 255));
-        if (clear_depth) std::fill(depth_buf.begin() + (size_t)py * fb_w, depth_buf.begin() + (size_t)(py + 1) * fb_w, (int32_t)DEPTH_ONE);
+        if (clear_depth) {
+            std::fill(depth_buf.begin() + (size_t)py * fb_w, depth_buf.begin() + (size_t)(py + 1) * fb_w, (int32_t)DEPTH_ONE);
+            std::fill(zmax_buf.begin() + (size_t)py * zmax_w, zmax_buf.begin() + (size_t)(py + 1) * zmax_w, (int32_t)DEPTH_ONE);
+        }
     }
 }
 
@@ -2099,6 +2120,8 @@ void resize_frame(int w, int h) {
     fb_w = w; fb_h = h;
     color_buf.assign((size_t)w * h, pack_rgba(0, 0, 0, 255));
     depth_buf.assign((size_t)w * h + 16, (int32_t)DEPTH_ONE);   /* 16 of slack: span 2 tests a block's depths at once */
+    zmax_w = (w + 15) / 16;
+    zmax_buf.assign((size_t)zmax_w * h, (int32_t)DEPTH_ONE);
     vp_x = 0; vp_y = 0; vp_w = w; vp_h = h;
     sc_x = 0; sc_y = 0; sc_w = w; sc_h = h;
 }

@@ -129,3 +129,7 @@ Not done:
 - Installed in both sets (games/dnk/Turok and jfSW_TUROK, .prev kept). The title screen: logo 64 ms a frame (465
   big triangles, 265,000 pixels: the per-pixel chain), title 43 ms. The in-play figure needs Jess (the diagnostic
   report, or the log's "[soft] frame" lines).
+- 2026-12-05 00:10: the coarse depth (`zmax_buf`: per row and aligned block of 16, a value no pixel is behind; a
+  block of a triangle whose nearest depth is behind it is skipped without reading its depths; exact again after a
+  block written whole). Blocks on the grid of 16 now. Benchmark: big triangles 5 percent, small ones unchanged,
+  the picture the same. The gain in play depends on the draw order; the title screen will tell little.
