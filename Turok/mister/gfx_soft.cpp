@@ -123,15 +123,19 @@ thread_local int debug_pixels = 0;   /* TUROK_SOFT_DEBUGPIX=n: the first n shade
 bool blur_enabled = false;
 bool fast_disabled = false;   /* TUROK_SOFT_FAST=0: the generic path for every triangle (to compare) */
 bool neon_enabled = true;     /* TUROK_SOFT_NEON=0: the scalar fast path on ARM too (to compare) */
+int span_version = 2;         /* TUROK_SOFT_SPAN=1: the first NEON span (patch_span2.py, 2026-12-04) */
 thread_local unsigned stat_tris = 0, stat_pixels = 0, stat_span = 0, stat_fast_tris = 0;
 /* per path (0 direct/NEON, 1 fast with shade(), 2 generic): pixels shaded and microseconds, this thread, this frame */
 thread_local unsigned stat_px[3] = { 0, 0, 0 }, stat_us[3] = { 0, 0, 0 };
 unsigned last_px[3] = { 0, 0, 0 }, last_us[3] = { 0, 0, 0 };
 inline uint64_t now_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint64_t)ts.tv_sec * 1000000u + (uint64_t)ts.tv_nsec / 1000u; }
+/* the microseconds per path cost two clock_gettime calls per triangle and thread (24,000 a frame of 6,000
+ * triangles): only with TUROK_SOFT_PATHS=1 (2026-12-04); the pixels per path are always counted */
+bool path_timing = false;
 struct PathTimer {
     int path; unsigned px0; uint64_t t0;
-    PathTimer(int p) : path(p), px0(stat_pixels), t0(now_us()) {}
-    ~PathTimer() { stat_px[path] += stat_pixels - px0; stat_us[path] += (unsigned)(now_us() - t0); }
+    PathTimer(int p) : path(p), px0(stat_pixels), t0(path_timing ? now_us() : 0) {}
+    ~PathTimer() { stat_px[path] += stat_pixels - px0; if (path_timing) stat_us[path] += (unsigned)(now_us() - t0); }
 };
 unsigned stat_uploads = 0;
 unsigned last_tris = 0, last_pixels = 0, last_uploads = 0, last_span = 0, last_fast_tris = 0;
@@ -319,8 +323,9 @@ inline const int *item_ptr(int item, const Frag &f) {
 }
 
 /* the shapes the fast path codes directly (cycle 0, with cycle 1 absent or the identity "COMBINED") */
-enum ColourKind { CK_GENERIC = 0, CK_TEX, CK_SHADE, CK_TEX_SHADE, CK_MIX_TEX, CK_SHADE_IN2 };
-enum AlphaKind { AK_GENERIC = 0, AK_ONE, AK_TEX, AK_SHADE, AK_TEX_SHADE };
+enum ColourKind { CK_GENERIC = 0, CK_TEX, CK_SHADE, CK_TEX_SHADE, CK_MIX_TEX, CK_SHADE_IN2,
+                  CK_MIX_IN_TEX1, CK_TEX_LERP_TEX1_X_IN2 };   /* the two-texture shapes: span 2 only (2026-12-04) */
+enum AlphaKind { AK_GENERIC = 0, AK_ONE, AK_TEX, AK_SHADE, AK_TEX_SHADE, AK_TEX1_SHADE };
 
 /* the combiner resolved for one triangle: the items as pointers into the Frag */
 struct CombPlan {
@@ -557,6 +562,13 @@ struct FastArgs {
     int umin, umax, vmin, vmax;   /* 16.16 clamp limits, umax < 0 = none */
     float zoff;
     bool depth_test, depth_update, blend, modulate;
+    /* span 2 (2026-12-04): texture 1 and the per-triangle vectors */
+    bool has_tex1;
+    const Texture *tex1;
+    Plane pu1, pv1;
+    float su1, sv1;
+    int u1min, u1max, v1min, v1max;
+    const struct FastVec *fv;
 };
 
 inline bool classify_fast(const ShaderProgram &p) {
@@ -940,6 +952,344 @@ __attribute__((noinline)) static void fast_span_neon_t(const ShaderProgram &p, c
     stat_pixels += npx;
 }
 
+
+/* ---- the span, version 2 (WindyCityJess, written with AI assistance, 2026-12-04; the perf goal) ----
+ * mister/softbench.cpp on the SS1 put the span above at 830 ns a shaded pixel and 165 ns a pixel merely walked
+ * (its block loop compiled to 626 instructions with 72 spills and 16 float compares, every filter and wrap mode
+ * inlined), and the two-texture shaders of play on the generic path at 2 us a pixel, 40 percent of a frame's
+ * pixels. This span is one instance per combiner kind, fog, texture filter and sampler (MASK: both axes
+ * power-of-two WRAP, the usual case), keeps the per-pixel state small (the texture coordinates and the edges in
+ * ARM registers, the inputs and the fog as three NEON accumulators, nothing crossing between them but the
+ * alpha test), and codes the two-texture shapes directly: CK_MIX_IN_TEX1 (in2 + (in1 - in2) * tex1),
+ * CK_TEX_LERP_TEX1_X_IN2 ((tex0 + (tex1 - tex0) * in1) * in2) and AK_TEX1_SHADE (tex1.a * in1.a).
+ * TUROK_SOFT_SPAN=1 selects the span above, to compare. */
+struct FastVec {
+    float32x4_t inA[2], inB[2], inC[2];   /* the inputs' planes as lanes r g b a; an absent alpha is 1 from C */
+    float32x4_t fogA, fogB, fogC;
+    float32x4_t tA, tB, tC, tS;           /* [u0 v0 u1 v1]: the planes and the scale to 16.16 texels */
+    float32x4_t eA, eB, eC, eS, eHi, eLo; /* [e0 e1 e2 depth]: the planes (the depth with its offset), the fixed-point scales, the clamps */
+    int dA[3], dd, zadj;
+    bool dtest, dupdate;
+};
+
+inline bool sampler_masked(const Texture &t) {
+    return t.wmask >= 0 && t.hmask >= 0 && t.cms == (G_TX_NOMIRROR | G_TX_WRAP) && t.cmt == (G_TX_NOMIRROR | G_TX_WRAP);
+}
+
+static void make_fastvec(const FastArgs &fa, FastVec &fv) {
+    for (int m = 0; m < 2; m++) {
+        float a[4] = { 0, 0, 0, 0 }, b[4] = { 0, 0, 0, 0 }, c[4] = { 0, 0, 0, fa.in_alpha ? 0.f : 1.f };
+        if (m < fa.ninputs)
+            for (int k = 0; k < 4; k++)
+                if (k < 3 || fa.in_alpha) { a[k] = fa.pin[m][k].A; b[k] = fa.pin[m][k].B; c[k] = fa.pin[m][k].C; }
+        fv.inA[m] = vld1q_f32(a); fv.inB[m] = vld1q_f32(b); fv.inC[m] = vld1q_f32(c);
+    }
+    {
+        float a[4] = { 0, 0, 0, 0 }, b[4] = { 0, 0, 0, 0 }, c[4] = { 0, 0, 0, 0 };
+        if (fa.has_fog) for (int k = 0; k < 4; k++) { a[k] = fa.pfog[k].A; b[k] = fa.pfog[k].B; c[k] = fa.pfog[k].C; }
+        fv.fogA = vld1q_f32(a); fv.fogB = vld1q_f32(b); fv.fogC = vld1q_f32(c);
+    }
+    {
+        const float a[4] = { fa.pu.A, fa.pv.A, fa.pu1.A, fa.pv1.A }, b[4] = { fa.pu.B, fa.pv.B, fa.pu1.B, fa.pv1.B };
+        const float c[4] = { fa.pu.C, fa.pv.C, fa.pu1.C, fa.pv1.C }, sc[4] = { fa.su, fa.sv, fa.su1, fa.sv1 };
+        fv.tA = vld1q_f32(a); fv.tB = vld1q_f32(b); fv.tC = vld1q_f32(c); fv.tS = vld1q_f32(sc);
+    }
+    const float ES = 8388608.f;
+    for (int k = 0; k < 3; k++) fv.dA[k] = (int)(clampf(fa.A[k], -255.f, 255.f) * ES);
+    fv.dd = depth_fixed(clampf(fa.pd.A, -1.9f, 1.9f));
+    {
+        const float a[4] = { fa.A[0], fa.A[1], fa.A[2], fa.pd.A }, b[4] = { fa.B[0], fa.B[1], fa.B[2], fa.pd.B };
+        const float c[4] = { fa.C[0], fa.C[1], fa.C[2], fa.pd.C + fa.zoff }, sc[4] = { ES, ES, ES, 1073741824.f };
+        const float hi[4] = { 255.f, 255.f, 255.f, 1.9f }, lo[4] = { -255.f, -255.f, -255.f, -1.9f };
+        fv.eA = vld1q_f32(a); fv.eB = vld1q_f32(b); fv.eC = vld1q_f32(c); fv.eS = vld1q_f32(sc); fv.eHi = vld1q_f32(hi); fv.eLo = vld1q_f32(lo);
+    }
+    fv.zadj = st_depth_func == 1 ? 1 : 0;
+    fv.dtest = fa.depth_test && st_depth_func != 2;
+    fv.dupdate = fa.depth_test && fa.depth_update;
+}
+
+/* the two-texture shapes Turok draws in play (the one-texture ones are classify_fast's and colour_kind's) */
+static bool classify_direct2(const ShaderProgram &p, int &ck, int &ak) {
+    const struct CCFeatures &cc = p.cc;
+    if (cc.opt_grayscale || cc.opt_noise || cc.opt_blur || p.needs_noise) return false;
+    if (!cc.used_textures[1] || p.needs_tex1a) return false;
+    if (p.num_inputs > 3) return false;
+    const uint8_t *c0 = cc.c[0][0];
+    auto eq4 = [](const uint8_t *c, int a, int b, int cc_, int d) { return c[0] == a && c[1] == b && c[2] == cc_ && c[3] == d; };
+    const bool cyc1_id = !cc.opt_2cyc || (cycle1_identity(cc, 0) && (cc.color_alpha_same[1] || !cc.opt_alpha || cycle1_identity(cc, 1)));
+    if (cyc1_id && eq4(c0, SHADER_INPUT_1, SHADER_INPUT_2, SHADER_TEXEL1, SHADER_INPUT_2)) ck = CK_MIX_IN_TEX1;
+    else if (cyc1_id && (eq4(c0, SHADER_TEXEL0, SHADER_0, SHADER_INPUT_1, SHADER_0) || eq4(c0, SHADER_INPUT_1, SHADER_0, SHADER_TEXEL0, SHADER_0))) ck = CK_TEX_SHADE;
+    else if (cc.opt_2cyc && !cc.opt_alpha && eq4(c0, SHADER_TEXEL1, SHADER_TEXEL0, SHADER_INPUT_1, SHADER_TEXEL0)
+             && eq4(cc.c[1][0], SHADER_COMBINED, SHADER_0, SHADER_INPUT_2, SHADER_0)) ck = CK_TEX_LERP_TEX1_X_IN2;
+    else return false;
+    if (!cc.opt_alpha) { ak = AK_ONE; return true; }
+    const uint8_t *a = cc.color_alpha_same[0] ? c0 : cc.c[0][1];
+    if (eq4(a, SHADER_TEXEL0, SHADER_0, SHADER_INPUT_1, SHADER_0) || eq4(a, SHADER_INPUT_1, SHADER_0, SHADER_TEXEL0, SHADER_0)) ak = AK_TEX_SHADE;
+    else if (eq4(a, SHADER_TEXEL1, SHADER_0, SHADER_INPUT_1, SHADER_0) || eq4(a, SHADER_INPUT_1, SHADER_0, SHADER_TEXEL1, SHADER_0)) ak = AK_TEX1_SHADE;
+    else if (eq4(a, SHADER_0, SHADER_0, SHADER_0, SHADER_INPUT_1)) ak = AK_SHADE;
+    else if (eq4(a, SHADER_0, SHADER_0, SHADER_0, SHADER_1)) ak = AK_ONE;
+    else return false;
+    return true;
+}
+
+/* the texel at 16.16 texel coordinates, in lanes 0..3; as neon_sample, specialised on the filter and the sampler */
+template <int FILT, bool MASK>
+inline __attribute__((always_inline)) uint8x8_t sample2(const Texture &t, int fu, int fv) {
+    const uint32_t *pix = t.pix;
+    const int w = t.w;
+    if (FILT == FILTER_NONE) {
+        int x0, y0;
+        if (MASK) { x0 = (fu >> 16) & t.wmask; y0 = (fv >> 16) & t.hmask; }
+        else { int x1, y1; axis_indices(fu >> 16, w, t.wmask, t.cms, t.inv_pw, x0, x1); axis_indices(fv >> 16, t.h, t.hmask, t.cmt, t.inv_ph, y0, y1); }
+        return vreinterpret_u8_u32(vld1_dup_u32(&pix[(size_t)y0 * w + x0]));
+    }
+    fu -= 32768; fv -= 32768;
+    int x0, x1, y0, y1;
+    if (MASK) { x0 = (fu >> 16) & t.wmask; x1 = (x0 + 1) & t.wmask; y0 = (fv >> 16) & t.hmask; y1 = (y0 + 1) & t.hmask; }
+    else { axis_indices(fu >> 16, w, t.wmask, t.cms, t.inv_pw, x0, x1); axis_indices(fv >> 16, t.h, t.hmask, t.cmt, t.inv_ph, y0, y1); }
+    const uint32_t *r0 = &pix[(size_t)y0 * w], *r1 = &pix[(size_t)y1 * w];
+    if (FILT == FILTER_THREE_POINT) {
+        int ox = fu & 0xFFFF, oy = fv & 0xFFFF;
+        const uint32_t *c0, *c1, *c2;
+        if (ox + oy >= 65536) { ox = 65536 - ox; oy = 65536 - oy; c0 = &r1[x1]; c1 = &r1[x0]; c2 = &r0[x1]; }
+        else { c0 = &r0[x0]; c1 = &r0[x1]; c2 = &r1[x0]; }
+        const uint32x2_t c12 = vld1_lane_u32(c2, vld1_dup_u32(c1), 1);
+        const int16x8_t v12 = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(c12)));
+        const int16x8_t v0 = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(vld1_dup_u32(c0))));
+        const int16x8_t wt = vcombine_s16(vdup_n_s16((int16_t)((ox >> 8) << 7)), vdup_n_s16((int16_t)((oy >> 8) << 7)));
+        const int16x8_t pr = vqdmulhq_s16(vsubq_s16(v12, v0), wt);
+        const int16x4_t res = vadd_s16(vget_low_s16(v0), vadd_s16(vget_low_s16(pr), vget_high_s16(pr)));
+        return vqmovun_s16(vcombine_s16(res, res));
+    }
+    const uint32x2_t a = vld1_lane_u32(&r1[x0], vld1_dup_u32(&r0[x0]), 1);
+    const uint32x2_t b = vld1_lane_u32(&r1[x1], vld1_dup_u32(&r0[x1]), 1);
+    const int16x8_t va = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(a)));
+    const int16x8_t vb = vreinterpretq_s16_u16(vmovl_u8(vreinterpret_u8_u32(b)));
+    const int16x8_t h = vaddq_s16(va, vqdmulhq_s16(vsubq_s16(vb, va), vdupq_n_s16((int16_t)(((fu >> 8) & 255) << 7))));
+    const int16x4_t top = vget_low_s16(h), bot = vget_high_s16(h);
+    const int16x4_t res = vadd_s16(top, vqdmulh_s16(vsub_s16(bot, top), vdup_n_s16((int16_t)(((fv >> 8) & 255) << 7))));
+    return vqmovun_s16(vcombine_s16(res, res));
+}
+
+static const float RECIPF16[17] = { 0.f, 1.f, 1.f / 2, 1.f / 3, 1.f / 4, 1.f / 5, 1.f / 6, 1.f / 7, 1.f / 8, 1.f / 9, 1.f / 10, 1.f / 11, 1.f / 12, 1.f / 13, 1.f / 14, 1.f / 15, 1.f / 16 };
+static const int RECIPI16[17] = { 0, 65536, 32768, 21845, 16384, 13107, 10923, 9362, 8192, 7282, 6554, 5958, 5461, 5041, 4681, 4369, 4096 };
+
+/* 1 / x in NEON lanes: the estimate and two Newton steps (24 bits), instead of the VFP divide that blocks for 15 cycles */
+inline __attribute__((always_inline)) float neon_recip(float x) {
+    const float32x2_t v = vdup_n_f32(x);
+    float32x2_t r = vrecpe_f32(v);
+    r = vmul_f32(r, vrecps_f32(v, r));
+    r = vmul_f32(r, vrecps_f32(v, r));
+    return vget_lane_f32(r, 0);
+}
+
+/* PL: 0 the general pixel loop (its flags at run time); 1 plain: depth test and update, no blend, no alpha test, no
+ * clamp; 2 as 1 with the alpha test (sprites). The two plain loops carry no flag at all: the general loop's seven
+ * booleans were reloaded from the stack and branched on at every pixel (the disassembly of 2026-12-04). */
+template <int CK, int AK, bool FOG, int FILT, int PL>
+__attribute__((noinline)) static void span2_t(const ShaderProgram &p, const CombPlan &pl, const FastArgs &fa,
+                                              int py, int x0, int x1, uint32_t *crow, int32_t *zrow) {
+    (void)pl;
+    constexpr bool MASK = true;
+    constexpr bool TEX0 = (CK != CK_SHADE && CK != CK_SHADE_IN2) || AK == AK_TEX || AK == AK_TEX_SHADE;
+    constexpr bool TEX1 = CK == CK_MIX_IN_TEX1 || CK == CK_TEX_LERP_TEX1_X_IN2 || AK == AK_TEX1_SHADE;
+    constexpr bool IN1 = CK != CK_TEX || AK == AK_SHADE || AK == AK_TEX_SHADE || AK == AK_TEX1_SHADE;
+    constexpr bool IN2 = CK == CK_SHADE_IN2 || CK == CK_MIX_TEX || CK == CK_MIX_IN_TEX1 || CK == CK_TEX_LERP_TEX1_X_IN2;
+    const FastVec &fv = *fa.fv;
+    const float yc = (float)py + 0.5f, xc = (float)x0 + 0.5f;
+    /* the edges (9.23) and the depth (2.30) at the row's first pixel: one vector, clamped and converted in lanes */
+    int e0, e1, e2;
+    int32_t d;
+    {
+        float32x4_t ev = vmlaq_n_f32(vmlaq_n_f32(fv.eC, fv.eB, yc), fv.eA, xc);
+        ev = vmaxq_f32(vminq_f32(ev, fv.eHi), fv.eLo);
+        const int32x4_t ei = vcvtq_s32_f32(vmulq_f32(ev, fv.eS));
+        const uint64_t lo = vgetq_lane_u64(vreinterpretq_u64_s32(ei), 0), hi = vgetq_lane_u64(vreinterpretq_u64_s32(ei), 1);
+        e0 = (int)(uint32_t)lo; e1 = (int)(uint32_t)(lo >> 32); e2 = (int)(uint32_t)hi; d = (int32_t)(uint32_t)(hi >> 32);
+    }
+    const int dA0 = fv.dA[0], dA1 = fv.dA[1], dA2 = fv.dA[2], dd = fv.dd, zadj = fv.zadj;
+    const bool dtest = fv.dtest, dupdate = fv.dupdate, blend = fa.blend, modulate = fa.modulate;
+    const bool edge = p.cc.opt_alpha && p.cc.opt_texture_edge, thr = p.cc.opt_alpha && p.cc.opt_alpha_threshold;
+    const bool invisible = p.cc.opt_alpha && p.cc.opt_invisible, alpha_test = edge || thr;
+    const int umin = fa.umax >= 0 ? fa.umin : INT32_MIN, umax = fa.umax >= 0 ? fa.umax : INT32_MAX;
+    const int vmin = fa.vmax >= 0 ? fa.vmin : INT32_MIN, vmax = fa.vmax >= 0 ? fa.vmax : INT32_MAX;
+    const int u1min = fa.u1max >= 0 ? fa.u1min : INT32_MIN, u1max = fa.u1max >= 0 ? fa.u1max : INT32_MAX;
+    const int v1min = fa.v1max >= 0 ? fa.v1min : INT32_MIN, v1max = fa.v1max >= 0 ? fa.v1max : INT32_MAX;
+    const Texture *t0 = fa.tex, *t1 = fa.tex1;
+    const float piwA = fa.piw.A, iw_y = fa.piw.B * yc + fa.piw.C;
+    const float32x4_t tY = vmlaq_n_f32(fv.tC, fv.tB, yc);
+    const float32x4_t inY0 = vmlaq_n_f32(fv.inC[0], fv.inB[0], yc), inY1 = vmlaq_n_f32(fv.inC[1], fv.inB[1], yc);
+    const float32x4_t fogY = vmlaq_n_f32(fv.fogC, fv.fogB, yc);
+    const float32x4_t half = vdupq_n_f32(0.5f);
+    /* floor of the texture coordinates by truncation: + 2048 texels (16.16) before, - after */
+    const float32x4_t tbias = vdupq_n_f32(134217728.f);
+    const int32x4_t ibias = vdupq_n_s32(134217728);
+    const uint8x8_t v255 = vdup_n_u8(255);
+    const uint8x8_t lane3 = vreinterpret_u8_u32(vdup_n_u32(0xFF000000u));
+    unsigned npx = 0;
+
+    /* the block's start: the quantities as floats x 255 x 65536, the texture coordinates 16.16 */
+    float xe = xc;
+    float w = neon_recip(piwA * xe + iw_y), cw = w * (255.f * 65536.f);
+    float32x4_t f0 = vmulq_n_f32(vmlaq_n_f32(inY0, fv.inA[0], xe), cw);
+    float32x4_t f1 = vmulq_n_f32(vmlaq_n_f32(inY1, fv.inA[1], xe), cw);
+    float32x4_t ff = vmulq_n_f32(vmlaq_n_f32(fogY, fv.fogA, xe), cw);
+    int u = 0, v = 0, u1 = 0, v1 = 0;
+    {
+        const int32x4_t tq = vsubq_s32(vcvtq_s32_f32(vaddq_f32(vmulq_n_f32(vmulq_f32(vmlaq_n_f32(tY, fv.tA, xe), fv.tS), w), tbias)), ibias);
+        const uint64_t uv = vgetq_lane_u64(vreinterpretq_u64_s32(tq), 0), uv1 = vgetq_lane_u64(vreinterpretq_u64_s32(tq), 1);
+        u = (int)(uint32_t)uv; v = (int)(uint32_t)(uv >> 32); u1 = (int)(uint32_t)uv1; v1 = (int)(uint32_t)(uv1 >> 32);
+    }
+    uint32_t *cr = crow + x0;
+    int32_t *zr = zrow + x0;
+    int px = x0;
+    while (px < x1) {
+        /* a block of up to 16 pixels: the perspective divide at its ends, everything linear between */
+        const int n = x1 - px < 16 ? x1 - px : 16;
+        const float xn = xe + (float)n;
+        w = neon_recip(piwA * xn + iw_y);
+        cw = w * (255.f * 65536.f);
+        const float rn = RECIPF16[n];
+        const float32x4_t g0 = vmulq_n_f32(vmlaq_n_f32(inY0, fv.inA[0], xn), cw);
+        const float32x4_t g1 = vmulq_n_f32(vmlaq_n_f32(inY1, fv.inA[1], xn), cw);
+        const float32x4_t gf = vmulq_n_f32(vmlaq_n_f32(fogY, fv.fogA, xn), cw);
+        const int32x4_t d0 = vcvtq_s32_f32(vmulq_n_f32(vsubq_f32(g0, f0), rn));
+        const int32x4_t d1 = vcvtq_s32_f32(vmulq_n_f32(vsubq_f32(g1, f1), rn));
+        const int32x4_t df = vcvtq_s32_f32(vmulq_n_f32(vsubq_f32(gf, ff), rn));
+        int32x4_t q0 = vcvtq_s32_f32(vaddq_f32(f0, half)), q1 = vcvtq_s32_f32(vaddq_f32(f1, half)), qf = vcvtq_s32_f32(vaddq_f32(ff, half));
+        const int32x4_t tqn = vsubq_s32(vcvtq_s32_f32(vaddq_f32(vmulq_n_f32(vmulq_f32(vmlaq_n_f32(tY, fv.tA, xn), fv.tS), w), tbias)), ibias);
+        const int r16 = RECIPI16[n];
+        int un = u, vn = v, u1n = u1, v1n = v1, du = 0, dv = 0, du1 = 0, dv1 = 0;
+        if (TEX0) {
+            const uint64_t uv = vgetq_lane_u64(vreinterpretq_u64_s32(tqn), 0);
+            un = (int)(uint32_t)uv; vn = (int)(uint32_t)(uv >> 32);
+            du = (int)(((int64_t)(un - u) * r16) >> 16); dv = (int)(((int64_t)(vn - v) * r16) >> 16);
+        }
+        if (TEX1) {
+            const uint64_t uv = vgetq_lane_u64(vreinterpretq_u64_s32(tqn), 1);
+            u1n = (int)(uint32_t)uv; v1n = (int)(uint32_t)(uv >> 32);
+            du1 = (int)(((int64_t)(u1n - u1) * r16) >> 16); dv1 = (int)(((int64_t)(v1n - v1) * r16) >> 16);
+        }
+        /* the edge test only near the span's ends: raster_triangle's spans come from the edges themselves, a
+         * pixel wide each side, so the pixels further in are inside */
+        const bool ends = px < x0 + 3 || px + n > x1 - 3;
+        if (PL != 0) {
+            for (int i = 0; i < n; i++, e0 += dA0, e1 += dA1, e2 += dA2, d += dd, cr++, zr++,
+                     u += du, v += dv, u1 += du1, v1 += dv1, q0 = vaddq_s32(q0, d0), q1 = vaddq_s32(q1, d1), qf = vaddq_s32(qf, df)) {
+                if (ends && (e0 | e1 | e2) < 0) continue;
+                if (!(d - zadj < *zr)) continue;
+                uint8x8_t t8 = v255, t8b = v255, s1 = v255, c;
+                if (TEX0) t8 = sample2<FILT, MASK>(*t0, u, v);
+                if (TEX1) t8b = sample2<FILT, MASK>(*t1, u1, v1);
+                if (IN1) s1 = neon_to_u8(q0);
+                if (PL == 2) {   /* the alpha test first: a discarded pixel costs no colour */
+                    uint8x8_t a8;
+                    switch (AK) {
+                        case AK_ONE:   a8 = v255; break;
+                        case AK_TEX:   a8 = t8; break;
+                        case AK_SHADE: a8 = s1; break;
+                        case AK_TEX_SHADE: a8 = neon_mul255(t8, s1); break;
+                        default:       a8 = neon_mul255(t8b, s1); break;   /* AK_TEX1_SHADE */
+                    }
+                    const int a = vget_lane_u8(a8, 3);
+                    if (edge ? a <= 48 : a < 8) continue;
+                }
+                switch (CK) {
+                    case CK_TEX:       c = t8; break;
+                    case CK_SHADE:     c = s1; break;
+                    case CK_TEX_SHADE: c = neon_mul255(t8, s1); break;
+                    case CK_SHADE_IN2: c = neon_mul255(s1, neon_to_u8(q1)); break;
+                    case CK_MIX_TEX:   c = neon_lerp255(neon_to_u8(q1), s1, neon_lanes16(t8)); break;
+                    case CK_MIX_IN_TEX1: c = neon_lerp255(neon_to_u8(q1), s1, neon_lanes16(t8b)); break;
+                    default:           c = neon_mul255(neon_lerp255(t8, t8b, neon_lanes16(s1)), neon_to_u8(q1)); break;
+                }
+                if (FOG) {
+                    const uint8x8_t fg = neon_to_u8(qf);
+                    c = neon_lerp255(c, fg, neon_lanes16(vdup_lane_u8(fg, 3)));
+                }
+                c = vorr_u8(c, lane3);
+                vst1_lane_u32(cr, vreinterpret_u32_u8(c), 0);
+                *zr = d;
+                npx++;
+            }
+            px += n;
+            xe = xn; f0 = g0; f1 = g1; ff = gf; u = un; v = vn; u1 = u1n; v1 = v1n;
+            continue;
+        }
+        for (int i = 0; i < n; i++, e0 += dA0, e1 += dA1, e2 += dA2, d += dd, cr++, zr++,
+                 u += du, v += dv, u1 += du1, v1 += dv1, q0 = vaddq_s32(q0, d0), q1 = vaddq_s32(q1, d1), qf = vaddq_s32(qf, df)) {
+            if (ends && (e0 | e1 | e2) < 0) continue;
+            if (dtest && !(d - zadj < *zr)) continue;
+            uint8x8_t t8 = v255, t8b = v255, s1 = v255, c, a8;
+            if (TEX0) t8 = sample2<FILT, MASK>(*t0, clampi(u, umin, umax), clampi(v, vmin, vmax));
+            if (TEX1) t8b = sample2<FILT, MASK>(*t1, clampi(u1, u1min, u1max), clampi(v1, v1min, v1max));
+            if (IN1) s1 = neon_to_u8(q0);
+            switch (CK) {
+                case CK_TEX:       c = t8; break;
+                case CK_SHADE:     c = s1; break;
+                case CK_TEX_SHADE: c = neon_mul255(t8, s1); break;
+                case CK_SHADE_IN2: c = neon_mul255(s1, neon_to_u8(q1)); break;
+                case CK_MIX_TEX:   c = neon_lerp255(neon_to_u8(q1), s1, neon_lanes16(t8)); break;     /* in2 + (in1 - in2) * tex0 */
+                case CK_MIX_IN_TEX1: c = neon_lerp255(neon_to_u8(q1), s1, neon_lanes16(t8b)); break;  /* in2 + (in1 - in2) * tex1 */
+                default:           c = neon_mul255(neon_lerp255(t8, t8b, neon_lanes16(s1)), neon_to_u8(q1)); break;   /* (tex0 + (tex1 - tex0) * in1) * in2 */
+            }
+            switch (AK) {
+                case AK_ONE:   a8 = v255; break;
+                case AK_TEX:   a8 = vdup_lane_u8(t8, 3); break;
+                case AK_SHADE: a8 = vdup_lane_u8(s1, 3); break;
+                case AK_TEX_SHADE: a8 = neon_mul255(vdup_lane_u8(t8, 3), vdup_lane_u8(s1, 3)); break;
+                default:       a8 = neon_mul255(vdup_lane_u8(t8b, 3), vdup_lane_u8(s1, 3)); break;   /* AK_TEX1_SHADE */
+            }
+            if (FOG) {
+                const uint8x8_t fg = neon_to_u8(qf);
+                c = neon_lerp255(c, fg, neon_lanes16(vdup_lane_u8(fg, 3)));
+            }
+            if (alpha_test) {
+                const int a = vget_lane_u8(a8, 0);
+                if (edge) { if (a > 48) a8 = v255; else continue; }
+                if (thr && a < 8) continue;
+            }
+            if (invisible) a8 = vdup_n_u8(0);
+            if (blend) {
+                const uint8x8_t dst = vreinterpret_u8_u32(vld1_dup_u32(cr));
+                if (modulate) c = neon_mul255(c, dst);
+                else c = neon_div255(vmlal_u8(vmull_u8(c, a8), dst, vsub_u8(v255, a8)));
+            }
+            c = vorr_u8(c, lane3);
+            vst1_lane_u32(cr, vreinterpret_u32_u8(c), 0);
+            if (dupdate) *zr = d;
+            npx++;
+        }
+        px += n;
+        xe = xn; f0 = g0; f1 = g1; ff = gf; u = un; v = vn; u1 = u1n; v1 = v1n;
+    }
+    stat_pixels += npx;
+}
+
+template <int CK, int AK, bool FOG, int FILT> static SpanFn ps2_m(int pl) { return pl == 1 ? span2_t<CK, AK, FOG, FILT, 1> : (pl == 2 ? span2_t<CK, AK, FOG, FILT, 2> : span2_t<CK, AK, FOG, FILT, 0>); }
+/* the filters: nearest and the N64's three-point (bilinear, an option, takes the first NEON span) */
+template <int CK, int AK, bool FOG> static SpanFn ps2_f(int filt, int pl) {
+    switch (filt) {
+        case FILTER_NONE:        return ps2_m<CK, AK, FOG, FILTER_NONE>(pl);
+        case FILTER_THREE_POINT: return ps2_m<CK, AK, FOG, FILTER_THREE_POINT>(pl);
+        default:                 return nullptr;
+    }
+}
+template <int CK, int AK> static SpanFn ps2_fog(bool fog, int filt, int pl) { return fog ? ps2_f<CK, AK, true>(filt, pl) : ps2_f<CK, AK, false>(filt, pl); }
+/* the span of a combiner kind pair, or null when the pair is not one of the game's */
+static SpanFn pick_span2(int ck, int ak, bool fog, int filt, int pl) {
+#define S2(CK_, AK_) if (ck == CK_ && ak == AK_) return ps2_fog<CK_, AK_>(fog, filt, pl)
+    S2(CK_TEX, AK_ONE); S2(CK_TEX, AK_TEX); S2(CK_TEX, AK_TEX_SHADE);
+    S2(CK_SHADE, AK_ONE); S2(CK_SHADE, AK_SHADE);
+    S2(CK_TEX_SHADE, AK_ONE); S2(CK_TEX_SHADE, AK_TEX_SHADE); S2(CK_TEX_SHADE, AK_TEX1_SHADE);
+    S2(CK_SHADE_IN2, AK_ONE); S2(CK_SHADE_IN2, AK_SHADE);
+    S2(CK_MIX_TEX, AK_TEX_SHADE);
+    S2(CK_MIX_IN_TEX1, AK_TEX_SHADE);
+    S2(CK_TEX_LERP_TEX1_X_IN2, AK_ONE);
+#undef S2
+    return nullptr;
+}
+
 template <int CK, int AK> static SpanFn pick_span_tf(bool tex, bool fog) {
     if (tex) return fog ? fast_span_neon_t<CK, AK, true, true> : fast_span_neon_t<CK, AK, true, false>;
     return fog ? fast_span_neon_t<CK, AK, false, true> : fast_span_neon_t<CK, AK, false, false>;
@@ -983,6 +1333,9 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     miny = std::max(miny, std::max(0, std::max(vp_top, sc_top)));
     maxy = std::min(maxy, std::min(fb_h, std::min(vp_bot, sc_bot)));
     if (minx >= maxx || miny >= maxy) return;
+    /* both threads walk every triangle: one whose rows all lie in one stripe of 8 is the other thread's
+     * half the time, and leaves before the setup below (2026-12-04, the perf goal) */
+    if (tl_bands > 1 && (miny >> 3) == ((maxy - 1) >> 3) && ((miny >> 3) & 1) != tl_band) return;
 
     /* edge functions e_i(x, y) = A_i x + B_i y + C_i, normalised so that they sum to 1 inside */
     const float A[3] = { (v1.sy - v2.sy) * inv_area, (v2.sy - v0.sy) * inv_area, (v0.sy - v1.sy) * inv_area };
@@ -1031,6 +1384,7 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     bool fast = false;
     if (!blur && !debug && !fast_disabled && classify_fast(p)) {
         fa.has_tex = use_tex[0];
+        fa.has_tex1 = false; fa.tex1 = nullptr; fa.pu1 = fa.pv1 = Plane{ 0, 0, 0 }; fa.su1 = fa.sv1 = 0; fa.u1max = fa.v1max = -1; fa.u1min = fa.v1min = 0; fa.fv = nullptr;
         if (!fa.has_tex || tex[0]) {
             fa.A = A; fa.B = B; fa.C = C; fa.pd = pd; fa.piw = piw;
             fa.tex = tex[0];
@@ -1059,8 +1413,68 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     }
 
 #ifdef SOFT_NEON
-    const bool direct = fast && neon_enabled && plan.ck != CK_GENERIC;
-    const SpanFn span_fn = direct ? pick_span(plan.ck, plan.ak, fa.has_tex, fa.has_fog) : nullptr;
+    /* span 2: the two-texture shapes of play take the fast path too (patch_span2.py, 2026-12-04) */
+    bool fast2 = false;
+    int ck2 = CK_GENERIC, ak2 = AK_GENERIC;
+    if (!fast && !blur && !debug && !fast_disabled && neon_enabled && span_version >= 2 && tex[0] && (!use_tex[1] || tex[1])
+        && classify_direct2(p, ck2, ak2)) {
+        fa.has_tex = true;
+        fa.A = A; fa.B = B; fa.C = C; fa.pd = pd; fa.piw = piw;
+        fa.tex = tex[0];
+        fa.umax = fa.vmax = -1; fa.umin = fa.vmin = 0;
+        fa.pu = pa[p.off_tc[0]]; fa.pv = pa[p.off_tc[0] + 1];
+        fa.su = tex_scale[0][0]; fa.sv = tex_scale[0][1];
+        const float w0 = 1.f / v0.iw;
+        if (p.off_clamp[0][0] >= 0) { fa.umin = 32768; fa.umax = ifloor(v0.a[p.off_clamp[0][0]] * w0 * fa.su); }
+        if (p.off_clamp[0][1] >= 0) { fa.vmin = 32768; fa.vmax = ifloor(v0.a[p.off_clamp[0][1]] * w0 * fa.sv); }
+        fa.has_tex1 = use_tex[1]; fa.tex1 = tex[1];
+        fa.u1max = fa.v1max = -1; fa.u1min = fa.v1min = 0;
+        if (fa.has_tex1) {
+            fa.pu1 = pa[p.off_tc[1]]; fa.pv1 = pa[p.off_tc[1] + 1];
+            fa.su1 = tex_scale[1][0]; fa.sv1 = tex_scale[1][1];
+            if (p.off_clamp[1][0] >= 0) { fa.u1min = 32768; fa.u1max = ifloor(v0.a[p.off_clamp[1][0]] * w0 * fa.su1); }
+            if (p.off_clamp[1][1] >= 0) { fa.v1min = 32768; fa.v1max = ifloor(v0.a[p.off_clamp[1][1]] * w0 * fa.sv1); }
+        } else { fa.pu1 = fa.pv1 = Plane{ 0, 0, 0 }; fa.su1 = fa.sv1 = 0; }
+        fa.ninputs = p.num_inputs;
+        fa.in_alpha = p.in_size == 4;
+        for (int m = 0; m < fa.ninputs; m++)
+            for (int k = 0; k < 4; k++)
+                fa.pin[m][k] = (k < 3 || fa.in_alpha) ? pa[p.off_in[m] + k] : Plane{ 0, 0, 0 };
+        fa.has_fog = p.off_fog >= 0;
+        if (fa.has_fog) for (int k = 0; k < 4; k++) fa.pfog[k] = pa[p.off_fog + k];
+        fa.tex0a = needs_tex0a;
+        fa.zoff = zoff;
+        fa.depth_test = depth_test; fa.depth_update = depth_update;
+        fa.blend = blend; fa.modulate = st_modulate;
+        fa.fv = nullptr;
+        fast = true; fast2 = true;
+        stat_fast_tris++;
+    }
+    SpanFn span_fn = nullptr;
+    FastVec fvec;
+    if (fast && neon_enabled) {
+        const int ck = fast2 ? ck2 : plan.ck, ak = fast2 ? ak2 : plan.ak;
+        if (ck != CK_GENERIC) {
+            if (span_version >= 2) {
+                const bool lin0 = !fa.has_tex || fa.tex->linear, lin1 = !fa.has_tex1 || fa.tex1->linear;
+                if (lin0 == lin1) {
+                    const int filt = (fa.has_tex || fa.has_tex1) ? (lin0 ? (int)filter_mode : (int)FILTER_NONE) : (int)FILTER_NONE;
+                    const bool mask = (!fa.has_tex || sampler_masked(*fa.tex)) && (!fa.has_tex1 || sampler_masked(*fa.tex1));
+                    if (mask) {
+                        make_fastvec(fa, fvec);
+                        const bool atest = p.cc.opt_alpha && (p.cc.opt_texture_edge || p.cc.opt_alpha_threshold);
+                        const bool plain = fvec.dtest && fvec.dupdate && !fa.blend && !(p.cc.opt_alpha && p.cc.opt_invisible)
+                                           && fa.umax < 0 && fa.vmax < 0 && fa.u1max < 0 && fa.v1max < 0;
+                        span_fn = pick_span2(ck, ak, fa.has_fog, filt, plain ? (atest ? 2 : 1) : 0);
+                        if (span_fn) fa.fv = &fvec;
+                    }
+                }
+            }
+            if (!span_fn && !fast2) span_fn = pick_span(ck, ak, fa.has_tex, fa.has_fog);
+        }
+    }
+    if (fast2 && !span_fn) { fast = false; stat_fast_tris--; }   /* the generic path, as before */
+    const bool direct = span_fn != nullptr;
 #else
     const bool direct = false;
 #endif
@@ -1531,11 +1945,13 @@ void soft_init(void) {
     { const char *e = getenv("TUROK_SOFT_FAST"); fast_disabled = e && atoi(e) == 0; }
     { const char *e = getenv("TUROK_SOFT_THREADS"); if (e && *e) threads_wanted = atoi(e); }
     { const char *e = getenv("TUROK_SOFT_NEON"); if (e && *e) neon_enabled = atoi(e) != 0; }
+    { const char *e = getenv("TUROK_SOFT_SPAN"); if (e && *e) span_version = atoi(e); }
+    { const char *e = getenv("TUROK_SOFT_PATHS"); path_timing = e && atoi(e) != 0; }
     worker_start_once();
     resize_frame(fb_w, fb_h);
     fprintf(stderr, "[soft] software rasterizer %dx%d (integer pixel path%s, %d thread%s)\n", fb_w, fb_h,
 #ifdef SOFT_NEON
-            neon_enabled ? ", NEON spans" : ", no NEON",
+            neon_enabled ? (span_version >= 2 ? ", NEON spans v2" : ", NEON spans") : ", no NEON",
 #else
             "",
 #endif
