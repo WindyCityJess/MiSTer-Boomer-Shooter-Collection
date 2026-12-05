@@ -969,6 +969,60 @@ void MiSTer_RenderWait(void)
     pthread_mutex_unlock(&renderLock);
 }
 
+
+// A sampling profiler of the program counter (MISTER_HYBRID_PCPROFILE=1; patch_pcprofile.py, 2026-12-04): SIGPROF
+// every millisecond of the process's CPU time, the PC into a histogram of 128-byte buckets over the text segment,
+// the top buckets in the log every 2 s, for addr2line against the unstripped binary. Nothing per actor.
+#include <sys/time.h>
+static uint32_t *pcHist;
+static uintptr_t pcBase, pcEnd;
+static volatile uint32_t pcSamples, pcOutside;
+extern "C" char __executable_start, etext;
+static void MiSTer_PcHandler(int, siginfo_t *, void *ucv)
+{
+    ucontext_t *uc = (ucontext_t *)ucv;
+    uintptr_t const pc = uc->uc_mcontext.arm_pc;
+    if (pc >= pcBase && pc < pcEnd) pcHist[(pc - pcBase) >> 7]++; else pcOutside++;
+    pcSamples++;
+}
+void MiSTer_PcProfileTick(void)
+{
+    static int state = -1;
+    if (state < 0)
+    {
+        state = (getenv("MISTER_HYBRID_PCPROFILE") && atoi(getenv("MISTER_HYBRID_PCPROFILE"))) ? 1 : 0;
+        if (!state) return;
+        pcBase = (uintptr_t)&__executable_start; pcEnd = (uintptr_t)&etext;
+        pcHist = (uint32_t *)calloc(((pcEnd - pcBase) >> 7) + 1, sizeof(uint32_t));
+        struct sigaction sa; memset(&sa, 0, sizeof sa);
+        sa.sa_sigaction = MiSTer_PcHandler; sa.sa_flags = SA_SIGINFO | SA_RESTART;
+        sigaction(SIGPROF, &sa, nullptr);
+        struct itimerval it; it.it_interval.tv_sec = 0; it.it_interval.tv_usec = 1000; it.it_value = it.it_interval;
+        setitimer(ITIMER_PROF, &it, nullptr);
+        LOG_F(INFO, "mister pc: sampling the program counter every ms of CPU, text %p..%p", (void *)pcBase, (void *)pcEnd);
+        return;
+    }
+    if (!state) return;
+    static uint32_t last;
+    uint32_t const now = timerGetTicks();
+    if (now - last < 2000) return;
+    last = now;
+    size_t const n = ((pcEnd - pcBase) >> 7) + 1;
+    char buf[1024];
+    int len = Bsnprintf(buf, sizeof buf, "mister pc: %u samples (%u outside the text):", pcSamples, pcOutside);
+    for (int k = 0; k < 16 && len < (int)sizeof buf - 24; k++)
+    {
+        size_t best = 0; uint32_t bv = 0;
+        for (size_t i = 0; i < n; i++) if (pcHist[i] > bv) { bv = pcHist[i]; best = i; }
+        if (!bv) break;
+        len += Bsnprintf(buf + len, sizeof buf - len, " %x:%u", (unsigned)(pcBase + (best << 7)), bv);
+        pcHist[best] = 0;
+    }
+    LOG_F(INFO, "%s", buf);
+    memset(pcHist, 0, n * sizeof(uint32_t));
+    pcSamples = pcOutside = 0;
+}
+
 void MiSTer_RenderPoll(void)
 {
     if (!renderWanted)
