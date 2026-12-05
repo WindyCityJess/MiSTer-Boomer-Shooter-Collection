@@ -1471,10 +1471,25 @@ __attribute__((noinline)) static void span2_small_t(const ShaderProgram &p, cons
         int32x4_t q0 = vmlaq_n_s32(st.q0, st.q0y, k), q1 = vmlaq_n_s32(st.q1, st.q1y, k), qf = vmlaq_n_s32(st.qf, st.qfy, k);
         uint32_t *cr = cbuf + (size_t)py * fb_w + minx;
         int32_t *zr = zbuf + (size_t)py * fb_w + minx;
-        for (int i = 0; i < w; i++, e0 += st.dex[0], e1 += st.dex[1], e2 += st.dex[2], d += st.ddx, cr++, zr++,
-                 u += st.dux, v += st.dvx, u1 += st.du1x, v1 += st.dv1x, q0 = vaddq_s32(q0, st.q0x), q1 = vaddq_s32(q1, st.q1x), qf = vaddq_s32(qf, st.qfx)) {
-            if ((e0 | e1 | e2) < 0) continue;
-            if (!(d - zadj < *zr)) continue;
+        /* the row's pass mask without a branch per pixel (the edge and depth tests mispredict on small triangles),
+         * then only the set bits visited, the interpolants advanced by the gap (2026-12-05) */
+        uint32_t mask = 0;
+        {
+            int f0 = e0, f1 = e1, f2 = e2;
+            int32_t dz = d - zadj;
+            for (int i = 0; i < w; i++, f0 += st.dex[0], f1 += st.dex[1], f2 += st.dex[2], dz += st.ddx)
+                mask |= (uint32_t)((((f0 | f1 | f2) >= 0) & (dz < zr[i]))) << i;
+        }
+        int at = 0;
+        while (mask) {
+            const int i = __builtin_ctz(mask);
+            mask &= mask - 1;
+            const int gap = i - at;
+            if (gap) {
+                d += st.ddx * gap; u += st.dux * gap; v += st.dvx * gap; u1 += st.du1x * gap; v1 += st.dv1x * gap;
+                q0 = vmlaq_n_s32(q0, st.q0x, gap); q1 = vmlaq_n_s32(q1, st.q1x, gap); qf = vmlaq_n_s32(qf, st.qfx, gap);
+                at = i;
+            }
             uint8x8_t t8 = v255, t8b = v255, s1 = v255, c;
             if (TEX0) t8 = sample2<FILT, MASK>(T0, u, v);
             if (TEX1) t8b = sample2<FILT1, MASK>(T1, u1, v1);
@@ -1493,8 +1508,8 @@ __attribute__((noinline)) static void span2_small_t(const ShaderProgram &p, cons
                 c = neon_lerp255(c, fg, neon_lanes16(vdup_lane_u8(fg, 3)));
             }
             c = vorr_u8(c, lane3);
-            vst1_lane_u32(cr, vreinterpret_u32_u8(c), 0);
-            *zr = d;
+            vst1_lane_u32(cr + i, vreinterpret_u32_u8(c), 0);
+            zr[i] = d;
             npx++;
         }
     }

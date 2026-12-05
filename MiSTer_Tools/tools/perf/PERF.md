@@ -165,3 +165,6 @@ daemon's environment would need the switch (a line in linux/user-startup.sh: not
 
 **Turok, 02:10**: the texture cache keyed by content (224 re-imports a frame -> 0): level-1 start 114 ms a frame, 8.8 fps
 (5.7 at dusk). Installed 38efddd2.
+**Turok, 03:25**: the small-triangle rows as a pass mask (set bits only): level-1 start 111 ms a frame, 9.0 fps (176 ms,
+5.7 fps at dusk). Tried without gain and left as switches: opaque calls sorted near to far (TUROK_SOFT_SORT), wider
+thread stripes (TUROK_SOFT_STRIPE). Installed 223f47e3.
