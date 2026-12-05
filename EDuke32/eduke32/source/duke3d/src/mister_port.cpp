@@ -973,10 +973,16 @@ void MiSTer_RenderPoll(void)
 {
     if (!renderWanted)
         return;
+    // the time serving the render thread, for the CON profiler's world line (patch_worldprofile.py, 2026-12-04)
+    extern double misterWorldMs[16];
+    static int serveTimed = -1;
+    if (serveTimed < 0) serveTimed = getenv("MISTER_HYBRID_CONPROFILE") && atoi(getenv("MISTER_HYBRID_CONPROFILE"));
+    double const t0 = serveTimed ? timerGetFractionalTicks() : 0;
     pthread_mutex_lock(&renderLock);
     if (renderWanted)
         RenderServe();
     pthread_mutex_unlock(&renderLock);
+    if (serveTimed) misterWorldMs[15] += timerGetFractionalTicks() - t0;
 }
 
 void MiSTer_RenderSync(void)

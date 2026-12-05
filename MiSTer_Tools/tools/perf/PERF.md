@@ -60,3 +60,36 @@ later N; at most X ms into a field` (later = late frames).
 | 2026-11-24 22:47 | FURY | engine fcbe2cf6 (userdef table fix) | - | - | - | - | scripts compile clean (no warning/error line); the build of 21:30 had 64 errors |
 | 2026-11-24 23:58 | jfSW_ROTT | 320x200 15kHz | 8.0 | 0.0 | 40.8 | 59% | 1% | 91% (max 100%) | 99% / 100% | synthesizer | jfSW_20261124_235840.zip |
 | 2026-11-24 23:58 | jfSW_ROTT | 320x200 15kHz | 8.0 | 0.0 | 40.8 | 59% | 1% | 91% (max 100%) | 99% / 100% | synthesizer | jfSW_20261124_235843.zip |
+| 2026-12-01 13:49 | jfSW_TUROK | 320x240 15kHz | 0.5 | 0.0 | 1.0 | 0% | 0% | 8% (max 16%) | 26% / 100% | none | jfSW_20261201_134940.zip |
+
+## 2026-12-04: the frame pacing of every set, and the two slow games (goal renewed: "every hybrid game core as performant as possible")
+
+Every set's env now has `MISTER_HYBRID_PACE=1`, so each play leaves pacing lines in `/media/fat/logs/dnk/<set>/*.log`
+("later N" of 300 = frames that missed their field). The logs of the day (the ones that had the switch already):
+
+| Set | frames | late | worst ms into a field | note |
+|---|---|---|---|---|
+| EDuke32_AWOL | 14100 | 0% | 16.2 | after the ART packing (tiles001/002.art): the level in 8 s, 60 fps at the start |
+| ReNFS_OUTRUN | 14700 | 0% | 7.9 | |
+| OpenScreamer | 600 fields | 0% | 14.1 | 59.6 pictures a second (its own log) |
+| EDuke32_EHIGHWAYS | 5400 | 46% | 16.1 | 32-44 fps: see below |
+| jfSW_ROTT / ROTTTARA | 900 | 70% | - | a 35 Hz game: 70% late is its design, not a fault |
+| Turok (own core) | 13800 | 99% | 7.2 | 6-10 fps in play (gfx 130-210 ms a frame): see below |
+
+| 2026-12-04 20:30 | jfSW_ROTT | 320x200 15kHz | 13.7 | 0.0 | 86.0 | 52% | 8% | 43% (max 101%) | 55% / 100% | synthesizer | jfSW_20261204_203053.zip (mostly the menu) |
+
+**Turok** (the software rasterizer, `Turok/mister/gfx_soft.cpp`): `Turok/mister/softbench.cpp` + `tools/build_softbench.sh`
+time the rasterizer on the SS1 itself with a frame like the game's (its shaders by id, 1204 triangles, two textures;
+`scp softbench_arm root@192.168.1.111:/tmp/ && ssh ... /tmp/softbench_arm 8`, at MENU with the lock). Found: the
+two-texture shaders of play (40% of the shaded pixels) went through the generic path at 2 us a pixel; the NEON span's
+block loop had 626 instructions with 72 spills and 16 float compares. "Span 2" (`span2_t`, `TUROK_SOFT_SPAN=1` keeps
+the old): direct two-texture kinds, 16-pixel blocks, NEON reciprocal, the row setup as one vector, pixel loops
+without run-time flags. Benchmark frame (two threads): 278 ms -> 137 ms, the picture the same to within 4/255.
+Per shaded pixel still ~650 ns (the Cortex-A9 NEON latency chain; the texture size hardly matters: 16x16 651 ns,
+256x256 822 ns), the walk of a hidden pixel ~60 ns. Next: two pixels per NEON vector. The game is rebuilt with span 2
+and installed in both Turok sets (`.prev` kept) with a title-screen test; the in-play number needs Jess.
+
+**Electric Highways**: the tic is 18-20 ms (30 tics/s = 55% of the game thread) of which CON actors 6.5 ms;
+`patch_worldprofile.py` (the "world 2 s:" part of the `mister con:` line, with `aexec`/`vmmove`) shows G_MoveActors
+~17 ms a tic: the engine's own per-actor work, not the scripts. EVENT_DISPLAYREST costs 7.5 ms a frame only during the
+level intro (full-screen alpha sprites), 0.8 ms in play.
