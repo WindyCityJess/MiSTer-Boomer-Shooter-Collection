@@ -143,16 +143,22 @@ G += [
  ('Corridor 8: Galactic Wars', 'jfSW (jfSW_CORR8)', 'God Mode -> cheatGodMode. No Clipping -> misternoclip. Give All -> every ammo type full, full health. Next Level -> GAM_nextLevel.',
   'wired (ours, 2026-11-19)', 'jfcorr8/src/corr7gam.c mistercheats'),
  ('Rise of the Triad (rottexpr and Taradino sets)', 'jfSW (jfSW_ROTT, jfSW_ROTTTARA)', 'God Mode -> the game\'s god mode (CHOJIN, DoGodMode). No Clipping -> the fly powerup (mercury mode, FLYBOY), kept up while the entry is on (Jess, 2026-11-25; the label can only change in the core: Corridor7AlienInvasion/build-tools/ECWolf.sv.cheats). Give All -> HUNTPACK (all keys, armor, 100% health, MP40, heatseeker) + Items Aplenty. Next Level -> end the current level (GOARCH).',
-  'wired today (2026-11-25), unverified', 'RiseoftheTriad/build-tools/patch_rottcheats.py and patch_taradino_mister.py -> rt_debug.c MiSTerCheats'),
+  'wired (2026-11-25); the jfSW core lines of 2026-12-04 built + installed (rott 8a6917fe, taradino), the core rbf pending', 'RiseoftheTriad/build-tools/patch_rottcheats.py and patch_taradino_mister.py -> rt_debug.c MiSTerCheats. 2026-12-04: the core's ROTT lines (menu-mask bit 2): Dog Mode, Shrooms Mode, Elasto Mode, God Powerup (powerups kept up while On), Fog (LONDON/NODNOL), Full Map (CARTIER, revealed when On).'),
  ('Fate', 'jfSW (jfSW_FATE)', 'God Mode -> health and armor held at 1000 (the demo F8 too). No Clipping -> gMisterNoClip: the player walks through walls (added 2026-12-04). Give All -> the three guns, 250 rounds each, the keys, full health. Next Level -> the demo maps in order (START, POWER, POWER2, BASMENT).',
   'wired (ours; No Clipping 2026-12-04, unverified)', 'Fate/build-tools/src/fboard.c update_gameplay, fplayer.c'),
  ('Rock\'n Shaolin', 'jfSW (jfSW_SHAOLIN)', 'God Mode -> player status 5 (no damage, ammo and mana held). No Clipping -> lsp_osdclip in the player move. Give All -> every weapon\'s ammo 160, mana and health full. Next Level -> the stats screen then the next map.',
   'wired (ours)', 'RocknRollShaolin/build-tools/src/lsp_input.c, lsp_game.c lsp_processframe, lsp_player.c'),
  ('Turok: Dinosaur Hunter', 'jfSW (jfSW_TUROK, the menu entry) and its own Turok core', 'God Mode -> CHEATFLAG_INVINCIBILITY. No Clipping -> the game\'s Fly Mode (no walls to pass in the N64 engine; Fly Mode lifts the player). Give All -> all weapons + all keys flags on. Next Level -> the next level\'s start (the game\'s own warp cheats, levels 1..7). '
   'The Turok core\'s Cheats page has these plus Spirit Mode, Unlimited Ammo, Infinite Lives, Full Map, Big Heads, Tiny Enemies, Pen and Ink, Purdy Colors, Disco Mode, Quack Mode (bits 35..44, read only on that core).',
-  'wired today (2026-12-04), unverified; the core page needs the new Turok.rbf installed', 'Turok/mister/gfx_mister.cpp turok_osd_cheats, mister/patch_turok_cheats.py -> tengine.c, core/Turok.sv'),
+  'built + installed 2026-12-04 (turok 37ed29f8 on both sets, _Other/Turok_20261204.rbf; the jfSW core copy of the extras in dnk-jfSW_20261204.rbf once installed), unverified in play', 'Turok/mister/gfx_mister.cpp turok_osd_cheats (menu-mask bit 1 shows the jfSW core lines), mister/patch_turok_cheats.py -> tengine.c, core/Turok.sv'),
  ('Skilander', 'jfSW (jfSW_SKILANDER)', 'The game has no cheats of its own (a Lua-scripted Build game); nothing to switch. The four entries do nothing.',
   'no equivalent', 'jfskilander/src (no cheat code)'),
+]
+G += [
+ ('Duke Nukem 3D and the sets on the EDuke32 core (Ion Fury, NAM, WWII GI, the add-ons)', 'EDuke32 (all 12 sets + Fury)', 'Three more lines (2026-12-04): Unlock Doors (DNUNLOCK), Give Inventory (DNITEMS), Steroids (DNHYPER), run once each time a line goes On. A.W.O.L. handles them through its EVENT_ACTIVATECHEAT like the others.',
+  'game side built + installed 2026-12-04 (eduke32 45dfdb7a, fury fd214f0a); the EDuke32 core rbf compiling', 'EDuke32/build-tools/patch_cheatsextra.py -> duke3d/src/mister_port.cpp CheatPulses; core/EDuke32.sv O[39..41] (fork WindyCityJess/EDuke32_MiSTer, branch mister-cheats)'),
+ ('Shadow Warrior; Wanton Destruction; Twin Dragon', 'jfSW (jfSW)', 'One more line (2026-12-04): Full Map (SWMAP), as it stands (menu-mask bit 3).',
+  'built + installed 2026-12-04 (jfSW 3bc7c777); the core rbf pending', 'ShadowWarrior/build-tools/patch_swcheatsextra.py -> cheats.c MiSTer_Cheats, mister_port.c'),
 ]
 G.append('SETS ADDED HERE ON THE ECWOLF CORE (God Mode 35, T56 Give Weapons/Ammo/Keys, T57 Next Level)')
 G += [
