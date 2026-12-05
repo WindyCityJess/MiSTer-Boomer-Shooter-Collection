@@ -537,7 +537,16 @@ static void gfx_mister_handle_events(void) {
 
 /* ---- frames -------------------------------------------------------------------------------------- */
 
-static bool gfx_mister_start_frame(void) { return true; }
+/* the frame's split (TUROK_SOFT_STATS): handle_events -> start_frame is the game's own work (its logic, sound), start_frame ->
+ * the present is the Fast3D interpreter with the recording, of which the rasterizer's part is timed in gfx_soft */
+static uint64_t ft_start = 0;
+static double ft_game = 0, ft_raster = 0;
+static bool gfx_mister_start_frame(void) {
+    const uint64_t now = SDL_GetPerformanceCounter();
+    if (ft_events) ft_game += (double)(now - ft_events) / (double)qpc_freq;
+    ft_start = now;
+    return true;
+}
 
 static uint64_t qpc_to_100ns(uint64_t qpc) {
     return qpc / qpc_freq * 10000000 + qpc % qpc_freq * 10000000 / qpc_freq;
@@ -609,6 +618,47 @@ extern "C" unsigned turok_osd_cheats(int *triggers) {
     return (unsigned)((s >> 33) & 3) | ((unsigned)((s >> 35) & 0x3ff) << 2);
 }
 
+
+/* A sampling profiler of the program counter (TUROK_PCPROFILE=1; 2026-12-05, as EDuke32's patch_pcprofile.py): SIGPROF
+ * every millisecond of the process's CPU, the PC into 128-byte buckets over the text segment, the top buckets printed
+ * with the stats line every 300 frames, for addr2line against turok.sym. */
+#include <signal.h>
+#include <sys/time.h>
+#include <ucontext.h>
+static uint32_t *pcHist; static uintptr_t pcBase, pcEnd; static volatile uint32_t pcSamples, pcOutside; static int pcOn = -1;
+extern "C" char __executable_start, etext;
+static void pc_handler(int, siginfo_t *, void *ucv) {
+    const uintptr_t pc = ((ucontext_t *)ucv)->uc_mcontext.arm_pc;
+    if (pc >= pcBase && pc < pcEnd) pcHist[(pc - pcBase) >> 7]++; else pcOutside++;
+    pcSamples++;
+}
+static void pc_profile_tick(void) {
+    if (pcOn < 0) {
+        const char *e = getenv("TUROK_PCPROFILE"); pcOn = (e && atoi(e)) ? 1 : 0;
+        if (!pcOn) return;
+        pcBase = (uintptr_t)&__executable_start; pcEnd = (uintptr_t)&etext;
+        pcHist = (uint32_t *)calloc(((pcEnd - pcBase) >> 7) + 1, sizeof(uint32_t));
+        struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = pc_handler; sa.sa_flags = SA_SIGINFO | SA_RESTART;
+        sigaction(SIGPROF, &sa, nullptr);
+        struct itimerval it; it.it_interval.tv_sec = 0; it.it_interval.tv_usec = 1000; it.it_value = it.it_interval;
+        setitimer(ITIMER_PROF, &it, nullptr);
+        fprintf(stderr, "[pc] sampling the program counter, text %p..%p\n", (void *)pcBase, (void *)pcEnd);
+        return;
+    }
+    if (!pcOn) return;
+    const size_t n = ((pcEnd - pcBase) >> 7) + 1;
+    fprintf(stderr, "[pc] %u samples (%u outside the text):", pcSamples, pcOutside);
+    for (int k = 0; k < 16; k++) {
+        size_t best = 0; uint32_t bv = 0;
+        for (size_t i = 0; i < n; i++) if (pcHist[i] > bv) { bv = pcHist[i]; best = i; }
+        if (!bv) break;
+        fprintf(stderr, " %x:%u", (unsigned)(pcBase + (best << 7)), bv);
+        pcHist[best] = 0;
+    }
+    fprintf(stderr, "\n");
+    memset(pcHist, 0, n * sizeof(uint32_t)); pcSamples = pcOutside = 0;
+}
+
 static void gfx_mister_swap_buffers_begin(void) {
     const uint64_t t_begin = SDL_GetPerformanceCounter();
     if (ft_events) ft_gfx += (double)(t_begin - ft_events) / (double)qpc_freq;
@@ -637,18 +687,23 @@ static void gfx_mister_swap_buffers_begin(void) {
         SDL_UpdateWindowSurface(wnd);
     }
     frames_presented++;
+    ft_raster += gfx_soft_stat_raster_us() / 1000.0;   /* ms */
     turok_rumble_tick();   /* the motors, every frame */
     {
         const uint64_t t_end = SDL_GetPerformanceCounter();
         ft_present += (double)(t_end - t_begin) / (double)qpc_freq;
         ft_present_end = t_end;
     }
+    if (frames_presented == 1) pc_profile_tick();   /* starts the sampler when asked */
     if (soft_stats && (frames_presented % 300) == 0) {
         unsigned tris, pixels, uploads;
         gfx_soft_stats(&tris, &pixels, &uploads);
-        fprintf(stderr, "[soft] frame %ld: %u triangles (%u fast), %u pixels walked, %u shaded, %u texture uploads; per frame: game %.1f ms, gfx %.1f ms, present %.1f ms\n",
+        fprintf(stderr, "[soft] frame %ld: %u triangles (%u fast), %u pixels walked, %u shaded, %u texture uploads; per frame: game %.1f ms, gfx %.1f ms (the game's own %.1f, the interpreter %.1f, the rasterizer %.1f), present %.1f ms\n",
                 frames_presented, tris, gfx_soft_stat_fast(), gfx_soft_stat_span(), pixels, uploads,
-                ft_logic * 1000.0 / 300.0, ft_gfx * 1000.0 / 300.0, ft_present * 1000.0 / 300.0);
+                ft_logic * 1000.0 / 300.0, ft_gfx * 1000.0 / 300.0, ft_game * 1000.0 / 300.0,
+                (ft_gfx - ft_game) * 1000.0 / 300.0 - ft_raster / 300.0, ft_raster / 300.0, ft_present * 1000.0 / 300.0);
+        ft_game = 0; ft_raster = 0;
+        pc_profile_tick();
         {
             unsigned px[3], us[3];
             gfx_soft_stat_paths(px, us);

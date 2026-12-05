@@ -92,3 +92,53 @@ edit('src/PR/tengine/pause.c', [
     ('#ifdef PLATFORM_PORT\n				case PAUSE_QUIT:',
      '#if defined(PLATFORM_PORT) && !defined(TUROK_MISTER)\n				case PAUSE_QUIT:', 1),
 ])
+
+# The RGBA16 texture import eight texels a step in NEON (2026-12-05; the perf goal). In play Turok imports ~224
+# textures a frame (the cart cache relocates them, the content check re-uploads), and the byte-wise loop was the
+# hottest spot of the whole game (11 percent of the CPU in the sampled level-1 start). 5-to-8-bit by (v << 3) | (v >> 2),
+# within one of v * 255 / 31.
+edit('port/fast3d/gfx_pc.cpp', [
+    ('#include "gfx_pc.h"\n', '#include "gfx_pc.h"\n#if defined(__ARM_NEON) || defined(__ARM_NEON__)\n#include <arm_neon.h>   /* the RGBA16 import (MiSTer, 2026-12-05) */\n#endif\n', 1),
+    ('''    uint8_t *dest = tex_upload_buffer;
+    for (uint32_t i = 0; i < size_bytes / 2; i++, dest += 4) {
+        const uint16_t col16 = (addr[2 * i] << 8) | addr[2 * i + 1];
+        const uint8_t a = col16 & 1;
+        const uint8_t r = col16 >> 11;
+        const uint8_t g = (col16 >> 6) & 0x1f;
+        const uint8_t b = (col16 >> 1) & 0x1f;
+        dest[0] = SCALE_5_8(r);
+        dest[1] = SCALE_5_8(g);
+        dest[2] = SCALE_5_8(b);
+        dest[3] = a ? 255 : 0;
+    }
+''', '''    uint8_t *dest = tex_upload_buffer;
+    uint32_t i = 0;
+    const uint32_t n16 = size_bytes / 2;
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+    /* eight texels a step (MiSTer, 2026-12-05): the words to host order, the fields by shifts, 5 to 8 bits by
+     * (v << 3) | (v >> 2), the four planes interleaved by the store */
+    const uint16x8_t m5 = vdupq_n_u16(31), m1 = vdupq_n_u16(1);
+    for (; i + 8 <= n16; i += 8, dest += 32) {
+        const uint16x8_t col = vreinterpretq_u16_u8(vrev16q_u8(vld1q_u8(addr + 2 * i)));
+        const uint16x8_t r5 = vshrq_n_u16(col, 11), g5 = vandq_u16(vshrq_n_u16(col, 6), m5), b5 = vandq_u16(vshrq_n_u16(col, 1), m5);
+        uint8x8x4_t px;
+        px.val[0] = vmovn_u16(vorrq_u16(vshlq_n_u16(r5, 3), vshrq_n_u16(r5, 2)));
+        px.val[1] = vmovn_u16(vorrq_u16(vshlq_n_u16(g5, 3), vshrq_n_u16(g5, 2)));
+        px.val[2] = vmovn_u16(vorrq_u16(vshlq_n_u16(b5, 3), vshrq_n_u16(b5, 2)));
+        px.val[3] = vmovn_u16(vmulq_n_u16(vandq_u16(col, m1), 255));
+        vst4_u8(dest, px);
+    }
+#endif
+    for (; i < n16; i++, dest += 4) {
+        const uint16_t col16 = (addr[2 * i] << 8) | addr[2 * i + 1];
+        const uint8_t a = col16 & 1;
+        const uint8_t r = col16 >> 11;
+        const uint8_t g = (col16 >> 6) & 0x1f;
+        const uint8_t b = (col16 >> 1) & 0x1f;
+        dest[0] = SCALE_5_8(r);
+        dest[1] = SCALE_5_8(g);
+        dest[2] = SCALE_5_8(b);
+        dest[3] = a ? 255 : 0;
+    }
+''', 1),
+])

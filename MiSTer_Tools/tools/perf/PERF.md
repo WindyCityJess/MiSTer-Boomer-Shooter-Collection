@@ -139,3 +139,19 @@ Witchaven II's title screen: 300 of 300 on time (its lines are in /tmp/whaven2.l
 them). Wolfenstein 3D (ECWolf) prints no pacing line at its title in 50 s; its play logs (Dune II had one) do.
 Not measured: NBlood, Chocolate Quake, Crispy Doom, DXX, Dethrace, OpenMotoRacer, TFE, Xash3D, YQuake2 (Danik's
 ports, no pacing switch in their envs) - a play session's log of each is the next data.
+**Turok in play, measured at last** (2026-12-05 00:30, `TUROK_WARP=0` in the set's env boots level 1 directly, the
+scratchpad's turok_inplay.sh: 120 s standing at the start, both spans): the old span 176 ms a frame (5.7 fps), span 2
+156 ms (6.4 fps). The scene: 4110 triangles, 355,000 pixels walked, 165,000 shaded, 224 texture uploads a frame. So
+in play the pixels are a third of the time at most; the rest is per triangle (both threads set up all 4110) and per
+row (a span call with its setup for rows of ~9 pixels). Next: a small-triangle path (affine, one setup per triangle,
+rows stepped in integers, no span call per row), and the triangle setup split between the threads instead of done
+by both.
+**Turok in play, split** (00:50-01:05, level 1 start, gfx ms a frame, two rasterizer threads): everything before any
+rasterization (the game's display list through fast3d's gfx_pc: vertex transforms, lighting, 224 texture uploads a
+frame, the recording) 59; the triangles' planes and setup +13; the small-triangle path (bounding box within 32) +31;
+the spans of the big triangles +31; total 133 (was 157 before the small path, 176 with the old span). The next
+levers are outside the span: the 224 texture uploads a frame (the interpreter's texture cache), fast3d's per-vertex
+float work, and the setup done by both threads.
+**Turok, 02:00**: + the small-triangle path 133 ms, + the RGBA16 texture import in NEON (the hottest spot sampled in
+play) 119-124 ms a frame at the level-1 start: 5.7 fps at dusk, 8.3 now. Interpreter 31-35 ms, rasterizer ~84 ms,
+the game's own 4 ms. Installed (57b1cb0b) in both sets.
