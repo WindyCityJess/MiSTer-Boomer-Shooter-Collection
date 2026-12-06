@@ -3,7 +3,7 @@
 # classification of what is left. Idempotent: run it after every script change.
 S=$WINHOME/AppData/Local/Temp/claude/d3c88340bd34ded3/877f9e48-85c9-4030-aad6-fabad4d7e72d/scratchpad
 export PATH=~/ionfury/bin:$PATH
-T=~/ionfury/tier2/jfcorr8; C="$WINHOME/Desktop/EDUKE32/Corridor8GalacticWars/CORR8 SRC"; JF=~/ionfury/tier2/jfwhaven/src
+T=~/ionfury/tier2/jfcorr8; C="$WINHOME/Desktop/EDUKE32/Corridor8GalacticWars/data/CORR8 SRC"; JF=~/ionfury/tier2/jfwhaven/src
 rm -rf $T && cp -r ~/ionfury/tier2/jfwhaven $T && rm -rf $T/build $T/src
 mkdir -p $T/src
 # the modules the makefile builds (the upper-case files are the newest)

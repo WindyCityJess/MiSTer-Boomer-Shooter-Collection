@@ -2,7 +2,7 @@
 S=$WINHOME/AppData/Local/Temp/claude/d3c88340bd34ded3/877f9e48-85c9-4030-aad6-fabad4d7e72d/scratchpad
 E=$WINHOME/Desktop/EDUKE32   # the repo: the tier-2 files live in each game's build-tools (the scratchpad of a session is gone, 2026-12-04)
 export PATH=~/ionfury/bin:$PATH
-T=~/ionfury/tier2/jfwhaven2; W2="$WINHOME/Desktop/EDUKE32/Witchaven2/WHAVEN2/SRC"; JF=~/ionfury/tier2/jfwhaven/src
+T=~/ionfury/tier2/jfwhaven2; W2="$WINHOME/Desktop/EDUKE32/Witchaven2/data/WHAVEN2/SRC"; JF=~/ionfury/tier2/jfwhaven/src
 rm -rf $T && cp -r ~/ionfury/tier2/jfwhaven $T && rm -rf $T/build
 for f in WHAVEN.C WHANI.C WHINP.C WHMENU.C WHOBJ.C WHPLR.C WHFX.C WHTAG.C READCFG.C PROFILE.C; do
   lc=$(echo $f | tr A-Z a-z); tr -d '\r' < "$W2/$f" | expand -t 4 > $T/src/$lc
