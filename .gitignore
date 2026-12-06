@@ -26,6 +26,7 @@
 # Terminator (SkyNET / Future Shock): the MiSTer port project folder (tools, notes); the game data stays out
 !Terminator/**
 Terminator/data/
+Terminator/manual/
 # Unreal Tournament: the SurrealEngine hybrid core (UnrealTournament/README.md); the engine itself is the submodule
 !UnrealTournament/**
 # EDuke32: the core and the engine (EDuke32/README.md), merged in from the two forks
