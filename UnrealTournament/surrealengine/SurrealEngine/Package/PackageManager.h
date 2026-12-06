@@ -58,6 +58,7 @@ public:
 
 	Package* LoadMap(const std::string& path);
 	void UnloadPackage(Package* package);
+	void DropDelayLoads(Package* package);   // MiSTer (2026-12-05): before the package's objects are freed
 
 	void CloseStreams();
 

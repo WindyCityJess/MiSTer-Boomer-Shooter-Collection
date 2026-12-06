@@ -380,6 +380,9 @@ public:
 	using UObject::UObject;
 
 	UActor* Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std::optional<NameString> SpawnTag, std::optional<vec3> SpawnLocation, std::optional<Rotator> SpawnRotation);
+
+	// MiSTer (2026-12-05): the names of freed actors by class, used again by Spawn (the name table never shrinks)
+	static std::map<NameString, std::vector<NameString>>& RecycledNames();
 	bool Destroy();
 	void InitBase();
 

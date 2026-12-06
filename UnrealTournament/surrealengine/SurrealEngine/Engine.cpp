@@ -215,6 +215,7 @@ void Engine::Run()
 		if (EntryLevel && EntryLevel != Level)
 			EntryLevel->Tick(entryLevelElapsed, m_GamePaused);
 		Level->Tick(levelElapsed, m_GamePaused);
+		ULevel::FreeExpiredActors(m_GamePaused ? 0.0f : levelElapsed);   // MiSTer (2026-12-05): expired actors freed
 
 		if (dxRootWindow)
 			dxRootWindow->Tick(levelElapsed); // Should this maybe be realTimeElapsed?
@@ -672,8 +673,35 @@ void Engine::LoadEntryMap()
 	viewport->Actor() = nullptr;
 }
 
+// MiSTer (2026-12-05): every object of an unloaded map package, and the package, freed (SURREAL_KEEP_LEVELS=1: kept)
+static void FreeMapPackage(PackageManager* packages, Package* old)
+{
+	static int keep = -1;
+	if (keep < 0) { const char* e = getenv("SURREAL_KEEP_LEVELS"); keep = (e && atoi(e)) ? 1 : 0; }
+	if (keep || !old)
+		return;
+	std::vector<GCObject*> victims;
+	for (GCAllocation* a = GC::AllAllocations(); a; a = a->allocklistNext)
+	{
+		UObject* obj = dynamic_cast<UObject*>(a->object());
+		if (obj && obj->package == old)
+		{
+			victims.push_back(a->object());
+			if (UActor* actor = dynamic_cast<UActor*>(obj); actor && actor->Class)
+				UActor::RecycledNames()[actor->Class->Name].push_back(actor->Name);   // the name for the next spawn
+		}
+	}
+	// nothing may load or free them later
+	packages->DropDelayLoads(old);
+	auto& queue = ULevel::ExpiredActors;
+	queue.erase(std::remove_if(queue.begin(), queue.end(), [&](const std::pair<UActor*, double>& e) { return e.first->package == old; }), queue.end());
+	victims.push_back(old);
+	GC::FreeObjects(victims);
+}
+
 void Engine::UnloadMap()
 {
+	Package* oldMap = (LevelPackage && LevelPackage != EntryLevelPackage) ? LevelPackage : nullptr;
 	if (LevelPackage && LevelPackage != EntryLevelPackage)
 		packages->UnloadPackage(LevelPackage);
 
@@ -686,6 +714,7 @@ void Engine::UnloadMap()
 	viewport->Actor() = nullptr;
 
 	// GC::Collect();
+	FreeMapPackage(packages.get(), oldMap);
 }
 
 void Engine::LoadMap(const UnrealURL& url, const std::map<std::string, std::string>& travelInfo)

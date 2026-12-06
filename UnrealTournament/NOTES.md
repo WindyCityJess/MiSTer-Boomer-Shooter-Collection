@@ -49,3 +49,21 @@ The toolchain image (Debian bullseye, glibc 2.31 to match the MiSTer) is built f
   ```
 - `MISTER=root@<address> tools/test_on_mister.sh <id>` tries the build on a MiSTer next to what is installed there, without installing it: from `/tmp`, with the installed game's folder mirrored there (what the game writes stays in `/tmp`) and its own OSD settings. `list` and `nodata` for the core started by itself and without data, `log` for the game's log, `stop` to remove all of it again.
 - `touch /tmp/surrealengine_nolaunch` on the MiSTer keeps the core loaded without starting the game, so you can start a development binary by hand (set `MISTER_HYBRID_CORE=SurrealEngine`, and `MISTER_HYBRID_SET` for a game's set name). `/tmp/danik_hybrid_ports.log` shows what the launcher daemon did.
+
+## Memory: destroyed actors and unloaded maps are freed (2026-12-05)
+
+The engine never freed anything (`GC::Collect` is commented out upstream), and on the SS1 the game ran out of
+memory in minutes. Found with a PC build of the MiSTer configuration (WSL `~/ionfury/third/surreal-host`, the
+hybrid library compiled natively, `SDL_VIDEODRIVER=dummy`) and heaptrack:
+
+- the intro map spawns ~2,700 `UT_SpriteSmokePuff` a second (`SmokeGenerator`), each kept ~1 KB after its
+  LifeSpan ran out: 5.5 MB/s. Actors destroyed by their LifeSpan are now freed 3 seconds later
+  (`ULevel::FreeExpiredActors`, once a frame from `Engine::Run`; `SURREAL_KEEP_EXPIRED=1` turns it off);
+- every spawn made a new name (class + counter) in a name table that never shrinks: freed actors' names are used
+  again by the next spawn of their class (`UActor::RecycledNames`);
+- the intro reloads `CityIntro` every ~95 s and each load made a new package while the old one stayed, ~45 MB a
+  time: at `UnloadMap` every object of the old map package is freed (`FreeMapPackage` in Engine.cpp; its delayed
+  loads and queued actors dropped first; script `new` objects live in the Engine package and are not touched;
+  `SURREAL_KEEP_LEVELS=1` turns it off).
+
+PC, intro, no input: 820 MB after 2 minutes before; 297 MB after 5 minutes and flat after.

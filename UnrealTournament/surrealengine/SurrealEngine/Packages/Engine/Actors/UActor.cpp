@@ -44,7 +44,17 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 	// To do: package needs to be grabbed from outer, or the "transient package" if it is None, a virtual package for runtime objects
 	// To do: find unique new name in the package
 	static std::map<NameString, int> nextIndex;
-	NameString name = SpawnClass->Name.ToString() + std::to_string(nextIndex[SpawnClass->Name]++);
+	NameString name;
+	auto& recycled = RecycledNames()[SpawnClass->Name];
+	if (!recycled.empty())
+	{
+		name = recycled.back();   // a freed actor's (MiSTer, 2026-12-05)
+		recycled.pop_back();
+	}
+	else
+	{
+		name = SpawnClass->Name.ToString() + std::to_string(nextIndex[SpawnClass->Name]++);
+	}
 	UActor* actor = UObject::Cast<UActor>(engine->LevelPackage->NewObject(name, UObject::Cast<UClass>(SpawnClass), ObjectFlags::Transient, true));
 
 	actor->Outer() = XLevel()->Outer();
@@ -109,6 +119,13 @@ UActor* UActor::Spawn(UClass* SpawnClass, std::optional<UActor*> SpawnOwner, std
 	}
 
 	return actor;
+}
+
+
+std::map<NameString, std::vector<NameString>>& UActor::RecycledNames()
+{
+	static std::map<NameString, std::vector<NameString>> names;
+	return names;
 }
 
 bool UActor::Destroy()
