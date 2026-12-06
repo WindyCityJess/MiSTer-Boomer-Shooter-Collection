@@ -170,3 +170,7 @@ Not done:
 - 22:45: the interpreter's per-vertex float divisions (texture size and shift, colours and fog by 255) as
   multiplications by reciprocals made once per triangle (patch_turok_mister.py): interpreter 26.0 -> 25.0-25.3 ms,
   level-1 start 109.9 -> 109.0-109.2 ms. Installed 7e90c978 in both sets.
+- 23:10: the sampler prints the top 64 buckets (gfx_mister.cpp). By function at the level-1 start: span2_t 35 %,
+  draw_cmd 24 %, gfx_sp_tri1 17 % (its vertex emit loop), span2_small_t 8 %, gfx_run_dl 5 %, raster_triangle 4 %.
+  Tried and dropped: gfx_sp_tri1's colour inputs resolved once per triangle into slots (interpreter 25 -> 27.6 ms,
+  slower than the compiler's switch). Installed 0e65ddb4 (the sampler change only).
