@@ -9,4 +9,9 @@ extern const weapon_rec_t T_WEAPONS[26];
 extern const ammo_rec_t T_AMMO[];
 extern const pool_rec_t T_POOLS[13];
 extern const int T_START_SKYNET[], T_START_FSHOCK[];
+typedef struct { int effects[4], spread, drop_list, sound; } destruct_rec_t;
+typedef struct { int n; int sprites[16]; } drop_list_t;
+extern const destruct_rec_t T_DESTRUCT[];
+extern const int T_NDESTRUCT;
+extern const drop_list_t T_DROPS[10];
 #endif

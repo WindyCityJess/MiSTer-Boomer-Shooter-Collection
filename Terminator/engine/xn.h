@@ -80,9 +80,12 @@ typedef struct {
     int pitch, yaw, roll;  /* variant 1 */
     int name;              /* variant 1 name index */
     int sprite;            /* variant 3 */
-    int p2, p4, state, act;/* variant 3 sub +2, +4, +5, +10 */
+    int p2, p4, state, act;/* variant 3 sub +2, +4, +5, +10; variant 1/2 state and act too */
     int marker;            /* -1 or the marker type */
     uint32_t off;          /* the block's file offset */
+    int next;              /* the next entity of its action chain (index), -1 none */
+    int hp, dtype, blast, contact, haslink;   /* variant 1: hit points, the link record's destruction type, blast, contact */
+    int light, gate;       /* variant 2: intensity, enable gate */
 } ent_t;
 
 typedef struct {
@@ -156,6 +159,8 @@ void game_tick(const input_t *in, float dt);
 void game_draw(void);
 const char *game_status(void);
 extern camera_t g_cam;
+extern map_t *g_map;
+extern int g_mapnum;
 
 /* ---------------------------------------------------------------- hud.c */
 typedef struct { int x, y, w, h; uint8_t *px; } img_t;
@@ -218,6 +223,31 @@ void actor_hit(int inst, float dmg, int from_enemy);
 void player_damage(float dmg, int direct);
 
 /* ---------------------------------------------------------------- rules.c (the map's objects: doors, switches, exits) */
+#define MAX_ENTRIES 16
+typedef struct {
+    int start_map, counter, failed, won;
+    float done_t;
+    char *sec[16][MAX_ENTRIES];   /* [M1]..[M5] = 0..4, [G1]..[G9] = 5..13, [EN] = 15 */
+    int nsec[16], used[16];
+    char objectives[512];
+} mission_t;
+extern mission_t g_mission;
+void mission_begin(int start_map);
+void rules_new_mission(void);
+void rules_level_start(int mapnum);
+void rules_level_end(int mapnum);
+void rules_tick(const input_t *in, float dt, int floor_owner);
+void rules_draw(void);
+void rules_reset_paths(void);
+int rules_pending_exit(int *map, int *set);
+int rules_is_mover_act(int act);
+void rules_dump(void);
+void msg_box(const char *text);
+void msg_status(const char *text);
+void msg_hud(hud_t *h);
+void msg_draw_status(void);
+void msg_clear(void);
+int msg_typing(void);
 void rules_obj_hit(int inst, float dmg, int from_enemy);
 void rules_blast(float x, float y, float z, float s, float R);
 void rules_enemy_died(int ent);
