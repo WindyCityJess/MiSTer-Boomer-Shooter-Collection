@@ -176,3 +176,7 @@ Not done:
   slower than the compiler's switch). Installed 0e65ddb4 (the sampler change only).
 - 23:40: tried and dropped: the attributes projected only after the early-outs (positions first): 109.1-109.3 ms
   against 108.4-109.2, no gain. Back on 0e65ddb4.
+- 00:00 (12-06): experiment, the colour traffic: every row's colour written into one row per thread
+  (`TUROK_SOFT_XCOLOR`, not kept): 109.7 -> 108.3 ms. The colour buffer's memory traffic is ~1.5 ms, so a 16-bit
+  colour buffer (to fit colour and depth in the L2) is not worth its rewrite; the spans' cost is compute and
+  branches. Back on 0e65ddb4.
