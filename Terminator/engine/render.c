@@ -18,7 +18,7 @@ int r_stat_tris, r_stat_px;
 /* the vertical field of view 70 degrees (skynet-sdl AppHost.FieldOfView); 320 x 200 fills a 4:3 screen, so a
  * pixel is 1.2 times as tall as it is wide */
 static float FX, FY;
-static const float CX = 160.f, CY = 100.f;
+static const float CX = 160.f, CY = 80.f;   /* DOS draws a 320 x 160 view above its 40-line panel */
 
 static camera_t s_cam;
 static float s_r[3], s_u[3], s_f[3];     /* camera right, up, forward in world axes */

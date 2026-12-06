@@ -112,6 +112,7 @@ int level_load(int mapnum, int set) {
         }
     }
     world_build();
+    weapons_reset_level();
     if (!player_start(set) && !player_start(0)) player_place(128 * 256.f, 3000.f, 128 * 256.f - 65536.f, 0);
     fprintf(stderr, "xn: MAP.%03d %s, %d entities, %d meshes, %d sprites, player at (%.0f, %.0f, %.0f)\n", mapnum,
             g_map->outdoor ? "outdoor" : "indoor", g_map->nent, g_ninst, s_nspr, s_px, s_py, s_pz);
@@ -123,6 +124,7 @@ int game_init(const char *datadir, int game, int mapnum) {
     g_game = game;
     if (!load_palette()) { fprintf(stderr, "xn: no palette in %s\n", datadir); return 0; }
     r_init();
+    weapons_new_game();
     return level_load(mapnum, 0);
 }
 
@@ -187,6 +189,7 @@ void game_tick(const input_t *in, float dt) {
             if (s_py < -20000.f) s_py = -20000.f;
         }
     }
+    weapons_tick(in, dt);
     eye_target = in->crouch && !s_fly ? 35.f : 75.f;
     s_eye = approach(s_eye, eye_target, 400.f * dt);
     g_cam.x = s_px; g_cam.y = s_py + s_eye; g_cam.z = s_pz;
@@ -202,7 +205,16 @@ void game_draw(void) {
     if (g_wld) r_terrain(g_wld);
     for (i = 0; i < g_ninst; i++) if (!g_inst[i].hidden) r_mesh(g_inst[i].m, g_inst[i].R, g_inst[i].x, g_inst[i].y, g_inst[i].z);
     for (i = 0; i < s_nspr; i++) if (!s_spr[i].hidden) r_sprite(s_spr[i].t, 0, s_spr[i].x, s_spr[i].y, s_spr[i].z, s_spr[i].scale);
+    weapons_draw();
     if (g_map && g_map->outdoor) r_stars();
+    {
+        hud_t h;
+        memset(&h, 0, sizeof h);
+        h.panel = 1; h.crosshair = 1;
+        h.bearing = -g_cam.yaw;
+        weapons_hud(&h);
+        hud_draw(&h);
+    }
 }
 
 const char *game_status(void) { return s_status; }
