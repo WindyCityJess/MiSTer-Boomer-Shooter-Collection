@@ -284,3 +284,17 @@ float world_ray(const float a[3], const float b[3], int *owner, int *face) {
     }
     return best <= 1.f ? best : -1.f;
 }
+
+/* development: meshes near (x, z) whose lowest point floats over the terrain */
+void world_dump_floating(float x, float z, float rad) {
+    int i, k;
+    for (i = 0; i < g_ninst; i++) {
+        const inst_t *in = &g_inst[i];
+        float lo = 1e30f, g, dx = in->x - x, dz = in->z - z;
+        if (!in->m || !in->wv || dx * dx + dz * dz > rad * rad) continue;
+        for (k = 0; k < in->m->nv; k++) if (in->wv[k * 3 + 1] < lo) lo = in->wv[k * 3 + 1];
+        g = g_wld ? wld_height(g_wld, in->x, in->z) : lo;
+        if (lo - g > 40.f) fprintf(stderr, "  inst %3d ent %4d %-8s at (%6.0f %5.0f %6.0f) lowest %5.0f ground %5.0f: %4.0f over\n", i, in->ent,
+                                   g_map->names[g_map->ent[in->ent].name], in->x, in->y, -in->z, lo, g, lo - g);
+    }
+}

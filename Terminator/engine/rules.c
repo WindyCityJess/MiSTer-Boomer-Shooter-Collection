@@ -648,3 +648,20 @@ void rules_dump(void) {
         fprintf(stderr, "\n");
     }
 }
+
+/* development: the pickups still lying about */
+void rules_dump_pickups(void) {
+    int i;
+    for (i = 0; i < s_nspr; i++) if (s_spr[i].item && !s_spr[i].hidden) {
+        const item_t *it = item_for(s_spr[i].item);
+        fprintf(stderr, "  pickup %4d %-18s at (%6.0f %5.0f %6.0f)\n", i, it ? it->msg : "?", s_spr[i].x, s_spr[i].y, -s_spr[i].z);
+    }
+}
+
+/* development: which entities link to `target`, and their chain from each */
+void rules_who_links(int target) {
+    int i;
+    for (i = 0; i < s_ne; i++) if (g_map->ent[i].next == target)
+        fprintf(stderr, "  ent %4d v%d act %02x state %02x -> %d  at (%d %d %d)\n", i, g_map->ent[i].variant, s_e[i].act, s_e[i].state, target,
+                g_map->ent[i].x, -g_map->ent[i].y, g_map->ent[i].z);
+}

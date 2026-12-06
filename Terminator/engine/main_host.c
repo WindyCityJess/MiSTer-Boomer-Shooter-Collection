@@ -16,6 +16,9 @@
 
 void game_set_fly(int on);
 
+int s_midi_n, s_midi_on;
+void count_midi(int a, int st, int d1, int d2) { (void)a; (void)d1; s_midi_n++; if ((st & 0xF0) == 0x90 && d2) s_midi_on++; }
+
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 
 static void write_ppm(const char *path) {
@@ -45,6 +48,27 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-pos") && i + 1 < argc) { setpos = sscanf(argv[++i], "%f,%f,%f,%f", &px, &py, &pz, &pyaw) == 4; }
         else if (!strcmp(argv[i], "-turn") && i + 1 < argc) turn = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "-mode") && i + 1 < argc) vmode = atoi(argv[++i]);
+    }
+    if (getenv("XN_SOUNDTEST")) {
+        /* the effects into a WAV and the music's MIDI counted: the audio thread's own sound_fill() */
+        static uint32_t buf[44100 * 3]; static int16_t pcm[44100 * 3 * 2];
+        extern int s_midi_n, s_midi_on; extern void count_midi(int, int, int, int);
+        FILE *w; int k, peak = 0; double sum = 0; uint32_t dlen = 44100 * 3 * 4, rlen = 36 + dlen;
+        snprintf(g_datadir, sizeof g_datadir, "%s", argv[1]); g_game = game;
+        g_midi_out = count_midi;
+        music_play(getenv("XN_SOUNDTEST"));
+        sound_play(2, NULL); sound_fill(buf, 512);
+        sound_play(33, NULL);
+        for (k = 512; k + 512 <= 44100 * 3; k += 512) { if (k == 44100) sound_play(11, NULL); sound_fill(buf + k, 512); }
+        for (k = 0; k < 44100 * 3; k++) { int l = (int16_t)(buf[k] & 0xFFFF), r = (int16_t)(buf[k] >> 16); pcm[k * 2] = (int16_t)l; pcm[k * 2 + 1] = (int16_t)r; if (abs(l) > peak) peak = abs(l); sum += (double)l * l; }
+        for (k = 0; k < 44100 * 7 / 512; k++) sound_fill(buf, 512);   /* 7 seconds more of music */
+        w = fopen("/tmp/xnsound.wav", "wb");
+        fwrite("RIFF", 1, 4, w); fwrite(&rlen, 4, 1, w); fwrite("WAVEfmt ", 1, 8, w);
+        { uint32_t v = 16; uint16_t f = 1, ch = 2, ba = 4, bits = 16; uint32_t rate = 44100, br = 44100 * 4;
+          fwrite(&v, 4, 1, w); fwrite(&f, 2, 1, w); fwrite(&ch, 2, 1, w); fwrite(&rate, 4, 1, w); fwrite(&br, 4, 1, w); fwrite(&ba, 2, 1, w); fwrite(&bits, 2, 1, w); }
+        fwrite("data", 1, 4, w); fwrite(&dlen, 4, 1, w); fwrite(pcm, 4, 44100 * 3, w); fclose(w);
+        printf("effects: peak %d, rms %.0f over 3 s -> /tmp/xnsound.wav\nmusic %s: %d MIDI messages in 10 s, %d note-ons\n", peak, sqrt(sum / (44100 * 3)), getenv("XN_SOUNDTEST"), s_midi_n, s_midi_on);
+        return 0;
     }
     if (getenv("XN_HMI")) {
         int music_events(void); static uint32_t buf[512];
@@ -94,6 +118,26 @@ int main(int argc, char **argv) {
         }
         if (getenv("XN_DUMP")) { void actors_dump(void); actors_dump(); }
         if (getenv("XN_RULES")) rules_dump();
+        if (getenv("XN_PICK")) {
+            /* the mesh under a pixel: the view's ray through it (FY: the 70-degree vertical field) */
+            int px, py, own, face; float a[3], b[3], d[3], t, fy = 100.f / tanf(35.f * (float)M_PI / 180.f), fx = fy * 1.2f;
+            sscanf(getenv("XN_PICK"), "%d,%d", &px, &py);
+            {
+                float cx = (px + 0.5f - 160.f) / fx, cy = -(py + 0.5f - 80.f) / fy;
+                float sy = sinf(g_cam.yaw), cyw = cosf(g_cam.yaw), sp = sinf(g_cam.pitch), cp = cosf(g_cam.pitch);
+                float r[3] = { cyw, 0, -sy }, f[3] = { -sy * cp, sp, -cyw * cp }, u[3] = { sy * sp, cp, cyw * sp };
+                int k; for (k = 0; k < 3; k++) d[k] = f[k] + r[k] * cx + u[k] * cy;
+            }
+            a[0] = g_cam.x; a[1] = g_cam.y; a[2] = g_cam.z;
+            b[0] = a[0] + d[0] * 8000.f; b[1] = a[1] + d[1] * 8000.f; b[2] = a[2] + d[2] * 8000.f;
+            t = world_ray(a, b, &own, &face);
+            if (own >= 0) fprintf(stderr, "  pixel (%d, %d): inst %d %s (ent %d) at (%.0f %.0f %.0f), %.0f away, face %d\n", px, py, own,
+                                  g_map->names[g_map->ent[g_inst[own].ent].name], g_inst[own].ent, g_inst[own].x, g_inst[own].y, -g_inst[own].z, t * 8000.f, face);
+            else fprintf(stderr, "  pixel (%d, %d): %s\n", px, py, t >= 0 ? "the ground" : "the sky");
+        }
+        if (getenv("XN_FLOAT")) { void world_dump_floating(float, float, float); world_dump_floating(g_cam.x, g_cam.z, 3000.f); }
+        if (getenv("XN_INV")) fprintf(stderr, "  inventory: health %.0f armour %.2f bullets %d molotovs %d energy %d\n", g_pl.health, g_pl.armour, g_pl.pool[0], g_pl.pool[6], g_pl.pool[4]);
+        if (getenv("XN_PICKUPS")) { void rules_dump_pickups(void); rules_dump_pickups(); }
         if (getenv("XN_USE")) { int k; in.use = 1; game_tick(&in, 0.02f); in.use = 0; for (k = 0; k < atoi(getenv("XN_USE")); k++) game_tick(&in, 0.02f);
             if (getenv("XN_USE2")) { printf("  after use: %s\n", game_status()); in.use = 1; game_tick(&in, 0.02f); in.use = 0; for (k = 0; k < 30; k++) game_tick(&in, 0.02f); } }
         if (getenv("XN_FIRE")) { in.fire = 1; game_tick(&in, 0.02f); game_tick(&in, 0.05f); in.fire = 0; }
