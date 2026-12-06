@@ -149,6 +149,7 @@ extern int r_stat_tris, r_stat_px;
 /* ---------------------------------------------------------------- game.c */
 typedef struct {
     float fwd, strafe, turn, look;   /* -1..1 */
+    float steer, aim;                /* a vehicle's wheel (left stick and d-pad), its turret (right stick) */
     int run, jump, fire, use, crouch, throw_;
     int next_weapon, prev_weapon, next_thrown;   /* edges */
     int menu, up, down, left, right, ok, back;   /* edges, for the menus */
@@ -167,7 +168,7 @@ typedef struct { int x, y, w, h; uint8_t *px; } img_t;
 typedef struct { int x, y, w, h, frames; uint8_t **px; } cfa_t;
 typedef struct {
     int panel, crosshair;
-    int gun, gun_visible, gun_x, gun_frame, gun_dip, count, thrown, thrown_count;
+    int gun, gun_visible, gun_x, gun_frame, gun_dip, count, thrown, thrown_count, vehicle;
     float health, armour, bearing;
     char msg[4][48];
 } hud_t;
@@ -187,6 +188,7 @@ typedef struct {
     float armour;        /* 0..1 */
     int pool[13], owned[26];
     int primary, thrown, mode;      /* mode 0 on foot, 4 jeep, 8 HK */
+    int vmode;                      /* the mission's vehicle (on its start map) */
     float cool, cool2, anim_t, dip_t;
     int gun_visible, god, god_ammo, dead;
     float hull, hurt_t;
@@ -262,6 +264,16 @@ void music_for_map(const map_t *m);
 extern float g_sfx_volume, g_music_volume;
 extern void (*g_midi_out)(int ahead, int status, int d1, int d2);
 extern void (*g_midi_reset)(int ahead);
+
+/* ---------------------------------------------------------------- vehicles.c */
+void vehicles_level(const map_t *m);
+int border_ok(float x, float z);
+void vehicles_enter(int mode, float x, float feet, float z, float yaw);
+void vehicles_tick(const input_t *in, float dt);
+void vehicles_draw(void);
+int vehicles_mode(void);
+void vehicles_leave(void);
+void vehicles_pos(float *x, float *feet, float *z);
 
 /* ---------------------------------------------------------------- front.c */
 extern int g_pal_dirty;

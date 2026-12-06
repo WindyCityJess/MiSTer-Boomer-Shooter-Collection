@@ -158,7 +158,7 @@ void fill_rect(int x, int y, int w, int h, int c) {
 
 /* ------------------------------------------------------------------ the HUD */
 void hud_draw(const hud_t *h) {
-    img_t *panel = img_get("PANEL0.IMG"), *bar = img_get("PANELBAR.IMG"), *aim = img_get("MDMAIM.IMG"), *comp = img_get("COMPASS.IMG");
+    img_t *panel = img_get("PANEL0.IMG"), *bar = img_get("PANELBAR.IMG"), *aim = img_get(h->vehicle ? "CROSHAIR.IMG" : "MDMAIM.IMG"), *comp = img_get("COMPASS.IMG");
     char num[16];
     /* the gun: frame `frame` of WEAPONnn.CFA, its left at the record's view x, its foot 14 below the view */
     if (h->gun >= 0 && h->gun_visible) {

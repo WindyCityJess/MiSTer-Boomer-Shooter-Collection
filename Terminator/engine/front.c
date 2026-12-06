@@ -89,8 +89,7 @@ static void start_mission(void) {
     int n; const mission_row_t *m = missions(&n);
     s_snapshot.dead = 0;
     g_pl = s_snapshot;
-    g_pl.mode = m[s_mission].mode;
-    g_pl.hull = m[s_mission].mode == 8 ? 1500.f : 1000.f;
+    g_pl.vmode = m[s_mission].mode;
     mission_begin(m[s_mission].start);
     rules_new_mission();
     game_set_fly(0);
@@ -102,7 +101,8 @@ static void start_mission(void) {
 static void new_game(void) {
     weapons_new_game();
     s_snapshot = g_pl;
-    s_mission = 0;
+    s_mission = getenv("XN_MISSION") ? atoi(getenv("XN_MISSION")) - 1 : 0;   /* testing: start at mission N */
+    if (s_mission < 0) s_mission = 0;
     brief();
 }
 

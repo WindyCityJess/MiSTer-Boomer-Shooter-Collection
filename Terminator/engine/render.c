@@ -12,6 +12,7 @@ uint8_t g_fb[SCR_W * SCR_H];
 static uint16_t s_zb[SCR_W * SCR_H];
 float g_far = 3992.f, g_cue = 1744.f;   /* RENDER DETAIL HIGH (v1.01 table 0x61a00) */
 int r_stat_tris, r_stat_px;
+int r_nocull;   /* the cockpits: both sides */
 
 #define NEAR 8.f
 #define ZSCALE (65535.f * NEAR)
@@ -285,7 +286,7 @@ void r_mesh_frame(const mesh_t *m, int frame, const float R[9], float px, float 
             const float *a = s_mv[m->idx[f->first]], *b = s_mv[m->idx[f->first + 1]], *cc = s_mv[m->idx[f->first + 2]];
             float e0[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, e1[3] = { cc[0] - a[0], cc[1] - a[1], cc[2] - a[2] };
             float n[3] = { e0[1] * e1[2] - e0[2] * e1[1], e0[2] * e1[0] - e0[0] * e1[2], e0[0] * e1[1] - e0[1] * e1[0] };
-            if (n[0] * -a[0] + n[1] * -a[1] + n[2] * -a[2] <= 0) continue;
+            if (!r_nocull && n[0] * -a[0] + n[1] * -a[1] + n[2] * -a[2] <= 0) continue;
         }
         for (k = 0; k < f->n && k < 256; k++) {
             const float *q = s_mv[m->idx[f->first + k]];

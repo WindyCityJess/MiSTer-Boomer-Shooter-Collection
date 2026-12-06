@@ -208,6 +208,10 @@ void weapons_tick(const input_t *in, float dt) {
     if (g_pl.health > 0 && g_pl.mode == 0) {
         if (in->fire && g_pl.primary != 13 && try_fire(g_pl.primary, &g_pl.cool)) g_pl.anim_t = 0;
         if (in->throw_ && g_pl.owned[g_pl.thrown] && try_fire(g_pl.thrown, &g_pl.cool2)) g_pl.dip_t = 0;
+    } else if (g_pl.health > 0) {
+        /* a vehicle's guns: FIRE {24, 21}, THROW {25, 22} by mode (0x1257a4) */
+        if (in->fire) try_fire(g_pl.mode == 4 ? 24 : 21, &g_pl.cool);
+        if (in->throw_) try_fire(g_pl.mode == 4 ? 25 : 22, &g_pl.cool2);
     }
     /* the gun's fire animation: frames 0..n-1 once at the weapon's rate */
     if (g_pl.anim_t >= 0) {
@@ -290,6 +294,13 @@ void weapons_draw(void) {
 }
 
 void weapons_hud(hud_t *h) {
+    h->vehicle = g_pl.mode != 0;
+    if (g_pl.mode) {
+        h->gun = g_pl.mode == 4 ? 24 : 21; h->gun_visible = 0; h->count = weapon_count(h->gun);
+        h->thrown = g_pl.mode == 4 ? 25 : 22; h->thrown_count = weapon_count(h->thrown);
+        h->health = g_pl.health / 1000.f; h->armour = g_pl.hull / (g_pl.mode == 8 ? 1500.f : 1000.f);
+        return;
+    }
     h->gun = g_pl.primary;
     h->gun_visible = g_pl.gun_visible && g_pl.mode == 0;
     h->gun_x = T_WEAPONS[g_pl.primary].viewx;

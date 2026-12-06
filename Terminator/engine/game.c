@@ -100,6 +100,11 @@ int level_load(int mapnum, int set) {
     actors_spawn(g_map);
     if (!player_start(set) && !player_start(0)) player_place(128 * 256.f, 3000.f, 128 * 256.f - 65536.f, 0);
     g_cam.x = s_px; g_cam.y = s_py + s_eye; g_cam.z = s_pz;
+    /* the mission's vehicle on its start map only (vehicles.md) */
+    vehicles_level(g_map);
+    g_pl.mode = (g_mission.start_map == 0 || mapnum == g_mission.start_map) ? g_pl.vmode : 0;
+    if (g_pl.mode) { vehicles_enter(g_pl.mode, s_px, s_py, s_pz, g_cam.yaw); vehicles_tick(&(input_t){ 0 }, 0.f); }
+    else vehicles_leave();
     rules_level_start(mapnum);
     msg_clear();
     music_for_map(g_map);
@@ -128,6 +133,7 @@ static float approach(float v, float target, float step) {
  * slope that is not walkable; then pushed out of the walls */
 static int try_move(float nx, float nz) {
     int found, walk, owner;
+    if (!border_ok(nx, nz)) return 0;
     float f = world_floor(nx, nz, s_py - 80.f, s_py + 25.f, &found, &walk, &owner);
     if (found && f > s_py + 0.5f && !walk && s_onground) return 0;
     {
@@ -149,16 +155,22 @@ void game_tick(const input_t *in, float dt) {
     int found, walk, owner, steps, k;
     if (dt > 0.1f) dt = 0.1f;
     s_dt = dt;
-    g_cam.yaw += in->turn * 3.0f * dt;
-    g_cam.pitch += in->look * (float)M_PI * dt;
-    if (g_cam.pitch > 1.178f) g_cam.pitch = 1.178f;
-    if (g_cam.pitch < -1.178f) g_cam.pitch = -1.178f;
+    if (!vehicles_mode()) {
+        g_cam.yaw += in->turn * 3.0f * dt;
+        g_cam.pitch += in->look * (float)M_PI * dt;
+        if (g_cam.pitch > 1.178f) g_cam.pitch = 1.178f;
+        if (g_cam.pitch < -1.178f) g_cam.pitch = -1.178f;
+    }
     s_vf = approach(s_vf, tf, 1500.f * dt);
     s_vs = approach(s_vs, ts, 1500.f * dt);
     sy = sinf(g_cam.yaw); cy = cosf(g_cam.yaw);
     dx = (-sy * s_vf + cy * s_vs) * dt;
     dz = (-cy * s_vf - sy * s_vs) * dt;
-    if (s_fly) {
+    if (vehicles_mode()) {
+        vehicles_tick(in, dt);
+        vehicles_pos(&s_px, &s_py, &s_pz);
+        s_onground = 1;
+    } else if (s_fly) {
         s_px += dx; s_pz += dz;
         s_py += ((in->jump ? 400.f : 0) - (in->crouch ? 400.f : 0)) * dt;
     } else {
@@ -184,7 +196,7 @@ void game_tick(const input_t *in, float dt) {
     }
     eye_target = in->crouch && !s_fly ? 35.f : 75.f;
     s_eye = approach(s_eye, eye_target, 400.f * dt);
-    g_cam.x = s_px; g_cam.y = s_py + s_eye; g_cam.z = s_pz;
+    if (!vehicles_mode()) { g_cam.x = s_px; g_cam.y = s_py + s_eye; g_cam.z = s_pz; }
     weapons_tick(in, dt);
     actors_tick(dt);
     {
@@ -216,6 +228,7 @@ void game_draw(void) {
     rules_draw();
     actors_draw();
     weapons_draw();
+    vehicles_draw();
     if (g_map && g_map->outdoor) r_stars();
     {
         hud_t h;
