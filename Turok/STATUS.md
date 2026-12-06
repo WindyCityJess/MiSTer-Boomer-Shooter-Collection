@@ -180,3 +180,5 @@ Not done:
   (`TUROK_SOFT_XCOLOR`, not kept): 109.7 -> 108.3 ms. The colour buffer's memory traffic is ~1.5 ms, so a 16-bit
   colour buffer (to fit colour and depth in the L2) is not worth its rewrite; the spans' cost is compute and
   branches. Back on 0e65ddb4.
+- 00:30: tried and dropped: span2_t's end-block edge test in NEON, folded into the depth mask (109.7-110.0 ms, no
+  gain). Back on 0e65ddb4.
