@@ -34,7 +34,8 @@ Many people have myriad opinions on the facets of AI.  We're not debating here: 
 **What is not here**
 
 - game data (GRP, WAD, PAK, ROM, CD images, the GOG and Steam installs). You need your own copy of every game.
-- compiled binaries, release zips, archives. Everything is built from the trees in this repository.
+- compiled binaries, release zips, archives, with one exception: ItsDanik's released cores and set folders
+  (see "ItsDanik's cores" below), kept as he publishes them. Everything else is built from the trees here.
 
 The games are a mix of commercial titles (your own copy) and free or source-available ones. Licenses and the
 origin of every piece of code and data are in [ATTRIBUTION.md](ATTRIBUTION.md).
@@ -125,6 +126,34 @@ while running, 640-wide text fix, intro skip, wide mode.
 | `Outrun` | `ReNFS_OUTRUN` (the Need for Speed core) | OutRun (CannonBall, source in `Outrun/cannonball`) | running. Direct 320x240 render (two early crashes were the scaled software renderer), SE engine fixes ported, audio drift fixed (chips at 44400 Hz), Enhanced mode at 60 fps, OSD Turbo = frozen timer and Rally Tracks = Japanese tracks. Unverified in play. Hires mode is too slow for the ARM: keep it off. |
 | `DarkForces` | `TheForceEngine` (Danik's set) | Dark Forces | only the engine binary is rebuilt here: L2 = quick thermal detonator (`patch_tfe_quickdet.py`). Unverified. |
 | `Doom` | `CrispyDoom` | Doom, Doom II | the core and the engine are here (`Doom/core`, `Doom/crispydoom`), next to the sets' build tools; d-pad strafes in Doom and Doom II only (`patch_doomdpad.py`); Heretic, Hexen, Strife keep Danik's binaries |
+
+### ItsDanik's cores (unchanged, from his distribution)
+
+ItsDanik's own release, [dnk_Distribution_MiSTer](https://github.com/ItsDanik/dnk_Distribution_MiSTer) at commit
+05d7030 (2026-12-06), copied in as it goes on the SD card: each game folder holds the core in `_Other/dnk/`, the
+menu entries in `_Other/`, and the full set folder (engine program, launcher, licenses, logos, covers) in
+`games/dnk/<Engine>/`. Everything is GPL (each set carries its LICENSE files; the sources are in
+[Hybrid_MiSTer](https://github.com/ItsDanik/Hybrid_MiSTer)). The launcher, the chooser and the GeneralUser GS
+SoundFont are in `DanikDistribution/`. ScummVM is left out. Where WindyCityJess rebuilt a program (ECWolf, The Force
+Engine), the rebuilt one stays local and Danik's is not committed over it.
+
+| Folder | Core | Games |
+|---|---|---|
+| `Quake` | ChocolateQuake | Quake, Scourge of Armagon, Dissolution of Eternity |
+| `Quake2` | YQuake2 | Quake II, The Reckoning, Ground Zero |
+| `HalfLife` | Xash3D | Half-Life, Opposing Force, Blue Shift |
+| `Descent` | DXXRebirth | Descent, Descent II |
+| `Carmageddon` | Dethrace | Carmageddon, Splat Pack |
+| `MotoRacer` | OpenMotoRacer | Moto Racer |
+| `Screamer` | OpenScreamer | Screamer, Screamer 2 |
+| `NeedForSpeed` | ReNFS | The Need for Speed SE |
+| `MIDIPlayer` | MIDIPlayer | MIDI files |
+| `Doom` | CrispyDoom | Doom, Doom II, Final Doom, SIGIL, Heretic, Hexen, Strife |
+| `Wolf3D` | ECWolf | Wolfenstein 3D, Spear of Destiny and its mission packs |
+| `DukeNukem3D` (core in `EDuke32`) | EDuke32 | Duke Nukem 3D and its add-ons |
+| `Blood` (menu entries also in `RedneckRampage`, `Powerslave`) | NBloodD | Blood, Cryptic Passage, Redneck Rampage, Rides Again, PowerSlave |
+| `DarkForces` | TheForceEngine | Dark Forces |
+| `ShadowWarrior` | jfSW | Shadow Warrior, Wanton Destruction, Twin Dragon |
 
 ### The two cores built here
 

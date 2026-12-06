@@ -1,0 +1,26 @@
+# OutRun
+
+The OutRun arcade game on the MiSTer through **CannonBall**, running on the **ReNFS (Need for Speed) hybrid core** as set `ReNFS_OUTRUN`. The ReNFS core itself is in [`../NeedForSpeed`](../NeedForSpeed).
+
+## Layout
+
+| Path | What |
+|---|---|
+| `_Other/dnk-OutRun.mgl` | the menu entry |
+| `games/dnk/ReNFS_OUTRUN/` | the set folder: launcher, switches, `config.xml` |
+| `cannonball/` | the CannonBall source with the MiSTer changes |
+| `source/` | an upstream CannonBall copy kept for reference |
+| `build-tools/cannonball_build.sh` | cross-builds CannonBall |
+| `build-tools/patch_cannonball_mister.py, rendersurface_mister.cpp` | the port: direct 320x240 drawing, audio, OSD options |
+| `build-tools/mister_crash.c` | the crash handler |
+| `README.txt` | how to install and play (you need the OutRun ROMs) |
+
+## State
+
+Running. Direct 320x240 rendering (two early crashes were in the scaled software renderer), the SE engine fixes ported, audio drift fixed (sound chips at 44400 Hz), Enhanced mode at 60 fps, OSD Turbo = frozen timer and Rally Tracks = the Japanese tracks. Unverified in play. Hi-res mode is too slow for the ARM: keep it off.
+
+---
+
+Part of the [MiSTer Boomer Shooter Collection](../README.md). Game data is never in the repository: bring your own copy. Licenses and origins: [ATTRIBUTION.md](../ATTRIBUTION.md).
+
+This project was developed with the assistance of AI.
