@@ -103,3 +103,6 @@ UnrealTournament/games/dnk/*/SurrealEngine.pk3
 # Turok binaries staged in the test set (built, not committed)
 Turok/games/dnk/*/turok
 Turok/games/dnk/*/mh_message
+
+# ItsDanik's MIDI Player: kept local, not published
+MIDIPlayer/

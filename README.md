@@ -147,7 +147,6 @@ Engine), the rebuilt one stays local and Danik's is not committed over it.
 | `MotoRacer` | OpenMotoRacer | Moto Racer |
 | `Screamer` | OpenScreamer | Screamer, Screamer 2 |
 | `NeedForSpeed` | ReNFS | The Need for Speed SE |
-| `MIDIPlayer` | MIDIPlayer | MIDI files |
 | `Doom` | CrispyDoom | Doom, Doom II, Final Doom, SIGIL, Heretic, Hexen, Strife |
 | `Wolf3D` | ECWolf | Wolfenstein 3D, Spear of Destiny and its mission packs |
 | `DukeNukem3D` (core in `EDuke32`) | EDuke32 | Duke Nukem 3D and its add-ons |
