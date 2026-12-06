@@ -141,7 +141,7 @@ FPGA cores compile with Quartus Prime Lite 17.0.2 on the PC, timing met.
 
 `Blood`, `Powerslave` and `ShadowWarrior/voxel` hold the readmes of voxel and music packs used with Danik's
 NBlood and jfSW sets. `Fate` holds the 1996 Fate demo's readme, the Fate-RE byte-identical reconstruction
-project's docs and tools, the port (`Fate/PORT_PLAN.md`, `Fate/STATUS.md`, `Fate/build-tools`: the demo on jfbuild, running on the SS1 since 2026-12-02) and the Doom total conversion's readme (`Fate/FateDoom-readme.txt`).
+project's docs and tools, the port (`Fate/PORT_PLAN.md`, `Fate/STATUS.md`, `Fate/build-tools`: the demo on jfbuild, running on the SS1 since 2026-12-02) and the Doom total conversion's readme (`Fate/data/FateDoom-readme.txt`).
 `SkyboxReplacements` is empty in the repository (data only). Mala Petaka got no port (a Griddle, that is GZDoom 4.14, game: it needs OpenGL and 312 MB of data; its folder
 was removed). `RocknRollShaolin` holds the port plan for Rock'n Shaolin: Legend of the Seven Paladins 3D (the first Build game;
 a C translation of BuildGDX's reimplementation onto jfbuild, `RocknRollShaolin/PORT_PLAN.md`, not started).
@@ -164,6 +164,22 @@ a C translation of BuildGDX's reimplementation onto jfbuild, `RocknRollShaolin/P
 | `<Game>/<engine>` | the engine forked for a game, next to its set: `Turok/turok`, `UnrealTournament/surrealengine`, `Corridor7AlienInvasion/ec7wolf`, `Outrun/cannonball`, `Dune2/opendune`, `RiseoftheTriad/rottexpr` and `taradino`, `Corridor8GalacticWars/jfcorr8`, `TekWar/jftekwar`, `Witchaven/jfwhaven` |
 | `MiSTer_Tools/` | the tools repository: `tools/update_all_check_first` (installed by Downloader), `tools/mappings` (the OSD cheats and gamepad spreadsheets and their generators), `tools/perf` (`PERF.md` and the diagnostic reports), `tools/ss1_osd` (`apply_defaults_v2.py`, `dnk_osd_autosave.py`: run on the card), `tools/hybrid_launcher` (reference copies of the launcher scripts), `ss1-game-recommendations` (best-of lists matched against the SS1 library) |
 | `IonFury/fury.cfg` | the Ion Fury set's game config as it was on the card |
+
+**Inside a game folder** (2026-12-05) every game follows the same layout; the engine projects (`Doom`, `EDuke32`,
+`Turok`, `UnrealTournament`, `Hybrid_MiSTer`) keep their own:
+
+| Path | What |
+|---|---|
+| `<Game>/README.md`, `NOTES.md`, `PORT_PLAN.md`, `STATUS.md` | the port's notes |
+| `<Game>/build-tools/` | the scripts that make the set from the game data |
+| `<Game>/games/dnk/<set>/` | the set as it goes on the card |
+| `<Game>/_Other/` | the menu entry (`dnk-<Game>.mgl`) |
+| `<Game>/<engine>/` | the engine fork, where the game has its own (list above) |
+| `<Game>/data/` | the original game files, installers, patches and CD images; not in git (only the games' own readmes are) |
+| `<Game>/manual/` | the manuals (PDF or scans); not in git |
+
+The build scripts take the game folder as an argument: give them `<Game>/data` (for example
+`patch_compass.py AWOL/data/awol.grp <set>`, `make_pbmister.py ExtremePaintbrawl/data <set>`).
 
 The engines came in with their history where it was small (git subtree) and as plain trees where the fork
 carried hundreds of megabytes of release zips (EDuke32, Crispy Doom, jfSW). Submodule pointers that remain

@@ -10,7 +10,7 @@ Freedoom credits, so a better sound or track replaces a row by its file name.
 usage: c8_audio.py <set folder> <freedoom-0.13.0.zip> <spreadsheet.xlsx> [--no-write]
   writes wavs/*.wav (and the same files next to them, where the game also looks), music/*.mid,
   music/CREDITS-MUSIC.txt + COPYING-freedoom.txt, and the spreadsheet. The DOOM placeholders of
-  the set go to <set>/../../../orig/wavs_doom/ once (staging only; not shipped)."""
+  the set go to <set>/../../../data/orig/wavs_doom/ once (staging only; not shipped)."""
 import os, re, struct, sys, wave, zipfile, shutil
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment
@@ -91,7 +91,7 @@ def dmx_to_wav(lump, path):
     return rate, len(pcm) / float(rate)
 
 present = sorted(f for f in os.listdir(os.path.join(SET, 'wavs')) if f.lower().endswith('.wav'))
-orig_dir = os.path.normpath(os.path.join(SET, '..', '..', '..', 'orig', 'wavs_doom'))
+orig_dir = os.path.normpath(os.path.join(SET, '..', '..', '..', 'data', 'orig', 'wavs_doom'))   # the game folder's data/ (2026-12-05 layout)
 rows = []
 if WRITE and not os.path.isdir(orig_dir):
     os.makedirs(orig_dir)

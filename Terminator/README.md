@@ -16,7 +16,7 @@ folder is the hybrid port written in C from that reference, in phases:
 2. A software renderer at 320x200 on the template core (terrain, meshes, billboards, the palette).
 3. The rules: movers, triggers, enemies, weapons, vehicles, the campaign.
 
-The game data is not in this repository: point the tools at the GOG installs (`SKYNET/GAMEDATA`, `SHOCK/GAMEDATA`).
+The game data is not in this repository: point the tools at the GOG installs, kept in `data/SkyNET/SKYNET/GAMEDATA` and `data/FutureShock/SHOCK/GAMEDATA` (the manuals in `manual/`).
 Cheat codes of the DOS games (for the OSD Cheats page later): GARBLE turns the codes on; WILLNOTSTOP invincibility,
 ARNOLD all weapons, SLUGS full ammo, SURGERY full health, SUPERUZI, ILLBEBACK next scene, NITROUS speed, ICANTSEE
 viewscreen.
