@@ -163,3 +163,7 @@ Not done:
 - 04:00: the big spans' blocks visited by set pairs only (as the small path's rows): no change at the level-1 start
   (111-112 ms); kept, the picture the same. Installed acceeaf3. The cheap levers are exhausted; what remains is in
   the list above.
+- 2026-12-05 22:20: a triangle hidden behind the coarse depth skipped whole before its setup (`TUROK_SOFT_OCCLUDE`,
+  on by default): its nearest vertex depth at or behind the coarse depth of every 16-pixel block of its box in the
+  thread's rows. Level-1 start 115.3 -> 109.9 ms a frame (rasterizer 85.2 -> 79.6; 4,105 -> 3,212 triangles set
+  up; shaded pixels the same, 165,382 / 165,368). Installed 7efd22e0 in both sets.
