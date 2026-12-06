@@ -135,12 +135,36 @@ void shoot(int rec, const float o[3], const float d[3], int from_enemy) {
         int i;
         for (i = 0; i < MAX_SHOTS; i++) if (!s_shot[i].live) break;
         if (i == MAX_SHOTS) return;
+        memset(&s_shot[i], 0, sizeof s_shot[i]);
         s_shot[i].live = 1; s_shot[i].ammo = w->ammo; s_shot[i].weapon = rec; s_shot[i].from_enemy = from_enemy;
         s_shot[i].x = o[0]; s_shot[i].y = o[1]; s_shot[i].z = o[2];
         s_shot[i].vx = d[0] * w->speed; s_shot[i].vy = d[1] * w->speed + (a->family == AMMO_GRAVITY ? w->lift * 0.5f : 0); s_shot[i].vz = d[2] * w->speed;
         s_shot[i].gy = a->family == AMMO_GRAVITY ? 392.f : 0;
         s_shot[i].life = a->life > 0 ? a->life / 35.f : 3.f;
     }
+}
+
+/* a robot's shot of ammo type `ammo` at |speed| u/s from o along d (enemies-ai.md, Fire) */
+void enemy_shoot(int ammo, float speed, const float o[3], const float d[3]) {
+    const ammo_rec_t *a = &T_AMMO[ammo];
+    int i;
+    sound_play(a->fire_sound, o);
+    if (a->family == AMMO_HITSCAN) {
+        float b[3] = { o[0] + d[0] * 4000.f, o[1] + d[1] * 4000.f, o[2] + d[2] * 4000.f }, t; int owner;
+        float px = g_cam.x - o[0], py = (g_cam.y - 35.f) - o[1], pz = g_cam.z - o[2], along = px * d[0] + py * d[1] + pz * d[2];
+        t = world_ray(o, b, &owner, NULL);
+        if (along > 0 && (t < 0 || along < t * 4000.f)) { player_damage(fabsf((float)a->damage), 1); return; }
+        if (t >= 0) impact(ammo, o[0] + (b[0] - o[0]) * t, o[1] + (b[1] - o[1]) * t, o[2] + (b[2] - o[2]) * t, owner, 1);
+        return;
+    }
+    for (i = 0; i < MAX_SHOTS; i++) if (!s_shot[i].live) break;
+    if (i == MAX_SHOTS) return;
+    memset(&s_shot[i], 0, sizeof s_shot[i]);
+    s_shot[i].live = 1; s_shot[i].ammo = ammo; s_shot[i].weapon = -1; s_shot[i].from_enemy = 1;
+    s_shot[i].x = o[0]; s_shot[i].y = o[1]; s_shot[i].z = o[2];
+    s_shot[i].vx = d[0] * speed; s_shot[i].vy = d[1] * speed; s_shot[i].vz = d[2] * speed;
+    s_shot[i].gy = a->family == AMMO_GRAVITY ? 392.f : 0;
+    s_shot[i].life = a->life > 0 ? a->life / 35.f : 3.f;
 }
 
 /* the view's direction and the muzzle (x right, y down, z ahead of the eye; DOS adds 20 to z) */

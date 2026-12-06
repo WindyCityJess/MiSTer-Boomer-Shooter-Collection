@@ -15,6 +15,7 @@ static spr_t *s_spr; static int s_nspr;
 /* the player: feet position, velocity */
 static float s_px, s_py, s_pz, s_vy, s_vf, s_vs, s_eye = 75.f;
 static int s_onground, s_fly;
+static float s_dt;
 static char s_status[160];
 
 /* the body: spheres of radius 15 (DOS on-foot table 0x38df9), here centred 40, 60 and 80 above the feet: the
@@ -113,6 +114,7 @@ int level_load(int mapnum, int set) {
     }
     world_build();
     weapons_reset_level();
+    actors_spawn(g_map);
     if (!player_start(set) && !player_start(0)) player_place(128 * 256.f, 3000.f, 128 * 256.f - 65536.f, 0);
     fprintf(stderr, "xn: MAP.%03d %s, %d entities, %d meshes, %d sprites, player at (%.0f, %.0f, %.0f)\n", mapnum,
             g_map->outdoor ? "outdoor" : "indoor", g_map->nent, g_ninst, s_nspr, s_px, s_py, s_pz);
@@ -142,6 +144,7 @@ static int try_move(float nx, float nz) {
     {
         float x = nx, z = nz;
         world_push(&x, s_py, &z, BODY_R, BODY_H, 3, NULL);
+        actors_push(&x, s_py, &z, s_dt);
         /* the push may not carry the body onto a step it could not climb */
         f = world_floor(x, z, s_py - 80.f, s_py + 25.f, &found, &walk, &owner);
         if (found && f > s_py + 0.5f && !walk && s_onground) return 0;
@@ -156,6 +159,7 @@ void game_tick(const input_t *in, float dt) {
     float sy, cy, dx, dz, eye_target;
     int found, walk, owner, steps, k;
     if (dt > 0.1f) dt = 0.1f;
+    s_dt = dt;
     g_cam.yaw += in->turn * 3.0f * dt;
     g_cam.pitch += in->look * (float)M_PI * dt;
     if (g_cam.pitch > 1.178f) g_cam.pitch = 1.178f;
@@ -190,11 +194,12 @@ void game_tick(const input_t *in, float dt) {
         }
     }
     weapons_tick(in, dt);
+    actors_tick(dt);
     eye_target = in->crouch && !s_fly ? 35.f : 75.f;
     s_eye = approach(s_eye, eye_target, 400.f * dt);
     g_cam.x = s_px; g_cam.y = s_py + s_eye; g_cam.z = s_pz;
-    snprintf(s_status, sizeof s_status, "MAP.%03d x %.0f y %.0f z %.0f yaw %.0f", g_mapnum, s_px, s_py, -s_pz,
-             fmodf(g_cam.yaw * 180.f / (float)M_PI + 3600.f, 360.f));
+    snprintf(s_status, sizeof s_status, "MAP.%03d x %.0f y %.0f z %.0f yaw %.0f hp %.0f robots %d", g_mapnum, s_px, s_py, -s_pz,
+             fmodf(g_cam.yaw * 180.f / (float)M_PI + 3600.f, 360.f), g_pl.health, actors_count_alive());
 }
 
 void game_set_fly(int on) { s_fly = on; }
@@ -205,6 +210,7 @@ void game_draw(void) {
     if (g_wld) r_terrain(g_wld);
     for (i = 0; i < g_ninst; i++) if (!g_inst[i].hidden) r_mesh(g_inst[i].m, g_inst[i].R, g_inst[i].x, g_inst[i].y, g_inst[i].z);
     for (i = 0; i < s_nspr; i++) if (!s_spr[i].hidden) r_sprite(s_spr[i].t, 0, s_spr[i].x, s_spr[i].y, s_spr[i].z, s_spr[i].scale);
+    actors_draw();
     weapons_draw();
     if (g_map && g_map->outdoor) r_stars();
     {

@@ -252,11 +252,34 @@ static mesh_t *mesh_parse(const uint8_t *b, uint32_t size) {
     foff = u32(b + 0x3c);
     div = b[3] >= '6' ? 12 : 4;
     if (nv == 0 || nv > 65536 || nf == 0 || nf > 65536 || foff < 48 || foff >= size) return NULL;
-    if (nframes > 0 && nframes <= 4096 && ftab >= 64 && ftab + 16 <= size) base = u32(b + ftab);
-    else base = v0;
+    /* the frames: the frame table's vertex blocks, else blocks packed from 0x30 up to the faces (3d.md) */
+    {
+        static uint32_t offs[512];
+        int no = 0, k;
+        if (nframes > 0 && nframes <= 4096 && ftab >= 64 && ftab + 16 <= size) {
+            for (k = 0; k < (int)nframes && k < 512; k++) {
+                int32_t o = (int32_t)u32(b + ftab + k * 16);
+                if (o < 48 || (uint32_t)o + nv * 12 > size) break;
+                offs[no++] = (uint32_t)o;
+            }
+        } else if (v0 >= 48 && foff > v0) {
+            uint32_t stride = nv * 12;
+            for (k = 0; k < 512 && v0 + (k + 1) * stride <= foff; k++) offs[no++] = v0 + k * stride;
+        }
+        if (no == 0) return NULL;
+        base = offs[0];
+        m = calloc(1, sizeof *m);
+        m->nv = (int)nv;
+        m->nframes = no;
+        m->fv = malloc(sizeof(float) * 3 * nv * no);
+        for (k = 0; k < no; k++) for (i = 0; i < nv; i++) {
+            float *o = m->fv + ((size_t)k * nv + i) * 3;
+            o[0] = (int32_t)u32(b + offs[k] + i * 12) / 256.f;
+            o[1] = -(int32_t)u32(b + offs[k] + i * 12 + 4) / 256.f;
+            o[2] = -(int32_t)u32(b + offs[k] + i * 12 + 8) / 256.f;
+        }
+    }
     if (base < 48 || base + nv * 12 > size) return NULL;
-    m = calloc(1, sizeof *m);
-    m->nv = (int)nv;
     m->v = malloc(sizeof(float) * 3 * nv);
     m->minx = m->miny = m->minz = 1e30f; m->maxx = m->maxy = m->maxz = -1e30f;
     for (i = 0; i < nv; i++) {
