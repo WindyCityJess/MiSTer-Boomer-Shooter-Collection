@@ -129,6 +129,7 @@ bool blur_enabled = false;
 bool fast_disabled = false;   /* TUROK_SOFT_FAST=0: the generic path for every triangle (to compare) */
 bool neon_enabled = true;     /* TUROK_SOFT_NEON=0: the scalar fast path on ARM too (to compare) */
 int span_version = 2;         /* TUROK_SOFT_SPAN=1: the first NEON span (patch_span2.py, 2026-12-04) */
+int occlude = 1;               /* TUROK_SOFT_OCCLUDE: a triangle hidden behind the coarse depth skipped whole (2026-12-05) */
 int small_max = 32;           /* TUROK_SOFT_SMALL: the largest bounding box (pixels) taking the small-triangle path, 0 = never */
 int span_skip = 0;            /* TUROK_SOFT_SKIP, the benchmark's bisection of the plain pair loop: 1 no texel, 2 no fog, 3 no shade, 4 no store, 5 the walk alone */
 thread_local unsigned stat_tris = 0, stat_pixels = 0, stat_span = 0, stat_fast_tris = 0;
@@ -1639,6 +1640,23 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
      * half the time, and leaves before the setup below (2026-12-04, the perf goal) */
     if (tl_bands > 1 && (miny >> stripe_shift) == ((maxy - 1) >> stripe_shift) && ((miny >> stripe_shift) & 1) != tl_band) return;
 
+    /* the whole triangle behind what is there (2026-12-05, the perf goal): its nearest depth (a vertex's: the depth is
+     * linear on the screen) at or behind the coarse depth (the farthest depth kept per row and 16-pixel block, an
+     * upper bound) of every block of its box in this thread's rows. The same test span 2 makes per block, made once
+     * before the setup. Not for decals (their offset comes from the plane) nor without a depth test. */
+    if (occlude && st_depth_test && st_depth_func != 2 && !st_depth_decal) {
+        const float dmin = std::min(v0.d, std::min(v1.d, v2.d));
+        const int32_t dm = depth_fixed(clampf(dmin, 0.f, 1.9f)) - 64 - (st_depth_func == 1 ? 1 : 0);
+        const int b0 = minx >> 4, b1 = (maxx - 1) >> 4;
+        bool hidden = true;
+        for (int py = miny; py < maxy && hidden; py++) {
+            if (!row_mine(py)) continue;
+            const int32_t *zm = zmax_buf.data() + (size_t)py * zmax_w;
+            for (int b = b0; b <= b1; b++) if (zm[b] > dm) { hidden = false; break; }
+        }
+        if (hidden) return;
+    }
+
     /* edge functions e_i(x, y) = A_i x + B_i y + C_i, normalised so that they sum to 1 inside */
     const float A[3] = { (v1.sy - v2.sy) * inv_area, (v2.sy - v0.sy) * inv_area, (v0.sy - v1.sy) * inv_area };
     const float B[3] = { (v2.sx - v1.sx) * inv_area, (v0.sx - v2.sx) * inv_area, (v1.sx - v0.sx) * inv_area };
@@ -2344,6 +2362,7 @@ void soft_init(void) {
     { const char *e = getenv("TUROK_SOFT_PATHS"); path_timing = e && atoi(e) != 0; }
     { const char *e = getenv("TUROK_SOFT_SKIP"); if (e && *e) span_skip = atoi(e); }
     { const char *e = getenv("TUROK_SOFT_SMALL"); if (e && *e) small_max = atoi(e); }
+    { const char *e = getenv("TUROK_SOFT_OCCLUDE"); if (e && *e) occlude = atoi(e); }
     { const char *e = getenv("TUROK_SOFT_SORT"); if (e && *e) sort_opaque = atoi(e); }
     { const char *e = getenv("TUROK_SOFT_STRIPE"); if (e && *e) stripe_shift = atoi(e); }
     worker_start_once();
