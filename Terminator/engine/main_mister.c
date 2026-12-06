@@ -2,8 +2,8 @@
  *
  *   xnengine [-fs] [-map N] [gamedata dir]     (default: the current folder's GAMEDATA, else the current folder)
  *
- * Pad: left stick move and strafe, right stick turn and look, d-pad walk and turn, A fire, B jump, X use,
- * Y crouch, L run (held), R strafe with the d-pad (held), Start the menu. */
+ * Pad: left stick move and strafe, right stick turn and look, d-pad walk and turn, A fire, B jump (R + B crouch),
+ * X use, Y next gun (R + Y back), L throw, R held run and d-pad strafe, Select next thrown item, Start the menu. */
 #include "xn.h"
 #include "mister_hybrid.h"
 #include <stdlib.h>
@@ -59,11 +59,27 @@ int main(int argc, char **argv) {
             if (j & MH_JOY_LEFT) in.turn = 1;
             if (j & MH_JOY_RIGHT) in.turn = -1;
         }
-        in.fire = (j & MH_JOY_BUTTON(0)) != 0;
-        in.jump = (j & MH_JOY_BUTTON(1)) != 0;
-        in.use = (j & MH_JOY_BUTTON(2)) != 0;
-        in.crouch = (j & MH_JOY_BUTTON(3)) != 0;
-        in.run = (j & MH_JOY_BUTTON(4)) != 0;
+        /* A fire, B jump (R + B crouch), X use, Y next gun (R + Y the one before), L throw, Select next thrown item,
+         * Start the menu; R held: run, and the d-pad strafes */
+        {
+            static uint32_t prev;
+            uint32_t edge = j & ~prev;
+            int r = (j & MH_JOY_BUTTON(5)) != 0;
+            in.fire = (j & MH_JOY_BUTTON(0)) != 0;
+            in.jump = !r && (j & MH_JOY_BUTTON(1)) != 0;
+            in.crouch = r && (j & MH_JOY_BUTTON(1)) != 0;
+            in.use = (edge & MH_JOY_BUTTON(2)) != 0;
+            in.next_weapon = !r && (edge & MH_JOY_BUTTON(3)) != 0;
+            in.prev_weapon = r && (edge & MH_JOY_BUTTON(3)) != 0;
+            in.throw_ = (j & MH_JOY_BUTTON(4)) != 0;
+            in.run = r;
+            in.next_thrown = (edge & MH_JOY_BUTTON(6)) != 0;
+            in.menu = (edge & MH_JOY_BUTTON(7)) != 0;
+            in.up = (edge & MH_JOY_UP) != 0; in.down = (edge & MH_JOY_DOWN) != 0;
+            in.left = (edge & MH_JOY_LEFT) != 0; in.right = (edge & MH_JOY_RIGHT) != 0;
+            in.ok = (edge & MH_JOY_BUTTON(0)) != 0; in.back = (edge & MH_JOY_BUTTON(1)) != 0;
+            prev = j;
+        }
         t = now();
         game_tick(&in, (float)(t - last));
         last = t;

@@ -60,6 +60,7 @@ int main(int argc, char **argv) {
             if (getenv("XN_TRACE") && ((int)(t * 50) % 25) == 0) printf("  t %.1f  %s\n", t, game_status());
         }
         in.fwd = 0;
+        if (getenv("XN_FIRE")) { in.fire = 1; game_tick(&in, 0.02f); game_tick(&in, 0.05f); in.fire = 0; }
         game_tick(&in, 0.02f);
         if (bench) {
             double t0 = now(); int tris = 0, px2 = 0;

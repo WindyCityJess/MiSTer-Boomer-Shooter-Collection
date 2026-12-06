@@ -143,7 +143,9 @@ extern int r_stat_tris, r_stat_px;
 /* ---------------------------------------------------------------- game.c */
 typedef struct {
     float fwd, strafe, turn, look;   /* -1..1 */
-    int run, jump, fire, use, crouch;
+    int run, jump, fire, use, crouch, throw_;
+    int next_weapon, prev_weapon, next_thrown;   /* edges */
+    int menu, up, down, left, right, ok, back;   /* edges, for the menus */
 } input_t;
 
 int game_init(const char *datadir, int game, int map);
@@ -151,5 +153,55 @@ void game_tick(const input_t *in, float dt);
 void game_draw(void);
 const char *game_status(void);
 extern camera_t g_cam;
+
+/* ---------------------------------------------------------------- hud.c */
+typedef struct { int x, y, w, h; uint8_t *px; } img_t;
+typedef struct { int x, y, w, h, frames; uint8_t **px; } cfa_t;
+typedef struct {
+    int panel, crosshair;
+    int gun, gun_visible, gun_x, gun_frame, gun_dip, count, thrown, thrown_count;
+    float health, armour, bearing;
+    char msg[4][48];
+} hud_t;
+img_t *img_get(const char *name);
+cfa_t *cfa_get(const char *name);
+int font_height(int f);
+int text_width(int f, const char *s);
+void draw_text(int f, int x, int y, int colour, const char *s);
+void blit(const uint8_t *px, int w, int h, int x, int y, int trans);
+void blit_part(const img_t *im, int sx0, int sw, int x, int y, int trans);
+void fill_rect(int x, int y, int w, int h, int c);
+void hud_draw(const hud_t *h);
+
+/* ---------------------------------------------------------------- weapons.c */
+typedef struct {
+    float health;        /* 0..1000 */
+    float armour;        /* 0..1 */
+    int pool[13], owned[26];
+    int primary, thrown, mode;      /* mode 0 on foot, 4 jeep, 8 HK */
+    float cool, cool2, anim_t, dip_t;
+    int gun_visible, god, god_ammo, dead;
+    float hull;
+} player_t;
+extern player_t g_pl;
+void weapons_new_game(void);
+void weapons_reset_level(void);
+void weapons_tick(const input_t *in, float dt);
+void weapons_draw(void);
+void weapons_hud(hud_t *h);
+int weapon_count(int rec);
+void shoot(int rec, const float o[3], const float d[3], int from_enemy);
+void fx_spawn(int sprite, float x, float y, float z, float scale);
+void blast(float x, float y, float z, float s, int from_enemy);
+
+/* ---------------------------------------------------------------- actors.c (robots, props that take damage) */
+void actors_blast(float x, float y, float z, float s, float R, int from_enemy);
+int actors_ray(const float a[3], const float b[3], float *t);
+void actor_damage(int actor, float dmg, int from_enemy);
+void actor_hit(int inst, float dmg, int from_enemy);
+void player_damage(float dmg, int direct);
+
+/* ---------------------------------------------------------------- sound.c */
+void sound_play(int id, const float *pos);
 
 #endif
