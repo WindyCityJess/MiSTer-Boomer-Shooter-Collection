@@ -158,31 +158,40 @@ static int hmi_parse(const uint8_t *b, uint32_t n) {
             if (p >= end) break;
             st = *p;
             if (st & 0x80) p++; else st = run;
-            if (st == 0xFF) {
-                uint8_t ty = p < end ? *p++ : 0; uint32_t len = varlen(&p, end);
-                p += len;
-                if (ty == 0x2F) break;
-                continue;
-            }
-            if (st == 0xF0 || st == 0xF7) { uint32_t len = varlen(&p, end); p += len; continue; }
+            /* skynet-sdl HmiFile: FE, FF and F0 end the running status; FE's length by its sub-type (FE 10: three
+             * bytes, then that byte's value + 5 more) */
             if (st == 0xFE) {
                 uint8_t sub = p < end ? *p : 0;
-                if (sub == 0x10) { if (p + 4 < end) p += 4 + p[4] + 5; else p = end; }
-                else if (sub == 0x13) p += 12;
-                else if (sub == 0x15) p += 8;
-                else p += 4;
+                if (sub == 0x10) { const uint8_t *q = p + 3; p = q < end ? q + *q + 5 : end; }
+                else p += 1 + (sub == 0x12 || sub == 0x14 ? 2 : sub == 0x13 ? 10 : sub == 0x15 ? 6 : 0);
+                run = 0;
                 continue;
             }
+            if (st == 0xFF) {
+                uint8_t ty = p < end ? *p++ : 0; uint32_t len = varlen(&p, end);
+                if (ty == 0x2F) break;
+                p += len; run = 0;
+                continue;
+            }
+            if (st == 0xF0 || st == 0xF7) { uint32_t len = varlen(&p, end); p += len; run = 0; continue; }
             if (!(st & 0x80)) break;   /* lost sync */
             run = st;
             if (s_nev + 2 >= cap) { cap *= 2; s_ev = realloc(s_ev, sizeof *s_ev * cap); }
             {
-                uint8_t hi = st & 0xF0, d1 = p < end ? *p++ : 0, d2 = 0;
-                if (hi != 0xC0 && hi != 0xD0) d2 = p < end ? *p++ : 0;
-                if (hi == 0x90 && d2) {
-                    uint32_t dur = varlen(&p, end);
-                    s_ev[s_nev].tick = tick; s_ev[s_nev].st = st; s_ev[s_nev].d1 = d1; s_ev[s_nev].d2 = d2; s_nev++;
-                    s_ev[s_nev].tick = tick + dur; s_ev[s_nev].st = (uint8_t)(0x90 | (st & 15)); s_ev[s_nev].d1 = d1; s_ev[s_nev].d2 = 0; s_nev++;
+                uint8_t hi = st & 0xF0, d1 = 0, d2 = 0;
+                if (p + 2 > end) break;
+                d1 = p[0];
+                if (hi == 0xC0 || hi == 0xD0) p += 1; else { d2 = p[1]; p += 2; }
+                if (hi == 0x90) {
+                    uint32_t dur = varlen(&p, end);   /* every note-on carries a duration, velocity 0 too */
+                    if (d2) {
+                        s_ev[s_nev].tick = tick; s_ev[s_nev].st = st; s_ev[s_nev].d1 = d1; s_ev[s_nev].d2 = d2; s_nev++;
+                        s_ev[s_nev].tick = tick + (dur ? dur : 1); s_ev[s_nev].st = (uint8_t)(0x90 | (st & 15)); s_ev[s_nev].d1 = d1; s_ev[s_nev].d2 = 0; s_nev++;
+                    } else { s_ev[s_nev].tick = tick; s_ev[s_nev].st = (uint8_t)(0x90 | (st & 15)); s_ev[s_nev].d1 = d1; s_ev[s_nev].d2 = 0; s_nev++; }
+                } else if (hi == 0x80) {
+                    s_ev[s_nev].tick = tick; s_ev[s_nev].st = (uint8_t)(0x90 | (st & 15)); s_ev[s_nev].d1 = d1; s_ev[s_nev].d2 = 0; s_nev++;
+                } else if (hi == 0xA0 || hi == 0xD0) {
+                    /* aftertouch: not sent */
                 } else if (!(hi == 0xB0 && d1 == 0x69)) {
                     s_ev[s_nev].tick = tick; s_ev[s_nev].st = st; s_ev[s_nev].d1 = d1; s_ev[s_nev].d2 = d2; s_nev++;
                 }
