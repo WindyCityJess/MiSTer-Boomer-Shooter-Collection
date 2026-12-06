@@ -32,7 +32,7 @@ static void write_ppm(const char *path) {
 int main(int argc, char **argv) {
     int game = GAME_SKYNET, map = 210, bench = 0, i, setpos = 0;
     const char *shot = NULL;
-    float walk = 0, px = 0, py = 0, pz = 0, pyaw = 0;
+    float walk = 0, turn = 0, px = 0, py = 0, pz = 0, pyaw = 0;
     input_t in;
     if (argc < 2) { fprintf(stderr, "usage: xnhost <gamedata> [-fs] [-map N] [-shot out.ppm] [-walk s] [-bench n]\n"); return 2; }
     for (i = 2; i < argc; i++) {
@@ -42,20 +42,23 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-walk") && i + 1 < argc) walk = (float)atof(argv[++i]);
         else if (!strcmp(argv[i], "-bench") && i + 1 < argc) bench = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-pos") && i + 1 < argc) { setpos = sscanf(argv[++i], "%f,%f,%f,%f", &px, &py, &pz, &pyaw) == 4; }
+        else if (!strcmp(argv[i], "-turn") && i + 1 < argc) turn = (float)atof(argv[++i]);
     }
     if (!game_init(argv[1], game, map)) return 1;
     memset(&in, 0, sizeof in);
     game_tick(&in, 0.02f);
     if (setpos) {
-        extern camera_t g_cam;
-        game_set_fly(1);
-        g_cam.yaw = pyaw * (float)M_PI / 180.f;
-        (void)px; (void)py; (void)pz;
+        void player_place(float x, float eye_y, float z, float yaw);
+        player_place(px, py, -pz, pyaw * (float)M_PI / 180.f);
     }
+    if (turn != 0) { extern camera_t g_cam; g_cam.yaw += turn * (float)M_PI / 180.f; }
     if (shot || bench) {
         float t;
         in.fwd = 1;
-        for (t = 0; t < walk; t += 0.02f) game_tick(&in, 0.02f);
+        for (t = 0; t < walk; t += 0.02f) {
+            game_tick(&in, 0.02f);
+            if (getenv("XN_TRACE") && ((int)(t * 50) % 25) == 0) printf("  t %.1f  %s\n", t, game_status());
+        }
         in.fwd = 0;
         game_tick(&in, 0.02f);
         if (bench) {
