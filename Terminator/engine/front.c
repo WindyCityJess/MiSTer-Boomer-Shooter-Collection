@@ -81,6 +81,7 @@ static void brief(void) {
     int n; const mission_row_t *m = missions(&n);
     if (s_mission >= n) { s_f = F_END; s_t = 0; return; }
     mission_begin(m[s_mission].start);
+    music_play("TITLE.HMI");
     s_f = F_BRIEF; s_t = 0;
 }
 
@@ -111,7 +112,7 @@ int front_init(const char *datadir, int game, int map) {
     memcpy(s_game_pal, g_pal, sizeof s_game_pal);
     s_f = map > 0 ? F_PLAY : F_TITLE;
     if (map > 0) { s_ingame = 1; s_snapshot = g_pl; }
-    else { game_set_fly(1); g_pl.god = 1; g_pl.gun_visible = 0; }
+    else { game_set_fly(1); g_pl.god = 1; g_pl.gun_visible = 0; music_play("TITLE.HMI"); }
     return 1;
 }
 
@@ -178,7 +179,7 @@ void front_tick(const input_t *in, float dt) {
         break;
     case F_RESTART:
         if (in->left || in->right) s_sel ^= 1;
-        if (in->ok) { if (s_sel == 0) brief(); else { s_ingame = 0; s_f = F_MENU; s_sel = 0; } }
+        if (in->ok) { if (s_sel == 0) brief(); else { s_ingame = 0; s_f = F_MENU; s_sel = 0; music_play("TITLE.HMI"); } }
         break;
     case F_END:
         if (s_t > 1.f && (in->ok || in->menu)) { s_ingame = 0; s_f = F_MENU; s_sel = 0; }
