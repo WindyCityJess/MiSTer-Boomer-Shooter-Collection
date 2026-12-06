@@ -72,6 +72,11 @@ private:
 class GC
 {
 public:
+	// Frees the given objects now (MiSTer, 2026-12-05): the caller knows nothing refers to them any more.
+	// The allocation list is newest first, so recent objects are found after a short walk.
+	static size_t FreeObjects(std::vector<GCObject*>& objects);
+	static GCAllocation* AllAllocations();   // the allocation list, newest first (MiSTer: a map's objects freed at unload)
+
 	template<typename T, typename... Args>
 	static T* Alloc(Args&&... args)
 	{

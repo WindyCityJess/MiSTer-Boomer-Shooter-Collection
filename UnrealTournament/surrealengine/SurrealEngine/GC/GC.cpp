@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "GC.h"
+#include <algorithm>
 
 static GCRootNode* roots;
 static GCAllocation* allocations;
@@ -70,6 +71,44 @@ void GC::Collect()
 
 	Sweep();
 }
+
+size_t GC::FreeObjects(std::vector<GCObject*>& objects)
+{
+	if (objects.empty())
+		return 0;
+	std::sort(objects.begin(), objects.end());
+	objects.erase(std::unique(objects.begin(), objects.end()), objects.end());
+	size_t left = objects.size(), freed = 0;
+	GCAllocation* prev = nullptr;
+	GCAllocation* cur = allocations;
+	while (cur && left > 0)
+	{
+		GCObject* obj = cur->object();
+		if (std::binary_search(objects.begin(), objects.end(), obj))
+		{
+			GCAllocation* unreferenced = cur;
+			cur = cur->allocklistNext;
+			if (prev)
+				prev->allocklistNext = cur;
+			else
+				allocations = cur;
+			stats.memoryUsage -= unreferenced->memsize;
+			stats.numObjects--;
+			obj->~GCObject();
+			free(unreferenced);
+			left--;
+			freed++;
+		}
+		else
+		{
+			prev = cur;
+			cur = cur->allocklistNext;
+		}
+	}
+	return freed;
+}
+
+GCAllocation* GC::AllAllocations() { return allocations; }
 
 GCStats GC::GetStats()
 {

@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "ULevel.h"
+#include "Packages/Core/UClass.h"
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #include "Packages/Engine/Actors/Pawn/UPlayerPawn.h"
 #include "Packages/Engine/Actors/NavigationPoint/UNavigationPoint.h"
@@ -88,8 +89,40 @@ void ULevel::TickActor(float elapsed, UActor* actor)
 		{
 			CallEvent(actor, EventName::Expired);
 			actor->Destroy();
+			if (actor->bDeleteMe())
+				ExpiredActors.push_back({ actor, ExpiredClock });   // freed a few seconds later (FreeExpiredActors)
 		}
 	}
+}
+
+// MiSTer (2026-12-05): the actors destroyed by their LifeSpan are freed 3 seconds later, checked every 2 seconds.
+// Nothing else frees a destroyed actor (the GC does not run), and effects such as UT_SpriteSmokePuff are spawned by
+// the thousand. SURREAL_KEEP_EXPIRED=1 turns it off.
+std::vector<std::pair<UActor*, double>> ULevel::ExpiredActors;
+double ULevel::ExpiredClock = 0.0, ULevel::LastExpiredFree = 0.0;
+
+void ULevel::FreeExpiredActors(float elapsed)
+{
+	static int keep = -1;
+	if (keep < 0) { const char* e = getenv("SURREAL_KEEP_EXPIRED"); keep = (e && atoi(e)) ? 1 : 0; }
+	ExpiredClock += elapsed;
+	if (keep || ExpiredClock - LastExpiredFree < 2.0)
+		return;
+	LastExpiredFree = ExpiredClock;
+	std::vector<GCObject*> victims;
+	size_t n = 0;
+	while (n < ExpiredActors.size() && ExpiredClock - ExpiredActors[n].second >= 3.0)
+	{
+		UActor* actor = ExpiredActors[n].first;
+		if (actor->bDeleteMe())
+		{
+			victims.push_back(actor);
+			UActor::RecycledNames()[actor->Class->Name].push_back(actor->Name);   // its name for the next spawn
+		}
+		n++;
+	}
+	ExpiredActors.erase(ExpiredActors.begin(), ExpiredActors.begin() + n);
+	GC::FreeObjects(victims);
 }
 
 void ULevel::Tick(float elapsed, bool gamePaused)

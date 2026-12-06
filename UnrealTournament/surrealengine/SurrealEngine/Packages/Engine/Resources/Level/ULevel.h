@@ -43,6 +43,11 @@ public:
 	void Save(PackageStreamWriter* stream) override;
 
 	void Tick(float elapsed, bool gamePaused);
+	// MiSTer (2026-12-05): the actors their LifeSpan destroyed, with the time, freed a few seconds later
+	static void FreeExpiredActors(float elapsed);   // once a frame, from Engine::Run
+	// shared by every level: a map reload must not leave a queue behind
+	static std::vector<std::pair<UActor*, double>> ExpiredActors;
+	static double ExpiredClock, LastExpiredFree;
 
 	Array<LevelReachSpec> ReachSpecs;
 	UModel* Model = nullptr;
@@ -53,6 +58,7 @@ public:
 
 private:
 	void TickActor(float elapsed, UActor* actor);
+
 
 	bool ticked = false;
 };

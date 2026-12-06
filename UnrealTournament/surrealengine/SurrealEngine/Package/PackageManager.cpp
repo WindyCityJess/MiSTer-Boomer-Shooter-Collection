@@ -415,6 +415,15 @@ void PackageManager::UnloadPackage(Package* package)
 	}
 }
 
+void PackageManager::DropDelayLoads(Package* package)
+{
+	Array<UObject*> keep;
+	for (UObject* obj : delayLoads)
+		if (obj->package != package)
+			keep.push_back(obj);
+	delayLoads = keep;
+}
+
 void PackageManager::CloseStreams()
 {
 	openStreams.clear();
