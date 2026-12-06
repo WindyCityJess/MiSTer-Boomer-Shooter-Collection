@@ -174,3 +174,5 @@ Not done:
   draw_cmd 24 %, gfx_sp_tri1 17 % (its vertex emit loop), span2_small_t 8 %, gfx_run_dl 5 %, raster_triangle 4 %.
   Tried and dropped: gfx_sp_tri1's colour inputs resolved once per triangle into slots (interpreter 25 -> 27.6 ms,
   slower than the compiler's switch). Installed 0e65ddb4 (the sampler change only).
+- 23:40: tried and dropped: the attributes projected only after the early-outs (positions first): 109.1-109.3 ms
+  against 108.4-109.2, no gain. Back on 0e65ddb4.
