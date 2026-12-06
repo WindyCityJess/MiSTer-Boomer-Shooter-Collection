@@ -256,4 +256,12 @@ void rules_path_vehicle(int actor, float dt);
 /* ---------------------------------------------------------------- sound.c */
 void sound_play(int id, const float *pos);
 
+/* ---------------------------------------------------------------- front.c */
+extern int g_pal_dirty;
+int front_init(const char *datadir, int game, int map);
+void front_tick(const input_t *in, float dt);
+void front_draw(void);
+int front_quit(void);
+int front_playing(void);
+
 #endif
