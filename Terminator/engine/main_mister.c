@@ -34,11 +34,9 @@ int main(int argc, char **argv) {
         else dir = argv[i];
     }
     if (!dir) dir = stat("GAMEDATA", &st) == 0 ? "GAMEDATA" : ".";
-    if (map < 0) map = game == GAME_SKYNET ? 210 : 10;
     if (!MH_Open()) fprintf(stderr, "xn: no hybrid core: running headless\n");
     MH_SetFormat(MH_FORMAT_INDEX8);
-    if (!game_init(dir, game, map)) { MH_Close(); return 1; }
-    MH_SetPalette(g_pal);
+    if (!front_init(dir, game, map)) { MH_Close(); return 1; }
     last = stat_t = now();
     for (;;) {
         mh_input mi; input_t in; double t, t0; uint32_t j;
@@ -81,10 +79,12 @@ int main(int argc, char **argv) {
             prev = j;
         }
         t = now();
-        game_tick(&in, (float)(t - last));
+        front_tick(&in, (float)(t - last));
+        if (front_quit()) { MH_Close(); return 0; }
         last = t;
         t0 = now();
-        game_draw();
+        front_draw();
+        if (g_pal_dirty) { MH_SetPalette(g_pal); g_pal_dirty = 0; }
         draw_ms += (now() - t0) * 1000.0;
         /* one frame a field (59.6 Hz): the core shows one anyway, and a frame drawn in the same field as the one
          * before is never seen (2026-12-06: 115 frames a second were drawn, half of them lost) */

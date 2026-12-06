@@ -44,6 +44,23 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-pos") && i + 1 < argc) { setpos = sscanf(argv[++i], "%f,%f,%f,%f", &px, &py, &pz, &pyaw) == 4; }
         else if (!strcmp(argv[i], "-turn") && i + 1 < argc) turn = (float)atof(argv[++i]);
     }
+    if (getenv("XN_FRONT")) {
+        const char *k = getenv("XN_FRONT"); int step = 0; char nm[64];
+        if (!front_init(argv[1], game, 0)) return 1;
+        for (; *k; k++, step++) {
+            input_t e; int f;
+            memset(&e, 0, sizeof e);
+            if (*k == 'o') e.ok = 1; else if (*k == 'b') e.back = 1; else if (*k == 'm') e.menu = 1; else if (*k == 'l') e.left = 1; else if (*k == 'r') e.right = 1;
+            front_tick(&e, 0.02f);
+            memset(&e, 0, sizeof e);
+            for (f = 0; f < (*k == 'w' ? 50 : 30); f++) front_tick(&e, 0.02f);
+            front_draw();
+            snprintf(nm, sizeof nm, "%s_%02d.ppm", getenv("XN_FRONT_OUT") ? getenv("XN_FRONT_OUT") : "/tmp/front", step);
+            write_ppm(nm);
+            printf("%s  %c  %s\n", nm, *k, game_status());
+        }
+        return 0;
+    }
     if (!game_init(argv[1], game, map)) return 1;
     memset(&in, 0, sizeof in);
     game_tick(&in, 0.02f);
@@ -83,29 +100,44 @@ int main(int argc, char **argv) {
     }
 #ifdef XN_SDL
     {
-        SDL_Window *win; SDL_Renderer *ren; SDL_Texture *tex; uint32_t rgb[SCR_W * SCR_H]; int run = 1, fly = 0;
+        SDL_Window *win; SDL_Renderer *ren; SDL_Texture *tex; static uint32_t rgb[SCR_W * SCR_H]; int run = 1;
         double last = now();
+        if (!front_init(argv[1], game, getenv("XN_PLAY") ? map : 0)) return 1;
         SDL_Init(SDL_INIT_VIDEO);
         win = SDL_CreateWindow("xnengine", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 960, 720, 0);
         ren = SDL_CreateRenderer(win, -1, 0);
         tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING, SCR_W, SCR_H);
-        while (run) {
+        while (run && !front_quit()) {
             SDL_Event e; const uint8_t *k; double t = now();
+            input_t ev; memset(&ev, 0, sizeof ev);
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_QUIT) run = 0;
-                if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) run = 0;
-                if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_f) { fly = !fly; game_set_fly(fly); }
-                if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_p) write_ppm("xnshot.ppm");
+                if (e.type == SDL_KEYDOWN && !e.key.repeat) switch (e.key.keysym.sym) {
+                    case SDLK_ESCAPE: ev.menu = 1; break;
+                    case SDLK_RETURN: ev.ok = 1; break;
+                    case SDLK_BACKSPACE: ev.back = 1; break;
+                    case SDLK_LEFT: ev.left = 1; break;
+                    case SDLK_RIGHT: ev.right = 1; break;
+                    case SDLK_UP: ev.up = 1; break;
+                    case SDLK_DOWN: ev.down = 1; break;
+                    case SDLK_e: ev.use = 1; break;
+                    case SDLK_q: ev.next_weapon = 1; break;
+                    case SDLK_TAB: ev.next_thrown = 1; break;
+                    case SDLK_p: write_ppm("xnshot.ppm"); break;
+                    default: break;
+                }
             }
             k = SDL_GetKeyboardState(NULL);
             memset(&in, 0, sizeof in);
+            in = ev;
             in.fwd = (k[SDL_SCANCODE_W] || k[SDL_SCANCODE_UP]) - (k[SDL_SCANCODE_S] || k[SDL_SCANCODE_DOWN]);
             in.strafe = k[SDL_SCANCODE_D] - k[SDL_SCANCODE_A];
             in.turn = k[SDL_SCANCODE_LEFT] - k[SDL_SCANCODE_RIGHT];
             in.look = k[SDL_SCANCODE_PAGEUP] - k[SDL_SCANCODE_PAGEDOWN];
             in.run = k[SDL_SCANCODE_LSHIFT]; in.jump = k[SDL_SCANCODE_SPACE]; in.crouch = k[SDL_SCANCODE_C];
-            game_tick(&in, (float)(t - last)); last = t;
-            game_draw();
+            in.fire = k[SDL_SCANCODE_LCTRL]; in.throw_ = k[SDL_SCANCODE_LALT];
+            front_tick(&in, (float)(t - last)); last = t;
+            front_draw();
             for (i = 0; i < SCR_W * SCR_H; i++) rgb[i] = g_pal[g_fb[i]] | 0xFF000000u;
             SDL_UpdateTexture(tex, NULL, rgb, SCR_W * 4);
             SDL_RenderCopy(ren, tex, NULL, NULL);

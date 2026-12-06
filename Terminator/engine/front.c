@@ -1,0 +1,316 @@
+/* xnengine front end: the title, DOS's menu bar (MAIN1.IMG: NEW GAME, LOAD, SAVE, OPTIONS, QUIT) over the running
+ * view, the mission briefings (BRIEFnnn.IMG, the [EN] objectives of the briefing text), the campaign (the mission
+ * tables of SKYNET.EXE v1.01, docs/missions.md), WELL DONE, MISSION FAILED and RESTART MISSION?
+ * (docs/game-logic/objectives.md, damage-hud.md). The save is one slot: the mission and the soldier as it began. */
+#include "xn.h"
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+int level_load(int mapnum, int set);
+void game_set_fly(int on);
+
+typedef struct { int start, mode; } mission_row_t;
+static const mission_row_t SKYNET_MISSIONS[] = { { 210, 0 }, { 220, 4 }, { 230, 0 }, { 240, 0 }, { 252, 0 }, { 260, 4 }, { 270, 8 }, { 280, 0 } };
+static const mission_row_t FSHOCK_MISSIONS[] = { { 10, 0 }, { 20, 4 }, { 30, 0 }, { 50, 0 }, { 60, 8 }, { 70, 0 }, { 90, 0 }, { 100, 4 }, { 110, 8 },
+                                                 { 120, 8 }, { 130, 0 }, { 140, 0 }, { 150, 0 }, { 160, 8 }, { 170, 4 }, { 180, 0 }, { 190, 0 } };
+
+enum { F_TITLE, F_MENU, F_OPTIONS, F_QUIT, F_BRIEF, F_PLAY, F_WON, F_FAILED, F_RESTART, F_END };
+static int s_f = F_TITLE, s_sel, s_ingame, s_mission, s_quit;
+static float s_t;
+static player_t s_snapshot;
+static uint32_t s_game_pal[256];
+int g_pal_dirty = 1;
+static char s_note[64];
+static float s_note_t;
+
+static const mission_row_t *missions(int *n) {
+    if (g_game == GAME_SKYNET) { *n = (int)(sizeof SKYNET_MISSIONS / sizeof SKYNET_MISSIONS[0]); return SKYNET_MISSIONS; }
+    *n = (int)(sizeof FSHOCK_MISSIONS / sizeof FSHOCK_MISSIONS[0]); return FSHOCK_MISSIONS;
+}
+
+/* a palette by name: the image archive, else a loose file */
+static int col_load(const char *name, uint32_t pal[256]) {
+    uint32_t n; uint8_t *d = archive_read("MDMDIMGS.BSA", name, &n); const uint8_t *p; int i, mx = 0;
+    if (!d) d = file_read(name, &n);
+    if (!d || n < 768) { free(d); return 0; }
+    p = d + (n - 768);
+    for (i = 0; i < 768; i++) if (p[i] > mx) mx = p[i];
+    for (i = 0; i < 256; i++) {
+        unsigned r = p[i * 3], g = p[i * 3 + 1], b = p[i * 3 + 2];
+        if (mx <= 63) { r = (r << 2) | (r >> 4); g = (g << 2) | (g >> 4); b = (b << 2) | (b >> 4); }
+        pal[i] = (r << 16) | (g << 8) | b;
+    }
+    free(d);
+    return 1;
+}
+
+static void use_palette(const uint32_t *p) { if (memcmp(g_pal, p, sizeof g_pal)) { memcpy(g_pal, p, sizeof g_pal); g_pal_dirty = 1; } }
+static void use_named(const char *name) { uint32_t p[256]; if (col_load(name, p)) use_palette(p); }
+
+static void note(const char *t) { snprintf(s_note, sizeof s_note, "%s", t); s_note_t = 2.f; }
+
+/* ------------------------------------------------------------------ the save slot */
+static void save_path(char *out, size_t n) { snprintf(out, n, "%s/../xn%s.sav", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock"); }
+
+static void save_game(void) {
+    char p[600]; FILE *f;
+    save_path(p, sizeof p);
+    f = fopen(p, "wb");
+    if (!f) { note("CANNOT SAVE"); return; }
+    fwrite("XNSV", 1, 4, f); fwrite(&s_mission, sizeof s_mission, 1, f); fwrite(&g_difficulty, sizeof g_difficulty, 1, f);
+    fwrite(&s_snapshot, sizeof s_snapshot, 1, f);
+    fclose(f);
+    note("GAME SAVED");
+}
+
+static int load_game(void) {
+    char p[600], tag[4]; FILE *f; int ok;
+    save_path(p, sizeof p);
+    f = fopen(p, "rb");
+    if (!f) { note("NO SAVED GAME"); return 0; }
+    ok = fread(tag, 1, 4, f) == 4 && !memcmp(tag, "XNSV", 4) && fread(&s_mission, sizeof s_mission, 1, f) == 1 &&
+         fread(&g_difficulty, sizeof g_difficulty, 1, f) == 1 && fread(&s_snapshot, sizeof s_snapshot, 1, f) == 1;
+    fclose(f);
+    if (!ok) { note("NO SAVED GAME"); return 0; }
+    return 1;
+}
+
+/* ------------------------------------------------------------------ the campaign */
+static void brief(void) {
+    int n; const mission_row_t *m = missions(&n);
+    if (s_mission >= n) { s_f = F_END; s_t = 0; return; }
+    mission_begin(m[s_mission].start);
+    s_f = F_BRIEF; s_t = 0;
+}
+
+static void start_mission(void) {
+    int n; const mission_row_t *m = missions(&n);
+    s_snapshot.dead = 0;
+    g_pl = s_snapshot;
+    g_pl.mode = m[s_mission].mode;
+    g_pl.hull = m[s_mission].mode == 8 ? 1500.f : 1000.f;
+    mission_begin(m[s_mission].start);
+    rules_new_mission();
+    game_set_fly(0);
+    level_load(m[s_mission].start, 0);
+    use_palette(s_game_pal);
+    s_f = F_PLAY; s_ingame = 1; s_t = 0;
+}
+
+static void new_game(void) {
+    weapons_new_game();
+    s_snapshot = g_pl;
+    s_mission = 0;
+    brief();
+}
+
+/* ------------------------------------------------------------------ setup */
+int front_init(const char *datadir, int game, int map) {
+    if (!game_init(datadir, game, map > 0 ? map : (game == GAME_SKYNET ? 210 : 10))) return 0;
+    memcpy(s_game_pal, g_pal, sizeof s_game_pal);
+    s_f = map > 0 ? F_PLAY : F_TITLE;
+    if (map > 0) { s_ingame = 1; s_snapshot = g_pl; }
+    else { game_set_fly(1); g_pl.god = 1; g_pl.gun_visible = 0; }
+    return 1;
+}
+
+int front_quit(void) { return s_quit; }
+int front_playing(void) { return s_f == F_PLAY; }
+
+/* ------------------------------------------------------------------ the tick */
+static const int MENU_X[6] = { 0, 92, 145, 197, 274, 320 };
+
+void front_tick(const input_t *in, float dt) {
+    input_t none;
+    memset(&none, 0, sizeof none);
+    s_t += dt;
+    if (s_note_t > 0) s_note_t -= dt;
+    switch (s_f) {
+    case F_TITLE:
+        if (in->ok || in->menu || in->back || in->fire || in->use) { s_f = F_MENU; s_sel = 0; }
+        break;
+    case F_MENU:
+        if (in->left) s_sel = (s_sel + 4) % 5;
+        if (in->right) s_sel = (s_sel + 1) % 5;
+        if ((in->menu || in->back) && s_ingame) { s_f = F_PLAY; break; }
+        if (in->ok) {
+            if (s_sel == 0) new_game();
+            else if (s_sel == 1) { if (load_game()) brief(); }
+            else if (s_sel == 2) { if (s_ingame) save_game(); else note("NOTHING TO SAVE"); }
+            else if (s_sel == 3) { s_f = F_OPTIONS; }
+            else { s_f = F_QUIT; s_sel = 1; }
+        }
+        break;
+    case F_OPTIONS:
+        if (in->left || in->right || in->ok) g_difficulty = (g_difficulty + (in->left ? 2 : 1)) % 3;
+        if (in->back || in->menu) s_f = F_MENU;
+        break;
+    case F_QUIT:
+        if (in->left || in->right) s_sel ^= 1;
+        if (in->ok) { if (s_sel == 0) s_quit = 1; else { s_f = F_MENU; s_sel = 4; } }
+        if (in->back || in->menu) { s_f = F_MENU; s_sel = 4; }
+        break;
+    case F_BRIEF:
+        if (s_t > 0.5f && (in->ok || in->menu || in->fire)) start_mission();
+        break;
+    case F_PLAY:
+        if (in->menu) { s_f = F_MENU; s_sel = 0; break; }
+        game_tick(in, dt);
+        if (g_pl.dead || g_pl.health <= 0 || g_mission.failed) { s_f = F_FAILED; s_t = 0; break; }
+        if (g_mission.won) { s_f = F_WON; s_t = 0; }
+        break;
+    case F_WON:
+        game_tick(&none, dt);
+        if (s_t > 3.f || (s_t > 1.f && (in->ok || in->fire))) {
+            /* the next mission: half the bar back, half the armour (damage-hud.md) */
+            s_snapshot = g_pl;
+            s_snapshot.health += 500.f; if (s_snapshot.health > 1000.f) s_snapshot.health = 1000.f;
+            s_snapshot.armour += 0.5f; if (s_snapshot.armour > 1.f) s_snapshot.armour = 1.f;
+            s_snapshot.mode = 0;
+            s_mission++;
+            brief();
+        }
+        break;
+    case F_FAILED:
+        game_tick(&none, dt);
+        if (s_t > 2.4f) { s_f = F_RESTART; s_sel = 0; }
+        break;
+    case F_RESTART:
+        if (in->left || in->right) s_sel ^= 1;
+        if (in->ok) { if (s_sel == 0) brief(); else { s_ingame = 0; s_f = F_MENU; s_sel = 0; } }
+        break;
+    case F_END:
+        if (s_t > 1.f && (in->ok || in->menu)) { s_ingame = 0; s_f = F_MENU; s_sel = 0; }
+        break;
+    }
+    /* behind the title and the menu out of a game: the first map turning slowly */
+    if (!s_ingame && (s_f == F_TITLE || s_f == F_MENU || s_f == F_OPTIONS || s_f == F_QUIT)) {
+        input_t spin = none; spin.turn = 0.08f;
+        game_tick(&spin, dt);
+    }
+}
+
+/* ------------------------------------------------------------------ drawing */
+static void dim_rect(int x, int y, int w, int h) {
+    int yy, xx;
+    for (yy = y; yy < y + h; yy++) for (xx = x; xx < x + w; xx++)
+        if (xx >= 0 && xx < SCR_W && yy >= 0 && yy < SCR_H) g_fb[yy * SCR_W + xx] = g_haze[20][g_fb[yy * SCR_W + xx]];
+}
+
+static void centre_text(int y, int colour, const char *t) { draw_text(4, (SCR_W - text_width(4, t)) / 2, y, colour, t); }
+
+static void draw_img(const char *name) { img_t *im = img_get(name); if (im) blit(im->px, im->w, im->h, im->x, im->y, 1); }
+
+static void yes_no(const char *box, int sel) {
+    img_t *im = img_get(box);
+    cfa_t *b = cfa_get("RESTBTN.CFA");
+    if (!im) return;
+    blit(im->px, im->w, im->h, im->x, im->y, 0);
+    /* the yes / no halves under the question: a frame line around the one picked */
+    {
+        int x0 = im->x + (sel ? im->w / 2 : 0) + 1, y0 = im->y + im->h - 13, w = im->w / 2 - 2, k;
+        for (k = 0; k < w; k++) { g_fb[y0 * SCR_W + x0 + k] = 0xB7; g_fb[(y0 + 11) * SCR_W + x0 + k] = 0xB7; }
+        for (k = 0; k < 12; k++) { g_fb[(y0 + k) * SCR_W + x0] = 0xB7; g_fb[(y0 + k) * SCR_W + x0 + w - 1] = 0xB7; }
+    }
+    (void)b;
+}
+
+static void menu_bar(void) {
+    img_t *bar = img_get("MAIN1.IMG");
+    cfa_t *hi = cfa_get("MAIN1BTN.CFA");
+    if (!bar) return;
+    blit(bar->px, bar->w, bar->h, 0, 0, 0);
+    if (hi && hi->frames > s_sel) {
+        /* the highlighted button: its part of the frame */
+        int x0 = MENU_X[s_sel], x1 = MENU_X[s_sel + 1] - 1, y, x;
+        for (y = 0; y < hi->h && y < 17; y++) for (x = x0; x < x1 && x < hi->w; x++) {
+            uint8_t c = hi->px[s_sel][y * hi->w + x];
+            if (c) g_fb[y * SCR_W + x] = c;
+        }
+    } else {
+        int k, x0 = MENU_X[s_sel], x1 = MENU_X[s_sel + 1] - 2;
+        for (k = x0; k <= x1; k++) { g_fb[k] = 0xB7; g_fb[16 * SCR_W + k] = 0xB7; }
+    }
+}
+
+static void wrap_text(int x, int y, int w, int colour, const char *t, int maxlines) {
+    char line[96]; int lines = 0;
+    while (*t && lines < maxlines) {
+        int n = 0, last = -1, px = 0;
+        while (t[n] && n < 94) {
+            char c[2] = { t[n], 0 };
+            px += text_width(4, c);
+            if (px > w) break;
+            if (t[n] == ' ') last = n;
+            n++;
+        }
+        if (t[n] && last > 0) n = last;
+        memcpy(line, t, n); line[n] = 0;
+        draw_text(4, x, y, colour, line);
+        y += font_height(4) + 2; lines++;
+        t += n; while (*t == ' ') t++;
+    }
+}
+
+void front_draw(void) {
+    int n; const mission_row_t *m = missions(&n);
+    switch (s_f) {
+    case F_TITLE: {
+        img_t *im = img_get(g_game == GAME_SKYNET ? "SKYNTRMP.IMG" : "START.IMG");
+        use_named(g_game == GAME_SKYNET ? "SKYNTRMP.COL" : "START.COL");
+        memset(g_fb, 0, sizeof g_fb);
+        if (im) blit(im->px, im->w, im->h, im->x, im->y, 0);
+        if (fmodf(s_t, 1.f) < 0.6f) centre_text(190, 0xFF, "PRESS A BUTTON");
+        return;
+    }
+    case F_BRIEF: {
+        char nm[16]; img_t *im;
+        snprintf(nm, sizeof nm, "BRIEF%03d.IMG", m[s_mission < n ? s_mission : 0].start);
+        im = img_get(nm);
+        use_named(im ? "BRIEF2.COL" : "BRIEF.COL");
+        memset(g_fb, 0, sizeof g_fb);
+        if (im) blit(im->px, im->w, im->h, im->x, im->y, 0);
+        {
+            char t[48];
+            snprintf(t, sizeof t, "MISSION %d", s_mission + 1);
+            draw_text(4, 4, 3, 0xFF, t);
+        }
+        wrap_text(6, 153, 308, 0xFF, g_mission.objectives[0] ? g_mission.objectives : "", 6);
+        if (s_t > 0.5f && fmodf(s_t, 1.f) < 0.6f) draw_text(4, SCR_W - text_width(4, "PRESS A") - 4, 3, 0xFF, "PRESS A");
+        return;
+    }
+    case F_END:
+        use_palette(s_game_pal);
+        memset(g_fb, 0, sizeof g_fb);
+        centre_text(90, 0xB7, "THE WAR IS OVER, SOLDIER.");
+        centre_text(104, 0xB7, "THANK YOU FOR PLAYING.");
+        return;
+    default: break;
+    }
+    use_palette(s_game_pal);
+    game_draw();
+    switch (s_f) {
+    case F_MENU: case F_OPTIONS: case F_QUIT:
+        menu_bar();
+        if (!s_ingame) {
+            char t[32];
+            dim_rect(0, 160, 320, 40);
+            snprintf(t, sizeof t, "%s", g_game == GAME_SKYNET ? "THE TERMINATOR: SKYNET" : "THE TERMINATOR: FUTURE SHOCK");
+            centre_text(176, 0xB7, t);
+        }
+        if (s_f == F_OPTIONS) {
+            static const char *D[3] = { "DIFFICULTY:  LOW", "DIFFICULTY:  MEDIUM", "DIFFICULTY:  HIGH" };
+            dim_rect(60, 60, 200, 40);
+            centre_text(70, 0xB7, D[g_difficulty]);
+            centre_text(84, 0xB7, "LEFT / RIGHT CHANGES, B RETURNS");
+        }
+        if (s_f == F_QUIT) yes_no("QUITMAIN.IMG", s_sel);
+        break;
+    case F_WON: draw_img("WELLDONE.IMG"); break;
+    case F_FAILED: draw_img("FAILED.IMG"); break;
+    case F_RESTART: yes_no("RESTART.IMG", s_sel); break;
+    default: break;
+    }
+    if (s_note_t > 0) { dim_rect(80, 90, 160, 16); centre_text(94, 0xB7, s_note); }
+}
