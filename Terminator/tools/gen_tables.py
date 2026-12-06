@@ -25,5 +25,18 @@ L.append('};')
 S = rows('start_weapons')
 for k, n in (('skyNet', 'T_START_SKYNET'), ('futureShock', 'T_START_FSHOCK')):
     L.append('const int %s[] = { %s, -1 };' % (n, ', '.join(str(x) for x in S[k])))
+D = rows('destruction')
+L.append('const destruct_rec_t T_DESTRUCT[%d] = {' % len(D))
+for r in D:
+    e = (r['effects'] + [0, 0, 0, 0])[:4]
+    L.append('    { { %d, %d, %d, %d }, %d, %d, %d },' % (e[0], e[1], e[2], e[3], r['spread'], r['dropList'], r['sound']))
+L.append('};')
+L.append('const int T_NDESTRUCT = %d;' % len(D))
+DL = rows('drop_lists')
+L.append('const drop_list_t T_DROPS[%d] = {' % len(DL))
+for r in DL:
+    sp = r['sprites'][:16]
+    L.append('    { %d, { %s } },' % (len(sp), ', '.join(str(x) for x in sp) or '0'))
+L.append('};')
 open(out, 'w', encoding='utf-8', newline='\n').write('\n'.join(L) + '\n')
 print('%s: %d weapons, %d ammo types, %d pools' % (out, len(W), len(A), len(P)))

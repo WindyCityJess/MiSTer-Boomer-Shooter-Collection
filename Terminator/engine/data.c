@@ -381,13 +381,22 @@ map_t *map_load(int number) {
                 memset(e, 0, sizeof *e);
                 e->variant = (int)variant; e->flags = (int)flags; e->off = off; e->marker = -1;
                 e->x = s32(b + off + 8); e->y = s32(b + off + 12); e->z = s32(b + off + 16);
+                e->next = -1;
                 if (variant == 1) {
+                    int link;
                     e->pitch = s32(b + sub); e->yaw = s32(b + sub + 4); e->roll = s32(b + sub + 8);
-                    e->name = (int)u16(b + sub + 12); e->state = b[sub + 0x12];
+                    e->name = (int)u16(b + sub + 12); e->hp = (int)u16(b + sub + 0x0E); e->state = b[sub + 0x12];
+                    link = s32(b + sub + 0x13);
+                    if (link >= 1 && (uint32_t)link + 10 <= size) {
+                        e->haslink = 1; e->dtype = b[link]; e->blast = s16(b + link + 1); e->contact = (int)u16(b + link + 3);
+                        e->next = s32(b + link + 5); e->act = b[link + 9];
+                    }
                     if (e->name > maxname) maxname = e->name;
+                } else if (variant == 2) {
+                    e->light = (int)u16(b + sub); e->state = b[sub + 2]; e->act = b[sub + 3]; e->next = s32(b + sub + 4); e->gate = s16(b + sub + 8);
                 } else if (variant == 3) {
                     e->sprite = (int)u16(b + sub); e->p2 = (int)u16(b + sub + 2); e->p4 = b[sub + 4];
-                    e->state = b[sub + 5]; e->act = b[sub + 10];
+                    e->state = b[sub + 5]; e->next = s32(b + sub + 6); e->act = b[sub + 10];
                     if ((e->sprite >> 7) == 299) e->marker = e->sprite & 0x7F;
                 }
             }
@@ -396,6 +405,34 @@ map_t *map_load(int number) {
         }
     }
     free(seen);
+    /* the per-name defaults (0x233C): a mesh with no link record of its own, not an actor, takes hp, state and link
+     * from the node of its name */
+    {
+        int node = s32(b + 0x233C), guard = 0;
+        while (node > 0 && (uint32_t)node + 13 <= size && guard++ < 4096) {
+            int nm = s16(b + node + 4), link = s32(b + node + 6), hp = (int)u16(b + node + 10), st = b[node + 12], k;
+            for (k = 0; k < m->nent; k++) {
+                ent_t *e = &m->ent[k];
+                if (e->variant != 1 || e->haslink || (e->flags & 0x40) || e->name != nm) continue;
+                e->hp = hp; e->state = st;
+                if (link >= 1 && (uint32_t)link + 10 <= size) {
+                    e->dtype = b[link]; e->blast = s16(b + link + 1); e->contact = (int)u16(b + link + 3);
+                    e->next = s32(b + link + 5); e->act = b[link + 9];
+                }
+            }
+            node = s32(b + node);
+        }
+    }
+    /* the links as entity indices */
+    {
+        int k, j;
+        for (k = 0; k < m->nent; k++) {
+            int off = m->ent[k].next;
+            m->ent[k].next = -1;
+            if (off <= 0) continue;
+            for (j = 0; j < m->nent; j++) if ((int)m->ent[j].off == off) { m->ent[k].next = j; break; }
+        }
+    }
     m->nnames = maxname + 1;
     m->names = calloc(m->nnames > 0 ? m->nnames : 1, sizeof *m->names);
     for (i = 0; i < m->nnames && 20 + i * 8 + 8 <= 0x233C; i++) {

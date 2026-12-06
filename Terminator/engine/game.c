@@ -8,9 +8,6 @@ camera_t g_cam;
 map_t *g_map;
 int g_mapnum;
 
-typedef struct { tex_t *t; float x, y, z, scale; int ent, hidden; } spr_t;
-
-static spr_t *s_spr; static int s_nspr;
 
 /* the player: feet position, velocity */
 static float s_px, s_py, s_pz, s_vy, s_vf, s_vs, s_eye = 75.f;
@@ -36,11 +33,8 @@ void rotation(int yaw, int pitch, int roll, float R[9]) {
     for (i = 0; i < 3; i++) for (j = 0; j < 3; j++) { R[i * 3 + j] = 0; for (k = 0; k < 3; k++) R[i * 3 + j] += Rz[i * 3 + k] * T[k * 3 + j]; }
 }
 
-static int is_pickup(int sprite) { (void)sprite; return 0; }   /* the DOS item table comes with the rules */
-
 static void level_free(void) {
     world_free();
-    free(s_spr); s_spr = NULL; s_nspr = 0;
     map_free(g_map); g_map = NULL;
 }
 
@@ -88,7 +82,6 @@ int level_load(int mapnum, int set) {
         if (!g_wld) fprintf(stderr, "xn: MAP.%03d is outdoor but has no WLD.%03d\n", mapnum, mapnum);
     }
     g_inst = calloc(g_map->nent, sizeof *g_inst);
-    s_spr = calloc(g_map->nent, sizeof *s_spr);
     for (i = 0; i < g_map->nent; i++) {
         const ent_t *e = &g_map->ent[i];
         if (e->variant == 1 && e->name < g_map->nnames && g_map->names[e->name][0]) {
@@ -98,26 +91,19 @@ int level_load(int mapnum, int set) {
             rotation(e->yaw, e->pitch, e->roll, in->R);
             in->x = (float)e->x; in->y = (float)-e->y; in->z = (float)-e->z;
             in->ent = i;
+            in->movable = rules_is_mover_act(e->act);
             g_ninst++;
-        } else if (e->variant == 3 && e->marker < 0) {
-            tex_t *t = tex_get(e->sprite >> 7, e->sprite & 0x7F);
-            spr_t *s;
-            float scale, h, base;
-            if (!t) continue;
-            s = &s_spr[s_nspr++];
-            scale = is_pickup(e->sprite) ? 1.f : 2.f;
-            h = (t->sprite ? t->fh[0] : t->h) * scale;
-            base = (float)-e->y - 16.f;
-            if (g_map->outdoor && g_wld) base = wld_height(g_wld, (float)e->x, (float)-e->z);
-            s->t = t; s->x = (float)e->x; s->y = base + h * 0.5f; s->z = (float)-e->z; s->scale = scale; s->ent = i;
         }
     }
     world_build();
     weapons_reset_level();
     actors_spawn(g_map);
     if (!player_start(set) && !player_start(0)) player_place(128 * 256.f, 3000.f, 128 * 256.f - 65536.f, 0);
-    fprintf(stderr, "xn: MAP.%03d %s, %d entities, %d meshes, %d sprites, player at (%.0f, %.0f, %.0f)\n", mapnum,
-            g_map->outdoor ? "outdoor" : "indoor", g_map->nent, g_ninst, s_nspr, s_px, s_py, s_pz);
+    g_cam.x = s_px; g_cam.y = s_py + s_eye; g_cam.z = s_pz;
+    rules_level_start(mapnum);
+    msg_clear();
+    fprintf(stderr, "xn: MAP.%03d %s, %d entities, %d meshes, player at (%.0f, %.0f, %.0f)\n", mapnum,
+            g_map->outdoor ? "outdoor" : "indoor", g_map->nent, g_ninst, s_px, s_py, s_pz);
     return 1;
 }
 
@@ -127,6 +113,8 @@ int game_init(const char *datadir, int game, int mapnum) {
     if (!load_palette()) { fprintf(stderr, "xn: no palette in %s\n", datadir); return 0; }
     r_init();
     weapons_new_game();
+    mission_begin(mapnum);
+    rules_new_mission();
     return level_load(mapnum, 0);
 }
 
@@ -193,11 +181,26 @@ void game_tick(const input_t *in, float dt) {
             if (s_py < -20000.f) s_py = -20000.f;
         }
     }
-    weapons_tick(in, dt);
-    actors_tick(dt);
     eye_target = in->crouch && !s_fly ? 35.f : 75.f;
     s_eye = approach(s_eye, eye_target, 400.f * dt);
     g_cam.x = s_px; g_cam.y = s_py + s_eye; g_cam.z = s_pz;
+    weapons_tick(in, dt);
+    actors_tick(dt);
+    {
+        int f2, w2, own = -1;
+        float fl = world_floor(s_px, s_pz, s_py - 2.f, s_py + 2.f, &f2, &w2, &own);
+        (void)fl;
+        rules_tick(in, dt, f2 && s_onground ? own : -1);
+    }
+    {
+        int nm, ns;
+        if (rules_pending_exit(&nm, &ns)) {
+            int from = g_mapnum;
+            rules_level_end(from);
+            if (!level_load(nm, ns)) level_load(from, 0);
+            return;
+        }
+    }
     snprintf(s_status, sizeof s_status, "MAP.%03d x %.0f y %.0f z %.0f yaw %.0f hp %.0f robots %d", g_mapnum, s_px, s_py, -s_pz,
              fmodf(g_cam.yaw * 180.f / (float)M_PI + 3600.f, 360.f), g_pl.health, actors_count_alive());
 }
@@ -209,7 +212,7 @@ void game_draw(void) {
     r_begin(&g_cam, g_map && g_map->outdoor ? 0x11 : 0);
     if (g_wld) r_terrain(g_wld);
     for (i = 0; i < g_ninst; i++) if (!g_inst[i].hidden) r_mesh(g_inst[i].m, g_inst[i].R, g_inst[i].x, g_inst[i].y, g_inst[i].z);
-    for (i = 0; i < s_nspr; i++) if (!s_spr[i].hidden) r_sprite(s_spr[i].t, 0, s_spr[i].x, s_spr[i].y, s_spr[i].z, s_spr[i].scale);
+    rules_draw();
     actors_draw();
     weapons_draw();
     if (g_map && g_map->outdoor) r_stars();
@@ -219,7 +222,9 @@ void game_draw(void) {
         h.panel = 1; h.crosshair = 1;
         h.bearing = -g_cam.yaw;
         weapons_hud(&h);
+        msg_hud(&h);
         hud_draw(&h);
+        msg_draw_status();
     }
 }
 

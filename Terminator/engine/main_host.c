@@ -65,6 +65,9 @@ int main(int argc, char **argv) {
             for (tt = 0; tt < w; tt += 0.02f) { game_tick(&in, 0.02f); if (((int)(tt * 50) % 250) == 0) printf("  wait %.0f  %s\n", tt, game_status()); }
         }
         if (getenv("XN_DUMP")) { void actors_dump(void); actors_dump(); }
+        if (getenv("XN_RULES")) rules_dump();
+        if (getenv("XN_USE")) { int k; in.use = 1; game_tick(&in, 0.02f); in.use = 0; for (k = 0; k < atoi(getenv("XN_USE")); k++) game_tick(&in, 0.02f);
+            if (getenv("XN_USE2")) { printf("  after use: %s\n", game_status()); in.use = 1; game_tick(&in, 0.02f); in.use = 0; for (k = 0; k < 30; k++) game_tick(&in, 0.02f); } }
         if (getenv("XN_FIRE")) { in.fire = 1; game_tick(&in, 0.02f); game_tick(&in, 0.05f); in.fire = 0; }
         game_tick(&in, 0.02f);
         if (bench) {

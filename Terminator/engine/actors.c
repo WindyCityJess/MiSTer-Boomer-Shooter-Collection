@@ -655,3 +655,17 @@ void actors_dump(void) {
                 a->dead ? " DEAD" : "", a->dormant > 0 ? " dormant" : "", a->perceived ? " sees" : "", a->frame, a->anim, a->pc);
     }
 }
+
+/* the map record (rules.c's overlay): the markers of the robots that are gone, and their removal on a return */
+int actors_dead_ents(int *out, int max) {
+    int i, n = 0;
+    for (i = 0; i < s_na && n < max; i++) if (s_a[i].parent < 0 && s_a[i].ent >= 0 && (!s_a[i].live || s_a[i].dead)) out[n++] = s_a[i].ent;
+    return n;
+}
+void actors_remove_ent(int ent) {
+    int i, k;
+    for (i = 0; i < s_na; i++) if (s_a[i].parent < 0 && s_a[i].ent == ent) {
+        s_a[i].live = 0; s_a[i].dead = 1;
+        for (k = i + 1; k < s_na && s_a[k].parent >= 0; k++) if (root_of(k) == i) { s_a[k].live = 0; s_a[k].dead = 1; }
+    }
+}
