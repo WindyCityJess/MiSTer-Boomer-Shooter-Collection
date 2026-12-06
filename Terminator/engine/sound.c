@@ -102,6 +102,7 @@ void sound_play(int id, const float *pos) {
         g *= 1.f / (1.f + d / 600.f);
         if (d > 1.f) pan = (dx * rx + dz * rz) / d;
     }
+    g *= 0.6f;   /* headroom: a shot and an explosion together clipped at full scale (2026-12-06) */
     vl = g * (pan > 0 ? 1.f - pan * 0.7f : 1.f); vr = g * (pan < 0 ? 1.f + pan * 0.7f : 1.f);
     pthread_mutex_lock(&s_mx);
     for (i = 0; i < VOICES; i++) {
