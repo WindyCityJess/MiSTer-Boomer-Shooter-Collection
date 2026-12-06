@@ -4,7 +4,7 @@ set -e
 cd "$(dirname "$0")"
 OUT=${OUT:-$HOME/xnbin}
 mkdir -p "$OUT"
-SRC="data.c render.c game.c main_host.c"
+SRC="data.c render.c world.c game.c main_host.c"
 gcc -O2 -g -Wall -Wno-misleading-indentation -o "$OUT/xnhost" $SRC -lm
 echo "built $OUT/xnhost"
 if pkg-config --exists sdl2 2>/dev/null; then

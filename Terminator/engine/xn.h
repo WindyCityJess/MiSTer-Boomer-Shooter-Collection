@@ -100,6 +100,29 @@ wld_t *wld_load(int number);
 extern const int HEIGHT_CURVE[128];
 float wld_height(const wld_t *w, float wx, float wz);     /* the drawn ground at world x, z (Y up) */
 
+/* ---------------------------------------------------------------- world.c */
+typedef struct {
+    mesh_t *m;
+    float R[9];
+    float x, y, z;
+    float *wv;           /* world vertices */
+    float *fn;           /* per face: world normal xyz, plane d */
+    float *fb;           /* per face: x/z box (minx, minz, maxx, maxz) */
+    float cx, cy, cz, rad;
+    int ent;             /* the MAP entity */
+    int movable, hidden, nocollide;
+} inst_t;
+
+extern inst_t *g_inst;
+extern int g_ninst;
+extern wld_t *g_wld;
+void inst_pose(inst_t *in);
+void world_build(void);
+void world_free(void);
+float world_floor(float x, float z, float lo, float hi, int *found, int *walk, int *owner);
+int world_push(float *x, float feet, float *z, float r, const float *h, int nh, int *hit_owner);
+float world_ray(const float a[3], const float b[3], int *owner, int *face);
+
 /* ---------------------------------------------------------------- render.c */
 typedef struct {
     float x, y, z;       /* eye, world */

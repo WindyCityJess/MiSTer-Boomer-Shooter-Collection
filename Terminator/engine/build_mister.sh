@@ -11,7 +11,7 @@ export PATH=$HOME/ionfury/bin:$PATH
 mkdir -p "$OUT"
 ARM="-mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard"
 $CROSS-gcc $ARM -O2 -g -ffast-math -Wall -Wno-misleading-indentation -I"$HYB/hps" -I"$HERE" \
-    "$HERE"/data.c "$HERE"/render.c "$HERE"/game.c "$HERE"/main_mister.c "$HYB"/hps/*.c \
+    "$HERE"/data.c "$HERE"/render.c "$HERE"/world.c "$HERE"/game.c "$HERE"/main_mister.c "$HYB"/hps/*.c \
     -static -lpthread -lm -lrt -o "$OUT/xnengine.sym"
 $CROSS-strip -o "$OUT/xnengine" "$OUT/xnengine.sym"
 ls -la "$OUT/xnengine"
