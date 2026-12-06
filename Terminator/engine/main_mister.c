@@ -70,7 +70,13 @@ int main(int argc, char **argv) {
         t0 = now();
         game_draw();
         draw_ms += (now() - t0) * 1000.0;
-        MH_Present(g_fb, SCR_W);
+        /* one frame a field (59.6 Hz): the core shows one anyway, and a frame drawn in the same field as the one
+         * before is never seen (2026-12-06: 115 frames a second were drawn, half of them lost) */
+        {
+            uint32_t field = MH_FieldCounter();
+            MH_Present(g_fb, SCR_W);
+            if (MH_IsOpen()) MH_WaitFrame(field);
+        }
         frames++;
         if (t - stat_t >= 5.0) {
             fprintf(stderr, "xn: %.1f fps, draw %.1f ms, %d triangles, %d pixels; %s\n", frames / (t - stat_t), draw_ms / frames,
