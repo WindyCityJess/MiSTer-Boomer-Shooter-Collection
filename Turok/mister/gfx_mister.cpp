@@ -648,7 +648,7 @@ static void pc_profile_tick(void) {
     if (!pcOn) return;
     const size_t n = ((pcEnd - pcBase) >> 7) + 1;
     fprintf(stderr, "[pc] %u samples (%u outside the text):", pcSamples, pcOutside);
-    for (int k = 0; k < 16; k++) {
+    for (int k = 0; k < 64; k++) {   /* the top 64 buckets */
         size_t best = 0; uint32_t bv = 0;
         for (size_t i = 0; i < n; i++) if (pcHist[i] > bv) { bv = pcHist[i]; best = i; }
         if (!bv) break;
