@@ -32,6 +32,7 @@ static void write_ppm(const char *path) {
 int main(int argc, char **argv) {
     int game = GAME_SKYNET, map = 210, bench = 0, i, setpos = 0;
     const char *shot = NULL;
+    int vmode = 0;
     float walk = 0, turn = 0, px = 0, py = 0, pz = 0, pyaw = 0;
     input_t in;
     if (argc < 2) { fprintf(stderr, "usage: xnhost <gamedata> [-fs] [-map N] [-shot out.ppm] [-walk s] [-bench n]\n"); return 2; }
@@ -43,6 +44,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-bench") && i + 1 < argc) bench = atoi(argv[++i]);
         else if (!strcmp(argv[i], "-pos") && i + 1 < argc) { setpos = sscanf(argv[++i], "%f,%f,%f,%f", &px, &py, &pz, &pyaw) == 4; }
         else if (!strcmp(argv[i], "-turn") && i + 1 < argc) turn = (float)atof(argv[++i]);
+        else if (!strcmp(argv[i], "-mode") && i + 1 < argc) vmode = atoi(argv[++i]);
     }
     if (getenv("XN_HMI")) {
         int music_events(void); static uint32_t buf[512];
@@ -70,6 +72,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     if (!game_init(argv[1], game, map)) return 1;
+    if (vmode) { int level_load(int, int); g_pl.vmode = vmode; level_load(map, 0); }
     memset(&in, 0, sizeof in);
     game_tick(&in, 0.02f);
     if (setpos) {
@@ -79,7 +82,7 @@ int main(int argc, char **argv) {
     if (turn != 0) { extern camera_t g_cam; g_cam.yaw += turn * (float)M_PI / 180.f; }
     if (shot || bench) {
         float t;
-        in.fwd = 1;
+        in.fwd = 1; in.steer = getenv("XN_STEER") ? (float)atof(getenv("XN_STEER")) : 0;
         for (t = 0; t < walk; t += 0.02f) {
             game_tick(&in, 0.02f);
             if (getenv("XN_TRACE") && ((int)(t * 50) % 25) == 0) printf("  t %.1f  %s\n", t, game_status());

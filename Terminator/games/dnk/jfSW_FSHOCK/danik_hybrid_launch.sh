@@ -58,7 +58,7 @@ export MISTER_HYBRID_CORE="$CORE"
 # the game to start, whatever was loaded: this folder has only Future Shock
 export MISTER_HYBRID_SET="$SET"
 # the set's eduke32_env.sh (MISTER_HYBRID_* switches) is read in the loop below, at every start
-export MISTER_HYBRID_JN="A,B,X,Y,L,R,Select,Start"
+export MISTER_HYBRID_JN="R,B,A,L,Y,X,Select,Start"
 # Everything the game writes stays in its folder
 export HOME="$DATADIR"
 export XDG_CONFIG_HOME="$DATADIR/config"

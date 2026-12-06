@@ -64,14 +64,19 @@ int main(int argc, char **argv) {
         if (!MH_CheckAlive()) { int code = MH_CoreReloaded() ? 43 : 0; MH_Close(); return code; }
         MH_ReadInput(&mi);
         j = mi.joystick[0];
+        { static uint32_t lj; static int nlog; if (j != lj && nlog < 40 && getenv("XN_PADLOG")) { fprintf(stderr, "xn: pad %08x\n", j); nlog++; } lj = j; }
         memset(&in, 0, sizeof in);
         in.fwd = -axis(mi.analog_ly[0]);
         in.strafe = axis(mi.analog_lx[0]);
         in.turn = -axis(mi.analog_rx[0]);
         in.look = -axis(mi.analog_ry[0]);
+        in.steer = axis(mi.analog_lx[0]);
+        in.aim = -axis(mi.analog_rx[0]);
+        if (j & MH_JOY_LEFT) in.steer = -1;
+        if (j & MH_JOY_RIGHT) in.steer = 1;
         if (j & MH_JOY_UP) in.fwd = 1;
         if (j & MH_JOY_DOWN) in.fwd = -1;
-        if (j & MH_JOY_BUTTON(5)) {   /* R held: the d-pad strafes */
+        if (j & MH_JOY_BUTTON(0)) {   /* R (the jfSW core's button 0) held: the d-pad strafes */
             if (j & MH_JOY_LEFT) in.strafe = -1;
             if (j & MH_JOY_RIGHT) in.strafe = 1;
         } else {
@@ -82,21 +87,23 @@ int main(int argc, char **argv) {
          * Start the menu; R held: run, and the d-pad strafes */
         {
             static uint32_t prev;
+            /* the jfSW core's buttons: R, B, A, L, Y, X, Select, Start (its CONF_STR's order) */
+            enum { BR = 0, BB = 1, BA = 2, BL = 3, BY = 4, BX = 5, BSEL = 6, BSTART = 7 };
             uint32_t edge = j & ~prev;
-            int r = (j & MH_JOY_BUTTON(5)) != 0;
-            in.fire = (j & MH_JOY_BUTTON(0)) != 0;
-            in.jump = !r && (j & MH_JOY_BUTTON(1)) != 0;
-            in.crouch = r && (j & MH_JOY_BUTTON(1)) != 0;
-            in.use = (edge & MH_JOY_BUTTON(2)) != 0;
-            in.next_weapon = !r && (edge & MH_JOY_BUTTON(3)) != 0;
-            in.prev_weapon = r && (edge & MH_JOY_BUTTON(3)) != 0;
-            in.throw_ = (j & MH_JOY_BUTTON(4)) != 0;
+            int r = (j & MH_JOY_BUTTON(BR)) != 0;
+            in.fire = (j & MH_JOY_BUTTON(BA)) != 0;
+            in.jump = !r && (j & MH_JOY_BUTTON(BB)) != 0;
+            in.crouch = r && (j & MH_JOY_BUTTON(BB)) != 0;
+            in.use = (edge & MH_JOY_BUTTON(BX)) != 0;
+            in.next_weapon = !r && (edge & MH_JOY_BUTTON(BY)) != 0;
+            in.prev_weapon = r && (edge & MH_JOY_BUTTON(BY)) != 0;
+            in.throw_ = (j & MH_JOY_BUTTON(BL)) != 0;
             in.run = r;
-            in.next_thrown = (edge & MH_JOY_BUTTON(6)) != 0;
-            in.menu = (edge & MH_JOY_BUTTON(7)) != 0;
+            in.next_thrown = (edge & MH_JOY_BUTTON(BSEL)) != 0;
+            in.menu = (edge & MH_JOY_BUTTON(BSTART)) != 0;
             in.up = (edge & MH_JOY_UP) != 0; in.down = (edge & MH_JOY_DOWN) != 0;
             in.left = (edge & MH_JOY_LEFT) != 0; in.right = (edge & MH_JOY_RIGHT) != 0;
-            in.ok = (edge & MH_JOY_BUTTON(0)) != 0; in.back = (edge & MH_JOY_BUTTON(1)) != 0;
+            in.ok = (edge & MH_JOY_BUTTON(BA)) != 0; in.back = (edge & MH_JOY_BUTTON(BB)) != 0;
             prev = j;
         }
         t = now();
