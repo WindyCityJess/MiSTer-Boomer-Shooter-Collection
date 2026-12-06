@@ -158,6 +158,8 @@ void front_tick(const input_t *in, float dt) {
     case F_PLAY:
         if (in->menu) { s_f = F_MENU; s_sel = 0; break; }
         game_tick(in, dt);
+        if (getenv("XN_AUTOWIN") && s_t > 1.f) g_mission.counter = 0;   /* testing: the objectives done */
+        if (getenv("XN_AUTODIE") && s_t > 1.f) g_pl.health = 0;        /* testing: killed */
         if (g_pl.dead || g_pl.health <= 0 || g_mission.failed) { s_f = F_FAILED; s_t = 0; break; }
         if (g_mission.won) { s_f = F_WON; s_t = 0; }
         break;
