@@ -65,7 +65,9 @@ typedef struct {
     face_t *f;
     int *idx;
     float *uv;      /* nidx * 2, texels */
-    float rad;      /* bounding radius about the origin */
+    float rad;      /* bounding radius about the origin (frame 0) */
+    int nframes;    /* animation frames */
+    float *fv;      /* nframes * nv * 3 */
     float minx, miny, minz, maxx, maxy, maxz;
 } mesh_t;
 
@@ -136,6 +138,7 @@ void r_init(void);
 void r_begin(const camera_t *c, int sky_index);
 void r_terrain(const wld_t *w);
 void r_mesh(const mesh_t *m, const float rot[9], float px, float py, float pz);
+void r_mesh_frame(const mesh_t *m, int frame, const float rot[9], float px, float py, float pz);
 void r_sprite(const tex_t *t, int frame, float x, float y, float z, float scale);
 void r_stars(void);
 extern int r_stat_tris, r_stat_px;
@@ -181,7 +184,7 @@ typedef struct {
     int primary, thrown, mode;      /* mode 0 on foot, 4 jeep, 8 HK */
     float cool, cool2, anim_t, dip_t;
     int gun_visible, god, god_ammo, dead;
-    float hull;
+    float hull, hurt_t;
 } player_t;
 extern player_t g_pl;
 void weapons_new_game(void);
@@ -195,11 +198,30 @@ void fx_spawn(int sprite, float x, float y, float z, float scale);
 void blast(float x, float y, float z, float s, int from_enemy);
 
 /* ---------------------------------------------------------------- actors.c (robots, props that take damage) */
+extern int g_difficulty;
+void actors_reset(void);
+void actors_spawn(const map_t *m);
+void actors_tick(float dt);
+void actors_draw(void);
+void actors_push(float *x, float feet, float *z, float dt);
+int actors_count_alive(void);
+int actors_n(void);
+int actor_root_alive(int i);
+void actor_get(int i, float *x, float *y, float *z, float *yaw, int *ent);
+void actor_set(int i, float x, float y, float z, float yaw);
+void actor_hide(int i, int on);
+void enemy_shoot(int ammo, float speed, const float o[3], const float d[3]);
 void actors_blast(float x, float y, float z, float s, float R, int from_enemy);
 int actors_ray(const float a[3], const float b[3], float *t);
 void actor_damage(int actor, float dmg, int from_enemy);
 void actor_hit(int inst, float dmg, int from_enemy);
 void player_damage(float dmg, int direct);
+
+/* ---------------------------------------------------------------- rules.c (the map's objects: doors, switches, exits) */
+void rules_obj_hit(int inst, float dmg, int from_enemy);
+void rules_blast(float x, float y, float z, float s, float R);
+void rules_enemy_died(int ent);
+void rules_path_vehicle(int actor, float dt);
 
 /* ---------------------------------------------------------------- sound.c */
 void sound_play(int id, const float *pos);

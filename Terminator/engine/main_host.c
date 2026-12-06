@@ -60,6 +60,11 @@ int main(int argc, char **argv) {
             if (getenv("XN_TRACE") && ((int)(t * 50) % 25) == 0) printf("  t %.1f  %s\n", t, game_status());
         }
         in.fwd = 0;
+        if (getenv("XN_WAIT")) {
+            float w = (float)atof(getenv("XN_WAIT")), tt;
+            for (tt = 0; tt < w; tt += 0.02f) { game_tick(&in, 0.02f); if (((int)(tt * 50) % 250) == 0) printf("  wait %.0f  %s\n", tt, game_status()); }
+        }
+        if (getenv("XN_DUMP")) { void actors_dump(void); actors_dump(); }
         if (getenv("XN_FIRE")) { in.fire = 1; game_tick(&in, 0.02f); game_tick(&in, 0.05f); in.fire = 0; }
         game_tick(&in, 0.02f);
         if (bench) {

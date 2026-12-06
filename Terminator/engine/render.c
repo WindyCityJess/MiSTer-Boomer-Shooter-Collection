@@ -257,21 +257,18 @@ void r_terrain(const wld_t *w) {
 /* ------------------------------------------------------------------ meshes */
 static float s_mv[65536][4];
 
-void r_mesh(const mesh_t *m, const float R[9], float px, float py, float pz) {
+void r_mesh_frame(const mesh_t *m, int frame, const float R[9], float px, float py, float pz) {
     float c[3]; int i, fi;
-    float ex, ey, ez;   /* the eye in the mesh's own axes */
+    const float *verts;
     if (!m) return;
     to_cam(px, py, pz, c);
     if (c[2] + m->rad < NEAR || c[2] - m->rad > g_far) return;
-    if (c[0] - m->rad > c[2] * (CX / FX) + 1 || -c[0] - m->rad > c[2] * (CX / FX) + 1) {
-        if (c[2] > 0 && fabsf(c[0]) - m->rad > c[2] * 1.2f) return;
-    }
-    {
-        float dx = s_cam.x - px, dy = s_cam.y - py, dz = s_cam.z - pz;
-        ex = R[0] * dx + R[3] * dy + R[6] * dz; ey = R[1] * dx + R[4] * dy + R[7] * dz; ez = R[2] * dx + R[5] * dy + R[8] * dz;
-    }
+    if (c[2] > 0 && fabsf(c[0]) - m->rad > c[2] * (CX / FX) * 1.05f + 1) return;
+    if (c[2] > 0 && fabsf(c[1]) - m->rad > c[2] * (CY / FY) * 1.6f + 1) return;
+    if (frame < 0 || frame >= m->nframes) frame = 0;
+    verts = m->fv ? m->fv + (size_t)frame * m->nv * 3 : m->v;
     for (i = 0; i < m->nv && i < 65536; i++) {
-        const float *v = m->v + i * 3;
+        const float *v = verts + i * 3;
         float wx = px + R[0] * v[0] + R[1] * v[1] + R[2] * v[2];
         float wy = py + R[3] * v[0] + R[4] * v[1] + R[5] * v[2];
         float wz = pz + R[6] * v[0] + R[7] * v[1] + R[8] * v[2];
@@ -280,11 +277,16 @@ void r_mesh(const mesh_t *m, const float R[9], float px, float py, float pz) {
     }
     for (fi = 0; fi < m->nf; fi++) {
         const face_t *f = &m->f[fi];
-        const float *a = m->v + m->idx[f->first] * 3;
         static cv_t poly[256];
         paint_t pt;
         int k;
-        if (f->nx * (ex - a[0]) + f->ny * (ey - a[1]) + f->nz * (ez - a[2]) <= 0) continue;   /* back face */
+        /* the back face test in camera space: (b - a) x (c - a) against the eye's direction */
+        {
+            const float *a = s_mv[m->idx[f->first]], *b = s_mv[m->idx[f->first + 1]], *cc = s_mv[m->idx[f->first + 2]];
+            float e0[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, e1[3] = { cc[0] - a[0], cc[1] - a[1], cc[2] - a[2] };
+            float n[3] = { e0[1] * e1[2] - e0[2] * e1[1], e0[2] * e1[0] - e0[0] * e1[2], e0[0] * e1[1] - e0[1] * e1[0] };
+            if (n[0] * -a[0] + n[1] * -a[1] + n[2] * -a[2] <= 0) continue;
+        }
         for (k = 0; k < f->n && k < 256; k++) {
             const float *q = s_mv[m->idx[f->first + k]];
             poly[k].x = q[0]; poly[k].y = q[1]; poly[k].z = q[2]; poly[k].s = q[3];
@@ -294,6 +296,8 @@ void r_mesh(const mesh_t *m, const float R[9], float px, float py, float pz) {
         draw_poly(poly, k, &pt);
     }
 }
+
+void r_mesh(const mesh_t *m, const float R[9], float px, float py, float pz) { r_mesh_frame(m, 0, R, px, py, pz); }
 
 /* ------------------------------------------------------------------ sprites: a quad facing the camera */
 void r_sprite(const tex_t *t, int frame, float x, float y, float z, float scale) {
