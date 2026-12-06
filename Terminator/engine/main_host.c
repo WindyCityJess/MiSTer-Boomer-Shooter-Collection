@@ -44,6 +44,14 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "-pos") && i + 1 < argc) { setpos = sscanf(argv[++i], "%f,%f,%f,%f", &px, &py, &pz, &pyaw) == 4; }
         else if (!strcmp(argv[i], "-turn") && i + 1 < argc) turn = (float)atof(argv[++i]);
     }
+    if (getenv("XN_HMI")) {
+        int music_events(void); static uint32_t buf[512];
+        snprintf(g_datadir, sizeof g_datadir, "%s", argv[1]); g_game = game;
+        music_play(getenv("XN_HMI"));
+        sound_fill(buf, 512);
+        printf("%s: %d events\n", getenv("XN_HMI"), music_events());
+        return 0;
+    }
     if (getenv("XN_FRONT")) {
         const char *k = getenv("XN_FRONT"); int step = 0; char nm[64];
         if (!front_init(argv[1], game, 0)) return 1;

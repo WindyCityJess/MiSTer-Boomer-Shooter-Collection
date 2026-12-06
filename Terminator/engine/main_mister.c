@@ -12,6 +12,21 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <pthread.h>
+
+/* the audio thread: the mixer and the music's MIDI, paced by the core's sample clock */
+static volatile int s_audio_run = 1;
+static void midi_out(int ahead, int st, int d1, int d2) { MH_MidiEvent(ahead, st, d1, d2); }
+static void midi_reset(int ahead) { MH_MidiReset(ahead); }
+static void *audio_thread(void *arg) {
+    static uint32_t buf[512];
+    (void)arg;
+    while (s_audio_run && MH_IsOpen()) {
+        sound_fill(buf, 512);
+        MH_AudioWrite(buf, 512, 1536);
+    }
+    return NULL;
+}
 
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 
@@ -37,6 +52,12 @@ int main(int argc, char **argv) {
     if (!MH_Open()) fprintf(stderr, "xn: no hybrid core: running headless\n");
     MH_SetFormat(MH_FORMAT_INDEX8);
     if (!front_init(dir, game, map)) { MH_Close(); return 1; }
+    if (MH_IsOpen()) {
+        pthread_t th;
+        MH_AudioEnable(1);
+        if (MH_MidiAvailable()) { MH_MidiEnable(1); g_midi_out = midi_out; g_midi_reset = midi_reset; }
+        pthread_create(&th, NULL, audio_thread, NULL);
+    }
     last = stat_t = now();
     for (;;) {
         mh_input mi; input_t in; double t, t0; uint32_t j;

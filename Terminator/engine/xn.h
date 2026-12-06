@@ -255,6 +255,13 @@ void rules_path_vehicle(int actor, float dt);
 
 /* ---------------------------------------------------------------- sound.c */
 void sound_play(int id, const float *pos);
+void sound_fill(uint32_t *out, int frames);
+void music_play(const char *name);
+void music_stop(void);
+void music_for_map(const map_t *m);
+extern float g_sfx_volume, g_music_volume;
+extern void (*g_midi_out)(int ahead, int status, int d1, int d2);
+extern void (*g_midi_reset)(int ahead);
 
 /* ---------------------------------------------------------------- front.c */
 extern int g_pal_dirty;

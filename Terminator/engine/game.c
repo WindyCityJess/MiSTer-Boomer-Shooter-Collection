@@ -102,6 +102,7 @@ int level_load(int mapnum, int set) {
     g_cam.x = s_px; g_cam.y = s_py + s_eye; g_cam.z = s_pz;
     rules_level_start(mapnum);
     msg_clear();
+    music_for_map(g_map);
     fprintf(stderr, "xn: MAP.%03d %s, %d entities, %d meshes, player at (%.0f, %.0f, %.0f)\n", mapnum,
             g_map->outdoor ? "outdoor" : "indoor", g_map->nent, g_ninst, s_px, s_py, s_pz);
     return 1;
