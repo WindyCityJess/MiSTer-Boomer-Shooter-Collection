@@ -167,3 +167,6 @@ Not done:
   on by default): its nearest vertex depth at or behind the coarse depth of every 16-pixel block of its box in the
   thread's rows. Level-1 start 115.3 -> 109.9 ms a frame (rasterizer 85.2 -> 79.6; 4,105 -> 3,212 triangles set
   up; shaded pixels the same, 165,382 / 165,368). Installed 7efd22e0 in both sets.
+- 22:45: the interpreter's per-vertex float divisions (texture size and shift, colours and fog by 255) as
+  multiplications by reciprocals made once per triangle (patch_turok_mister.py): interpreter 26.0 -> 25.0-25.3 ms,
+  level-1 start 109.9 -> 109.0-109.2 ms. Installed 7e90c978 in both sets.

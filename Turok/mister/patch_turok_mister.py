@@ -161,3 +161,60 @@ edit('port/fast3d/gfx_pc.cpp', [
 #endif
     if (gfx_texture_cache_lookup(i, key, content_sig)) {''', 1),
 ])
+
+# The per-vertex float divisions of gfx_sp_tri1 as multiplications (2026-12-05; the perf goal). The Cortex-A9's VFP
+# divides in ~15-30 cycles without pipelining, and every vertex of every triangle (12,000 a frame at the level-1
+# start) divided its texture coordinates by the texture size and the shift, and its colours and fog by 255: the
+# sampled hot lines of the interpreter. The reciprocals once per triangle (and a table for the shifts); the values
+# differ by at most an ulp.
+edit('port/fast3d/gfx_pc.cpp', [
+    ('''    struct GfxClipParameters clip_parameters = gfx_rapi->get_clip_parameters();
+
+    for (int i = 0; i < 3; i++) {
+        float z = v_arr[i]->z, w = v_arr[i]->w;''', '''    struct GfxClipParameters clip_parameters = gfx_rapi->get_clip_parameters();
+
+    /* the texture sizes' reciprocals once per triangle (MiSTer, 2026-12-05: no per-vertex divisions) */
+    float inv_tw[2] = { 0.f, 0.f }, inv_th[2] = { 0.f, 0.f };
+    for (int t = 0; t < 2; t++) {
+        if (used_textures[t]) { inv_tw[t] = 1.0f / tex_width[t]; inv_th[t] = 1.0f / tex_height[t]; }
+    }
+    static const float k_shift_inv[11] = { 1.f, 1.f / 2, 1.f / 4, 1.f / 8, 1.f / 16, 1.f / 32, 1.f / 64, 1.f / 128,
+                                           1.f / 256, 1.f / 512, 1.f / 1024 };
+    const float k_inv255 = 1.0f / 255.0f;
+
+    for (int i = 0; i < 3; i++) {
+        float z = v_arr[i]->z, w = v_arr[i]->w;''', 1),
+    ('''                if (shifts <= 10) {
+                    u /= 1 << shifts;''', '''                if (shifts <= 10) {
+                    u *= k_shift_inv[shifts];''', 1),
+    ('''                if (shiftt <= 10) {
+                    v /= 1 << shiftt;''', '''                if (shiftt <= 10) {
+                    v *= k_shift_inv[shiftt];''', 1),
+    ('''            buf_vbo[buf_vbo_len++] = u / tex_width[t];
+            buf_vbo[buf_vbo_len++] = v / tex_height[t];''', '''            buf_vbo[buf_vbo_len++] = u * inv_tw[t];
+            buf_vbo[buf_vbo_len++] = v * inv_th[t];''', 1),
+    ('''                buf_vbo[buf_vbo_len++] = (tex_width2[t] - 0.5f) / tex_width[t];''',
+     '''                buf_vbo[buf_vbo_len++] = (tex_width2[t] - 0.5f) * inv_tw[t];''', 1),
+    ('''                buf_vbo[buf_vbo_len++] = (tex_height2[t] - 0.5f) / tex_height[t];''',
+     '''                buf_vbo[buf_vbo_len++] = (tex_height2[t] - 0.5f) * inv_th[t];''', 1),
+    ('''            buf_vbo[buf_vbo_len++] = rdp.fog_color.r / 255.0f;
+            buf_vbo[buf_vbo_len++] = rdp.fog_color.g / 255.0f;
+            buf_vbo[buf_vbo_len++] = rdp.fog_color.b / 255.0f;
+            buf_vbo[buf_vbo_len++] = v_arr[i]->fog / 255.0f; // fog factor''', '''            buf_vbo[buf_vbo_len++] = rdp.fog_color.r * k_inv255;
+            buf_vbo[buf_vbo_len++] = rdp.fog_color.g * k_inv255;
+            buf_vbo[buf_vbo_len++] = rdp.fog_color.b * k_inv255;
+            buf_vbo[buf_vbo_len++] = v_arr[i]->fog * k_inv255; // fog factor''', 1),
+    ('''                if (k == 0) {
+                    buf_vbo[buf_vbo_len++] = color->r / 255.0f;
+                    buf_vbo[buf_vbo_len++] = color->g / 255.0f;
+                    buf_vbo[buf_vbo_len++] = color->b / 255.0f;
+                } else {
+                    buf_vbo[buf_vbo_len++] = color->a / 255.0f;
+                }''', '''                if (k == 0) {
+                    buf_vbo[buf_vbo_len++] = color->r * k_inv255;
+                    buf_vbo[buf_vbo_len++] = color->g * k_inv255;
+                    buf_vbo[buf_vbo_len++] = color->b * k_inv255;
+                } else {
+                    buf_vbo[buf_vbo_len++] = color->a * k_inv255;
+                }''', 1),
+])
