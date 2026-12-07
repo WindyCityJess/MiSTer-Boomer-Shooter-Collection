@@ -119,6 +119,10 @@ static void pose(int i) {
             mat_pitch(a->ang[0], P); mat_yaw(a->ang[1], Q); matmul(Q, P, T); memcpy(a->R, T, sizeof T);
         } else memcpy(a->R, Y, sizeof Y);
         a->wx = a->x; a->wy = a->y; a->wz = a->z;
+        /* walkers and tanks stand on the floor (a->y): their meshes have the origin mid-body (RAPTOR -42..37,
+         * T800RFL -30..35, SPIDBOT -109..70), so the mesh is lifted by its lowest point; before (2026-12-07) they
+         * stood half in the ground and Jess saw no robots at all */
+        if ((a->state == 7 || a->state == 13) && a->m && a->m->miny < 0) a->wy -= a->m->miny;
     } else {
         actor_t *p = &s_a[a->parent];
         float T[9], A[9], U[9];
