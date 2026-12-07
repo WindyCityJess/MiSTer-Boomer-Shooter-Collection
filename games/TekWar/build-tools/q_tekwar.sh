@@ -6,8 +6,9 @@ T=~/ionfury/tier2/jftekwar
 cp "$E/games/TekWar/build-tools/CMakeLists.txt" $T/; cp "$E/games/TekWar/build-tools/mister_port.c" "$E/games/TekWar/build-tools/mister_port.h" $T/src/
 grep -n "^#include \"tekwar.h\"" $T/src/tekgame.c | head -2
 python3 "$E/games/TekWar/build-tools/patch_tekwar.py" $T || exit 1
-python3 "$E/games/TekWar/build-tools/patch_nointro.py" $T jftekwar || exit 1
+python3 "$E/shared/jf-mister-tools/patch_nointro.py" $T jftekwar || exit 1
 python3 "$E/games/TekWar/build-tools/patch_teksmk.py" $T || exit 1
+python3 "$E/games/TekWar/build-tools/patch_tekhelp.py" $T || exit 1   # Options > HELP + the RTCM help pages (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/misterpad/unpatch_misterpad.py" $T/jfbuild || exit 1
 python3 "$EDUKE32/games/Witchaven/build-tools/misterpad/unpatch_padnames.py" $T src/tekgame.c || exit 1
 ls $T/libsmacker/
@@ -21,7 +22,7 @@ python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggerl.py" $T || exit 1
 python3 "$EDUKE32/games/TekWar/build-tools/patch_tektriggerl.py" $T || exit 1   # L2 crouches (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_tier2crosshair.py" $T tekwar || exit 1   # the cross where the shot lands (2026-12-04)
 # the crash reporter (mister_crash.c, 2026-11-19)
-cp "$EDUKE32/games/Witchaven/build-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
+cp "$EDUKE32/shared/jf-mister-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
 R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix
 rm -rf $T/build && cmake -S $T -B $T/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake -DCMAKE_FIND_ROOT_PATH=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX -DMISTER_HYBRID=ON "-DCMAKE_EXE_LINKER_FLAGS=-no-pie -static-libgcc" > $T/cmake.log 2>&1 || { tail -20 $T/cmake.log; exit 1; }
 cmake --build $T/build -j"$(nproc)" > $T/build.log 2>&1; echo "build exit $?"; grep -n "error" $T/build.log | head -30; ls -la $T/build/jftekwar 2>/dev/null

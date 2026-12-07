@@ -2,6 +2,8 @@
 
 The OutRun arcade game on the MiSTer through **CannonBall**, running on the **ReNFS (Need for Speed) hybrid core** as set `ReNFS_OUTRUN`. The ReNFS core itself is in [`../NeedForSpeed`](../NeedForSpeed).
 
+To install and play it, see [INSTALL.md](INSTALL.md).
+
 ## Layout
 
 | Path | What |
@@ -12,8 +14,8 @@ The OutRun arcade game on the MiSTer through **CannonBall**, running on the **Re
 | `source/` | an upstream CannonBall copy kept for reference |
 | `build-tools/cannonball_build.sh` | cross-builds CannonBall |
 | `build-tools/patch_cannonball_mister.py, rendersurface_mister.cpp` | the port: direct 320x240 drawing, audio, OSD options |
-| `build-tools/mister_crash.c` | the crash handler |
-| `README.txt` | how to install and play (you need the OutRun ROMs) |
+| `../../shared/jf-mister-tools/mister_crash.c` | the crash handler (shared with the jfbuild ports) |
+| `INSTALL.md` | how to install and play (you need the OutRun ROMs) |
 
 ## State
 

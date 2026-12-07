@@ -10,7 +10,7 @@ Dark Forces runs on ItsDanik's **TheForceEngine** set. Only the engine binary is
 | `build-tools/tfe_build.sh` | cross-builds The Force Engine |
 | `build-tools/patch_tfe_quickdet.py` | L2 throws a thermal detonator at once |
 | `games/dnk/TheForceEngine/` | the set folder (data, not in the repository) |
-| `README.txt` | notes on the set |
+| `NOTES.md` | notes on the build (sources, what changed) |
 
 ## State
 

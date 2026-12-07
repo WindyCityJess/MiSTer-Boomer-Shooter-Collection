@@ -18,7 +18,7 @@ if [ ! -f $PREFIX/lib/libvorbisfile.a ]; then
 	echo "libvorbisfile.a is not in $PREFIX: run  tools/vorbis.sh mister build/vorbis $PREFIX  first (it downloads libogg and libvorbis)"
 	exit 3
 fi
-python3 "$E/games/TekWar/build-tools/patch_rumble.py" jfsw || exit 1
+python3 "$E/shared/jf-mister-tools/patch_rumble.py" jfsw || exit 1
 python3 "$E/games/ShadowWarrior/build-tools/patch_swrumble.py" jfsw || exit 1
 python3 "$E/games/ShadowWarrior/build-tools/patch_swmenu.py" jfsw || exit 1   # Quit greyed out in a running game's menu (2026-12-02)
 python3 "$E/games/Witchaven/build-tools/patch_padquicksave.py" jfsw || exit 1   # Start + L3 / R3 in the engine layer (2026-12-03)

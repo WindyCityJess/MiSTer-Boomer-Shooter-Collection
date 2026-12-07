@@ -146,10 +146,10 @@ edit('src/main/sdl2/audio.cpp', [
     ('        desired.freq     = config.sound.rate;',
      '        desired.freq     = 44100;   /* MiSTer: the core\'s rate; config.sound.rate is the chips\' (44400: 740 samples a 59.64 Hz field) */')])
 
-# the crash reporter of the jfbuild ports (Witchaven\build-tools\mister_crash.c, a copy here): a SIGSEGV/BUS/ILL/
+# the crash reporter of the jfbuild ports (shared\jf-mister-tools\mister_crash.c): a SIGSEGV/BUS/ILL/
 # FPE/ABRT prints pc/lr/sp, the address and the raw backtrace to the log before the exit code 128+signal; the
 # addresses are the binary's (-no-pie): addr2line -e build/cannonball -f -C -i 0x...
-shutil.copyfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'mister_crash.c'),
+shutil.copyfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'shared', 'jf-mister-tools', 'mister_crash.c'),
                 os.path.join(root, 'src', 'main', 'mister_crash.c'))
 edit('cmake/CMakeLists.txt', [
     ('add_executable(cannonball ${SRCS})',

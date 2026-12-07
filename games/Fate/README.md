@@ -12,7 +12,7 @@ Fate (DogBone Software's 1996 demo), rewritten in C onto [`../jfbuild`](../../sh
 | `src/` | the Fate-RE byte-identical reconstruction project: its docs and tools |
 | `PORT_PLAN.md` | how the port was planned |
 | `STATUS.md` | what works and what is missing |
-| `README.TXT` | the 1996 demo's readme |
+| `original-readme.txt` | the 1996 demo's readme |
 | `data/FateDoom-readme.txt` | the readme of the Doom total conversion of Fate |
 
 ## State

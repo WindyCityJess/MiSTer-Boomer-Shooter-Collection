@@ -16,11 +16,11 @@ cp "$B/CMakeLists.txt" $T/
 rm -rf $T/src/*.c $T/src/*.h $T/src/data; mkdir -p $T/src/data; cp "$B"/src/data/* $T/src/data/
 cp "$B"/src/*.c "$B"/src/*.h $T/src/
 # the crash reporter of the jfbuild ports (Witchaven/build-tools, 2026-11-19)
-cp "$EDUKE32/games/Witchaven/build-tools/mister_crash.c" $T/src/
+cp "$EDUKE32/shared/jf-mister-tools/mister_crash.c" $T/src/
 python3 "$EDUKE32/games/Witchaven/build-tools/misterpad/unpatch_misterpad.py" $T/jfbuild > /dev/null || exit 1
 python3 "$B/patch_hostbuild.py" $T/jfbuild || exit 1
 python3 "$B/patch_fatepad.py" $T/jfbuild || exit 1
-python3 "$EDUKE32/games/Witchaven/build-tools/patch_rumble.py" $T || exit 1   # rumble in the engine (2026-12-02)
+python3 "$EDUKE32/shared/jf-mister-tools/patch_rumble.py" $T || exit 1   # rumble in the engine (2026-12-02)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_stickdpad.py" $T fate || exit 1   # the left stick is not the d-pad in play (2026-12-02)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padads.py" $T || exit 1   # R3: aim down the barrel (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggers.py" $T || exit 1   # R2 fires like R (2026-12-04)

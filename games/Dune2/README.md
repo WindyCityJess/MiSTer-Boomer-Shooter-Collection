@@ -2,6 +2,8 @@
 
 Dune II on the MiSTer through **OpenDUNE**, running on the **ECWolf hybrid core** as set `ECWolf_DUNE2`.
 
+To install and play it, see [INSTALL.md](INSTALL.md).
+
 ## Layout
 
 | Path | What |
@@ -12,7 +14,7 @@ Dune II on the MiSTer through **OpenDUNE**, running on the **ECWolf hybrid core*
 | `build-tools/opendune_build.sh` | cross-builds OpenDUNE |
 | `build-tools/patch_opendune_*.py` | the MiSTer port, the cheats and the speed work |
 | `build-tools/ecwolf_core_dune2_cheats.patch` | the core's OSD Cheats page for Dune II |
-| `MISTER_README.txt` | how to install and play |
+| `INSTALL.md` | how to install and play |
 | `data/` | the game's files (not in the repository) |
 
 ## State

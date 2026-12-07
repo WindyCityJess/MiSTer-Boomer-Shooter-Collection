@@ -38,7 +38,7 @@ for f in glob.glob(t + '/src/*.[ch]') + glob.glob(t + '/src/*.def'):
     open(f, 'w', encoding='latin1', newline='').write(s)
 PY
 python3 "$B/c8/port_c8.py" $T || exit 1
-python3 "$B/patch_cheats.py" $T jfcorr8 || exit 1
+python3 "$EDUKE32/shared/jf-mister-tools/patch_cheats.py" $T jfcorr8 || exit 1
 python3 "$B/patch_c8menu.py" $T || exit 1
 python3 "$EDUKE32/games/Corridor8GalacticWars/build-tools/patch_c8quit.py" $T || exit 1   # no QUIT in a running mission's menu (2026-12-02)
 python3 "$B/patch_c8joy.py" $T || exit 1
@@ -68,7 +68,7 @@ python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggerl.py" $T || exit 1
 python3 "$EDUKE32/games/Corridor8GalacticWars/build-tools/patch_c8triggerl.py" $T || exit 1   # L2 = next weapon (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_tier2crosshair.py" $T c8 || exit 1   # the cross where the shot lands (2026-12-04)
 # the crash reporter (mister_crash.c, 2026-11-19)
-cp "$EDUKE32/games/Witchaven/build-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
+cp "$EDUKE32/shared/jf-mister-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
 R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix
 BT=Release; CF="-funwind-tables -fno-omit-frame-pointer"; [ -n "$C8DEBUG" ] && { BT=Debug; CF="-O0 -fno-omit-frame-pointer -funwind-tables -g"; }
 cmake -S $T -B $T/build -DCMAKE_BUILD_TYPE=$BT "-DCMAKE_C_FLAGS=$CF" -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake -DCMAKE_FIND_ROOT_PATH=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX -DMISTER_HYBRID=ON "-DCMAKE_EXE_LINKER_FLAGS=-no-pie -static-libgcc" > $T/cmake.log 2>&1 || { tail -5 $T/cmake.log; exit 1; }

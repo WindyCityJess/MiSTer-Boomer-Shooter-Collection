@@ -35,10 +35,10 @@ for f in whaven.c whani.c whinp.c whmenu.c whobj.c whplr.c whfx.c whtag.c names.
 python3 "$E/games/Witchaven2/build-tools/wh2/make_icorp.py" $T $W2 || exit 1
 python3 "$E/games/Witchaven2/build-tools/wh2/port_wh2.py" $T || exit 1
 python3 "$E/games/Witchaven2/build-tools/wh2/port_wh2b.py" $T || exit 1
-python3 "$E/games/Witchaven2/build-tools/patch_rumble.py" $T || exit 1
-python3 "$E/games/Witchaven2/build-tools/patch_whrumble.py" $T || exit 1
-python3 "$E/games/Witchaven2/build-tools/patch_cheats.py" $T jfwhaven2 || exit 1
-python3 "$E/games/Witchaven2/build-tools/patch_nointro.py" $T jfwhaven2 || exit 1
+python3 "$E/shared/jf-mister-tools/patch_rumble.py" $T || exit 1
+python3 "$E/shared/jf-mister-tools/patch_whrumble.py" $T || exit 1
+python3 "$E/shared/jf-mister-tools/patch_cheats.py" $T jfwhaven2 || exit 1
+python3 "$E/shared/jf-mister-tools/patch_nointro.py" $T jfwhaven2 || exit 1
 python3 "$E/games/Witchaven2/build-tools/patch_wh2menu.py" $T || exit 1
 python3 "$EDUKE32/games/Witchaven/build-tools/misterpad/unpatch_padnames.py" $T src/whaven.c || exit 1
 sed -i '/src\/whmsc.c/d; /src\/config.c/d' $T/CMakeLists.txt
@@ -58,7 +58,7 @@ python3 "$EDUKE32/games/Witchaven/build-tools/patch_whtriggerl.py" $T wh2 || exi
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_whhelp.py" $T wh2 || exit 1   # Options > HELP: the RTCM help pages (claude-b0, 2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_tier2crosshair.py" $T wh2 || exit 1   # the cross where the shot lands (2026-12-04)
 # the crash reporter (mister_crash.c, 2026-11-19)
-cp "$EDUKE32/games/Witchaven/build-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
+cp "$EDUKE32/shared/jf-mister-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
 R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix
 BT=Release; CF=""; [ -n "$WH2DEBUG" ] && { BT=Debug; CF="-O0 -fno-omit-frame-pointer -funwind-tables -g"; }
 cmake -S $T -B $T/build -DCMAKE_BUILD_TYPE=$BT "-DCMAKE_C_FLAGS=$CF" -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake -DCMAKE_FIND_ROOT_PATH=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX -DMISTER_HYBRID=ON "-DCMAKE_EXE_LINKER_FLAGS=-no-pie -static-libgcc" > $T/cmake.log 2>&1 || { tail -5 $T/cmake.log; exit 1; }
