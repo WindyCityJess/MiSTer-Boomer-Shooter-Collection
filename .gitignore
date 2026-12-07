@@ -11,38 +11,38 @@
 !*.ps1
 !*.xlsx
 !*.mgl
-!Defaults.txt
-!catalogue.txt
+!tools/MiSTer_Tools/Defaults.txt
+!tools/MiSTer_Tools/catalogue.txt
 !**/MISTER_README.txt
 !README.txt
-!DarkForces/README.txt
-!DukePlus/README.txt
-!ExtremePaintbrawl/README.txt
-!Outrun/README.txt
+!games/DarkForces/README.txt
+!games/DukePlus/README.txt
+!games/ExtremePaintbrawl/README.txt
+!games/OutRun/README.txt
 !**/build-tools/**
-!pull-request/**
+!tools/PullRequests/**
 # Turok: the whole scaffold of the Turok hybrid core (Turok/README.md), the bundle it came as stays out
-!Turok/**
+!games/Turok/**
 # Terminator (SkyNET / Future Shock): the MiSTer port project folder (tools, notes); the game data stays out
-!Terminator/**
-Terminator/data/
-Terminator/manual/
+!games/Terminator/**
+games/Terminator/data/
+games/Terminator/manual/
 # Unreal Tournament: the SurrealEngine hybrid core (UnrealTournament/README.md); the engine itself is the submodule
-!UnrealTournament/**
+!games/UnrealTournament/**
 # EDuke32: the core and the engine (EDuke32/README.md), merged in from the two forks
-!EDuke32/**
-!IonFury/fury.cfg
+!shared/EDuke32/**
+!games/IonFury/fury.cfg
 # MiSTer_Tools: the tools repository, merged in (its public repository serves the Downloader database)
-!MiSTer_Tools/**
+!tools/MiSTer_Tools/**
 # Doom: the Crispy Doom core and engine (Doom/README.md), merged in from the two forks
-!Doom/*
-!Doom/core/**
-!Doom/crispydoom/**
-!Doom/docs/**
-!Doom/package/**
-!Doom/tools/**
+!games/Doom/*
+!games/Doom/core/**
+!games/Doom/crispydoom/**
+!games/Doom/docs/**
+!games/Doom/package/**
+!games/Doom/tools/**
 # Shadow Warrior: the jfSW core tree merged in from the fork (the voxel pack next to it stays out)
-!ShadowWarrior/jfSW_MiSTer/**
+!games/ShadowWarrior/jfSW_MiSTer/**
 
 # the sets' own small files: launchers, switches, configs (no game data)
 !**/games/dnk/*/danik_hybrid_launch.sh
@@ -81,7 +81,7 @@ Terminator/manual/
 **/__pycache__/
 **/*.pyc
 Jess Notes.txt
-Turok/*.bundle
+games/Turok/*.bundle
 
 # VHDL sources of the MiSTer framework in a core's sys/ are not disk images (the **/*.vhd rule above)
 !**/core/sys/*.vhd
@@ -89,20 +89,30 @@ Turok/*.bundle
 # binaries and archives that landed in build folders
 **/build-tools/eduke32.lto
 **/build-tools/eduke32.release
-Skilander/build-tools/jfskilander
+games/Skilander/build-tools/jfskilander
 **/*.tgz
 **/*.tar.gz
 **/*.art.*.bak
 
 # game data and build output staged next to the Unreal Tournament port: never commit
-UnrealTournament/UnrealTournament/
-UnrealTournament/build/
-UnrealTournament/games/dnk/*/surrealengine
-UnrealTournament/games/dnk/*/mh_message
-UnrealTournament/games/dnk/*/SurrealEngine.pk3
+games/UnrealTournament/UnrealTournament/
+games/UnrealTournament/build/
+games/UnrealTournament/games/dnk/*/surrealengine
+games/UnrealTournament/games/dnk/*/mh_message
+games/UnrealTournament/games/dnk/*/SurrealEngine.pk3
 # Turok binaries staged in the test set (built, not committed)
-Turok/games/dnk/*/turok
-Turok/games/dnk/*/mh_message
+games/Turok/games/dnk/*/turok
+games/Turok/games/dnk/*/mh_message
 
 # ItsDanik's MIDI Player: kept local, not published
-MIDIPlayer/
+games/MIDIPlayer/
+
+# local-only folders and settings (2026-12-06): this machine's settings, the reference folders with no port
+local.env
+extras/
+games/Diablo/
+games/DukeNukem3DWorldTour/
+games/RedneckDeerHuntin/
+# perf run logs stay on this machine
+tools/MiSTer_Tools/tools/perf/perf-reports/*.log
+tools/MiSTer_Tools/tools/perf/perf-reports/runs/*.log

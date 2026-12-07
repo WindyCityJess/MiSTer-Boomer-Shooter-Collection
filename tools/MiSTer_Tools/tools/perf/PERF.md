@@ -1,0 +1,170 @@
+# Frame rates on the SS1 (MiSTer hybrid cores)
+
+The measure: the hybrid core's diagnostic report. While a game runs, open the OSD and pick *Save Diagnostic
+Report* (the last line); the core writes `games/dnk/diagnostics/<Engine>_<date>_<time>.zip` with the last 60
+seconds, one row a second (`pacing.csv`: frames, frames shown twice = a frame that missed its field, so the
+picture stutters, frames never shown, the game thread's CPU, CPU0/CPU1, audio underruns, music, mode, OSD open).
+The record is always on, nothing to switch on first. Summaries:
+`python "IonFury\games\dnk\dnk-IonFury\build-tools\perf_report.py" --perf MiSTer_Tools	oolsperfPERF.md <zip>...`
+(the rows below). The target is 59.6 frames a second with 0% shown twice at the OSD's video mode (640x200 or
+640x240 at 15 kHz); video quality is not traded for speed: no lower resolution, no fewer details.
+
+Also in the game logs when a set's `eduke32_env.sh` has `MISTER_HYBRID_PACE=1` (A.W.O.L. and Witchaven II since
+2026-11-24): every 300 frames `mister: 300 frames to the core: in the same field as the one before N, the next N,
+later N; at most X ms into a field` (later = late frames).
+
+## Changes made for speed (and what to verify)
+
+- 2026-11-24 A.W.O.L.: `MISTER_HYBRID_RENDERTHREAD=1` again (the 3D view drawn on CPU1 while the game moves on, as in
+  every other EDuke32 set; it had been 0 since 2026-11-18 as a test for a once-a-second flashing that was never
+  pinned on it). Verify: a report with many enemies in view, and no flashing of walls/floors/sprites. The old env
+  is `EDuke32_AWOL/eduke32_env.sh.rt0` on the SS1.
+- Open: A.W.O.L. "large slowdown with 4 enemies in a room" (the CON A* in awol_astar.con; profile with
+  `MISTER_HYBRID_CONPROFILE=1`), Witchaven II stutter report, Electric Highways at 8.8 fps in the 2026-11-20 report
+  (game thread 93% of CPU0: CPU-bound in the game, not the renderer).
+
+## Measurements
+
+| When | Set | Mode | fps avg | worst s | best s | shown twice | never shown | game thread CPU | CPU0 / CPU1 | music | report |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-11-15 14:17 | EDuke32_FURY | 640x240 15kHz | 0.1 | 0.0 | 1.0 | 100% | 0% | 92% (max 97%) | 100% / 100% | none | EDuke32_20261115_141733.zip |
+| 2026-11-15 22:03 | EDuke32_FURY | 640x200 15kHz | 52.6 | 47.5 | 56.6 | 18% | 5% | 77% (max 81%) | 87% / 100% | none | EDuke32_20261115_220329.zip |
+| 2026-11-16 23:41 | jfSW_WHAVEN | 640x200 15kHz | 59.6 | 58.6 | 60.6 | 0% | 0% | 27% (max 31%) | 46% / 100% | synthesizer | jfSW_20261116_234158.zip |
+| 2026-11-16 23:42 | jfSW_WHAVEN | 640x200 15kHz | 59.6 | 58.6 | 60.6 | 0% | 0% | 27% (max 31%) | 46% / 100% | synthesizer | jfSW_20261116_234201.zip |
+| 2026-11-16 23:49 | jfSW_WHAVEN | 640x200 15kHz | 59.7 | 58.6 | 60.6 | 0% | 0% | 27% (max 28%) | 47% / 100% | synthesizer | jfSW_20261116_234927.zip |
+| 2026-11-16 23:49 | jfSW_WHAVEN | 640x200 15kHz | 59.7 | 58.6 | 60.6 | 0% | 0% | 27% (max 28%) | 47% / 100% | synthesizer | jfSW_20261116_234930.zip |
+| 2026-11-17 00:02 | jfSW_TEKWAR | 640x200 15kHz | 59.6 | 58.6 | 60.6 | 0% | 0% | 52% (max 60%) | 66% / 100% | synthesizer | jfSW_20261117_000247.zip |
+| 2026-11-17 00:02 | jfSW_TEKWAR | 640x200 15kHz | 59.6 | 58.6 | 60.6 | 0% | 0% | 52% (max 60%) | 66% / 100% | synthesizer | jfSW_20261117_000250.zip |
+| 2026-11-20 01:12 | EDuke32_EHIGHWAYS | 640x200 15kHz | 8.9 | 8.0 | 10.1 | 100% | 0% | 93% (max 96%) | 100% / 100% | none | EDuke32_20261120_011210.zip |
+
+## Candidates prepared, not installed
+
+- 2026-11-24 `IonFury\games\dnk\dnk-IonFury\build-tools\eduke32.lto` (md5 442d08b3, 4.26 MB against the shipped 5.20 MB): the Duke-family engine built with LTO=1 (whole-program
+  optimization; the shipped builds use LTO=0). Same source as the installed 205dca33/fa030627 line, same picture. A/B: copy it
+  over one set's `eduke32` (keep `.prev`), play the same spot, save a diagnostic report in each, compare `fps avg` and
+  `shown twice` in the table above. Install everywhere only if it measures better and plays clean.
+- Electric Highways (8.9 fps, game thread 93%): its only level is `scene.map` (2503 sectors, 16375 walls, 4221 sprites);
+  only 16 sprites carry scripted actors, so the load is not the actors' per-tic code. Next suspect: SCREEN.CON's
+  EVENT_DISPLAYREST (700 lines of 2D drawing a frame on the game thread) and EVENT_PROCESSINPUT. The CON profiler is on in
+  the set's env (MISTER_HYBRID_CONPROFILE=1): the next run's log says which.
+
+## Measured runs (perftest.ps1: the level start, standing still, r_showfps on the screenshots; pacing from the log)
+
+| When | Set | Change | fps (counter) | frame ms | frames late of 300 | game tic (CON profile) | notes |
+|---|---|---|---|---|---|---|---|
+| 2026-11-24 22:56 | AWOL | render thread OFF (old env) | 60 | 7-9 ms into the field | 0 | - | first level start, no enemies in view: both settings idle at 60 |
+| 2026-11-24 22:58 | AWOL | render thread ON (now the default again) | 60 | 7-10 ms into the field | 0 | - | same spot; the difference shows only under load (enemies): needs a report from play |
+| 2026-11-24 23:00 | EHIGHWAYS | before: engine c856de43, stock scripts | 7.7 | 132.4 | 266-300 | update 110 ms: SKYBOX_SPRITE 1.5 s of every 2 s | the whole-map texture walk every tic |
+| 2026-11-24 23:05 | EHIGHWAYS | patch_ehperf.py: the walk once per level | 32.1 | 29.5 | 192-237 | update 19 ms; EVENT_DISPLAYREST 7.5 ms a frame | same picture; 4.2x; next: the per-frame overlay draws |
+| 2026-11-24 22:50 | LIQUIDATOR | engine c856de43 (userdef table fix) | 59.5 | 16.4 | - | - | scripts compile (10 warnings, 0 errors); the player starts unarmed by design (REVOLVER pickup) |
+| 2026-11-24 22:47 | FURY | engine fcbe2cf6 (userdef table fix) | - | - | - | - | scripts compile clean (no warning/error line); the build of 21:30 had 64 errors |
+| 2026-11-24 23:58 | jfSW_ROTT | 320x200 15kHz | 8.0 | 0.0 | 40.8 | 59% | 1% | 91% (max 100%) | 99% / 100% | synthesizer | jfSW_20261124_235840.zip |
+| 2026-11-24 23:58 | jfSW_ROTT | 320x200 15kHz | 8.0 | 0.0 | 40.8 | 59% | 1% | 91% (max 100%) | 99% / 100% | synthesizer | jfSW_20261124_235843.zip |
+| 2026-12-01 13:49 | jfSW_TUROK | 320x240 15kHz | 0.5 | 0.0 | 1.0 | 0% | 0% | 8% (max 16%) | 26% / 100% | none | jfSW_20261201_134940.zip |
+
+## 2026-12-04: the frame pacing of every set, and the two slow games (goal renewed: "every hybrid game core as performant as possible")
+
+Every set's env now has `MISTER_HYBRID_PACE=1`, so each play leaves pacing lines in `/media/fat/logs/dnk/<set>/*.log`
+("later N" of 300 = frames that missed their field). The logs of the day (the ones that had the switch already):
+
+| Set | frames | late | worst ms into a field | note |
+|---|---|---|---|---|
+| EDuke32_AWOL | 14100 | 0% | 16.2 | after the ART packing (tiles001/002.art): the level in 8 s, 60 fps at the start |
+| ReNFS_OUTRUN | 14700 | 0% | 7.9 | |
+| OpenScreamer | 600 fields | 0% | 14.1 | 59.6 pictures a second (its own log) |
+| EDuke32_EHIGHWAYS | 5400 | 46% | 16.1 | 32-44 fps: see below |
+| jfSW_ROTT / ROTTTARA | 900 | 70% | - | a 35 Hz game: 70% late is its design, not a fault |
+| Turok (own core) | 13800 | 99% | 7.2 | 6-10 fps in play (gfx 130-210 ms a frame): see below |
+
+| 2026-12-04 20:30 | jfSW_ROTT | 320x200 15kHz | 13.7 | 0.0 | 86.0 | 52% | 8% | 43% (max 101%) | 55% / 100% | synthesizer | jfSW_20261204_203053.zip (mostly the menu) |
+
+**Turok** (the software rasterizer, `Turok/mister/gfx_soft.cpp`): `Turok/mister/softbench.cpp` + `tools/build_softbench.sh`
+time the rasterizer on the SS1 itself with a frame like the game's (its shaders by id, 1204 triangles, two textures;
+`scp softbench_arm root@$SS1_HOST:/tmp/ && ssh ... /tmp/softbench_arm 8`, at MENU with the lock). Found: the
+two-texture shaders of play (40% of the shaded pixels) went through the generic path at 2 us a pixel; the NEON span's
+block loop had 626 instructions with 72 spills and 16 float compares. "Span 2" (`span2_t`, `TUROK_SOFT_SPAN=1` keeps
+the old): direct two-texture kinds, 16-pixel blocks, NEON reciprocal, the row setup as one vector, pixel loops
+without run-time flags. Benchmark frame (two threads): 278 ms -> 137 ms, the picture the same to within 4/255.
+Per shaded pixel still ~650 ns (the Cortex-A9 NEON latency chain; the texture size hardly matters: 16x16 651 ns,
+256x256 822 ns), the walk of a hidden pixel ~60 ns. Next: two pixels per NEON vector. The game is rebuilt with span 2
+and installed in both Turok sets (`.prev` kept) with a title-screen test; the in-play number needs Jess.
+
+**Electric Highways**: the tic is 18-20 ms (30 tics/s = 55% of the game thread) of which CON actors 6.5 ms;
+`patch_worldprofile.py` (the "world 2 s:" part of the `mister con:` line, with `aexec`/`vmmove`) shows G_MoveActors
+~17 ms a tic: the engine's own per-actor work, not the scripts. EVENT_DISPLAYREST costs 7.5 ms a frame only during the
+level intro (full-screen alpha sprites), 0.8 ms in play.
+
+**clock_gettime is a system call on the SS1** (the clocksource is "timer1", no vDSO): 1.3 us a call measured idle
+(10.6 us when another core run was loading the machine), and a system call in a hot loop costs more than itself: the
+caches and the branch predictor pay afterwards. EDuke32's CON profiler (`MISTER_HYBRID_CONPROFILE=1`, two reads per
+actor and event) plus the world-phase profiler (six reads per actor) took Electric Highways from 143-178 late frames
+of 300 to 212-241: a profiler that reads the clock per actor distorts what it measures here. The set's env had the
+CON profiler on since 2026-11-20 (off now; on only for a measurement). Turok's per-path timers read the clock twice
+per triangle and thread (24,000 reads a frame of 6,000 triangles); off now unless `TUROK_SOFT_PATHS=1`. For the
+engine's hot spots a sampling profiler (a SIGPROF histogram of the program counter) is the honest tool.
+
+**Electric Highways, sampled** (`patch_pcprofile.py`, 2026-12-04 21:50, the level start, no CON profiler): of ~1800
+samples a 2 s, half are the classic renderer's column routines on the render thread: `mvlineasm4` (masked walls)
+275, `tvlineasm2` (translucent columns) 240, `tspritevline`/`tsetupspritevline` (translucent sprites) 235,
+`vlineasm4` 70, `hlineasm4` 30, `renderDrawRoomsQ16` 78; the game's own work (`VM_Execute`, `G_MoveActors`,
+`inside`) is under 100. The level is render-bound in its translucent, masked drawing (windows, neon, 4221 sprites),
+not script-bound as the CON profiler suggested while it ran. The game thread idles waiting for the render thread.
+Levers without a quality loss: a faster engine build (LTO/PGO: `eduke32.lto` A/B), NEON or table-friendlier
+translucent column routines; not fewer sprites or lower resolution.
+
+**LTO: no.** Electric Highways at the level start, late frames of 300 (lower is better): the shipped engine (LTO=0)
+143-178; `eduke32.lto` of 2026-11-24 (r10680) 179-229; an LTO build of the current tree (r10681-dce2c78, 2026-12-04)
+186-234. Whole-program optimization makes the Build renderer slower here (its inlining of the column routines,
+presumably); the candidate is dropped and the shipped builds stay LTO=0.
+
+**Ion Fury** (perftest FURY, the level start, 2026-12-04 22:00): 300 of 300 frames in the next field, none late: 60 fps.
+The 52.6 fps of 2026-11-15 is history.
+
+**Turok, the evening's end**: span 2 complete (bilinear, the general sampler, two pixels at a time, the block's pass
+mask up front): benchmark 278 -> 125 ms; title screen 43 -> 31 ms a frame; the in-play number needs Jess's report.
+**Turok, bisected** (TUROK_SOFT_SKIP in softbench, 22:40): removing the whole shading of a pixel leaves the frame time
+unchanged; the time is the walk of hidden and outside pixels (~100 ns each) with the depth buffer's DRAM reads behind
+it, plus the per-row and per-block setup. The block's depth test is NEON now and hidden blocks are skipped whole (big
+triangles 13 percent faster). Next: a coarse per-block depth to skip without reading, and cheaper rows.
+**Sweep of 2026-12-04 23:20** (perftest, each set's first level for 40 s, frames of 300 arriving late):
+Duke Nukem 3D 0, Liquidator 0, Extreme Paintbrawl 0, Age of Evil 0 (all 60 fps); NAM 103-123 (sampled next).
+Unreal Tournament must never be in such a sweep: its leak took the SS1 down for four minutes until the OOM killer
+ended it.
+**NAM, sampled** (23:45, its first level, 121-132 late of 300): the classic renderer again, spread wide:
+`classicDrawSprite` ~210 of 1800 samples, `vlineasm4`/`mvlineasm4` 190, `hlineasm4` 43, `renderDrawRoomsQ16` 58,
+`sortsprites` 25, `classicDrawBunches` 23, and `tabledivide64` 70 (the software 64-bit divide: the Cortex-A9 has
+no divider; used in the sprite setup). The jungle's many sprites. Skilander and Fate title screens: 300 of 300
+on time.
+Witchaven II's title screen: 300 of 300 on time (its lines are in /tmp/whaven2.log until the launcher's savelog copies
+them). Wolfenstein 3D (ECWolf) prints no pacing line at its title in 50 s; its play logs (Dune II had one) do.
+Not measured: NBlood, Chocolate Quake, Crispy Doom, DXX, Dethrace, OpenMotoRacer, TFE, Xash3D, YQuake2 (Danik's
+ports, no pacing switch in their envs) - a play session's log of each is the next data.
+**Turok in play, measured at last** (2026-12-05 00:30, `TUROK_WARP=0` in the set's env boots level 1 directly, the
+scratchpad's turok_inplay.sh: 120 s standing at the start, both spans): the old span 176 ms a frame (5.7 fps), span 2
+156 ms (6.4 fps). The scene: 4110 triangles, 355,000 pixels walked, 165,000 shaded, 224 texture uploads a frame. So
+in play the pixels are a third of the time at most; the rest is per triangle (both threads set up all 4110) and per
+row (a span call with its setup for rows of ~9 pixels). Next: a small-triangle path (affine, one setup per triangle,
+rows stepped in integers, no span call per row), and the triangle setup split between the threads instead of done
+by both.
+**Turok in play, split** (00:50-01:05, level 1 start, gfx ms a frame, two rasterizer threads): everything before any
+rasterization (the game's display list through fast3d's gfx_pc: vertex transforms, lighting, 224 texture uploads a
+frame, the recording) 59; the triangles' planes and setup +13; the small-triangle path (bounding box within 32) +31;
+the spans of the big triangles +31; total 133 (was 157 before the small path, 176 with the old span). The next
+levers are outside the span: the 224 texture uploads a frame (the interpreter's texture cache), fast3d's per-vertex
+float work, and the setup done by both threads.
+**Turok, 02:00**: + the small-triangle path 133 ms, + the RGBA16 texture import in NEON (the hottest spot sampled in
+play) 119-124 ms a frame at the level-1 start: 5.7 fps at dusk, 8.3 now. Interpreter 31-35 ms, rasterizer ~84 ms,
+the game's own 4 ms. Installed (57b1cb0b) in both sets.
+**Danik's own ports, their titles and attract demos** (2026-12-05 01:25; the launch daemon restarted for the sweep
+with MISTER_HYBRID_PACE=1 in its environment, since their launchers read no env file, and restarted plain after;
+60 s each, frames of 300 arriving late): Doom (Crispy) 0, Quake II 0-1, Quake Scourge of Armagon (Chocolate) 0,
+Blood (NBlood) 0, Descent (DXX) 0, Moto Racer 0, Dark Forces (TFE) 0; Carmageddon (Dethrace) 77-78 and Half-Life
+(Xash3D) 92-93 at their title scenes (Carmageddon's "0.0 ms into a field" looks like a frame cap of its own rather
+than a stall). Play data for them still needs a diagnostic report from the OSD. To log pacing in them for good, the
+daemon's environment would need the switch (a line in linux/user-startup.sh: not done, a system file; Jess's call).
+
+**Turok, 02:10**: the texture cache keyed by content (224 re-imports a frame -> 0): level-1 start 114 ms a frame, 8.8 fps
+(5.7 at dusk). Installed 38efddd2.
+**Turok, 03:25**: the small-triangle rows as a pass mask (set bits only): level-1 start 111 ms a frame, 9.0 fps (176 ms,
+5.7 fps at dusk). Tried without gain and left as switches: opaque calls sorted near to far (TUROK_SOFT_SORT), wider
+thread stripes (TUROK_SOFT_STRIPE). Installed 223f47e3.
