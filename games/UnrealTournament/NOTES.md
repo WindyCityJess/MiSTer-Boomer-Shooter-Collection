@@ -67,3 +67,24 @@ hybrid library compiled natively, `SDL_VIDEODRIVER=dummy`) and heaptrack:
   `SURREAL_KEEP_LEVELS=1` turns it off).
 
 PC, intro, no input: 820 MB after 2 minutes before; 297 MB after 5 minutes and flat after.
+
+## The white picture: lightmaps, fog maps and S3TC textures (2026-12-07)
+
+On the SS1 the intro (CityIntro) was nearly all white with a few black shapes. The PC build showed the same, so it
+was not ARM-specific (no float-to-int, `char` or NEON difference). The cause, in
+`RenderDevice/Software/SoftwareRenderDevice.cpp` (`ConvertMip()`, whose `default:` case fills a texture it does not
+know with white):
+
+- the light system makes lightmaps and fog maps as `RGBA32_F` (`LightSystem_Light.cpp`, `LightSystem_Fog.cpp`, the
+  "float high quality" branch). Every lightmap was white (twice the light) and every fog map white and opaque, which
+  covered each world surface with white;
+- this game's textures carry S3TC mipmaps (`bHasComp`), and `UTexture::Load` makes those the `UsedMipmaps`
+  (`BC1`..`BC3`): every world texture was white too.
+
+Fixed: `RGBA32_F` is converted (clamped as floats, NaN to 0); a texture with S3TC mipmaps is drawn from its 8-bit
+mipmaps and palette (`GetTextureSource()`, as UT's own software renderer did), and BC1/BC2/BC3 are decoded for a texture
+that has no others. Meshes were drawn right before (P8 skins), which is why the soldier and the smoke looked fine.
+
+Frames without a screen: `SURREAL_SHOT=<prefix>` writes every `SURREAL_SHOT_EVERY`'th frame (300 by default) as
+`<prefix><n>.ppm`. On the PC: `SURREAL_SHOT=~/xd/ut/r SURREAL_SHOT_EVERY=60 SDL_VIDEODRIVER=dummy
+SDL_AUDIODRIVER=dummy ~/ionfury/third/surreal-host2/SurrealEngine <data folder>`.

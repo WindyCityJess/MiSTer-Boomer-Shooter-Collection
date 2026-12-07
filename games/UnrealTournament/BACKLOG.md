@@ -28,7 +28,9 @@ Nothing below has run with game data or on a MiSTer. Checked so far (2026-11-25)
 - [ ] Stencil: `DrawStencilPolygon()` and `SetStencilRef()` do nothing, so portals and mirrors are drawn without their mask
 - [ ] `SceneNode::NearClip` (the mirror's clip plane) and `Zoom` are ignored
 - [ ] Macro textures and detail textures are not drawn (fog maps are)
-- [ ] Compressed textures (S3TC / BC1 and up) are not decoded: the device reports only P8, BGRA8, RGB8, R5G6B5 and lightmaps as supported
+- [x] The intro (and every map) drawn white with black shapes (2026-12-07, `RenderDevice/Software/SoftwareRenderDevice.cpp`): the light system's lightmaps and fog maps are `RGBA32_F` and this game's textures have S3TC mipmaps (`bHasComp`), none of which `ConvertMip()` knew, so each was filled with white: white light and an opaque white fog over every world surface. `RGBA32_F` is converted now, S3TC textures are drawn from their 8-bit mipmaps (as UT's own software renderer did), and BC1/BC2/BC3 are decoded for a texture that has only those. Not ARM-specific: the PC build showed the same picture
+- [ ] Fog maps are rebuilt and converted from float every frame (`LightSystem::GetFogmap` marks them changed each scene): on the PC, frames drawn in the same 90 s fell from 29x60 to 16x60 once lightmaps and fog were really drawn (not measured further). A cheaper path: 8-bit fog maps (the `#else` branch in `LightSystem_Fog.cpp`), or converting only the texels that changed
+- [ ] Textures with S3TC mipmaps keep both sets in memory (`UTexture::Load` copies the compressed ones into `UsedMipmaps` as well): on the MiSTer the S3TC copies could be dropped
 - [ ] Texture filtering: nearest only; one mipmap per 16-pixel span, picked along the row
 - [ ] `PF_Environment` and the wavy flags have no special handling in the device
 - [ ] `UpdateTextureRect()` converts the whole texture again
