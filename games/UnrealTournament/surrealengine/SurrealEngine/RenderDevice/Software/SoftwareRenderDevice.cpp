@@ -3,10 +3,13 @@
 #include "SoftwareRenderDevice.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
+#include "Packages/Engine/Resources/Textures/UTexture.h"
 #include <surrealwidgets/core/widget.h>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <cstdio>
+#include <cstdlib>
 
 #ifdef MISTER_HYBRID
 extern "C" {
@@ -119,8 +122,39 @@ void SoftwareRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenC
 	IsLocked = true;
 }
 
+// For tests without a screen (the PC, qemu): SURREAL_SHOT=<prefix> writes
+// every SURREAL_SHOT_EVERY'th frame (300 by default) as <prefix><n>.ppm
+static void DumpFrame(int width, int height, const uint32_t* pixels)
+{
+	static const char* prefix = getenv("SURREAL_SHOT");
+	static int every = getenv("SURREAL_SHOT_EVERY") ? std::max(atoi(getenv("SURREAL_SHOT_EVERY")), 1) : 300;
+	static int frame = 0, shot = 0;
+	if (!prefix || ++frame % every != 0)
+		return;
+	std::string name = std::string(prefix) + std::to_string(++shot) + ".ppm";
+	FILE* f = fopen(name.c_str(), "wb");
+	if (!f)
+		return;
+	fprintf(f, "P6\n%d %d\n255\n", width, height);
+	std::vector<uint8_t> row((size_t)width * 3);
+	for (int y = 0; y < height; y++)
+	{
+		for (int x = 0; x < width; x++)
+		{
+			uint32_t c = pixels[(size_t)y * width + x];
+			row[x * 3] = (c >> 16) & 255;
+			row[x * 3 + 1] = (c >> 8) & 255;
+			row[x * 3 + 2] = c & 255;
+		}
+		fwrite(row.data(), 1, row.size(), f);
+	}
+	fclose(f);
+}
+
 void SoftwareRenderDevice::Unlock(bool Blit)
 {
+	if (Blit)
+		DumpFrame(Width, Height, Color.data());
 	if (Blit && Viewport)
 	{
 		Viewport->PresentBitmap(Width, Height, Color.data());
@@ -187,6 +221,24 @@ void SoftwareRenderDevice::ConvertMip(MipLevel& out, const UnrealMipmap& mip, Te
 		}
 		break;
 
+	case TextureFormat::RGBA32_F:
+	{
+		// The light system's lightmaps and fogmaps (LightSystem_Light.cpp,
+		// LightSystem_Fog.cpp): a float a channel, 0..1. To 0..255 here: the
+		// lightmap's light is twice its value, as with BGRA8_LM
+		if (mip.Data.size() < count * 16)
+		{
+			std::fill(out.pixels.begin(), out.pixels.end(), 0xffffffff);
+			break;
+		}
+		const float* f = (const float*)src;
+		// clamped as floats, NaN to 0: no out of range float to int conversion
+		auto to8 = [](float c) -> uint32_t { return (uint32_t)((c > 0.0f ? (c < 1.0f ? c : 1.0f) : 0.0f) * 255.0f + 0.5f); };
+		for (size_t i = 0; i < count; i++)
+			dst[i] = (to8(f[i * 4 + 3]) << 24) | (to8(f[i * 4]) << 16) | (to8(f[i * 4 + 1]) << 8) | to8(f[i * 4 + 2]);
+		break;
+	}
+
 	case TextureFormat::BGRA8:
 		if (mip.Data.size() < count * 4)
 		{
@@ -221,18 +273,89 @@ void SoftwareRenderDevice::ConvertMip(MipLevel& out, const UnrealMipmap& mip, Te
 		}
 		break;
 
+	case TextureFormat::BC1:
+	case TextureFormat::BC2:
+	case TextureFormat::BC3:
+	{
+		// S3TC, for a texture that has no 8-bit mipmaps (GetTextureSource)
+		int bw = (w + 3) / 4, bh = (h + 3) / 4;
+		size_t blockSize = format == TextureFormat::BC1 ? 8 : 16;
+		if (mip.Data.size() < (size_t)bw * bh * blockSize)
+		{
+			std::fill(out.pixels.begin(), out.pixels.end(), 0xffffffff);
+			break;
+		}
+		for (int by = 0; by < bh; by++)
+		{
+			for (int bx = 0; bx < bw; bx++)
+			{
+				const uint8_t* block = src + ((size_t)by * bw + bx) * blockSize;
+				const uint8_t* colorBlock = format == TextureFormat::BC1 ? block : block + 8;
+				uint32_t alphas[16];
+				for (int i = 0; i < 16; i++)
+					alphas[i] = 255;
+				if (format == TextureFormat::BC2)
+				{
+					for (int i = 0; i < 16; i++)
+						alphas[i] = ((block[i >> 1] >> ((i & 1) * 4)) & 15) * 17;
+				}
+				else if (format == TextureFormat::BC3)
+				{
+					uint32_t a0 = block[0], a1 = block[1], table[8] = { a0, a1 };
+					for (int i = 2; i < 8; i++)
+						table[i] = a0 > a1 ? ((8 - i) * a0 + (i - 1) * a1) / 7 : (i < 6 ? ((6 - i) * a0 + (i - 1) * a1) / 5 : (i == 6 ? 0 : 255));
+					uint64_t bits = 0;
+					for (int i = 0; i < 6; i++)
+						bits |= (uint64_t)block[2 + i] << (8 * i);
+					for (int i = 0; i < 16; i++)
+						alphas[i] = table[(bits >> (3 * i)) & 7];
+				}
+				uint32_t c0 = colorBlock[0] | (colorBlock[1] << 8), c1 = colorBlock[2] | (colorBlock[3] << 8);
+				uint32_t r[4], g[4], b[4], a[4] = { 255, 255, 255, 255 };
+				r[0] = (c0 >> 11) & 31; r[0] = r[0] << 3 | r[0] >> 2;
+				g[0] = (c0 >> 5) & 63; g[0] = g[0] << 2 | g[0] >> 4;
+				b[0] = c0 & 31; b[0] = b[0] << 3 | b[0] >> 2;
+				r[1] = (c1 >> 11) & 31; r[1] = r[1] << 3 | r[1] >> 2;
+				g[1] = (c1 >> 5) & 63; g[1] = g[1] << 2 | g[1] >> 4;
+				b[1] = c1 & 31; b[1] = b[1] << 3 | b[1] >> 2;
+				if (c0 > c1 || format != TextureFormat::BC1)
+				{
+					r[2] = (2 * r[0] + r[1]) / 3; g[2] = (2 * g[0] + g[1]) / 3; b[2] = (2 * b[0] + b[1]) / 3;
+					r[3] = (r[0] + 2 * r[1]) / 3; g[3] = (g[0] + 2 * g[1]) / 3; b[3] = (b[0] + 2 * b[1]) / 3;
+				}
+				else
+				{
+					r[2] = (r[0] + r[1]) / 2; g[2] = (g[0] + g[1]) / 2; b[2] = (b[0] + b[1]) / 2;
+					r[3] = g[3] = b[3] = 0; a[3] = 0;
+				}
+				uint32_t indices = colorBlock[4] | (colorBlock[5] << 8) | (colorBlock[6] << 16) | ((uint32_t)colorBlock[7] << 24);
+				for (int i = 0; i < 16; i++)
+				{
+					int x = bx * 4 + (i & 3), y = by * 4 + (i >> 2);
+					if (x >= w || y >= h)
+						continue;
+					int k = (indices >> (2 * i)) & 3;
+					uint32_t alpha = std::min(a[k], alphas[i]);
+					dst[(size_t)y * w + x] = (alpha << 24) | (r[k] << 16) | (g[k] << 8) | b[k];
+				}
+			}
+		}
+		break;
+	}
+
 	default:
 		std::fill(out.pixels.begin(), out.pixels.end(), 0xffffffff);
 		break;
 	}
 }
 
-bool SoftwareRenderDevice::SupportsTextureFormat(TextureFormat Format)
+bool SoftwareRenderDevice::IsSoftwareFormat(TextureFormat Format)
 {
 	switch (Format)
 	{
 	case TextureFormat::P8:
 	case TextureFormat::BGRA8_LM:
+	case TextureFormat::RGBA32_F:
 	case TextureFormat::BGRA8:
 	case TextureFormat::RGB8:
 	case TextureFormat::R5G6B5:
@@ -242,16 +365,43 @@ bool SoftwareRenderDevice::SupportsTextureFormat(TextureFormat Format)
 	}
 }
 
+bool SoftwareRenderDevice::SupportsTextureFormat(TextureFormat Format)
+{
+	return IsSoftwareFormat(Format) || Format == TextureFormat::BC1 || Format == TextureFormat::BC2 || Format == TextureFormat::BC3;
+}
+
+// The mipmaps a texture is drawn from. Textures that have S3TC mipmaps
+// (bHasComp: the UT GOTY / 469 texture packs) have those as their UsedMipmaps;
+// their 8-bit mipmaps, kept next to them, are what a software renderer
+// draws, as UT's own did
+SoftwareRenderDevice::TextureSource SoftwareRenderDevice::GetTextureSource(const TextureInfo& info)
+{
+	TextureSource src = { info.Mips, info.NumMips, info.Format };
+	UTexture* t = info.Texture;
+	if (t && info.Mips == t->UsedMipmaps.data() && !IsSoftwareFormat(info.Format) && !t->UncompressedMipmaps.empty())
+	{
+		TextureFormat format = (TextureFormat)t->Format();
+		if (IsSoftwareFormat(format))
+		{
+			src.mips = t->UncompressedMipmaps.data();
+			src.count = (int)t->UncompressedMipmaps.size();
+			src.format = format;
+		}
+	}
+	return src;
+}
+
 void SoftwareRenderDevice::UploadTexture(CachedTexture& tex, TextureInfo& info, bool masked)
 {
+	TextureSource src = GetTextureSource(info);
 	tex.mips.clear();
-	for (int i = 0; i < info.NumMips; i++)
+	for (int i = 0; i < src.count; i++)
 	{
-		const UnrealMipmap& mip = info.Mips[i];
+		const UnrealMipmap& mip = src.mips[i];
 		if (mip.Width <= 0 || mip.Height <= 0 || mip.Data.empty())
 			break;
 		tex.mips.emplace_back();
-		ConvertMip(tex.mips.back(), mip, info.Format, info.Palette, masked);
+		ConvertMip(tex.mips.back(), mip, src.format, info.Palette, masked);
 	}
 	if (tex.mips.empty())
 	{
@@ -270,7 +420,7 @@ const SoftwareRenderDevice::CachedTexture* SoftwareRenderDevice::GetTexture(Text
 
 	if (info->Texture && (info->Texture->PolyFlags() & PF_Masked))
 		masked = true;
-	if (info->Format != TextureFormat::P8)
+	if (GetTextureSource(*info).format != TextureFormat::P8)
 		masked = false;
 
 	std::unique_ptr<CachedTexture>& tex = Textures[masked ? 1 : 0][info->CacheID];

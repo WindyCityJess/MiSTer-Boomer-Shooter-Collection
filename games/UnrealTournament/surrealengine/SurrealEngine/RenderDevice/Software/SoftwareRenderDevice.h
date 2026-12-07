@@ -89,7 +89,16 @@ public:
 	int GetFrameHeight() const { return Height; }
 	static void ConvertMip(MipLevel& out, const UnrealMipmap& mip, TextureFormat format, const TextureColor* palette, bool masked);
 
+	static bool IsSoftwareFormat(TextureFormat Format);
+
 private:
+	struct TextureSource
+	{
+		const UnrealMipmap* mips;
+		int count;
+		TextureFormat format;
+	};
+	static TextureSource GetTextureSource(const TextureInfo& info);
 	const CachedTexture* GetTexture(TextureInfo* info, bool masked);
 	void UploadTexture(CachedTexture& tex, TextureInfo& info, bool masked);
 	uint32_t ApplyPrecedenceRules(uint32_t PolyFlags) const;
