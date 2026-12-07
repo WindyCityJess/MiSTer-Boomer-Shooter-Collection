@@ -6,13 +6,13 @@ reads the controllers. Everything here was made for one machine, WindyCityJess's
 and the repository is the working folder of that effort, checked in as it is. Since 2026-11-30 it is one
 repository: the engines, the cores, the framework and the tools that used to be separate forks live here.
 
-## Made with a massive amount of AI coding
+## Made with AI coding
 Handcrafted with love by your friendly neighborhood WindyCityJess, and written, for the most part, by an AI.
 WindyCityJess decides what games gets built and how each should behave, tests every build on the real hardware, 
-monitors test results and tries to playtest each game to the end on normal difficulty (usually with some cheats enabled).
+monitors test results and tries to play test each game to the end on normal difficulty (usually with some cheats enabled).
 
 Many people have myriad opinions on the facets of AI.  We're not debating here: You are welcome here, I don't judge. 
-- Treat the code as AI-written. It is tested on one machine, by one person, in the games he plays. Bugs
+- Treat the code as AI-written. It is tested on one machine, by one person, in the games I play. Bugs
   found here are as likely to be the AI's as anyone's.
 - Pull requests from this work say so in their description. Projects that do not accept AI-written
   changes (Surreal Engine asks for that) get none.
@@ -156,4 +156,4 @@ turok-port, Surreal Engine. Build engine: Ken Silverman (BUILDLIC.TXT applies to
 Every origin, commit and license: [ATTRIBUTION.md](ATTRIBUTION.md). The patches and scripts written here may be
 released under GPL-2.0-or-later alongside the engines they modify.
 
-This project was developed with the assistance of AI. See "Made with a massive amount of AI coding" at the top.
+This project was developed with the assistance of AI. See "Made with AI coding" at the top.
