@@ -95,12 +95,7 @@ games/Skilander/build-tools/jfskilander
 # game data and build output staged next to the Unreal Tournament port: never commit
 games/UnrealTournament/UnrealTournament/
 games/UnrealTournament/build/
-games/UnrealTournament/games/dnk/*/surrealengine
-games/UnrealTournament/games/dnk/*/mh_message
 games/UnrealTournament/games/dnk/*/SurrealEngine.pk3
-# Turok binaries staged in the test set (built, not committed)
-games/Turok/games/dnk/*/turok
-games/Turok/games/dnk/*/mh_message
 
 # ItsDanik's MIDI Player: kept local, not published
 games/MIDIPlayer/
@@ -118,3 +113,31 @@ tools/MiSTer_Tools/tools/perf/perf-reports/runs/*.log
 # unused on the MiSTer: the Windows SDL libraries of the EDuke32 tree, the second copy of the Surreal Engine icon
 shared/EDuke32/eduke32/platform/Windows/lib/
 games/UnrealTournament/surrealengine/Assets/surreal-engine-icon-orig.svg
+
+# compiled binaries of the ports (2026-12-07): the programs each set runs on the MiSTer, built from the sources
+# in this repository, and each core's .rbf (allowed in the core's own .gitignore). Test builds, symbol files and
+# the PC host builds stay out.
+!games/*/games/dnk/*/eduke32
+!games/*/games/dnk/*/fury
+!games/*/games/dnk/*/ec7wolf
+!games/*/games/dnk/*/ECWolf
+!games/*/games/dnk/*/jfcorr8
+!games/*/games/dnk/*/TheForceEngine
+!games/*/games/dnk/*/crispy-doom
+!games/*/games/dnk/*/crispy-heretic
+!games/*/games/dnk/*/crispy-hexen
+!games/*/games/dnk/*/crispy-strife
+!games/*/games/dnk/*/opendune
+!games/*/games/dnk/*/cannonball
+!games/*/games/dnk/*/rott
+!games/*/games/dnk/*/taradino
+!games/*/games/dnk/*/jfskilander
+!games/*/games/dnk/*/jftekwar
+!games/*/games/dnk/*/jfwhaven
+!games/*/games/dnk/*/jfwhaven2
+!games/*/games/dnk/*/turok
+!games/*/games/dnk/*/surrealengine
+!games/*/games/dnk/*/xnengine
+!games/*/games/dnk/*/mh_message
+!games/Fate/build-tools/jffate
+!games/RocknRollShaolin/build-tools/jfshaolin
