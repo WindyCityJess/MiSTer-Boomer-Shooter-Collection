@@ -93,7 +93,7 @@ unchanged ([shared/DanikDistribution](shared/DanikDistribution/)).
 | [Skilander](games/Skilander/) | jfSW · `jfSW_SKILANDER` | runs on the SS1 |
 | [Rock'n Shaolin: Legend of the Seven Paladins 3D](games/RocknRollShaolin/) | jfSW · `jfSW_SHAOLIN` | runs; not yet played with a pad |
 | [Fate (1996 demo)](games/Fate/) | jfSW · `jfSW_FATE` | runs; no menus, inventory panel or saves yet |
-| [The Terminator: SkyNET, Future Shock](games/Terminator/) | jfSW · `jfSW_SKYNET`, `jfSW_FSHOCK` (own engine, xnengine) | playable since 2026-12-06: combat, robots, doors, missions, menus, sound, jeep and HK; music awaiting a listening test |
+| [The Terminator: SkyNET, Future Shock](games/Terminator/) | jfSW · `jfSW_SKYNET`, `jfSW_FSHOCK` (own engine, xnengine) | playable since 2026-12-06: combat, robots, doors, missions, menus, sound, jeep and HK; sound and music checked by ear 2026-12-07 |
 | [Shadow Warrior and its add-ons](games/ShadowWarrior/) | jfSW · Danik's `jfSW` set; the core is here | playing |
 | [Corridor 7: Alien Invasion](games/Corridor7AlienInvasion/) | ECWolf · `ECWolf_CORR7` | playing; aiming change unverified |
 | [Dune II](games/Dune2/) | ECWolf · `ECWolf_DUNE2` | running; unverified in play |
