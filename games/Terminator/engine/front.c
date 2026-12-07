@@ -46,7 +46,17 @@ static int col_load(const char *name, uint32_t pal[256]) {
 }
 
 static void use_palette(const uint32_t *p) { if (memcmp(g_pal, p, sizeof g_pal)) { memcpy(g_pal, p, sizeof g_pal); g_pal_dirty = 1; } }
-static void use_named(const char *name) { uint32_t p[256]; if (col_load(name, p)) use_palette(p); }
+static int use_named(const char *name) { uint32_t p[256]; if (!col_load(name, p)) return 0; use_palette(p); return 1; }
+
+/* the brightest colour of the palette in use: text on a picture whose palette has no fixed text colour */
+static int pal_brightest(void) {
+    int i, best = 0, bl = -1;
+    for (i = 0; i < 256; i++) {
+        int l = (int)((g_pal[i] >> 16) & 255) * 3 + (int)((g_pal[i] >> 8) & 255) * 6 + (int)(g_pal[i] & 255);
+        if (l > bl) { bl = l; best = i; }
+    }
+    return best;
+}
 
 static void note(const char *t) { snprintf(s_note, sizeof s_note, "%s", t); s_note_t = 2.f; }
 
@@ -264,23 +274,26 @@ void front_draw(void) {
         use_named(g_game == GAME_SKYNET ? "SKYNTRMP.COL" : "START.COL");
         memset(g_fb, 0, sizeof g_fb);
         if (im) blit(im->px, im->w, im->h, im->x, im->y, 0);
-        if (fmodf(s_t, 1.f) < 0.6f) centre_text(190, 0xFF, "PRESS A BUTTON");
+        if (fmodf(s_t, 1.f) < 0.6f) centre_text(190, pal_brightest(), "PRESS A BUTTON");
         return;
     }
     case F_BRIEF: {
-        char nm[16]; img_t *im;
+        char nm[16]; img_t *im; int hi;
         snprintf(nm, sizeof nm, "BRIEF%03d.IMG", m[s_mission < n ? s_mission : 0].start);
         im = img_get(nm);
-        use_named(im ? "BRIEF2.COL" : "BRIEF.COL");
+        /* SkyNET's pictures go with BRIEF2.COL; Future Shock has only BRIEF.COL (2026-12-07: without it the picture
+         * took the game's palette and its colours came out wrong) */
+        if (!(im && use_named("BRIEF2.COL"))) use_named("BRIEF.COL");
+        hi = pal_brightest();
         memset(g_fb, 0, sizeof g_fb);
         if (im) blit(im->px, im->w, im->h, im->x, im->y, 0);
         {
             char t[48];
             snprintf(t, sizeof t, "MISSION %d", s_mission + 1);
-            draw_text(4, 4, 3, 0xFF, t);
+            draw_text(4, 4, 3, hi, t);
         }
-        wrap_text(6, 153, 308, 0xFF, g_mission.objectives[0] ? g_mission.objectives : "", 6);
-        if (s_t > 0.5f && fmodf(s_t, 1.f) < 0.6f) draw_text(4, SCR_W - text_width(4, "PRESS A") - 4, 3, 0xFF, "PRESS A");
+        wrap_text(6, 153, 308, hi, g_mission.objectives[0] ? g_mission.objectives : "", 6);
+        if (s_t > 0.5f && fmodf(s_t, 1.f) < 0.6f) draw_text(4, SCR_W - text_width(4, "PRESS A") - 4, 3, hi, "PRESS A");
         return;
     }
     case F_END:

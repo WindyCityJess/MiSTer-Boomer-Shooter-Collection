@@ -2,8 +2,11 @@
  *
  *   xnengine [-fs] [-map N] [gamedata dir]     (default: the current folder's GAMEDATA, else the current folder)
  *
- * Pad: left stick move and strafe, right stick turn and look, d-pad walk and turn, A fire, B jump (R + B crouch),
- * X use, Y next gun (R + Y back), L throw, R held run and d-pad strafe, Select next thrown item, Start the menu. */
+ * Pad, as the other Build games on the jfSW / EDuke32 cores (their J1 list "Fire, Open, Jump, Crouch, Next Weapon,
+ * Use Item, Map, Menu" on R B A L Y X Select Start; 2026-12-07): R and R2 fire, B open / use, A jump, L crouch,
+ * Y next gun, L2 the gun before, X throw, Select the next thrown item, Start the menu, L3 run on/off. Left stick
+ * walk and strafe, right stick turn and look, d-pad walk and strafe. In a vehicle the left stick and the d-pad
+ * steer. Menus: the MiSTer menu's OK and Back buttons, the d-pad or the left stick. */
 #include "xn.h"
 #include "mister_hybrid.h"
 #include <stdlib.h>
@@ -72,39 +75,40 @@ int main(int argc, char **argv) {
         in.look = -axis(mi.analog_ry[0]);
         in.steer = axis(mi.analog_lx[0]);
         in.aim = -axis(mi.analog_rx[0]);
-        if (j & MH_JOY_LEFT) in.steer = -1;
-        if (j & MH_JOY_RIGHT) in.steer = 1;
+        /* the d-pad walks and strafes, as in the other Build games (EDuke32 config.cpp misterButtons, Jess
+         * 2026-11-19); in a vehicle left / right steer */
         if (j & MH_JOY_UP) in.fwd = 1;
         if (j & MH_JOY_DOWN) in.fwd = -1;
-        if (j & MH_JOY_BUTTON(0)) {   /* R (the jfSW core's button 0) held: the d-pad strafes */
-            if (j & MH_JOY_LEFT) in.strafe = -1;
-            if (j & MH_JOY_RIGHT) in.strafe = 1;
-        } else {
-            if (j & MH_JOY_LEFT) in.turn = 1;
-            if (j & MH_JOY_RIGHT) in.turn = -1;
-        }
-        /* A fire, B jump (R + B crouch), X use, Y next gun (R + Y the one before), L throw, Select next thrown item,
-         * Start the menu; R held: run, and the d-pad strafes */
+        if (j & MH_JOY_LEFT) { in.strafe = -1; in.steer = -1; }
+        if (j & MH_JOY_RIGHT) { in.strafe = 1; in.steer = 1; }
         {
-            static uint32_t prev;
-            /* the jfSW core's buttons: R, B, A, L, Y, X, Select, Start (its CONF_STR's order) */
+            static uint32_t prev; static int prev_l2, prev_l3, prev_ok, prev_back, prev_sy, run_on;
+            /* the jfSW core's buttons: R, B, A, L, Y, X, Select, Start (its CONF_STR's order; the OSD names them
+             * Fire, Open, Jump, Crouch, Next Weapon, Use Item, Map, Menu) */
             enum { BR = 0, BB = 1, BA = 2, BL = 3, BY = 4, BX = 5, BSEL = 6, BSTART = 7 };
             uint32_t edge = j & ~prev;
-            int r = (j & MH_JOY_BUTTON(BR)) != 0;
-            in.fire = (j & MH_JOY_BUTTON(BA)) != 0;
-            in.jump = !r && (j & MH_JOY_BUTTON(BB)) != 0;
-            in.crouch = r && (j & MH_JOY_BUTTON(BB)) != 0;
-            in.use = (edge & MH_JOY_BUTTON(BX)) != 0;
-            in.next_weapon = !r && (edge & MH_JOY_BUTTON(BY)) != 0;
-            in.prev_weapon = r && (edge & MH_JOY_BUTTON(BY)) != 0;
-            in.throw_ = (j & MH_JOY_BUTTON(BL)) != 0;
-            in.run = r;
+            int l2 = 0, r2 = 0, l3 = 0, r3 = 0, ok = 0, back = 0, sy;
+            MH_ReadTriggerButtons(&l2, &r2);
+            MH_ReadStickButtons(&l3, &r3);
+            MH_MenuButtonsPressed(mi.osd_status, j, &ok, &back);
+            if (l3 && !prev_l3) run_on = !run_on;
+            in.fire = (j & MH_JOY_BUTTON(BR)) != 0 || r2;
+            in.use = (edge & MH_JOY_BUTTON(BB)) != 0;
+            in.jump = (j & MH_JOY_BUTTON(BA)) != 0;
+            in.crouch = (j & MH_JOY_BUTTON(BL)) != 0;
+            in.next_weapon = (edge & MH_JOY_BUTTON(BY)) != 0;
+            in.prev_weapon = l2 && !prev_l2;
+            in.throw_ = (j & MH_JOY_BUTTON(BX)) != 0;
             in.next_thrown = (edge & MH_JOY_BUTTON(BSEL)) != 0;
             in.menu = (edge & MH_JOY_BUTTON(BSTART)) != 0;
-            in.up = (edge & MH_JOY_UP) != 0; in.down = (edge & MH_JOY_DOWN) != 0;
+            in.run = run_on;
+            /* menus: the d-pad or the left stick pushed past half way, and the MiSTer menu's OK / Back */
+            sy = mi.analog_ly[0] < -64 ? -1 : mi.analog_ly[0] > 64 ? 1 : 0;
+            in.up = (edge & MH_JOY_UP) != 0 || (sy < 0 && prev_sy >= 0);
+            in.down = (edge & MH_JOY_DOWN) != 0 || (sy > 0 && prev_sy <= 0);
             in.left = (edge & MH_JOY_LEFT) != 0; in.right = (edge & MH_JOY_RIGHT) != 0;
-            in.ok = (edge & MH_JOY_BUTTON(BA)) != 0; in.back = (edge & MH_JOY_BUTTON(BB)) != 0;
-            prev = j;
+            in.ok = ok && !prev_ok; in.back = back && !prev_back;
+            prev = j; prev_l2 = l2; prev_l3 = l3; prev_ok = ok; prev_back = back; prev_sy = sy;
         }
         t = now();
         front_tick(&in, (float)(t - last));

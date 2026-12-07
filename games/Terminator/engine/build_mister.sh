@@ -4,7 +4,7 @@
 #   build_mister.sh [out dir]   -> <out>/xnengine (stripped) and xnengine.sym
 set -e
 HERE="$(cd "$(dirname "$0")" && pwd)"
-HYB="$HERE/../../Hybrid_MiSTer"
+HYB="$HERE/../../../shared/Hybrid_MiSTer"
 OUT=${1:-$HOME/xnbin/mister}
 CROSS=${CROSS:-arm-linux-gnueabihf}
 export PATH=$HOME/ionfury/bin:$PATH
