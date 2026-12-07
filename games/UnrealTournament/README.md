@@ -14,7 +14,7 @@ Surreal Engine draws through Vulkan, OpenGL or Direct3D, and the MiSTer's ARM ha
 
 - **danik_hybrid_ports**, the launcher of the Hybrid Core Framework: run it once from the MiSTer's `Scripts` menu. Without it the core says "Game not running".
 - **Game data**, which is not included: Unreal Tournament, version 436 (the version Surreal Engine runs best; 469c launches, later versions do not).
-- **Recommended:** a gamepad with two analog sticks, like an 8BitDo Pro, or a mouse and a keyboard. The game's menus need the mouse: the gamepad does not move their pointer yet.
+- **Recommended:** a gamepad with two analog sticks, like an 8BitDo Pro, or a mouse and a keyboard. The gamepad works the game's menus too (see Controls); typing a name or a server address needs a keyboard.
 
 ## Installation
 
@@ -46,7 +46,7 @@ The game's log is in `/media/fat/logs/dnk/SurrealEngine/surrealengine.log`.
 |---|---|
 | Left stick | Walk and strafe |
 | Right stick | Turn and look up or down |
-| D-pad | The cursor keys: the game's menus, and whatever the game binds them to |
+| D-pad | The cursor keys: whatever the game binds them to |
 | R and R2 | Fire |
 | L and L2 | Alt Fire |
 | B (Xbox A / PlayStation Cross) | Jump |
@@ -56,7 +56,16 @@ The game's log is in `/media/fat/logs/dnk/SurrealEngine/surrealengine.log`.
 | Select | Scores |
 | Start | Menu (Escape) |
 
-Change the buttons in the OSD under *Define SurrealEngine buttons*. The MiSTer menu's *Menu OK* / *Menu Back* buttons are Enter and Escape in the game's menus. The gamepad's actions are bound by the port itself, not by `User.ini`.
+In the game's menus the gamepad works them without the mouse:
+
+| Button | In the menus |
+|---|---|
+| D-pad | Moves the pointer to the next button, checkbox, drop-down, list row, tab or menu item in that direction, scrolling long pages and lists as it goes; on a slider, left and right change its value. Held down, it repeats |
+| *Menu OK* (MiSTer menu button), R or R2 | Click; on a drop-down, opens its list (choose with the d-pad and OK) |
+| *Menu Back* (MiSTer menu button) or Start | Closes an open drop-down list, otherwise the window in front (Escape) |
+| Left stick | Moves the pointer freely, for what the d-pad does not reach (the server browser's grid) |
+
+Change the buttons in the OSD under *Define SurrealEngine buttons*. In the game, the MiSTer menu's *Menu OK* / *Menu Back* buttons are Enter and Escape. The gamepad's actions are bound by the port itself, not by `User.ini`.
 
 ## Building
 

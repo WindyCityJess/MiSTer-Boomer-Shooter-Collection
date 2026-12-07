@@ -2,12 +2,24 @@
 #include "MisterGamepad.h"
 #include "Engine.h"
 #include "GameWindow.h"
+#include "Packages/Core/UObject.h"
+#include "Packages/Core/Properties/UFloatProperty.h"
+#include "Packages/Core/Properties/UIntProperty.h"
+#include "Packages/Core/Properties/UByteProperty.h"
+#include "Packages/Engine/UConsole.h"
+#include "Packages/Engine/UViewport.h"
+#include "VM/ScriptCall.h"
 #include <SDL2/SDL.h>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
+#include <algorithm>
+#include <string>
+#include <vector>
 
 namespace
 {
-	enum { NumButtons = 8, ButtonMenu = 7, ButtonMenuOK = 28, ButtonMenuBack = 29 };
+	enum { NumButtons = 8, ButtonFire = 0, ButtonMenu = 7, ButtonMenuOK = 28, ButtonMenuBack = 29 };
 	enum { AxisLeftX, AxisLeftY, AxisRightX, AxisRightY, AxisL2, AxisR2 };
 
 	// a stick's travel as the engine gets it; with the speeds below a stick
@@ -49,6 +61,785 @@ namespace
 		if (value > StickRange) value = StickRange;
 		return raw < 0 ? -value : value;
 	}
+
+	// ---------------------------------------------------------------------
+	// The pad's state in one frame, from the joystick or from the test script
+	// ---------------------------------------------------------------------
+
+	struct PadState
+	{
+		bool button[NumButtons] = {};
+		bool menuOK = false, menuBack = false;
+		bool hat[4] = {}; // up, down, left, right
+		int axis[6] = {};
+	};
+
+	// SURREAL_PADTEST="<frames>:<button> ...": presses one virtual button for
+	// a few frames after waiting the given number of frames. Buttons: up down
+	// left right ok back fire menu; lx+ lx- ly+ ly- push the left stick. It
+	// drives the menus on a PC without a pad; SURREAL_PADLOG=1 (set by it
+	// too) prints what the pad does in the menus.
+	struct TestStep { int wait; std::string what; };
+	std::vector<TestStep> testSteps;
+	size_t testIndex = 0;
+	int testCountdown = -1;
+	int testHold = 0;
+	bool testParsed = false;
+	bool padLog = false;
+
+	void ParseTest()
+	{
+		testParsed = true;
+		padLog = std::getenv("SURREAL_PADLOG") != nullptr;
+		const char* script = std::getenv("SURREAL_PADTEST");
+		if (!script)
+			return;
+		padLog = true;
+		std::string s = script;
+		size_t pos = 0;
+		while (pos < s.size())
+		{
+			size_t end = s.find(' ', pos);
+			if (end == std::string::npos) end = s.size();
+			std::string token = s.substr(pos, end - pos);
+			size_t colon = token.find(':');
+			if (colon != std::string::npos)
+				testSteps.push_back({ std::atoi(token.substr(0, colon).c_str()), token.substr(colon + 1) });
+			pos = end + 1;
+		}
+		if (!testSteps.empty())
+			testCountdown = testSteps[0].wait;
+	}
+
+	void TestState(PadState& pad)
+	{
+		if (testIndex >= testSteps.size())
+			return;
+		if (testHold > 0)
+		{
+			const std::string& w = testSteps[testIndex].what;
+			if (w == "up") pad.hat[0] = true;
+			else if (w == "down") pad.hat[1] = true;
+			else if (w == "left") pad.hat[2] = true;
+			else if (w == "right") pad.hat[3] = true;
+			else if (w == "ok") pad.menuOK = true;
+			else if (w == "back") pad.menuBack = true;
+			else if (w == "fire") pad.button[ButtonFire] = true;
+			else if (w == "menu") pad.button[ButtonMenu] = true;
+			else if (w == "lx+") pad.axis[AxisLeftX] = 32767;
+			else if (w == "lx-") pad.axis[AxisLeftX] = -32767;
+			else if (w == "ly+") pad.axis[AxisLeftY] = 32767;
+			else if (w == "ly-") pad.axis[AxisLeftY] = -32767;
+			if (--testHold == 0)
+			{
+				testIndex++;
+				if (testIndex < testSteps.size())
+					testCountdown = testSteps[testIndex].wait;
+				else
+					std::fprintf(stderr, "padtest: done\n");
+			}
+			return;
+		}
+		if (testCountdown > 0)
+		{
+			testCountdown--;
+			return;
+		}
+		std::fprintf(stderr, "padtest: %s\n", testSteps[testIndex].what.c_str());
+		testHold = testSteps[testIndex].what[0] == 'l' ? 20 : 3;
+	}
+
+	// ---------------------------------------------------------------------
+	// The game's menus (UWindow): the d-pad goes from control to control,
+	// OK / Fire click, Back closes the window in front, the left stick moves
+	// the pointer freely
+	// ---------------------------------------------------------------------
+
+	bool Has(UObject* o, const char* name) { return o && o->HasProperty(name); }
+
+	UObject* Obj(UObject* o, const char* name) { return Has(o, name) ? o->GetUObject(name) : nullptr; }
+
+	bool Flag(UObject* o, const char* name) { return Has(o, name) && o->GetBool(name); }
+
+	// float, int and byte properties alike (UWindow mixes them: ItemHeight
+	// is an int in the menus and a float in the list boxes)
+	float Num(UObject* o, const char* name)
+	{
+		if (!Has(o, name))
+			return 0.0f;
+		UProperty* prop = o->GetMemberProperty(name);
+		const void* data = o->GetProperty(prop);
+		if (dynamic_cast<UFloatProperty*>(prop)) return *static_cast<const float*>(data);
+		if (dynamic_cast<UIntProperty*>(prop)) return (float)*static_cast<const int32_t*>(data);
+		if (dynamic_cast<UByteProperty*>(prop)) return (float)*static_cast<const uint8_t*>(data);
+		return 0.0f;
+	}
+
+	std::string Str(UObject* o, const char* name) { return Has(o, name) ? o->GetString(name) : std::string(); }
+
+	// what the pointer can be put on, in the root window's units
+	struct Target
+	{
+		float x, y, w, h;
+		UObject* owner; // the window that gets the click
+		UObject* list;  // a list box or combo list: the row's list
+		int row;        // the row's index in the list, -1 if not a row
+		std::string label;
+		// a control in a scrolling page: the page and the part of it shown
+		UObject* scroller = nullptr;
+		float viewTop = 0.0f, viewBottom = 0.0f;
+		bool hidden = false; // scrolled out of sight
+		// where the pointer goes on it (an editable combo opens its list
+		// with its arrow button), relative to x, y; < 0: the middle
+		float clickX = -1.0f, clickY = -1.0f;
+
+		float PointX() const { return x + (clickX >= 0.0f ? clickX : w * 0.5f); }
+		float PointY() const { return y + (clickY >= 0.0f ? clickY : h * 0.5f); }
+	};
+
+	int CountItems(UObject* list)
+	{
+		int n = 0;
+		for (UObject* i = Obj(Obj(list, "Items"), "Next"); i && n < 10000; i = Obj(i, "Next"))
+			n++;
+		return n;
+	}
+
+	struct MenuNav
+	{
+		UObject* root = nullptr;
+		std::vector<Target> targets;
+		UObject* scroller = nullptr;
+		float viewTop = 0.0f, viewBottom = 0.0f;
+		// a click made a frame after moving the pointer (the window under
+		// the pointer is found while the menus are drawn), then back
+		int pendingClick = 0;
+		float returnX = 0.0f, returnY = 0.0f;
+
+		void Add(Target t)
+		{
+			t.scroller = scroller;
+			t.viewTop = viewTop;
+			t.viewBottom = viewBottom;
+			targets.push_back(t);
+		}
+
+		void AddRows(UObject* list, float ax, float ay, float top, float left, float width, float rowHeight, int visibleRows)
+		{
+			if (rowHeight <= 0.0f)
+				return;
+			UObject* sb = Obj(list, "VertSB");
+			int pos = sb ? (int)Num(sb, "Pos") : 0;
+			int count = CountItems(list);
+			for (int r = 0; r < visibleRows && pos + r < count; r++)
+				Add({ ax + left, ay + top + r * rowHeight, width, rowHeight, list, list, pos + r, "row " + std::to_string(pos + r) });
+		}
+
+		void Collect(UObject* w, float ax, float ay, int depth)
+		{
+			if (!w || depth > 40 || !Flag(w, "bWindowVisible"))
+				return;
+			float width = Num(w, "WinWidth"), height = Num(w, "WinHeight");
+			if (width <= 0.0f || height <= 0.0f)
+				return;
+
+			if (w->IsA("UWindowLabelControl") || w->IsA("UWindowVScrollBar") || w->IsA("UWindowHScrollBar") ||
+				w->IsA("UWindowDynamicTextArea") || w->IsA("UWindowTextAreaControl") ||
+				w->IsA("UWindowTabControlLeftButton") || w->IsA("UWindowTabControlRightButton"))
+				return;
+
+			if (w->IsA("UWindowPulldownMenu"))
+			{
+				float itemHeight = Num(w, "ItemHeight"), vborder = Num(w, "VBorder"), hborder = Num(w, "HBorder");
+				int index = 0;
+				for (UObject* i = Obj(Obj(w, "Items"), "Next"); i && index < 200; i = Obj(i, "Next"), index++)
+				{
+					std::string caption = Str(i, "Caption");
+					if (caption == "-" || Flag(i, "bDisabled"))
+						continue;
+					Add({ ax + hborder, ay + vborder + index * itemHeight, width - 2 * hborder, itemHeight, w, nullptr, -1, caption });
+				}
+				return;
+			}
+
+			if (w->IsA("UWindowMenuBar"))
+			{
+				for (UObject* i = Obj(Obj(w, "Items"), "Next"); i; i = Obj(i, "Next"))
+				{
+					float left = Num(i, "ItemLeft"), iw = Num(i, "ItemWidth");
+					if (iw > 0.0f)
+						Add({ ax + left, ay, iw, height, w, nullptr, -1, Str(i, "Caption") });
+				}
+				return;
+			}
+
+			if (w->IsA("UWindowComboList"))
+			{
+				int maxVisible = (int)Num(w, "MaxVisible");
+				if (maxVisible <= 0) maxVisible = 100;
+				float hborder = Num(w, "HBorder");
+				AddRows(w, ax, ay, Num(w, "VBorder"), hborder, width - 2 * hborder - 12, Num(w, "ItemHeight"), maxVisible);
+				return;
+			}
+
+			if (w->IsA("UWindowListBox"))
+			{
+				float itemHeight = Num(w, "ItemHeight");
+				int rows = itemHeight > 0.0f ? (int)(height / itemHeight) : 0;
+				AddRows(w, ax, ay, 0.0f, 0.0f, width - 12, itemHeight, rows);
+				return;
+			}
+
+			if (w->IsA("UWindowTabControl"))
+			{
+				// the tabs, then the controls of the page below them
+				UObject* area = Obj(w, "TabArea");
+				if (area && Flag(area, "bWindowVisible"))
+				{
+					float tx = ax + Num(area, "WinLeft"), ty = ay + Num(area, "WinTop");
+					for (UObject* i = Obj(Obj(w, "Items"), "Next"); i; i = Obj(i, "Next"))
+					{
+						float left = Num(i, "TabLeft"), iw = Num(i, "TabWidth");
+						if (left >= 0.0f && iw > 0.0f)
+							Add({ tx + left, ty + Num(i, "TabTop"), iw, Num(i, "TabHeight"), area, nullptr, -1, Str(i, "Caption") });
+					}
+				}
+			}
+			else if (w->IsA("UWindowDialogControl"))
+			{
+				if (!Flag(w, "bDisabled"))
+				{
+					Target t{ ax, ay, width, height, w, nullptr, -1, Str(w, "Text") };
+					UObject* button = Obj(w, "Button");
+					if (w->IsA("UWindowComboControl") && Flag(w, "bCanEdit") && button && Flag(button, "bWindowVisible"))
+					{
+						t.clickX = Num(button, "WinLeft") + Num(button, "WinWidth") * 0.5f;
+						t.clickY = Num(button, "WinTop") + Num(button, "WinHeight") * 0.5f;
+					}
+					Add(t);
+				}
+				return;
+			}
+
+			// a scrolling page: its controls are kept when scrolled out of sight
+			UObject* oldScroller = scroller;
+			float oldTop = viewTop, oldBottom = viewBottom;
+			if (w->IsA("UWindowScrollingDialogClient") && Obj(w, "VertSB") && Flag(Obj(w, "VertSB"), "bWindowVisible"))
+			{
+				UObject* fixed = Obj(w, "FixedArea");
+				scroller = w;
+				viewTop = ay;
+				viewBottom = ay + height - (fixed ? Num(fixed, "WinHeight") : 0.0f);
+			}
+			for (UObject* c = Obj(w, "FirstChildWindow"); c; c = Obj(c, "NextSiblingWindow"))
+				Collect(c, ax + Num(c, "WinLeft"), ay + Num(c, "WinTop"), depth + 1);
+			scroller = oldScroller;
+			viewTop = oldTop;
+			viewBottom = oldBottom;
+		}
+
+		// the deepest visible window under a point, as the pointer finds it
+		// (the last child is the one on top)
+		UObject* WindowAt(UObject* w, float x, float y)
+		{
+			for (int depth = 0; depth < 40; depth++)
+			{
+				UObject* hit = nullptr;
+				for (UObject* c = Obj(w, "LastChildWindow"); c; c = Obj(c, "PrevSiblingWindow"))
+				{
+					if (!Flag(c, "bWindowVisible"))
+						continue;
+					float l = Num(c, "WinLeft"), t = Num(c, "WinTop");
+					if (x >= l && y >= t && x < l + Num(c, "WinWidth") && y < t + Num(c, "WinHeight"))
+					{
+						hit = c;
+						x -= l;
+						y -= t;
+						break;
+					}
+				}
+				if (!hit)
+					return w;
+				w = hit;
+			}
+			return w;
+		}
+
+		void Build(UObject* rootWindow)
+		{
+			root = rootWindow;
+			targets.clear();
+			Collect(root, 0.0f, 0.0f, 0);
+
+			// only what no other window covers
+			std::vector<Target> shown;
+			bool comboOpen = false, pulldownOpen = false;
+			for (Target& t : targets)
+			{
+				// scrolled out of sight: what counts is that the page is seen
+				float cy = t.y + t.h * 0.5f;
+				UObject* expect = t.owner;
+				float hx = t.x + t.w * 0.5f, hy = cy;
+				if (t.scroller && (cy < t.viewTop || cy > t.viewBottom))
+				{
+					t.hidden = true;
+					expect = t.scroller;
+					hy = (t.viewTop + t.viewBottom) * 0.5f;
+				}
+				UObject* hit = WindowAt(root, hx, hy);
+				bool ok = false;
+				for (UObject* p = hit; p; p = Obj(p, "ParentWindow"))
+				{
+					if (p == expect) { ok = true; break; }
+				}
+				if (!ok)
+					continue;
+				shown.push_back(t);
+				if (t.list && t.list->IsA("UWindowComboList")) comboOpen = true;
+				if (t.owner->IsA("UWindowPulldownMenu")) pulldownOpen = true;
+			}
+
+			// an open drop-down list or pull-down menu has the pad to itself
+			// (with the menu bar, to go on to the next menu)
+			targets.clear();
+			for (const Target& t : shown)
+			{
+				if (comboOpen && !(t.list && t.list->IsA("UWindowComboList")))
+					continue;
+				if (pulldownOpen && !t.owner->IsA("UWindowPulldownMenu") && !t.owner->IsA("UWindowMenuBar"))
+					continue;
+				targets.push_back(t);
+			}
+		}
+
+		int TargetAt(float x, float y) const
+		{
+			for (size_t i = targets.size(); i-- > 0;)
+			{
+				const Target& t = targets[i];
+				if (x >= t.x && x < t.x + t.w && y >= t.y && y < t.y + t.h)
+					return (int)i;
+			}
+			return -1;
+		}
+	};
+
+	bool menuMode = false;
+	bool menuHat[4], menuClick, menuBack;
+	Uint32 hatRepeatAt = 0;
+	int hatHeld = -1;
+	MenuNav nav;
+
+	UObject* MenuRoot(Engine* engine)
+	{
+		UObject* console = engine->console;
+		if (!Flag(console, "bUWindowActive"))
+			return nullptr;
+		return Obj(console, "Root");
+	}
+
+	void SetPointer(Engine* engine, UObject* root, float x, float y)
+	{
+		float maxX = Num(root, "WinWidth"), maxY = Num(root, "WinHeight");
+		if (x < 0.0f) x = 0.0f;
+		if (y < 0.0f) y = 0.0f;
+		if (maxX > 0.0f && x > maxX) x = maxX;
+		if (maxY > 0.0f && y > maxY) y = maxY;
+		engine->console->SetFloat("MouseX", x);
+		engine->console->SetFloat("MouseY", y);
+		// RenderUWindow takes the pointer from the viewport instead when it
+		// says a system mouse is there
+		float scale = Num(root, "GUIScale");
+		if (scale <= 0.0f) scale = 1.0f;
+		if (engine->viewport)
+		{
+			engine->viewport->WindowsMouseX() = x * scale;
+			engine->viewport->WindowsMouseY() = y * scale;
+		}
+	}
+
+	void Log(const char* what, const Target* t)
+	{
+		if (!padLog)
+			return;
+		if (t)
+			std::fprintf(stderr, "padmenu: %s -> %s '%s' at %.0f,%.0f %.0fx%.0f\n", what, UObject::GetUClassName(t->owner).ToString().c_str(), t->label.c_str(), t->x, t->y, t->w, t->h);
+		else
+			std::fprintf(stderr, "padmenu: %s -> nothing\n", what);
+	}
+
+	// dir: up 0, down 1, left 2, right 3
+	void Move(Engine* engine, UObject* root, int dir)
+	{
+		nav.Build(root);
+		if (padLog)
+		{
+			std::fprintf(stderr, "padmenu: %d places to go\n", (int)nav.targets.size());
+			if (std::getenv("SURREAL_PADDUMP"))
+			{
+				for (const Target& t : nav.targets)
+					std::fprintf(stderr, "padmenu:   %s '%s' %.0f,%.0f %.0fx%.0f%s view %.0f-%.0f\n", UObject::GetUClassName(t.owner).ToString().c_str(), t.label.c_str(), t.x, t.y, t.w, t.h, t.hidden ? " HIDDEN" : "", t.viewTop, t.viewBottom);
+			}
+		}
+		if (nav.targets.empty())
+			return;
+		float cx = engine->console->GetFloat("MouseX"), cy = engine->console->GetFloat("MouseY");
+		int cur = nav.TargetAt(cx, cy);
+		float dx = dir == 2 ? -1.0f : dir == 3 ? 1.0f : 0.0f;
+		float dy = dir == 0 ? -1.0f : dir == 1 ? 1.0f : 0.0f;
+
+		if (cur >= 0)
+		{
+			const Target& c = nav.targets[cur];
+			// down on the menu bar opens the menu, if none is open
+			if (dir == 1 && c.owner->IsA("UWindowMenuBar"))
+			{
+				bool open = false;
+				for (const Target& t : nav.targets)
+				{
+					if (t.owner->IsA("UWindowPulldownMenu"))
+						open = true;
+				}
+				if (!open)
+				{
+					Log("open", &c);
+					engine->InputEvent(IK_LeftMouse, IST_Press);
+					engine->InputEvent(IK_LeftMouse, IST_Release);
+					return;
+				}
+			}
+			// on a combo with arrows, left and right press them
+			if (dx != 0.0f && c.owner->IsA("UWindowComboControl") && Flag(c.owner, "bButtons"))
+			{
+				UObject* arrow = Obj(c.owner, dx < 0.0f ? "LeftButton" : "RightButton");
+				if (arrow && Flag(arrow, "bWindowVisible"))
+				{
+					SetPointer(engine, root, c.x + Num(arrow, "WinLeft") + Num(arrow, "WinWidth") * 0.5f, c.y + Num(arrow, "WinTop") + Num(arrow, "WinHeight") * 0.5f);
+					nav.pendingClick = 2;
+					nav.returnX = cx;
+					nav.returnY = cy;
+					if (padLog) std::fprintf(stderr, "padmenu: combo arrow %s\n", dx < 0.0f ? "left" : "right");
+					return;
+				}
+			}
+			// on a slider, left and right change its value
+			if (dx != 0.0f && c.owner->IsA("UWindowHSliderControl"))
+			{
+				float minV = Num(c.owner, "MinValue"), maxV = Num(c.owner, "MaxValue"), step = Num(c.owner, "Step");
+				if (step <= 0.0f) step = (maxV - minV) / 20.0f;
+				float v = Num(c.owner, "Value") + dx * step;
+				if (v < minV) v = minV;
+				if (v > maxV) v = maxV;
+				CallEvent(c.owner, "SetValue", { ExpressionValue::FloatValue(v), ExpressionValue::BoolValue(false) });
+				if (padLog) std::fprintf(stderr, "padmenu: slider -> %.2f\n", v);
+				return;
+			}
+			// on a list's first or last row shown, the list scrolls
+			if (c.list && dy != 0.0f)
+			{
+				bool edge = true;
+				for (const Target& t : nav.targets)
+				{
+					if (t.list == c.list && t.row == c.row + (int)dy)
+						edge = false;
+				}
+				UObject* sb = Obj(c.list, "VertSB");
+				if (edge && sb)
+				{
+					float pos = Num(sb, "Pos");
+					if ((dy < 0.0f && pos > Num(sb, "MinPos")) || (dy > 0.0f && pos < Num(sb, "MaxPos")))
+					{
+						CallEvent(sb, "Scroll", { ExpressionValue::FloatValue(dy) });
+						if (padLog) std::fprintf(stderr, "padmenu: scroll %+.0f\n", dy);
+						return;
+					}
+				}
+			}
+		}
+
+		// with nothing under the pointer (a window just opened, or the pointer
+		// moved by the stick), the window in front is where the pad goes first
+		std::vector<bool> allowed(nav.targets.size(), true);
+		if (cur < 0)
+		{
+			UObject* front = Obj(root, "ActiveWindow");
+			bool any = false;
+			for (size_t i = 0; i < nav.targets.size(); i++)
+			{
+				UObject* top = nav.targets[i].owner;
+				while (top && Obj(top, "ParentWindow") && Obj(top, "ParentWindow") != root)
+					top = Obj(top, "ParentWindow");
+				allowed[i] = front && top == front;
+				any = any || allowed[i];
+			}
+			if (!any)
+				allowed.assign(nav.targets.size(), true);
+		}
+
+		// the nearest in that direction, straight ahead counting more than to
+		// the side; with nothing under the pointer and nothing that way, the
+		// nearest of all
+		if (padLog)
+			std::fprintf(stderr, "padmenu: pointer %.0f,%.0f on %d\n", cx, cy, cur);
+		Target cr = cur >= 0 ? nav.targets[cur] : Target{ cx, cy, 0.0f, 0.0f, nullptr, nullptr, -1, "" };
+		// directions are taken from the middle of the control the pointer is on
+		float ox = cr.x + cr.w * 0.5f, oy = cr.y + cr.h * 0.5f;
+		int best = -1;
+		float bestScore = 0.0f;
+		for (int pass = 0; pass < 2 && best < 0; pass++)
+		{
+			for (size_t i = 0; i < nav.targets.size(); i++)
+			{
+				if ((int)i == cur || !allowed[i])
+					continue;
+				const Target& t = nav.targets[i];
+				float tx = t.x + t.w * 0.5f, ty = t.y + t.h * 0.5f;
+				float score;
+				if (pass == 0)
+				{
+					float along = (tx - ox) * dx + (ty - oy) * dy;
+					if (along < 2.0f)
+						continue;
+					// the gaps between the edges: a control right above
+					// counts more than one far away whose center lines up
+					float gapAlong, gapAcross;
+					if (dy != 0.0f)
+					{
+						gapAlong = dy > 0.0f ? t.y - (cr.y + cr.h) : cr.y - (t.y + t.h);
+						gapAcross = std::max(t.x - (cr.x + cr.w), cr.x - (t.x + t.w));
+					}
+					else
+					{
+						gapAlong = dx > 0.0f ? t.x - (cr.x + cr.w) : cr.x - (t.x + t.w);
+						gapAcross = std::max(t.y - (cr.y + cr.h), cr.y - (t.y + t.h));
+					}
+					float centerAcross = std::fabs((tx - ox) * dy - (ty - oy) * dx);
+					score = std::max(gapAlong, 0.0f) + std::max(gapAcross, 0.0f) * 2.0f + centerAcross * 0.1f;
+				}
+				else
+				{
+					if (cur >= 0)
+						break;
+					score = std::hypot(tx - cx, ty - cy);
+				}
+				if (best < 0 || score < bestScore)
+				{
+					best = (int)i;
+					bestScore = score;
+				}
+			}
+		}
+		if (best < 0)
+		{
+			Log("move", nullptr);
+			return;
+		}
+		const Target t = nav.targets[best]; // a copy: the script calls below may change the menus
+		float px = t.PointX(), py = t.PointY();
+		if (t.hidden)
+		{
+			// scroll the page until the control is in sight
+			UObject* sb = Obj(t.scroller, "VertSB");
+			float delta = t.y + t.h > t.viewBottom ? t.y + t.h - t.viewBottom + 4.0f : t.y - t.viewTop - 4.0f;
+			float before = Num(sb, "Pos");
+			CallEvent(sb, "Scroll", { ExpressionValue::FloatValue(delta) });
+			py -= Num(sb, "Pos") - before;
+			if (padLog) std::fprintf(stderr, "padmenu: page scrolled %+.0f\n", Num(sb, "Pos") - before);
+		}
+		SetPointer(engine, root, px, py);
+		Log("move", &t);
+	}
+
+	bool clickSwallowed = false;
+
+	void Click(Engine* engine, UObject* root, bool down)
+	{
+		if (!down)
+		{
+			if (!clickSwallowed)
+				engine->InputEvent(IK_LeftMouse, IST_Release);
+			clickSwallowed = false;
+			return;
+		}
+
+		nav.Build(root);
+		int cur = nav.TargetAt(engine->console->GetFloat("MouseX"), engine->console->GetFloat("MouseY"));
+		UObject* owner = cur >= 0 ? nav.targets[cur].owner : nullptr;
+		// a slider is changed with left and right, a click would make it
+		// jump to the pointer
+		if (owner && owner->IsA("UWindowHSliderControl"))
+		{
+			clickSwallowed = true;
+			return;
+		}
+		// a closed combo opens its list the way its own click does (a click
+		// made by the pad closes it again when the button is let go)
+		if (owner && owner->IsA("UWindowComboControl") && !Flag(owner, "bListVisible"))
+		{
+			Log("drop down", &nav.targets[cur]);
+			CallEvent(owner, "DropDown");
+			clickSwallowed = true;
+			return;
+		}
+		Log("click", cur >= 0 ? &nav.targets[cur] : nullptr);
+		engine->InputEvent(IK_LeftMouse, IST_Press);
+	}
+
+	void ReleaseGameInput(Engine* engine)
+	{
+		for (int i = 0; i < NumButtons; i++)
+		{
+			if (i != ButtonMenu)
+				SetKey(engine, buttonDown[i], false, buttonKeys[i]);
+		}
+		SetKey(engine, menuOKDown, false, IK_Enter);
+		SetKey(engine, menuBackDown, false, IK_Escape);
+		for (int i = 0; i < 4; i++)
+			SetKey(engine, hatDown[i], false, hatKeys[i]);
+		for (int i = 0; i < 4; i++)
+		{
+			if (axisActive[i])
+			{
+				engine->InputEvent(axisKeys[i], IST_Release);
+				axisActive[i] = false;
+			}
+		}
+	}
+
+	void MenuPoll(Engine* engine, UObject* root, const PadState& pad)
+	{
+		// a combo's arrow: pressed the frame after the pointer went onto it,
+		// then the pointer goes back
+		if (nav.pendingClick == 2)
+		{
+			nav.pendingClick = 1;
+		}
+		else if (nav.pendingClick == 1)
+		{
+			nav.pendingClick = 0;
+			engine->InputEvent(IK_LeftMouse, IST_Press);
+			engine->InputEvent(IK_LeftMouse, IST_Release);
+			SetPointer(engine, root, nav.returnX, nav.returnY);
+		}
+
+		// the d-pad: from control to control; held down, it repeats
+		int pressed = -1;
+		for (int i = 0; i < 4; i++)
+		{
+			if (pad.hat[i] && !menuHat[i])
+				pressed = i;
+			menuHat[i] = pad.hat[i];
+		}
+		Uint32 now = SDL_GetTicks();
+		if (pressed >= 0)
+		{
+			hatHeld = pressed;
+			hatRepeatAt = now + 400;
+			Move(engine, root, pressed);
+		}
+		else if (hatHeld >= 0 && pad.hat[hatHeld] && testSteps.empty()) // (a test's slow frames would repeat its presses)
+		{
+			if ((Sint32)(now - hatRepeatAt) >= 0)
+			{
+				hatRepeatAt = now + 120;
+				Move(engine, root, hatHeld);
+			}
+		}
+		else
+		{
+			hatHeld = -1;
+		}
+
+		// OK and Fire (R, R2) click
+		bool click = pad.menuOK || pad.button[ButtonFire] || pad.axis[AxisR2] > TriggerDown;
+		if (click != menuClick)
+		{
+			menuClick = click;
+			Click(engine, root, click);
+		}
+
+		// Start and Back close the window in front, as Escape does
+		SetKey(engine, buttonDown[ButtonMenu], pad.button[ButtonMenu], IK_Escape);
+		bool back = pad.menuBack && !pad.button[ButtonMenu];
+		if (back != menuBack)
+		{
+			menuBack = back;
+			// an open combo list closes by itself, not the window under it
+			static bool backSwallowed = false;
+			if (back)
+			{
+				nav.Build(root);
+				UObject* combo = nullptr;
+				for (const Target& t : nav.targets)
+				{
+					if (t.list && t.list->IsA("UWindowComboList"))
+						combo = Obj(t.list, "Owner");
+				}
+				backSwallowed = combo != nullptr;
+				if (combo)
+				{
+					if (padLog) std::fprintf(stderr, "padmenu: combo list closed\n");
+					CallEvent(combo, "CloseUp");
+				}
+				else
+				{
+					engine->InputEvent(IK_Escape, IST_Press);
+				}
+			}
+			else
+			{
+				if (!backSwallowed)
+					engine->InputEvent(IK_Escape, IST_Release);
+				backSwallowed = false;
+			}
+		}
+
+		// the left stick moves the pointer: for what the d-pad does not
+		// reach (the server browser's grid)
+		int sx = StickValue(pad.axis[AxisLeftX]), sy = StickValue(pad.axis[AxisLeftY]);
+		if (sx != 0 || sy != 0)
+		{
+			const float speed = 6.0f; // root window units a frame at full travel
+			SetPointer(engine, root, engine->console->GetFloat("MouseX") + speed * sx / StickRange, engine->console->GetFloat("MouseY") + speed * sy / StickRange);
+		}
+	}
+
+	void GamePoll(Engine* engine, const PadState& pad)
+	{
+		// the triggers fire as R and L do
+		bool down[NumButtons];
+		for (int i = 0; i < NumButtons; i++)
+			down[i] = pad.button[i];
+		down[0] = down[0] || pad.axis[AxisR2] > TriggerDown;
+		down[1] = down[1] || pad.axis[AxisL2] > TriggerDown;
+		for (int i = 0; i < NumButtons; i++)
+			SetKey(engine, buttonDown[i], down[i], buttonKeys[i]);
+
+		// the MiSTer menu's own buttons confirm and go back
+		SetKey(engine, menuOKDown, pad.menuOK, IK_Enter);
+		SetKey(engine, menuBackDown, pad.menuBack && !down[ButtonMenu], IK_Escape);
+
+		// the d-pad is the cursor keys: walking and turning as the game binds them
+		for (int i = 0; i < 4; i++)
+			SetKey(engine, hatDown[i], pad.hat[i], hatKeys[i]);
+
+		// Sticks: pushed up is forward and looking up, where SDL's value is negative
+		int values[4] = { StickValue(pad.axis[AxisLeftX]), -StickValue(pad.axis[AxisLeftY]), StickValue(pad.axis[AxisRightX]), -StickValue(pad.axis[AxisRightY]) };
+		for (int i = 0; i < 4; i++)
+		{
+			if (values[i] != 0)
+			{
+				engine->InputEvent(axisKeys[i], IST_Axis, values[i]);
+				axisActive[i] = true;
+			}
+			else if (axisActive[i])
+			{
+				// back in the middle: the axis is taken out again
+				engine->InputEvent(axisKeys[i], IST_Release);
+				axisActive[i] = false;
+			}
+		}
+	}
 }
 
 void MisterGamepad::SetBindings(std::map<std::string, std::string>& keybindings)
@@ -71,55 +862,71 @@ void MisterGamepad::SetBindings(std::map<std::string, std::string>& keybindings)
 
 void MisterGamepad::Poll(Engine* engine)
 {
-	if (!joystick)
+	if (!testParsed)
+		ParseTest();
+
+	PadState pad;
+	if (!testSteps.empty())
 	{
-		if (SDL_NumJoysticks() < 1)
-			return;
-		joystick = SDL_JoystickOpen(0);
+		TestState(pad);
+	}
+	else
+	{
 		if (!joystick)
-			return;
+		{
+			if (SDL_NumJoysticks() < 1)
+				return;
+			joystick = SDL_JoystickOpen(0);
+			if (!joystick)
+				return;
+		}
+		int numButtons = SDL_JoystickNumButtons(joystick);
+		int numAxes = SDL_JoystickNumAxes(joystick);
+		auto button = [&](int index) { return index < numButtons && SDL_JoystickGetButton(joystick, index) != 0; };
+		for (int i = 0; i < NumButtons; i++)
+			pad.button[i] = button(i);
+		pad.menuOK = button(ButtonMenuOK);
+		pad.menuBack = button(ButtonMenuBack);
+		Uint8 hat = SDL_JoystickNumHats(joystick) > 0 ? SDL_JoystickGetHat(joystick, 0) : 0;
+		pad.hat[0] = (hat & SDL_HAT_UP) != 0;
+		pad.hat[1] = (hat & SDL_HAT_DOWN) != 0;
+		pad.hat[2] = (hat & SDL_HAT_LEFT) != 0;
+		pad.hat[3] = (hat & SDL_HAT_RIGHT) != 0;
+		for (int i = 0; i < 6; i++)
+			pad.axis[i] = i < numAxes ? (int)SDL_JoystickGetAxis(joystick, i) : 0;
 	}
 
-	int numButtons = SDL_JoystickNumButtons(joystick);
-	int numAxes = SDL_JoystickNumAxes(joystick);
-	auto button = [&](int index) { return index < numButtons && SDL_JoystickGetButton(joystick, index) != 0; };
-	auto axis = [&](int index) { return index < numAxes ? (int)SDL_JoystickGetAxis(joystick, index) : 0; };
-
-	// the triggers fire as R and L do
-	bool down[NumButtons];
-	for (int i = 0; i < NumButtons; i++)
-		down[i] = button(i);
-	down[0] = down[0] || axis(AxisR2) > TriggerDown;
-	down[1] = down[1] || axis(AxisL2) > TriggerDown;
-	for (int i = 0; i < NumButtons; i++)
-		SetKey(engine, buttonDown[i], down[i], buttonKeys[i]);
-
-	// the MiSTer menu's own buttons confirm and go back in the game's menus
-	SetKey(engine, menuOKDown, button(ButtonMenuOK), IK_Enter);
-	SetKey(engine, menuBackDown, button(ButtonMenuBack) && !down[ButtonMenu], IK_Escape);
-
-	// the d-pad is the cursor keys: the game's menus, and walking and turning
-	// as the game binds them
-	Uint8 hat = SDL_JoystickNumHats(joystick) > 0 ? SDL_JoystickGetHat(joystick, 0) : 0;
-	SetKey(engine, hatDown[0], (hat & SDL_HAT_UP) != 0, hatKeys[0]);
-	SetKey(engine, hatDown[1], (hat & SDL_HAT_DOWN) != 0, hatKeys[1]);
-	SetKey(engine, hatDown[2], (hat & SDL_HAT_LEFT) != 0, hatKeys[2]);
-	SetKey(engine, hatDown[3], (hat & SDL_HAT_RIGHT) != 0, hatKeys[3]);
-
-	// Sticks: pushed up is forward and looking up, where SDL's value is negative
-	int values[4] = { StickValue(axis(AxisLeftX)), -StickValue(axis(AxisLeftY)), StickValue(axis(AxisRightX)), -StickValue(axis(AxisRightY)) };
-	for (int i = 0; i < 4; i++)
+	UObject* root = MenuRoot(engine);
+	if (root)
 	{
-		if (values[i] != 0)
+		if (!menuMode)
 		{
-			engine->InputEvent(axisKeys[i], IST_Axis, values[i]);
-			axisActive[i] = true;
+			// into the menus: what the game held is let go; buttons already
+			// down count once they are let go and pressed again
+			menuMode = true;
+			ReleaseGameInput(engine);
+			for (int i = 0; i < 4; i++) menuHat[i] = pad.hat[i];
+			menuClick = pad.menuOK || pad.button[ButtonFire] || pad.axis[AxisR2] > TriggerDown;
+			menuBack = pad.menuBack;
+			hatHeld = -1;
+			if (padLog) std::fprintf(stderr, "padmenu: menus open\n");
 		}
-		else if (axisActive[i])
+		MenuPoll(engine, root, pad);
+	}
+	else
+	{
+		if (menuMode)
 		{
-			// back in the middle: the axis is taken out again
-			engine->InputEvent(axisKeys[i], IST_Release);
-			axisActive[i] = false;
+			menuMode = false;
+			if (menuClick) engine->InputEvent(IK_LeftMouse, IST_Release);
+			menuClick = false;
+			// buttons still down from the menus wait until they are let go
+			for (int i = 0; i < NumButtons; i++) buttonDown[i] = pad.button[i];
+			menuOKDown = pad.menuOK;
+			menuBackDown = pad.menuBack;
+			for (int i = 0; i < 4; i++) hatDown[i] = pad.hat[i];
+			if (padLog) std::fprintf(stderr, "padmenu: menus closed\n");
 		}
+		GamePoll(engine, pad);
 	}
 }

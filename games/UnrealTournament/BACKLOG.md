@@ -51,7 +51,8 @@ Ideas, most promising first. None is measured yet.
 - [ ] Sound goes through the engine's own mixer (`AudioPlayerDevice`) to SDL: not heard yet. Upstream's default device is OpenAL, which this build leaves out
 - [ ] Music: tracker modules through libopenmpt on the ARM; may be a large share of the CPU
 - [ ] Gamepad: mapped (`MiSTer/MisterGamepad.cpp`, defaults for an 8BitDo Pro style pad) but not tried with a pad or the game; stick speeds are set from the keyboard's values and will need tuning
-- [ ] Gamepad in the menus: UT's menus are driven by the mouse pointer, which the pad does not move. A stick as the pointer and Fire as the click, while a menu is up
+- [x] Gamepad in the menus (2026-12-07, `MiSTer/MisterGamepad.cpp`): the d-pad puts the pointer on the next UWindow control in that direction (menu bar and pull-down items, tabs, buttons, checkboxes, combos and their open lists, list rows, sliders, edit boxes), scrolling pages and lists as it goes; on a slider left / right change the value, on a combo with arrows they press them. OK / Fire click (a closed combo opens with its script's `DropDown()`), Back / Start close (an open combo list first), the left stick moves the pointer. Driven on the PC with `SURREAL_PADTEST="<frames>:<button> ..."` (`SURREAL_PADLOG=1`, `SURREAL_PADDUMP=1` print what it does): menu bar, pull-downs, Preferences (tabs, page scrolling, combos, sliders, checkboxes, Close), Practice Session (Start launched the match). Not yet tried with a real pad on the MiSTer
+- [ ] Gamepad in the menus: typing (player name, server address) needs a keyboard; the server browser's grid is reached with the stick only
 - [ ] Gamepad bindings are fixed in the port; `User.ini`'s joystick lines are ignored
 - [ ] `MiSTer_PickGame()`: one game only (the folder the launch script names). Unreal Gold would be a second entry of `package/games.txt`
 
