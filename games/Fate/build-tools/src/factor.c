@@ -687,10 +687,10 @@ void update_board_actors_and_script(void)
 
 // the board scripts: START's hook (start_hook.c), POWER2's four scripted actors; the rest
 // of the demo's boards have none
+static short startDone, startPrev, startGuard;   // the START hook's state (a saved game keeps it)
+static short p2Step[4];                         // POWER2's four scripted actors
 void update_level_script(void)
 {
-    static short startDone, startPrev, startGuard;
-    static short p2Step[4];
     const short *p2Actors = (const short *)(fdata_level_script_defaults + FDATA_LEVEL_SCRIPT_DEFAULTS_BOARD_FIVE_ACTORS);
     const int *p2Dest = (const int *)(fdata_level_script_defaults + FDATA_LEVEL_SCRIPT_DEFAULTS_BOARD_FIVE_DESTINATIONS);
     static const short startSectors[16] = { 87, 76, 75, 74, 72, 86, 80, 79, 78, 77, 56, 57, 58, 59, 60, 159 };
@@ -742,4 +742,19 @@ void update_level_script(void)
                 }
             }
     }
+}
+
+// The saved game (fsave.c, 2026-12-07): this file's state, written or read by io in this order
+void factor_state(fate_io_t io)
+{
+#define S(v) io(&(v), sizeof(v))
+    S(gActorKind); S(gActorEnabled); S(gActorBoard); S(gActorSprite); S(gActorHealth);
+    S(gActorProfile); S(gActorMode); S(gActorPrevMode); S(gActorProjectile); S(gActorSpeed);
+    S(gActorTiles); S(gActorLotag); S(gActorFirstWp); S(gActorNextWp); S(gActorZoff); S(gActorDest);
+    S(gSavedX); S(gSavedY); S(gSavedZ); S(gActorX); S(gActorY); S(gActorSector);
+    S(gActorEngaged); S(gActorFired); S(gActorRecovery); S(gActorSeen); S(gActorAction);
+    S(gActorLastClock); S(gActorFrameCounter); S(gRouteCache); S(gAvoidOffset); S(gAvoidSteps); S(gBlockedSteps);
+    S(gActorsInitialized); S(gDeferModeChange); S(gActionClock); S(gActorTarget); S(gRouteSectors); S(gNavBoard);
+    S(startDone); S(startPrev); S(startGuard); S(p2Step);
+#undef S
 }

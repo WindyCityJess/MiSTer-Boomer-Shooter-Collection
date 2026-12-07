@@ -99,3 +99,65 @@ demo's code, all in `build-tools/src`:
 The player's own shots at actors go through `apply_projectile_hit` (health, the reaction, the death
 sequence) and were not changed; if they still do nothing after the speed fix, that is the next thing
 to look at with the host build. Built and installed on the SS1 (jffate a3f7735a), not yet played.
+
+## 2026-12-07: the inventory panel, the menus, save and load, the intro
+
+Ported from Fate-RE (sources in `build-tools/src`; built for the host and the ARM, not yet run on the SS1):
+- `finv.c`: the inventory panel (`inventory_panel.asm`): tile 0x82d at the top of the screen, the six-by-six
+  grid of parts seen one row at a time through the panel's window, the scroll arrows, the cell under the cursor
+  lit (0x17c; 0x186 where the held part goes with its part), the parts at half size, the cursor (0x174). Picking
+  up, putting down, putting two parts of a group together (`item_groups`: the bit masks 1, 2, 4 of the single
+  parts; the whole of group 0, tile 0x29f, is the third gun with fifty shots and its message), taking a part off
+  (the demo's D held), a part put back where it came from (sounds 0xb..0xe as the demo's). The demo's mouse
+  cursor is a cell cursor on the d-pad; the rows scroll to it. Closing the panel with a part held throws it out
+  in front of the player (`mouse_held_sprite.asm`: the demo drags it with the mouse and throws it on release;
+  the pad lets go at once).
+- `fmenu.c`: the menu system (`run_menu_loop`, `draw_menu_frame/entries/text`, `update_menu_selection`,
+  `menu_glyph_tile`) with the demo's art (backgrounds 0x81f/0x820/0x821, the title strips 0x822/0x823/0x82f/
+  0x830/0x832, the fonts 0x816+ and 0x7c4/0x7c9+, the slider 0x876/0x877, ON/OFF; the entry chosen is the
+  brighter one, shade -1 against 8: the marker tiles 0x824..0x826 are empty in the demo's art). The main menu
+  in its two sets (before a game: NEW GAME, OPTIONS, LOAD GAME, HELP, VIEW INTRO, QUIT; in a game: NEW GAME,
+  OPTIONS, LOAD GAME, SAVE GAME, HELP, BACK TO GAME, QUIT; the demo has LOAD, SAVE and VIEW INTRO off, and NEW
+  GAME off in a game), the yes/no question before leaving a game or quitting (it starts on NO ACTUALLY, so one
+  press too many does not quit), the difficulty (EASY, MEDIUM, HARD: damage divided by 4, 2, 1), the options
+  (GOREFEST / WUSSY JAMBOREE, which the demo only names; SOUND OPTIONS: the effects' volume and on/off; GENERAL
+  OPTIONS: strafe speed and acceleration), the help (INVENTORY: pages 0x835..0x837, KEY DEFAULTS: page 0x834,
+  with PG FOREWARD/BACKWARD; ABOUT, off in the demo, shows the RTCM pages that the pause showed until now), the
+  loading screen (0x9a1, LOADING), the intro (`dispatch_menu`: the title 0x83c zooming in, then pictures 200..214
+  for their seconds, round again until a button; a button skips a picture, Back or Start ends it). Start (Esc)
+  in a game brings up the main menu (it paused the game until now); the game's clock stands still meanwhile.
+  The settings are kept in `fate.cfg` of the game's folder.
+- `fsave.c` and a `*_state` function in each game file: save and load. Ten slots as in the demo (`svgmnms.sav`
+  for the names, `sss.g00`..`sss.g09` in the game's folder), each with the demo's 320x200 picture of the view,
+  shown in the left panel of 0x83d. The demo saves only the names and pictures; the port appends its state
+  ("FATESAV1", the length, a checksum, the board and every file's variables; a save of a build with another
+  layout is refused). A slot is named by its board and the minutes on it ("POWER2     3.25"; no keyboard).
+  NEW GAME starts from a copy of the state taken before the first board.
+
+The pad (`patch_fatepad.py`, `finv.c`, `fmenu.c`):
+- in play as before (R or R2 fire, B use, A jump, L duck, Y next weapon, X smash or punch, the sticks), and:
+  Select tapped: the inventory panel (the demo's Enter); Select held 0.4 s: the map (the demo's Tab, needs the
+  locator); L2: the map; Start: the main menu.
+- the panel open: the d-pad moves the cursor (the left stick still walks); Menu OK (A on most pads) picks up and
+  puts down (onto the other part of a pair: put together); X takes a part off; Menu Back (B on most pads) puts a
+  held part back, or closes the panel; Select closes it (a held part is thrown). Jump, use and X's punch are off
+  while it is open.
+- the menus: the d-pad or the left stick, left/right for the sliders and ON/OFF; Menu OK picks; Menu Back or
+  Start goes back.
+- on the PC: Enter the panel, Space picks, Left Alt (or D held) takes a part off, Backspace back; the menus take
+  Enter or Space, Esc or Backspace.
+
+Host tests: `FATE_NOINTRO=1` starts at the main menu (the intro's seconds would shift the scripted frames),
+`FATE_NOMENU=1` straight into START (`host_walk.sh` sets it; it runs in `data/` now), `FATE_GIVE_PARTS=643,644,645`
+puts parts into the grid, `FATE_DEBUG_KEYS=1` logs the scripted keys. Frames checked on the host (320x200): the
+panel with parts, a part held over its pair (0x186), two parts put together, the third gun made (fifty shots, in
+hand), the second row scrolled in with both arrows, a part thrown out; the intro's title and first picture; the
+main menu before and in a game; the difficulty, the options, the sound and general options, the help menu and
+both inventory pages, the quit question; the save menu with the view's picture, a save, the load menu with the
+slot's picture and name, the game loaded (the same view) and played on, NEW GAME in a game back at the start.
+
+Not done: the keyboard, mouse and joystick menus (CONTROLLER OPTIONS, off here: not meaningful on the pad), the
+graphics options and the ambient sound (off in the demo too), typing a slot's name, the demo's death (it presses
+Esc for the player: here "YOU HAVE DIED" stays until Start, then the menu), the game-over and end screens
+(`show_intro`), the palette fades, the overhead map overlays. On the MiSTer not yet seen: the menus and the
+panel at 240 lines (drawn with stat 8, the panel at the top), Menu OK/Back on Jess's pad, the throw.

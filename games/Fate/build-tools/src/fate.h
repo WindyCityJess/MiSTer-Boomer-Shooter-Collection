@@ -221,6 +221,7 @@ void select_item(int message);             // a TEXT.DAT line for three seconds
 void draw_status_message(int x, int y, int col, const char *text);
 void draw_hud(void);
 void hud_init(void);
+void hud_reset(void);
 
 // fsound.c
 void sound_init(void);
@@ -231,6 +232,10 @@ void stop_sound(int slot);
 void update_audio(void);
 void music_play_track(int track);
 void music_stop(void);
+void sound_stop_all(void);
+int sound_fx_level(void);
+int sound_fx_on(void);
+void sound_set_fx(int on, int level);
 
 // factor.c
 typedef struct {
@@ -249,8 +254,42 @@ extern unsigned char gActorBoard[FATE_MAXACTORS];
 extern short gActorSprite[FATE_MAXACTORS];           // actor_sprite_index
 extern short gActorHealth[FATE_MAXACTORS];
 
+// the saved game (fsave.c): each file's state goes through io(pointer, size), in writing and in reading
+typedef void (*fate_io_t)(void *p, int size);
+void factor_state(fate_io_t io);
+void fseq_state(fate_io_t io);
+void fboard_state(fate_io_t io);
+void fweapon_state(fate_io_t io);
+void fplayer_state(fate_io_t io);
+void fsector_state(fate_io_t io);
+int fate_save_game(int slot, const char *name);
+int fate_load_game(int slot);
+int fate_save_exists(int slot);
+int fate_read_preview(int slot, unsigned char *buf);
+const unsigned char *fate_preview_pixels(void);
+void fate_snapshot_defaults(void);
+void fate_restore_defaults(void);
+
+// finv.c: the inventory panel
+void draw_inventory_panel(void);
+void inventory_input(void);
+int inventory_owns_key(int scancode);
+void inventory_reset(void);
+void inventory_debug_give(void);
+
+// fplayer.c
+void get_strafe_limits(int *limit, int *step);
+void set_strafe_limits(int limit, int step);
+void reset_player_input(void);
+
+// fmenu.c: the menus and the intro
+int fate_main_menu(int ingame);
+void fate_intro(void);
+void fate_load_settings(void);
+
 // fate.c
 void fate_report_error(const char *msg);
+void fate_reset_loop(void);
 extern int gWindowLeft, gWindowTop, gWindowRight, gWindowBottom;   // window_left/top/right/bottom
 
 #endif

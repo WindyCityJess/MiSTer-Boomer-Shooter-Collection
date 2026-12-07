@@ -669,3 +669,42 @@ void teleport_sprite(short s)
         gOldSpritePos[s][0] = sp->x; gOldSpritePos[s][1] = sp->y; gOldSpritePos[s][2] = sp->z;
     }
 }
+
+// The saved game (fsave.c, 2026-12-07): this file's state, written or read by io in this order
+// The pointers of the animations and interpolations into the board's arrays go as offsets
+static int ptr_to_offset(int *p)
+{
+    char *c = (char *)p;
+    if (!p) return -1;
+    if (c >= (char *)sector && c < (char *)(sector + MAXSECTORS)) return (int)(c - (char *)sector);
+    if (c >= (char *)wall && c < (char *)(wall + MAXWALLS)) return 0x10000000 | (int)(c - (char *)wall);
+    if (c >= (char *)sprite && c < (char *)(sprite + MAXSPRITES)) return 0x20000000 | (int)(c - (char *)sprite);
+    return -1;
+}
+static int *offset_to_ptr(int o)
+{
+    if (o < 0) return NULL;
+    switch (o >> 28) {
+    case 0: return (int *)((char *)sector + o);
+    case 1: return (int *)((char *)wall + (o & 0x0fffffff));
+    case 2: return (int *)((char *)sprite + (o & 0x0fffffff));
+    }
+    return NULL;
+}
+void fsector_state(fate_io_t io)
+{
+    int i, o;
+#define S(v) io(&(v), sizeof(v))
+    S(gLevelSectorCount); S(gLevelSectorIds); S(gLevelSectorActive); S(gLevelSectorX); S(gLevelSectorY);
+    S(gPanSectors); S(gPanSectorCount); S(gDestinationLevel); S(gDestinationEntry); S(gDestinationX); S(gDestinationY);
+    S(gSpecialSector); S(gPulseSectors); S(gPulseCount); S(gScrollSectors); S(gScrollCount);
+    S(gFloorScrollSectors); S(gFloorScrollCount); S(gScrollWalls); S(gScrollWallCount); S(gSpinSprites); S(gSpinCount);
+    S(gDriftSectors); S(gDriftCount); S(gDriftDx); S(gDriftDy); S(gDriftMinX); S(gDriftMinY); S(gDriftMaxX); S(gDriftMaxY);
+    S(gDriftBaseZ); S(gRotateSectors); S(gRotateCount); S(gRotateCX); S(gRotateCY); S(gRotateAng); S(gRotateWallX); S(gRotateWallY);
+    S(gCrushBanks); S(gCrushSilent); S(gPrevPlayerSector);
+    S(animatecnt); S(animategoal); S(animatevel); S(animateacc);
+    for (i = 0; i < animatecnt; i++) { o = ptr_to_offset(animateptr[i]); S(o); animateptr[i] = offset_to_ptr(o); }
+    S(numinterpolations); S(oldipos); S(bakipos);
+    for (i = 0; i < numinterpolations; i++) { o = ptr_to_offset(curipos[i]); S(o); curipos[i] = offset_to_ptr(o); }
+#undef S
+}

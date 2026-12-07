@@ -25,6 +25,9 @@ void hud_init(void)
     kclose(fil);
 }
 
+// a new game, a loaded one: no message of the game before
+void hud_reset(void) { gMessageIndex = -1; gMessageUntil = 0; }
+
 // a message line for three seconds (the same one again does not restart it)
 void select_item(int message)
 {
@@ -119,6 +122,8 @@ void draw_hud(void)
         int x = gWeaponX - 16 + (bob >> 1), y = gWeaponY + 9 + bob;
         rotatesprite(x << 16, y << 16, 65536, 0, gWeaponTile, (signed char)sector[pl->sect].floorshade, 0, 0x12, 0, 0, right, bottom);
     }
+    // the inventory panel (cursor_mode; finv.c), drawn before the status meters as gameplay_frame does
+    draw_inventory_panel();
     // the status meters (toggled_mode): panel tile 0x82c at the bottom, the counts
     if (gToggledMode) {
         paneltop = 200 - tilesizy[0x82c];

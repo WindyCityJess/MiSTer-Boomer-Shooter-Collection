@@ -287,3 +287,13 @@ void refresh_inventory(void)
         if (gItemEnabled[i] == 1 && (gItemStock[i] > 0 || gItemAltStock[i] > 0)) { gSelection = i; return; }
     gSelection = 0;
 }
+
+// The saved game (fsave.c, 2026-12-07): this file's state, written or read by io in this order
+void fweapon_state(fate_io_t io)
+{
+#define S(v) io(&(v), sizeof(v))
+    S(gWeaponAction); S(gWeaponAnimState); S(gSelectedWeapon); S(gDisplayedWeapon); S(gWeaponTile); S(gCloseHitTile);
+    S(gWeaponX); S(gWeaponY); S(gAlternateFireRequested); S(gPlayerAction);
+    S(gRequestedWeapon); S(gProjectileType); S(gProjectileFrame); S(gFrameDirection); S(gAnimationLimit); S(gLastFrameTick);
+#undef S
+}

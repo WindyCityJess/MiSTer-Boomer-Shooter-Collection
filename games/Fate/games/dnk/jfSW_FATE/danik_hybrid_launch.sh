@@ -88,7 +88,8 @@ while :; do
     # GAME: its command line (where it finds data, settings and saved games:
     # DATADIR, the current folder; what came with the port, libraries the game
     # loads among them: GAMEDIR)
-    nice -n -20 taskset 0x03 "$GAMEDIR/jffate" START >> "$RUNLOG" 2>&1 &
+    # no map on the command line: the intro and the main menu come first (2026-12-07)
+    nice -n -20 taskset 0x03 "$GAMEDIR/jffate" >> "$RUNLOG" 2>&1 &
     GAME=$!
     wait "$GAME"
     RC=$?
