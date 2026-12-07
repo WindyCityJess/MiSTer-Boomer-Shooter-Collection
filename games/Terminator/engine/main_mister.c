@@ -82,12 +82,12 @@ int main(int argc, char **argv) {
         if (j & MH_JOY_LEFT) { in.strafe = -1; in.steer = -1; }
         if (j & MH_JOY_RIGHT) { in.strafe = 1; in.steer = 1; }
         {
-            static uint32_t prev; static int prev_l2, prev_l3, prev_ok, prev_back, prev_sy, run_on;
+            static uint32_t prev; static int prev_l2, prev_l3, prev_ok, prev_back, prev_sy, prev_sx, run_on;
             /* the jfSW core's buttons: R, B, A, L, Y, X, Select, Start (its CONF_STR's order; the OSD names them
              * Fire, Open, Jump, Crouch, Next Weapon, Use Item, Map, Menu) */
             enum { BR = 0, BB = 1, BA = 2, BL = 3, BY = 4, BX = 5, BSEL = 6, BSTART = 7 };
             uint32_t edge = j & ~prev;
-            int l2 = 0, r2 = 0, l3 = 0, r3 = 0, ok = 0, back = 0, sy;
+            int l2 = 0, r2 = 0, l3 = 0, r3 = 0, ok = 0, back = 0, sy, sx;
             MH_ReadTriggerButtons(&l2, &r2);
             MH_ReadStickButtons(&l3, &r3);
             MH_MenuButtonsPressed(mi.osd_status, j, &ok, &back);
@@ -106,9 +106,11 @@ int main(int argc, char **argv) {
             sy = mi.analog_ly[0] < -64 ? -1 : mi.analog_ly[0] > 64 ? 1 : 0;
             in.up = (edge & MH_JOY_UP) != 0 || (sy < 0 && prev_sy >= 0);
             in.down = (edge & MH_JOY_DOWN) != 0 || (sy > 0 && prev_sy <= 0);
-            in.left = (edge & MH_JOY_LEFT) != 0; in.right = (edge & MH_JOY_RIGHT) != 0;
+            sx = mi.analog_lx[0] < -64 ? -1 : mi.analog_lx[0] > 64 ? 1 : 0;
+            in.left = (edge & MH_JOY_LEFT) != 0 || (sx < 0 && prev_sx >= 0);
+            in.right = (edge & MH_JOY_RIGHT) != 0 || (sx > 0 && prev_sx <= 0);
             in.ok = ok && !prev_ok; in.back = back && !prev_back;
-            prev = j; prev_l2 = l2; prev_l3 = l3; prev_ok = ok; prev_back = back; prev_sy = sy;
+            prev = j; prev_l2 = l2; prev_l3 = l3; prev_ok = ok; prev_back = back; prev_sy = sy; prev_sx = sx;
         }
         t = now();
         front_tick(&in, (float)(t - last));

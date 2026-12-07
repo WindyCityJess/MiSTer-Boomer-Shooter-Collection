@@ -17,7 +17,8 @@ def edit(name, pairs):
     n = 0
     for old, new in pairs:
         old, new = old.replace('\n', nl), new.replace('\n', nl)
-        if new in s: continue
+        # in already: the whole edit, or (DEFS.CON, where patch_ehperf.py adds lines after the same anchor) its first new line
+        if new in s or (new.startswith(old) and new[len(old):].split(nl)[0] + nl in s): continue
         assert s.count(old) == 1, f'{name}: {old[:60]!r} x{s.count(old)}'
         s = s.replace(old, new); n += 1
     if n: open(p, 'w', encoding='latin1', newline='').write(s)
@@ -65,4 +66,49 @@ edit('GAME.CON', [
      'setvar MENU_VAR 1 palfrom 60 0\nsetvar TEXTVAR 0 setvar PRESS_VAR 1 setvar LANGUAGE_VAR 0 setvar MENU_SCREEN 0 action AGAME_SPRITE_LOADGAME }   // MiSTer: English, no language screen (Jess, 2026-11-24)'),
     # the opening sequence: Start skips it
     ('ifaction AGAME_SPRITE3 {\nstate controlplayer\nsetplayer[THISACTOR].horiz 100\nsetvar PRESS_VAR 1', SKIP),
+])
+
+# The menu (title and in-game, MENU_VAR 1) was a mouse cursor over five hit boxes; on the pad only the right stick
+# moved it. The d-pad (and the left stick) now step between the items: up/down walk the cursor to the next item's
+# box, skipping LOAD GAME when there is no saved game, and holding repeats every 8 tics. (Jess, 2026-12-07)
+edit('DEFS.CON', [
+    ('gamevar EH_ESC 0 0\n', 'gamevar EH_ESC 0 0\ngamevar EH_ITEM 0 0   // MiSTer (patch_ehmenu.py): d-pad menu stepping\ngamevar EH_DIR 0 0\ngamevar EH_NAVCD 0 0\n'),
+])
+NAV = '''// MiSTer (patch_ehmenu.py, 2026-12-07): the d-pad steps the menu cursor between the five items
+state ehnav_step
+ifvarn EH_NAVCD 0 break
+setvar EH_NAVCD 8
+setvar EH_ITEM 4
+ifvarl mousey 9191424 setvar EH_ITEM 3
+ifvarl mousey 7241728 setvar EH_ITEM 2
+ifvarl mousey 5259264 setvar EH_ITEM 1
+ifvarl mousey 3309568 setvar EH_ITEM 0
+addvarvar EH_ITEM EH_DIR
+ifvarl EH_ITEM 0 setvar EH_ITEM 4
+ifvarg EH_ITEM 4 setvar EH_ITEM 0
+ifvare EH_ITEM 1 ifvarn SAVEDGAME_VAR 1 addvarvar EH_ITEM EH_DIR
+setvar mousex 10485760
+ifvare EH_ITEM 0 setvar mousey 2310144
+ifvare EH_ITEM 1 setvar mousey 4276224
+ifvare EH_ITEM 2 setvar mousey 6242304
+ifvare EH_ITEM 3 setvar mousey 8241152
+ifvare EH_ITEM 4 setvar mousey 10174464
+ends
+
+onevent EVENT_MOVEFORWARD
+setvar RETURN -1
+ifvare MENU_VAR 1 { setvar EH_DIR -1 state ehnav_step }
+endevent
+
+onevent EVENT_MOVEBACKWARD
+setvar RETURN -1
+ifvare MENU_VAR 1 { setvar EH_DIR 1 state ehnav_step }
+endevent'''
+edit('GAME.CON', [
+    ('onevent EVENT_MOVEFORWARD\nsetvar RETURN -1 \nendevent\n\nonevent EVENT_MOVEBACKWARD\nsetvar RETURN -1 \nendevent', NAV),
+])
+# the repeat delay runs down every tic the menu reads input
+edit('SCREEN.CON', [
+    ('onevent EVENT_PROCESSINPUT\n\nifvarg MENU_VAR 0 state mousecontrol',
+     'onevent EVENT_PROCESSINPUT\n\nifvarg EH_NAVCD 0 subvar EH_NAVCD 1   // MiSTer (patch_ehmenu.py): d-pad repeat delay\nifvarg MENU_VAR 0 state mousecontrol'),
 ])
