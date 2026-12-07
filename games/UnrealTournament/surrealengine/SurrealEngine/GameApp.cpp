@@ -49,6 +49,8 @@ int GameApp::main(Array<std::string> args)
 			DeinitWidgetResources();
 			return 1;
 		}
+		// the logo screen while the engine loads: logos/UT.mhl next to the program
+		MiSTer_GameLogo("UT", "Unreal Tournament");
 		{
 			GameLaunchInfo info = GameFolderSelection::GetLaunchInfo(0);
 			Engine engine(info);

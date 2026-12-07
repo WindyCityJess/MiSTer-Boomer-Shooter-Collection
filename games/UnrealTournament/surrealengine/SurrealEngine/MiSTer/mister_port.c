@@ -101,6 +101,12 @@ int MiSTer_PickGame(const struct mh_game *games, int count)
     return MH_PickGame(games, count, NULL, NO_GAME, &PickedFromList);
 }
 
+void MiSTer_GameLogo(const char *id, const char *title)
+{
+    if (MH_Open())
+        MH_GameLogo(id, title);
+}
+
 void MiSTer_ShowError(const char *message)
 {
     if (MH_Open())

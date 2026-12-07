@@ -61,6 +61,10 @@ int MiSTer_PickGame(const struct mh_game *games, int count);
 // until the player leaves the core, in plain words that say which files go
 // where, in 4 lines of 71 characters (MH_MSG_ROWS, MH_MSG_COLS) at most
 void MiSTer_ShowError(const char *message);
+
+// The game's logo in the MiSTer logo's place, "Loading <title>..." under it (MH_GameLogo(),
+// host version 17): logos/<id>.mhl next to the program (2026-12-07)
+void MiSTer_GameLogo(const char *id, const char *title);
 // Exit code of the process after the player quit: the launcher starts the
 // game again (back to the list of MiSTer_PickGame) or returns to the menu
 int MiSTer_ExitCode(void);
