@@ -47,7 +47,8 @@ static short priorActionWord;              // prior_action_word: the record befo
 static short turnHistory[17], turnIndex;   // motion_state_8525a/85258: the keyboard turn average
 static short lastNearWall;                 // the wall neartag found last (near_sprite in Fate-RE)
 
-static int keydown(int k) { return keystatus[gKeys[k]] != 0; }
+// the arrows move the inventory panel's cursor while it is open (finv.c), not the player
+static int keydown(int k) { return keystatus[gKeys[k]] != 0 && !inventory_owns_key(gKeys[k]); }
 static void keyclear(int k) { keystatus[gKeys[k]] = 0; }
 static int clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
@@ -166,14 +167,16 @@ void collect_input(void)
     // the action word
     in->actions = (unsigned short)(gSelection << 13);
     if (keystatus[gKeys[K_MAPMODE]] == 1) in->actions |= INPUT_MAPMODE;
-    if (keydown(K_JUMP)) in->actions |= INPUT_JUMP;
+    // the inventory panel open (finv.c): the pad's Menu OK and Back are A and B on most pads, X
+    // takes a part off, so these do not jump, use or punch meanwhile
+    if (keydown(K_JUMP) && !gCursorMode) in->actions |= INPUT_JUMP;
     if (keydown(K_DUCK)) in->actions |= INPUT_CROUCH;
     if (keydown(K_ZOOMIN)) in->actions |= INPUT_ZOOMIN;
     if (keydown(K_ZOOMOUT)) in->actions |= INPUT_ZOOMOUT;
     if (keydown(K_RUN)) in->actions |= INPUT_RUN;
     if (keydown(K_LOOKUP)) in->actions |= INPUT_LOOKUP;
     if (keydown(K_LOOKDOWN)) in->actions |= INPUT_LOOKDOWN;
-    if (keystatus[gKeys[K_USE]] == 1) in->actions |= INPUT_USE;
+    if (keystatus[gKeys[K_USE]] == 1 && !gCursorMode) in->actions |= INPUT_USE;
     if (keystatus[gKeys[K_FIRE]] == 1) in->actions |= INPUT_FIRE;
     if ((activeMouseButtons & 1) > (savedMouseButtons & 1)) in->actions |= INPUT_FIRE;
     // the left mouse button presses the fire key, or the second weapon key in turn
@@ -197,6 +200,21 @@ void collect_input(void)
         if (++gBrightness > 8) gBrightness = 0;
         setbrightness(gBrightness, palette, 0);
     }
+}
+
+// the General Options menu's strafe speed and acceleration (run_control_limits_menu: the limit
+// in sixteenths, at least 3; fmenu.c)
+void get_strafe_limits(int *limit, int *step) { *limit = strafeLimit; *step = strafeStep; }
+void set_strafe_limits(int limit, int step) { strafeLimit = limit; strafeStep = step; }
+
+// a new game, a loaded one: no motion carried over
+void reset_player_input(void)
+{
+    kbTurn = kbStrafe = kbForward = 0;
+    memset(turnHistory, 0, sizeof turnHistory);
+    memset(mouseHistory, 0, sizeof mouseHistory);
+    smoothedMouseDx = 0;
+    priorActionWord = 0;
 }
 
 // update_player_motion: one movement step of player p from its input record
@@ -452,7 +470,7 @@ void update_player_motion(short p)
                 gWeaponAction = 1;
         }
     }
-    if (keystatus[gKeys[K_FIRE2]]) {
+    if (keystatus[gKeys[K_FIRE2]] && !gCursorMode) {
         keystatus[gKeys[K_FIRE2]] = 0;
         if (gDisplayedWeapon >= 1) {
             if (gItemAltStock[gDisplayedWeapon] > 0) gWeaponAction = 2;
@@ -474,4 +492,14 @@ void update_player_motion(short p)
         if (++pl->mode > 3) pl->mode = 1;
     }
     pl->previnput = (short)actions;
+}
+
+// The saved game (fsave.c, 2026-12-07): this file's state, written or read by io in this order
+void fplayer_state(fate_io_t io)
+{
+#define S(v) io(&(v), sizeof(v))
+    S(gPlayer); S(gActorClock); S(gGameClock); S(gToggledWord); S(gToggledMode); S(gSelection);
+    S(gGrenadeCharge); S(gSpecialCaseFlag); S(gSpecialCaseCounter); S(gButtonLatchDisabled); S(gMouseMotionDisabled);
+    S(gMapX); S(gMapScaleY); S(gMapOffsetY); S(lastNearWall);
+#undef S
 }

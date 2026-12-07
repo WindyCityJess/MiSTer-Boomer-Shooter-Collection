@@ -1,8 +1,9 @@
 // Fate on the MiSTer: the program. The demo's main (0x1002c), its game loop (0x3b496: a
 // 60 Hz frame loop over the 120 Hz timer, the 40 Hz input records of faketimerhandler
 // consumed one by one) and render_gameplay_frame (0x2c43d: the view interpolated between
-// two movement steps, the weapon, the panels, the messages). (WindyCityJess, written with AI
-// assistance)
+// two movement steps, the weapon, the panels, the messages); the dispatcher (main_step_d: the
+// intro, the main menu, the game; Esc, the pad's Start, brings up the menu, 2026-12-07).
+// (WindyCityJess, written with AI assistance)
 
 #include "fate.h"
 #include "mmulti.h"
@@ -12,7 +13,8 @@
 
 int gWindowLeft, gWindowTop, gWindowRight, gWindowBottom;
 int done;
-static int paused;               // MiSTer: Start (Esc) pauses the game instead of leaving it
+static int inMenu;               // a menu is up: the movement clock does not sample
+static int lastFrameTick, frameNo;
 static int lastInputTick;        // last_tick: the movement clock's last sample
 static int stepClock;            // main_state_b: the tick of the last consumed step
 static int resx = 320, resy = 200, resbpp = 8, resf = 0;
@@ -28,7 +30,7 @@ void restoreinterpolations(void);
 // the engine calls this while it waits (loads): the movement clock keeps sampling
 void faketimerhandler(void)
 {
-    if (totalclock < lastInputTick + FATE_MOVETICS) return;
+    if (inMenu || totalclock < lastInputTick + FATE_MOVETICS) return;
     lastInputTick += FATE_MOVETICS;
     collect_input();
     if (((queueWrite + 1) & 63) != queueRead) {
@@ -84,7 +86,7 @@ static void scripted_keys(int frame)
     if (!script) return;
     for (p = script; *p;) {
         int f, k, s;
-        if (sscanf(p, "%d:%i:%d", &f, &k, &s) == 3 && f == frame) keystatus[k & 255] = (char)s;
+        if (sscanf(p, "%d:%i:%d", &f, &k, &s) == 3 && f == frame) { keystatus[k & 255] = (char)s; if (getenv("FATE_DEBUG_KEYS")) buildprintf("fate: frame %d key 0x%02x %d\n", frame, k & 255, s); }
         while (*p && *p != ',') p++;
         if (*p == ',') p++;
     }
@@ -121,10 +123,76 @@ static void render_frame(int smooth)
     draw_hud();
 }
 
+// the game's loop starts over: no records queued, the clocks from now (after a menu, a new
+// game, a loaded one, whose clock is the saved one)
+void fate_reset_loop(void)
+{
+    queueRead = queueWrite = 0;
+    lastFrameTick = totalclock;
+    lastInputTick = totalclock;
+    stepClock = totalclock;
+#ifdef MISTER_HYBRID
+    { extern void setjoystickdpad(int); setjoystickdpad(0); }   // MiSTer: the left stick strafes, it is the d-pad only in the menus (patch_stickdpad.py)
+#endif
+}
+
+// a frame of the menus and the intro (fmenu.c): the events, 60 frames a second, the scripted keys;
+// then the frame captured and shown
+void fate_frame_begin(void)
+{
+    inMenu = 1;
+    for (;;) {
+        if (handleevents() && quitevent) { done = 1; quitevent = 0; }
+        if (done || totalclock - lastFrameTick >= 2 || totalclock < lastFrameTick) break;
+        usleep(500);
+    }
+    lastFrameTick = totalclock;
+    frameNo++;
+    scripted_keys(frameNo);
+}
+void fate_frame_end(void)
+{
+    capture_frame();
+    nextpage();
+}
+
+// NEW GAME (dispatch_main_menu after the difficulty): the game's state as it was before the first
+// board, the player's start (health, fists and the first gun's place, the status meters), the board
+void fate_new_game(short level, short divisor)
+{
+    sound_stop_all();
+    fate_restore_defaults();
+    inventory_reset();
+    reset_player_input();
+    hud_reset();
+    gPlayer[0].health = 1000;
+    gItemEnabled[0] = 1; gItemStock[0] = gItemStock[1] = 1; gItemAltStock[0] = gItemAltStock[1] = 1;
+    gToggledMode = 1;
+    gWeaponAnimState = 2;   // the fists rise into view
+    gDifficultyDivisor = divisor;
+    load_level(level, 0, 0, 0, 0, 0);
+    inventory_debug_give();
+    music_play_track(3);
+    fate_reset_loop();
+}
+
+// LOAD GAME: the slot's game, from where it was saved
+int fate_load_and_play(int slot)
+{
+    sound_stop_all();
+    if (!fate_load_game(slot)) return 0;
+    inventory_reset();
+    reset_player_input();
+    hud_reset();
+    music_play_track(3);
+    fate_reset_loop();
+    return 1;
+}
+
 int app_main(int argc, char const * const argv[])
 {
-    const char *level = "START";
-    int i, lastFrameTick = 0, frame = 0;
+    const char *level = NULL;
+    int i;
     short levelnum = 7;
 
     MiSTer_Init();
@@ -133,7 +201,7 @@ int app_main(int argc, char const * const argv[])
         if (argv[i][0] == '-') continue;
         level = argv[i];
     }
-    for (i = 0; i < FATE_MAXBOARDS; i++)
+    for (i = 0; level && i < FATE_MAXBOARDS; i++)
         if (!Bstrcasecmp(level, kLevelNames[i])) levelnum = (short)i;
     MiSTer_Loading();
     MiSTer_PickGame();
@@ -162,34 +230,41 @@ int app_main(int argc, char const * const argv[])
 
     hud_init();
     sound_init();
-    gPlayer[0].health = 1000;
-    gItemEnabled[0] = 1; gItemStock[0] = gItemStock[1] = 1; gItemAltStock[0] = gItemAltStock[1] = 1;
-    gToggledMode = 1;
-    gWeaponAnimState = 2;   // the fists rise into view
-    load_level(levelnum, 0, 0, 0, 0, 0);
-    music_play_track(3);
-    lastInputTick = totalclock;
-    stepClock = totalclock;
+    fate_load_settings();
 #ifdef MISTER_HYBRID
-    { extern void setjoystickdpad(int); setjoystickdpad(0); }   // MiSTer: the left stick strafes, it is the d-pad only in the menus (patch_stickdpad.py)
+    { extern int misterjoytriggerlkey; misterjoytriggerlkey = 0x0f; }   // MiSTer: L2 is the map (Tab; patch_padtriggerl.py)
 #endif
+    fate_snapshot_defaults();
+    lastFrameTick = totalclock;
+    // a board on the command line, or FATE_NOMENU (the host's scripted tests), starts it at once,
+    // the demo's difficulty divisor 1; otherwise the intro and the main menu
+    if (level || getenv("FATE_NOMENU"))
+        fate_new_game(levelnum, 1);
+    else {
+        if (!getenv("FATE_NOINTRO")) fate_intro();   // FATE_NOINTRO: the host's scripted tests, whose frames the intro's seconds would shift
+        if (!done && !fate_main_menu(0)) done = 1;
+        inMenu = 0;
+    }
 
     while (!done) {
         if (handleevents() && quitevent) { done = 1; quitevent = 0; }
         faketimerhandler();
         // the 60 Hz frame loop
-        if (totalclock - lastFrameTick < 2) { usleep(500); continue; }
+        if (totalclock - lastFrameTick < 2 && totalclock >= lastFrameTick) { usleep(500); continue; }
         lastFrameTick = totalclock;
-        frame++;
-        scripted_keys(frame);
-#ifdef MISTER_HYBRID
-        // Start (Esc) pauses: the demo has no menu, and leaving the game is the OSD's (Jess, 2026-12-02)
-        if (keystatus[1]) { keystatus[1] = 0; paused ^= 1; }
-        if (paused) { queueRead = queueWrite; stepClock = lastInputTick; }
-#else
-        if (keystatus[1]) done = 1;   // Esc
-#endif
-
+        frameNo++;
+        scripted_keys(frameNo);
+        // Esc (the pad's Start): the main menu of a game (the demo leaves its game loop for it; on the
+        // MiSTer Start paused the game until 2026-12-07)
+        if (keystatus[1]) {
+            keystatus[1] = 0;
+            if (!fate_main_menu(1)) { done = 1; break; }
+            inMenu = 0;
+            memset(keystatus, 0, sizeof keystatus);
+            fate_reset_loop();
+            continue;
+        }
+        inventory_input();
         // ticks_per_step is the demo's loop_updates: the count of the records consumed this frame so far
         // (1 for the first, usually the only one), not a fixed 3: at 3 the actors, the projectiles and the
         // pushed things ran three times too fast (Jess, 2026-12-04: "enemies move too quick")
@@ -202,7 +277,6 @@ int app_main(int argc, char const * const argv[])
             stepClock = lastInputTick - FATE_MOVETICS * ((queueWrite - queueRead) & 63);
         }
         render_frame((totalclock - stepClock) * 21845);
-        if (paused) draw_status_message(xdim / 2 - 24, ydim / 2, 0x1f, "PAUSED");
         capture_frame();
         nextpage();
     }

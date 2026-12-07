@@ -568,3 +568,16 @@ void melee_trigger(void)
     if ((krand() & 3) == 1 && hitspr != -1 && gSpriteActor[hitspr] == -1)
         start_sequence(hitspr);
 }
+
+// The saved game (fsave.c, 2026-12-07): this file's state, written or read by io in this order
+void fseq_state(fate_io_t io)
+{
+#define S(v) io(&(v), sizeof(v))
+    S(gMovingSprites); S(gMovingCount); S(gFloatSprites); S(gFloatCount); S(gProjectiles); S(gProjectileCount);
+    S(gActiveSequences); S(gActiveSequenceCount); S(gPendingEffectCount); S(gActivationSprites); S(gActivationCount);
+    S(gActivationCounter); S(gSpriteActor); S(gSpriteEvents); S(gSpriteEventCount);
+    S(gItemEnabled); S(gItemStock); S(gItemAltStock); S(gLeftIcon); S(gMiddleIcon); S(gRightIcon);
+    S(gEffectCount); S(gEffectSpeed); S(gStatusFlag); S(gStatusLeft); S(gInventoryGrid); S(gSpriteSwitch); S(gSwitchSprite);
+    S(gMapMode); S(gHeldSprite); S(gDifficultyDivisor);
+#undef S
+}

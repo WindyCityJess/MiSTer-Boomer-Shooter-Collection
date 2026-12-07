@@ -17,7 +17,7 @@ Fate (DogBone Software's 1996 demo), rewritten in C onto [`../jfbuild`](../../sh
 
 ## State
 
-Runs on the SS1 since 2026-12-02: the four demo maps, doors, crushers, weapons, pickups, the actors with the demo's navigation, sound and the soundtrack. No menus, inventory panel or saves yet.
+Runs on the SS1 since 2026-12-02: the four demo maps, doors, crushers, weapons, pickups, the actors with the demo's navigation, sound and the soundtrack. Since 2026-12-07 (built, not yet on the SS1): the intro, the demo's menus (Start), save and load in ten slots, and the inventory panel on the pad (Select), see `STATUS.md`.
 
 ---
 

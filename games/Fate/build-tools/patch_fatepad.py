@@ -4,7 +4,9 @@ came from has Skilander's table); this puts Fate's table in its place: d-pad the
 and turn; the left stick strafes, the right one turns), R fire (Left Ctrl), B open/use (Space),
 A jump (the demo's A key), L duck (Z), Y the next weapon the player has (scan code 0x5b, which
 fplayer.c turns round the weapons: the demo has only the number keys), X smash or punch (Left
-Alt), Select the map (Tab), Start pause (Esc, which fate.c makes a pause on the MiSTer).
+Alt), Select the inventory panel and the map (scan code 0x5c, no key of the demo's: finv.c opens
+the panel on a tap, the demo's Enter, and holds Tab, the map, while Select is held 0.4 s; since
+2026-12-07), Start the menu (Esc: the demo's main menu, fmenu.c; a pause until 2026-12-07).
 Jess, 2026-12-02 evening: fire was on X and R strafed, so "I could not draw and fire"; Start
 left the game. The sticks reach the game through joyaxis[] (fplayer.c). A key is down while
 any button mapped to it is. usage: patch_fatepad.py <jfbuild>  (idempotent)"""
@@ -25,8 +27,8 @@ new = '''\t// Fate (patch_fatepad.py): the pad as the demo's keys. Build scan co
 \t\t\t{ MISTERJOY_ACTION1 + 3, 0x2c },   // L: Z, duck
 \t\t\t{ MISTERJOY_ACTION1 + 4, 0x5b },   // Y: the next weapon (fplayer.c, no key of the demo's)
 \t\t\t{ MISTERJOY_ACTION1 + 5, 0x38 },   // X: Left Alt, smash or punch
-\t\t\t{ MISTERJOY_ACTION1 + 6, 0x0f },   // Select: Tab, the map
-\t\t\t{ MISTERJOY_ACTION1 + 7, 0x01 },   // Start: Esc, pause (fate.c)
+\t\t\t{ MISTERJOY_ACTION1 + 6, 0x5c },   // Select: the inventory panel (a tap) and the map (held; finv.c)
+\t\t\t{ MISTERJOY_ACTION1 + 7, 0x01 },   // Start: Esc, the menu (fmenu.c)
 \t\t};
 \t\tstatic int lastb = 0;
 \t\tint k;

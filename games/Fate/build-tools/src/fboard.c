@@ -287,3 +287,12 @@ void simulation_step_game(void)
     update_gameplay();
     update_audio();
 }
+
+// The saved game (fsave.c, 2026-12-07): this file's state, written or read by io in this order
+void fboard_state(fate_io_t io)
+{
+#define S(v) io(&(v), sizeof(v))
+    S(gCurrentLevel); S(gLoadedLevel); S(gModifiedLevels); S(gBoardFilename); S(gAdvanceClock);
+    S(gLastStepClock); S(gLastSequenceClock);
+#undef S
+}

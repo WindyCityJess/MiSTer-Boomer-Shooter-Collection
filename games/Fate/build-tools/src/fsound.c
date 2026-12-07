@@ -20,6 +20,19 @@ static int gAudioUp;
 static int gChannelSound[NUMCHANNELS], gChannelX[NUMCHANNELS], gChannelY[NUMCHANNELS], gChannelFlags[NUMCHANNELS];
 static Mix_Music *gMusic;
 static int gMusicTrack = -1;
+// the Sound Options menu (run_audio_menu: get/set_audio_level_a and _flag_a): the effects'
+// volume 0..15 and the effects on or off (fmenu.c; 2026-12-07). The demo's default level is 8 of
+// its HMI scale; the port keeps the loudness it had, the top of the slider.
+static int gFxLevel = 15, gFxOn = 1;
+int sound_fx_level(void) { return gFxLevel; }
+int sound_fx_on(void) { return gFxOn; }
+void sound_set_fx(int on, int level)
+{
+    gFxOn = on ? 1 : 0;
+    gFxLevel = level < 0 ? 0 : level > 15 ? 15 : level;
+    if (gAudioUp && !gFxOn) Mix_HaltChannel(-1);
+}
+static int fx_scale(int vol) { return vol * gFxLevel / 15; }
 
 void sound_init(void)
 {
@@ -108,10 +121,10 @@ static void apply_channel(int ch)
 {
     int vol, pan;
     if (gChannelFlags[ch] & 0x10) { Mix_Volume(ch, 0); return; }
-    if (gChannelX[ch] == 0 && gChannelY[ch] == 0) { Mix_Volume(ch, MIX_MAX_VOLUME); Mix_SetPanning(ch, 255, 255); return; }
+    if (gChannelX[ch] == 0 && gChannelY[ch] == 0) { Mix_Volume(ch, fx_scale(MIX_MAX_VOLUME)); Mix_SetPanning(ch, 255, 255); return; }
     vol = (gChannelFlags[ch] & 4) ? 0x6fff : sound_volume(gChannelX[ch], gChannelY[ch]);
     pan = sound_pan(gChannelX[ch], gChannelY[ch]);
-    Mix_Volume(ch, vol * MIX_MAX_VOLUME / 32767);
+    Mix_Volume(ch, fx_scale(vol * MIX_MAX_VOLUME / 32767));
     Mix_SetPanning(ch, (Uint8)(255 - (pan >> 8) / 2), (Uint8)(127 + (pan >> 8) / 2));
 }
 
@@ -121,7 +134,7 @@ int play_sound(int num, int x, int y, int flags)
 {
     int ch, i;
     Mix_Chunk *c;
-    if (!gAudioUp || num < 0 || num >= NUMSOUNDS) return -1;
+    if (!gAudioUp || !gFxOn || num < 0 || num >= NUMSOUNDS) return -1;
     if (flags & 4)
         for (i = 0; i < NUMCHANNELS; i++)
             if (gChannelSound[i] == num && Mix_Playing(i)) return -1;
@@ -144,6 +157,15 @@ int play_positioned_sound(int num, int pitch, int vol, const int *pos, int flag)
     return play_sound(num & 0xff, pos ? pos[0] : 0, pos ? pos[1] : 0, 0);
 }
 
+// a new game, a loaded one: the sounds of the game before stop
+void sound_stop_all(void)
+{
+    int i;
+    if (!gAudioUp) return;
+    Mix_HaltChannel(-1);
+    for (i = 0; i < NUMCHANNELS; i++) gChannelSound[i] = -1;
+}
+
 void stop_sound(int ch)
 {
     if (!gAudioUp || ch < 0 || ch >= NUMCHANNELS) return;
@@ -156,6 +178,7 @@ void update_audio(void)
 {
     static int last;
     int ch;
+    if (totalclock < last) last = totalclock;   // a loaded game's clock is its own
     if (!gAudioUp || totalclock - last < 10) return;
     last = totalclock;
     for (ch = 0; ch < NUMCHANNELS; ch++) {
