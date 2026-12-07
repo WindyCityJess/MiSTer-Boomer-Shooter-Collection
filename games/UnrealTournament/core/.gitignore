@@ -1,7 +1,11 @@
 db
 greybox_tmp
 incremental_db
-output_files
+output_files/*
+# the core itself is committed; seed trials and discarded builds stay out
+!output_files/*.rbf
+output_files/*_seed*.rbf
+output_files/*discarded*.rbf
 simulation
 hc_output
 scaler
