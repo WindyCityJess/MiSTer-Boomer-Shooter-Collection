@@ -17,6 +17,7 @@
 !README.txt
 !**/build-tools/**
 !games/*/original-readme.txt
+!shared/DanikDistribution/manifest.txt
 !tools/PullRequests/**
 # Turok: the whole scaffold of the Turok hybrid core (Turok/README.md), the bundle it came as stays out
 !games/Turok/**
