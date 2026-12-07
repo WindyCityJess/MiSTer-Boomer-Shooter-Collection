@@ -1,12 +1,12 @@
 [submodule "TekWar/jftekwar/jfaudiolib"]
-	path = TekWar/jftekwar/jfaudiolib
+	path = games/TekWar/jftekwar/jfaudiolib
 	url = https://github.com/jonof/jfaudiolib.git
 [submodule "ShadowWarrior/jfSW_MiSTer/jfsw"]
-	path = ShadowWarrior/jfSW_MiSTer/jfsw
+	path = games/ShadowWarrior/jfSW_MiSTer/jfsw
 	url = https://github.com/ItsDanik/jfsw.git
 [submodule "Witchaven/jfwhaven/jfaudiolib"]
-	path = Witchaven/jfwhaven/jfaudiolib
+	path = games/Witchaven/jfwhaven/jfaudiolib
 	url = https://github.com/jonof/jfaudiolib.git
 [submodule "Doom/crispydoom/quickcheck"]
-	path = Doom/crispydoom/quickcheck
+	path = games/Doom/crispydoom/quickcheck
 	url = https://github.com/chocolate-doom/quickcheck.git
