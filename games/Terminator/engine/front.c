@@ -142,8 +142,8 @@ void front_tick(const input_t *in, float dt) {
         if (in->ok || in->menu || in->back || in->fire || in->use) { s_f = F_MENU; s_sel = 0; }
         break;
     case F_MENU:
-        if (in->left) s_sel = (s_sel + 4) % 5;
-        if (in->right) s_sel = (s_sel + 1) % 5;
+        if (in->left || in->up) s_sel = (s_sel + 4) % 5;
+        if (in->right || in->down) s_sel = (s_sel + 1) % 5;
         if ((in->menu || in->back) && s_ingame) { s_f = F_PLAY; break; }
         if (in->ok) {
             if (s_sel == 0) new_game();
@@ -154,11 +154,11 @@ void front_tick(const input_t *in, float dt) {
         }
         break;
     case F_OPTIONS:
-        if (in->left || in->right || in->ok) g_difficulty = (g_difficulty + (in->left ? 2 : 1)) % 3;
+        if (in->left || in->right || in->up || in->down || in->ok) g_difficulty = (g_difficulty + (in->left || in->up ? 2 : 1)) % 3;
         if (in->back || in->menu) s_f = F_MENU;
         break;
     case F_QUIT:
-        if (in->left || in->right) s_sel ^= 1;
+        if (in->left || in->right || in->up || in->down) s_sel ^= 1;
         if (in->ok) { if (s_sel == 0) s_quit = 1; else { s_f = F_MENU; s_sel = 4; } }
         if (in->back || in->menu) { s_f = F_MENU; s_sel = 4; }
         break;
