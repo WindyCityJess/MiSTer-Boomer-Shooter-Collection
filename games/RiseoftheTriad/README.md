@@ -2,6 +2,8 @@
 
 Rise of the Triad on the MiSTer with two engines side by side, both on the **jfSW core**: **rottexpr** (set `jfSW_ROTT`) and **Taradino** (set `jfSW_ROTTTARA`).
 
+To install and play it, see [INSTALL.md](INSTALL.md).
+
 ## Layout
 
 | Path | What |
@@ -12,9 +14,9 @@ Rise of the Triad on the MiSTer with two engines side by side, both on the **jfS
 | `rottexpr/, taradino/` | the two engines' sources with the MiSTer changes |
 | `build-tools/rott_build.sh, taradino_build.sh` | cross-build each engine |
 | `build-tools/patch_rott*.py, patch_taradino_mister.py` | the MiSTer port, cheats, crosshair, menu, quick save, rumble |
-| `build-tools/mister_music*.c, mister_crash.c` | MIDI music through the core, and the crash handler |
+| `build-tools/mister_music*.c` | MIDI music through the core (the crash handler is `shared/jf-mister-tools/mister_crash.c`) |
 | `orig/` | the ECWolf-based launcher it started from |
-| `MISTER_README.txt` | how to install and play |
+| `INSTALL.md` | how to install and play |
 | `data/, manual/` | the game's files and manual (not in the repository) |
 
 ## State

@@ -9,7 +9,7 @@ export PATH=~/ionfury/bin:$PATH
 B="$EDUKE32/games/Skilander/build-tools"
 T=~/ionfury/tier2/jfskilander
 # the crash reporter (mister_crash.c, 2026-11-19)
-cp "$EDUKE32/games/Witchaven/build-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
+cp "$EDUKE32/shared/jf-mister-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
 R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix
 mkdir -p $T/src
 cp "$B/CMakeLists.txt" $T/
@@ -20,7 +20,7 @@ python3 "$B/patch_kdmvol.py" $T/src || exit 1
 python3 "$B/patch_skipad.py" $T/jfbuild || exit 1
 python3 "$EDUKE32/games/Witchaven/build-tools/misterpad/unpatch_misterpad.py" $T/jfbuild || exit 1
 python3 "$EDUKE32/games/Witchaven/build-tools/misterpad/unpatch_padnames.py" $T/src skilander.c || exit 1
-python3 "$EDUKE32/games/Witchaven/build-tools/patch_rumble.py" $T || exit 1   # rumble in the engine (2026-12-02)
+python3 "$EDUKE32/shared/jf-mister-tools/patch_rumble.py" $T || exit 1   # rumble in the engine (2026-12-02)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padads.py" $T || exit 1   # R3: aim down the barrel (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggers.py" $T || exit 1   # R2 fires like R (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggerl.py" $T || exit 1   # L2 as a pad bit / key (2026-12-04)

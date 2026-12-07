@@ -15,11 +15,8 @@
 !tools/MiSTer_Tools/catalogue.txt
 !**/MISTER_README.txt
 !README.txt
-!games/DarkForces/README.txt
-!games/DukePlus/README.txt
-!games/ExtremePaintbrawl/README.txt
-!games/OutRun/README.txt
 !**/build-tools/**
+!games/*/original-readme.txt
 !tools/PullRequests/**
 # Turok: the whole scaffold of the Turok hybrid core (Turok/README.md), the bundle it came as stays out
 !games/Turok/**
@@ -116,3 +113,7 @@ games/RedneckDeerHuntin/
 # perf run logs stay on this machine
 tools/MiSTer_Tools/tools/perf/perf-reports/*.log
 tools/MiSTer_Tools/tools/perf/perf-reports/runs/*.log
+
+# unused on the MiSTer: the Windows SDL libraries of the EDuke32 tree, the second copy of the Surreal Engine icon
+shared/EDuke32/eduke32/platform/Windows/lib/
+games/UnrealTournament/surrealengine/Assets/surreal-engine-icon-orig.svg

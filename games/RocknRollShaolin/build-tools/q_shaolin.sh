@@ -18,10 +18,10 @@ what=${1:-both}
 mkdir -p $T/src
 cp "$B/CMakeLists.txt" $T/
 cp "$B"/src/*.c "$B"/src/*.h $T/src/
-cp "$WH/mister_port.h" "$WH/mister_crash.c" $T/src/
+cp "$WH/mister_port.h" "$EDUKE32/shared/jf-mister-tools/mister_crash.c" $T/src/
 python3 "$B/patch_lspart.py" $T/jfbuild || exit 1
 python3 "$B/patch_lsphost.py" $T/jfbuild || exit 1
-python3 "$EDUKE32/games/Witchaven/build-tools/patch_rumble.py" $T || exit 1   # rumble in the engine (2026-12-02)
+python3 "$EDUKE32/shared/jf-mister-tools/patch_rumble.py" $T || exit 1   # rumble in the engine (2026-12-02)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_stickdpad.py" $T shaolin || exit 1   # the left stick is not the d-pad in play (2026-12-02)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padads.py" $T || exit 1   # R3: aim down the barrel (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggers.py" $T || exit 1   # R2 fires like R (2026-12-04)

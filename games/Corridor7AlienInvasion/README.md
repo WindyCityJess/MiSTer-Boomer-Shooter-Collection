@@ -13,7 +13,7 @@ Corridor 7 on the MiSTer through **EC7Wolf** (a Corridor 7 port of ECWolf), runn
 | `build-tools/patch_ec7*.py` | aim curve, cheats, MiSTer port, module and text patches |
 | `build-tools/ECWolf.sv.cheats` | the core's OSD cheats source |
 | `build-tools/*.original` | Danik's ECWolf launcher and menu entry, kept for comparison |
-| `README.txt` | the game's readme |
+| `NOTES.md` | the port's change notes (cheats, aiming) |
 | `data/` | the game's files (not in the repository) |
 
 ## State

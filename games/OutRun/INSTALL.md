@@ -48,7 +48,7 @@ its simulated vsync on top of the game's own SDL_Delay pacing and audio-gap spee
   - main.cpp: the frame loop runs in its vsync mode (no SDL_Delay, no speed adjustment); eduke32_env.sh sets
     SDL_MISTER_VSYNC=1 so that hand-over waits for the core's vblank: one frame a field, 59.64 a second
     (the hybrid README's rule), SDL_MISTER_DIRECT=1 and MISTER_HYBRID_PACE=1 (the pacing lines).
-  - build-tools/mister_crash.c (the jfbuild ports' reporter) is linked in: the next crash prints the signal,
+  - shared/jf-mister-tools/mister_crash.c (the jfbuild ports' reporter) is linked in: the next crash prints the signal,
     pc/lr/sp and a backtrace to the log; addr2line -e ~/ionfury/third/cannonball/build/cannonball -f -C -i.
   - config.xml on the SS1: scale back to 1 (the code ignores it now).
   Installed as games/dnk/ReNFS_OUTRUN/cannonball (md5 e634e0e6), the first build kept as cannonball.prev.

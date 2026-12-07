@@ -135,8 +135,9 @@ edit('dukemusc.c', [
 ])
 for f in ('mister_music_tara.c', 'mister_crash.c'):
     dst = os.path.join(src, f)
-    if not os.path.exists(dst) or open(dst, 'rb').read() != open(os.path.join(tools, f), 'rb').read():
-        shutil.copyfile(os.path.join(tools, f), dst); print(f, 'copied')
+    srcf = os.path.join(tools, f) if os.path.exists(os.path.join(tools, f)) else os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'shared', 'jf-mister-tools', f)
+    if not os.path.exists(dst) or open(dst, 'rb').read() != open(srcf, 'rb').read():
+        shutil.copyfile(srcf, dst); print(f, 'copied')
     else:
         print(f, 'already')
 
