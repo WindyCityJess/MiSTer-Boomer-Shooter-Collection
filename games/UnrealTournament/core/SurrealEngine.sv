@@ -115,7 +115,7 @@ localparam CONF_STR = {
 	// The game knows this list as buttons 0..7
 	// of the SDL joystick, the launcher repeats "jn" as MISTER_HYBRID_JN
 	// (package/games/SurrealEngine/danik_hybrid_launch.sh).
-	"J1,Fire,Alt Fire,Jump,Duck,Next Weapon,Prev Weapon,Scores,Menu;",
+	"J1,Fire,Duck,Alt Fire,Jump,Use Item,Next Weapon,Scores,Menu;",
 	"jn,R,L,B,A,X,Y,Select,Start;",
 	// Main_MiSTer's info box shows text n when hybrid_host asks for it
 	// (`info`): 1..13 the MT32-pi's synth, 14..16 the SoundFont's errors

@@ -40,21 +40,25 @@ The game's log is in `/media/fat/logs/dnk/SurrealEngine/surrealengine.log`.
 ## Controls
 
 - **Keyboard and mouse:** as the game's own settings have them (`System/User.ini`).
-- **Gamepad** (default mapping, laid out for an 8BitDo Pro; not yet tried with a pad or the game):
+- **Gamepad** (default mapping, as the collection's other shooters; button names are the MiSTer's, SNES positions: A right, B bottom, X top, Y left):
 
 | Button | Action |
 |---|---|
 | Left stick | Walk and strafe |
 | Right stick | Turn and look up or down |
-| D-pad | The cursor keys: whatever the game binds them to |
+| D-pad | Walk forward and back, strafe left and right |
 | R and R2 | Fire |
-| L and L2 | Alt Fire |
-| B (Xbox A / PlayStation Cross) | Jump |
-| A (Xbox B / PlayStation Circle) | Duck |
-| X (Xbox Y / PlayStation Triangle) | Next Weapon |
-| Y (Xbox X / PlayStation Square) | Prev Weapon |
+| B and L2 | Alt Fire (B is Open / Use in the Build games; UT has no use button) |
+| A | Jump |
+| L | Duck |
+| Y | Next Weapon |
+| X | Use Item (the selected inventory item) |
+| R3 (right stick click) | Prev Weapon |
+| L3 (left stick click) | Walk / run: the game starts running, a click walks, another runs again |
 | Select | Scores |
 | Start | Menu (Escape) |
+
+While playing, the MiSTer menu's *Menu OK* / *Menu Back* buttons do nothing (they are A and B by default, Jump and Alt Fire); only Start opens the menu.
 
 In the game's menus the gamepad works them without the mouse:
 
@@ -65,7 +69,7 @@ In the game's menus the gamepad works them without the mouse:
 | *Menu Back* (MiSTer menu button) or Start | Closes an open drop-down list, otherwise the window in front (Escape) |
 | Left stick | Moves the pointer freely, for what the d-pad does not reach (the server browser's grid) |
 
-Change the buttons in the OSD under *Define SurrealEngine buttons*. In the game, the MiSTer menu's *Menu OK* / *Menu Back* buttons are Enter and Escape. The gamepad's actions are bound by the port itself, not by `User.ini`.
+Change the buttons in the OSD under *Define SurrealEngine buttons*. The gamepad's actions are bound by the port itself, not by `User.ini`.
 
 ## Building
 

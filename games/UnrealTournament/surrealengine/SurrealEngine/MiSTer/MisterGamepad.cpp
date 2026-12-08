@@ -8,6 +8,8 @@
 #include "Packages/Core/Properties/UByteProperty.h"
 #include "Packages/Engine/UConsole.h"
 #include "Packages/Engine/UViewport.h"
+#include "Packages/Engine/Actors/Pawn/UPlayerPawn.h"
+#include "Packages/Engine/Actors/Inventory/UWeapon.h"
 #include "VM/ScriptCall.h"
 #include <SDL2/SDL.h>
 #include <cmath>
@@ -19,7 +21,10 @@
 
 namespace
 {
-	enum { NumButtons = 8, ButtonFire = 0, ButtonMenu = 7, ButtonMenuOK = 28, ButtonMenuBack = 29 };
+	// the core's buttons (its "J1" list, by default R, L, B, A, X, Y, Select,
+	// Start: the "jn" list in core/SurrealEngine.sv)
+	enum { NumButtons = 8, ButtonFire = 0, ButtonDuck = 1, ButtonAltFire = 2, ButtonJump = 3, ButtonMenu = 7 };
+	enum { ButtonMenuOK = 28, ButtonMenuBack = 29, ButtonL3 = 30, ButtonR3 = 31 };
 	enum { AxisLeftX, AxisLeftY, AxisRightX, AxisRightY, AxisL2, AxisR2 };
 
 	// a stick's travel as the engine gets it; with the speeds below a stick
@@ -32,13 +37,55 @@ namespace
 	SDL_Joystick* joystick = nullptr;
 
 	bool buttonDown[NumButtons];
-	bool menuOKDown, menuBackDown;
+	bool r3Down;
 	bool hatDown[4]; // up, down, left, right
 	bool axisActive[4];
+	// L3 switches between running (the game's default) and walking: while
+	// walking, IK_Joy9 (bRun, the game's Walking) is held down
+	bool walkMode, l3Was, walkDown;
 
+	// Joy1..Joy8 are the core's buttons in its order, Start opens the menu as
+	// Escape does; what each does is in SetBindings()
 	const EInputKey buttonKeys[NumButtons] = { IK_Joy1, IK_Joy2, IK_Joy3, IK_Joy4, IK_Joy5, IK_Joy6, IK_Joy7, IK_Escape };
-	const EInputKey hatKeys[4] = { IK_Up, IK_Down, IK_Left, IK_Right };
+	const EInputKey walkKey = IK_Joy9, r3Key = IK_Joy10;
+	// the d-pad walks and strafes, on keys of its own (the keyboard's cursor
+	// keys keep what User.ini gives them)
+	const EInputKey hatKeys[4] = { IK_Joy11, IK_Joy12, IK_Joy13, IK_Joy14 };
 	const EInputKey axisKeys[4] = { IK_JoyX, IK_JoyY, IK_JoyU, IK_JoyV };
+
+	// The slots above are named buttons (R, L, B, A, X, Y, Select, Start); the
+	// joystick's buttons 0..7 come in the order of the core that runs the game,
+	// its "jn" list, which the launcher passes as MISTER_HYBRID_JN: this core's
+	// own (R,L,B,A,...) or the jfSW core's (R,B,A,L,Y,X,Select,Start: set
+	// jfSW_UT). Found by name, so the layout is the same on either (2026-12-07).
+	int CoreButtonIndex(int slot)
+	{
+		static int index[NumButtons];
+		static bool done = false;
+		if (!done)
+		{
+			static const char* const names[NumButtons] = { "R", "L", "B", "A", "X", "Y", "Select", "Start" };
+			std::vector<std::string> jn;
+			const char* env = std::getenv("MISTER_HYBRID_JN");
+			std::string s = env ? env : "";
+			size_t start = 0;
+			while (start <= s.size() && !s.empty())
+			{
+				size_t comma = s.find(',', start);
+				if (comma == std::string::npos) comma = s.size();
+				jn.push_back(s.substr(start, comma - start));
+				start = comma + 1;
+			}
+			for (int i = 0; i < NumButtons; i++)
+			{
+				index[i] = i;
+				for (size_t k = 0; k < jn.size(); k++)
+					if (jn[k] == names[i]) { index[i] = (int)k; break; }
+			}
+			done = true;
+		}
+		return index[slot];
+	}
 
 	void SetKey(Engine* engine, bool& state, bool down, EInputKey key)
 	{
@@ -70,27 +117,35 @@ namespace
 	{
 		bool button[NumButtons] = {};
 		bool menuOK = false, menuBack = false;
+		bool l3 = false, r3 = false;
 		bool hat[4] = {}; // up, down, left, right
 		int axis[6] = {};
 	};
 
-	// SURREAL_PADTEST="<frames>:<button> ...": presses one virtual button for
-	// a few frames after waiting the given number of frames. Buttons: up down
-	// left right ok back fire menu; lx+ lx- ly+ ly- push the left stick. It
-	// drives the menus on a PC without a pad; SURREAL_PADLOG=1 (set by it
-	// too) prints what the pad does in the menus.
-	struct TestStep { int wait; std::string what; };
+	// SURREAL_PADTEST="<frames>:<button>[*<hold>] ...": presses one virtual
+	// button for <hold> frames (3; 20 for a stick) after waiting the given
+	// number of frames. Buttons by the default pad's names: a b x y l r
+	// select start l2 r2 l3 r3, the d-pad up down left right, the MiSTer
+	// menu's ok back; fire and menu are R and Start; lx+ lx- ly+ ly- rx+
+	// rx- ry+ ry- push a stick. It drives the game and the menus on a PC
+	// without a pad; SURREAL_PADLOG=1 (set by it too) prints what the pad
+	// does in the menus. SURREAL_PADTRACE=<n> prints the player's state
+	// every n frames while playing (where it is, its fire buttons, weapon).
+	struct TestStep { int wait; std::string what; int hold; };
 	std::vector<TestStep> testSteps;
 	size_t testIndex = 0;
 	int testCountdown = -1;
 	int testHold = 0;
 	bool testParsed = false;
 	bool padLog = false;
+	int padTrace = 0;
 
 	void ParseTest()
 	{
 		testParsed = true;
 		padLog = std::getenv("SURREAL_PADLOG") != nullptr;
+		if (const char* trace = std::getenv("SURREAL_PADTRACE"))
+			padTrace = std::max(std::atoi(trace), 1);
 		const char* script = std::getenv("SURREAL_PADTEST");
 		if (!script)
 			return;
@@ -104,7 +159,17 @@ namespace
 			std::string token = s.substr(pos, end - pos);
 			size_t colon = token.find(':');
 			if (colon != std::string::npos)
-				testSteps.push_back({ std::atoi(token.substr(0, colon).c_str()), token.substr(colon + 1) });
+			{
+				std::string what = token.substr(colon + 1);
+				int hold = what.size() == 3 && (what[2] == '+' || what[2] == '-') ? 20 : 3;
+				size_t star = what.find('*');
+				if (star != std::string::npos)
+				{
+					hold = std::max(std::atoi(what.c_str() + star + 1), 1);
+					what = what.substr(0, star);
+				}
+				testSteps.push_back({ std::atoi(token.substr(0, colon).c_str()), what, hold });
+			}
 			pos = end + 1;
 		}
 		if (!testSteps.empty())
@@ -118,6 +183,13 @@ namespace
 		if (testHold > 0)
 		{
 			const std::string& w = testSteps[testIndex].what;
+			// the core's buttons by the default pad's names ("jn")
+			static const char* const names[NumButtons] = { "r", "l", "b", "a", "x", "y", "select", "start" };
+			for (int i = 0; i < NumButtons; i++)
+			{
+				if (w == names[i])
+					pad.button[i] = true;
+			}
 			if (w == "up") pad.hat[0] = true;
 			else if (w == "down") pad.hat[1] = true;
 			else if (w == "left") pad.hat[2] = true;
@@ -126,10 +198,18 @@ namespace
 			else if (w == "back") pad.menuBack = true;
 			else if (w == "fire") pad.button[ButtonFire] = true;
 			else if (w == "menu") pad.button[ButtonMenu] = true;
+			else if (w == "l2") pad.axis[AxisL2] = 32767;
+			else if (w == "r2") pad.axis[AxisR2] = 32767;
+			else if (w == "l3") pad.l3 = true;
+			else if (w == "r3") pad.r3 = true;
 			else if (w == "lx+") pad.axis[AxisLeftX] = 32767;
 			else if (w == "lx-") pad.axis[AxisLeftX] = -32767;
 			else if (w == "ly+") pad.axis[AxisLeftY] = 32767;
 			else if (w == "ly-") pad.axis[AxisLeftY] = -32767;
+			else if (w == "rx+") pad.axis[AxisRightX] = 32767;
+			else if (w == "rx-") pad.axis[AxisRightX] = -32767;
+			else if (w == "ry+") pad.axis[AxisRightY] = 32767;
+			else if (w == "ry-") pad.axis[AxisRightY] = -32767;
 			if (--testHold == 0)
 			{
 				testIndex++;
@@ -146,7 +226,7 @@ namespace
 			return;
 		}
 		std::fprintf(stderr, "padtest: %s\n", testSteps[testIndex].what.c_str());
-		testHold = testSteps[testIndex].what[0] == 'l' ? 20 : 3;
+		testHold = testSteps[testIndex].hold;
 	}
 
 	// ---------------------------------------------------------------------
@@ -692,8 +772,8 @@ namespace
 			if (i != ButtonMenu)
 				SetKey(engine, buttonDown[i], false, buttonKeys[i]);
 		}
-		SetKey(engine, menuOKDown, false, IK_Enter);
-		SetKey(engine, menuBackDown, false, IK_Escape);
+		SetKey(engine, r3Down, false, r3Key);
+		SetKey(engine, walkDown, false, walkKey); // held again once back in the game
 		for (int i = 0; i < 4; i++)
 			SetKey(engine, hatDown[i], false, hatKeys[i]);
 		for (int i = 0; i < 4; i++)
@@ -806,20 +886,30 @@ namespace
 
 	void GamePoll(Engine* engine, const PadState& pad)
 	{
-		// the triggers fire as R and L do
+		// the triggers: R2 fires as R does, L2 alt-fires as B does
 		bool down[NumButtons];
 		for (int i = 0; i < NumButtons; i++)
 			down[i] = pad.button[i];
-		down[0] = down[0] || pad.axis[AxisR2] > TriggerDown;
-		down[1] = down[1] || pad.axis[AxisL2] > TriggerDown;
+		down[ButtonFire] = down[ButtonFire] || pad.axis[AxisR2] > TriggerDown;
+		down[ButtonAltFire] = down[ButtonAltFire] || pad.axis[AxisL2] > TriggerDown;
 		for (int i = 0; i < NumButtons; i++)
 			SetKey(engine, buttonDown[i], down[i], buttonKeys[i]);
+		SetKey(engine, r3Down, pad.r3, r3Key);
 
-		// the MiSTer menu's own buttons confirm and go back
-		SetKey(engine, menuOKDown, pad.menuOK, IK_Enter);
-		SetKey(engine, menuBackDown, pad.menuBack && !down[ButtonMenu], IK_Escape);
+		// L3: running (the default) or walking, until it is clicked again
+		if (pad.l3 && !l3Was)
+		{
+			walkMode = !walkMode;
+			if (padLog) std::fprintf(stderr, "padgame: %s\n", walkMode ? "walk" : "run");
+		}
+		l3Was = pad.l3;
+		SetKey(engine, walkDown, walkMode, walkKey);
 
-		// the d-pad is the cursor keys: walking and turning as the game binds them
+		// The MiSTer menu's OK / Back (28 / 29) do nothing in play: they are
+		// also game buttons (B, A by default), and Back as Escape opened the
+		// menu at every jump (2026-12-07). Start opens the menu.
+
+		// the d-pad walks and strafes
 		for (int i = 0; i < 4; i++)
 			SetKey(engine, hatDown[i], pad.hat[i], hatKeys[i]);
 
@@ -840,19 +930,46 @@ namespace
 			}
 		}
 	}
+
+	// SURREAL_PADTRACE: the player as the pad moves it
+	void Trace(Engine* engine)
+	{
+		static int frame = 0;
+		if (!padTrace || ++frame % padTrace != 0 || !engine->viewport)
+			return;
+		UPlayerPawn* player = engine->viewport->Actor();
+		if (!player)
+			return;
+		UObject* weapon = player->Weapon();
+		UObject* ammo = Obj(weapon, "AmmoType");
+		std::fprintf(stderr, "padtrace: %d z=%.1f vz=%.1f v=%.0f,%.0f phys=%d fire=%d alt=%d duck=%d run=%d walking=%d menu=%d weapon=%s/%s ammo=%d\n",
+			frame, player->Location().z, player->Velocity().z, player->Velocity().x, player->Velocity().y, (int)player->Physics(),
+			(int)player->bFire(), (int)player->bAltFire(), (int)player->bDuck(), (int)player->bRun(), (int)player->bIsWalking(), (int)menuMode,
+			weapon ? UObject::GetUClassName(weapon).ToString().c_str() : "-", weapon ? weapon->GetStateName().ToString().c_str() : "-",
+			(int)Num(ammo, "AmmoAmount"));
+	}
 }
 
 void MisterGamepad::SetBindings(std::map<std::string, std::string>& keybindings)
 {
 	// What the game's own aliases of these names do (User.ini), spelled out so
-	// that they do not depend on it
-	keybindings["Joy1"] = "Button bFire|Fire";
-	keybindings["Joy2"] = "Button bAltFire|AltFire";
-	keybindings["Joy3"] = "Jump|Axis aUp Speed=+300.0";
-	keybindings["Joy4"] = "Button bDuck|Axis aUp Speed=-300.0";
-	keybindings["Joy5"] = "NextWeapon";
-	keybindings["Joy6"] = "PrevWeapon";
-	keybindings["Joy7"] = "ShowScores";
+	// that they do not depend on it. The core's buttons in its order (R, L, B,
+	// A, X, Y, Select by default; Start is Escape), then L3 and R3, the d-pad.
+	// UT has no use / open button, so B (Open in the Build games) alt-fires.
+	keybindings["Joy1"] = "Button bFire|Fire";                 // R (and R2)
+	keybindings["Joy2"] = "Button bDuck|Axis aUp Speed=-300.0"; // L
+	keybindings["Joy3"] = "Button bAltFire|AltFire";           // B (and L2)
+	keybindings["Joy4"] = "Jump|Axis aUp Speed=+300.0";        // A
+	keybindings["Joy5"] = "InventoryActivate";                 // X
+	keybindings["Joy6"] = "NextWeapon";                        // Y
+	keybindings["Joy7"] = "ShowScores";                        // Select
+	keybindings["Joy8"] = "";
+	keybindings["Joy9"] = "Button bRun";                       // held while L3 has it walk
+	keybindings["Joy10"] = "PrevWeapon";                       // R3
+	keybindings["Joy11"] = "Axis aBaseY Speed=+300.0";         // d-pad: forward, back,
+	keybindings["Joy12"] = "Axis aBaseY Speed=-300.0";         // strafe left, right
+	keybindings["Joy13"] = "Axis aStrafe Speed=-300.0";
+	keybindings["Joy14"] = "Axis aStrafe Speed=+300.0";
 	// left stick: walk and strafe; right stick: turn and look
 	keybindings["JoyX"] = "Axis aStrafe Speed=3.0";
 	keybindings["JoyY"] = "Axis aBaseY Speed=3.0";
@@ -884,9 +1001,11 @@ void MisterGamepad::Poll(Engine* engine)
 		int numAxes = SDL_JoystickNumAxes(joystick);
 		auto button = [&](int index) { return index < numButtons && SDL_JoystickGetButton(joystick, index) != 0; };
 		for (int i = 0; i < NumButtons; i++)
-			pad.button[i] = button(i);
+			pad.button[i] = button(CoreButtonIndex(i));
 		pad.menuOK = button(ButtonMenuOK);
 		pad.menuBack = button(ButtonMenuBack);
+		pad.l3 = button(ButtonL3);
+		pad.r3 = button(ButtonR3);
 		Uint8 hat = SDL_JoystickNumHats(joystick) > 0 ? SDL_JoystickGetHat(joystick, 0) : 0;
 		pad.hat[0] = (hat & SDL_HAT_UP) != 0;
 		pad.hat[1] = (hat & SDL_HAT_DOWN) != 0;
@@ -922,11 +1041,12 @@ void MisterGamepad::Poll(Engine* engine)
 			menuClick = false;
 			// buttons still down from the menus wait until they are let go
 			for (int i = 0; i < NumButtons; i++) buttonDown[i] = pad.button[i];
-			menuOKDown = pad.menuOK;
-			menuBackDown = pad.menuBack;
+			r3Down = pad.r3;
+			l3Was = pad.l3;
 			for (int i = 0; i < 4; i++) hatDown[i] = pad.hat[i];
 			if (padLog) std::fprintf(stderr, "padmenu: menus closed\n");
 		}
 		GamePoll(engine, pad);
+		Trace(engine);
 	}
 }
