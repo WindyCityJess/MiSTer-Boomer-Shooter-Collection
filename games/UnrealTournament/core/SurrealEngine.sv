@@ -52,6 +52,10 @@ localparam CONF_STR = {
 	"O[122:121],Aspect ratio,Original,Full Screen,[ARC1],[ARC2];",
 	"O[125:123],Scale,Normal,V-Integer,Narrower HV-Integer,Wider HV-Integer,HV-Integer;",
 	"O[4:2],Scandoubler Fx,None,HQ2x,CRT 25%,CRT 50%,CRT 75%;",
+	// A curve on the picture before MiSTer's own gamma (hybrid/README.md
+	// "Gamma", rtl/hybrid_gamma.sv): Off, then gamma 1.2 to 2.0, brighter
+	// in the dark, and 0.8, darker. The same bits in every core (2026-12-08)
+	"O[112:110],Gamma,Off,1.2,1.4,1.6,1.8,2.0,0.8;",
 	// Not with direct_video (the HDMI output is the analog one then), and
 	// the CRT options not with forced_scandoubler: a VGA monitor has its own
 	// bit 1: bit 0 is the reset Main_MiSTer holds while it loads the core and
@@ -332,6 +336,33 @@ assign CLK_VIDEO = clk_vid;
 assign VGA_SL = sl[1:0];
 assign VGA_F1 = f1;
 
+// The OSD's Gamma line (status bits 112:110, hybrid/README.md "Gamma"): a
+// curve on everything the core shows, before video_mixer, whose gamma_bus
+// (MiSTer's own gamma) still comes on top. Off passes the picture through;
+// every curve is two clk_vid cycles late, the syncs and blanks with it.
+wire [7:0] gamma_r, gamma_g, gamma_b;
+wire       gamma_hs, gamma_vs, gamma_hb, gamma_vb;
+
+hybrid_gamma #(.LUT("../hybrid/rtl/hybrid_gamma.hex")) gamma
+(
+	.clk(clk_vid),
+	.curve(status[112:110]),
+	.r_in(r),
+	.g_in(g),
+	.b_in(b),
+	.hs_in(hsync),
+	.vs_in(vsync),
+	.hb_in(hblank),
+	.vb_in(vblank),
+	.r_out(gamma_r),
+	.g_out(gamma_g),
+	.b_out(gamma_b),
+	.hs_out(gamma_hs),
+	.vs_out(gamma_vs),
+	.hb_out(gamma_hb),
+	.vb_out(gamma_vb)
+);
+
 video_mixer #(.LINE_LENGTH(640), .HALF_DEPTH(0), .GAMMA(1)) video_mixer
 (
 	.CLK_VIDEO(CLK_VIDEO),
@@ -342,14 +373,14 @@ video_mixer #(.LINE_LENGTH(640), .HALF_DEPTH(0), .GAMMA(1)) video_mixer
 	.hq2x(scale == 1),
 	.gamma_bus(gamma_bus),
 
-	.R(r),
-	.G(g),
-	.B(b),
+	.R(gamma_r),
+	.G(gamma_g),
+	.B(gamma_b),
 
-	.HSync(hsync),
-	.VSync(vsync),
-	.HBlank(hblank),
-	.VBlank(vblank),
+	.HSync(gamma_hs),
+	.VSync(gamma_vs),
+	.HBlank(gamma_hb),
+	.VBlank(gamma_vb),
 
 	.HDMI_FREEZE(HDMI_FREEZE),
 	.freeze_sync(),

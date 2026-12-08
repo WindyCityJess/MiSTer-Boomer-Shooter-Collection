@@ -177,3 +177,29 @@ pull request.
 | Terminator (SkyNET / Future Shock): the file formats and game logic the engine (`games/Terminator/engine`, own C) follows | https://github.com/nautilusbits/skynet-sdl (C#; docs/formats, docs/game-logic, data/tables) | MIT | jfSW_SKYNET, jfSW_FSHOCK (2026-12-06) |
 | Terminator (SkyNET / Future Shock) port reference | https://github.com/nautilusbits/skynet-godot | GPL-3.0 | the formats and the rules of the XnGine games, for Terminator/ (2026-12-04) |
 | Dark Forces | The Force Engine (luciusDXL and contributors) as ItsDanik's MiSTer port has it: the engine source in this repository as `games/DarkForces/theforceengine`, exported unchanged from commit ef956c7bdd2277b4624bd1c003b99318c0b6b904 (branch `mister`, "MiSTer: controller rumble"; the submodule of the release TheForceEngine_20261028 and of TheForceEngine_MiSTer 74aa7a5), without the Windows libraries, SoundFonts, PDFs and test replays (2026-12-08). WindyCityJess's changes are patch scripts in `games/DarkForces/build-tools` (quick detonator, house layout, stick dead zone, pad quick save), applied by `tfe_build.sh` | https://github.com/ItsDanik/TheForceEngine (branch `mister`, from https://github.com/TheForceEngine/TheForceEngine); https://github.com/ItsDanik/TheForceEngine_MiSTer (74aa7a5, its build scripts, toolchain and core; not copied here) | GPL-2.0 (theforceengine/LICENSE) | TheForceEngine (Danik's core, unchanged; only the program is replaced) |
+
+## Cores rebuilt with the Gamma line (2026-12-08)
+
+The OSD's *Gamma* line (status bits 112:110; `shared/Hybrid_MiSTer/rtl/hybrid_gamma.sv`, its README "Video modes")
+in ItsDanik's released cores, whose sources are not in this repository. Each is a local clone in
+`C:/Users/Jess/Home/Claude/cores/<Name>_MiSTer` (not a GitHub fork), on a branch `gamma` made at the commit
+of the release that is installed (the rbf in that commit's release zip has the same MD5 as the one from
+https://github.com/ItsDanik/dnk_Distribution_MiSTer 05d7030), with its own `hybrid/` submodule at that commit.
+The only change: `core/<Name>.sv` (the line after *Scandoubler Fx*, the module before `video_mixer`),
+`core/files.qip`, and `core/rtl/hybrid_gamma.sv` / `.hex` copied in (`shared/Hybrid_MiSTer/tools/add_gamma.py --local`).
+The programs on the ARM stay Danik's, unchanged. License as the cores: GPL-3.0 (framework), GPL-2.0 (MiSTer `sys/`).
+
+| Core | Origin | Commit (the release) | hybrid/ |
+|---|---|---|---|
+| ChocolateQuake | https://github.com/ItsDanik/ChocolateQuake_MiSTer | 5c7fcabb09289683c907efb5a00a7cf211acc539 (ChocolateQuake_20261028) | 1498830 |
+| DXXRebirth | https://github.com/ItsDanik/DXXRebirth_MiSTer | 18a806ab856d40f7cadec0256f48604edcb58c88 (DXXRebirth_20261028) | 1498830 |
+| Dethrace | https://github.com/ItsDanik/Dethrace_MiSTer | 98f5eb04571ead88949af94db44910be6a095278 (Dethrace_20261028) | 1498830 |
+| MIDIPlayer | https://github.com/ItsDanik/MIDIPlayer_MiSTer | aa48964502ea2846f5dafe8927cb01de783ebe96 (MIDIPlayer_20261028) | a95dbb2 |
+| OpenMotoRacer | https://github.com/ItsDanik/OpenMotoRacer_MiSTer | 5285f32944b7468b2ca2193c1b32a4831721e939 (OpenMotoRacer_20261104) | ce6934d |
+| OpenScreamer | https://github.com/ItsDanik/openscreamer_MiSTer | eaafdabcc7a9f12bfa53c4bca4f739fa9c08f53c (OpenScreamer_20261028) | 1498830 |
+| ReNFS | https://github.com/ItsDanik/ReNFS_MiSTer | 579619b251d07c1d621fd51790814b92794faf99 (ReNFS_20261028) | a95dbb2 |
+| TheForceEngine | https://github.com/ItsDanik/TheForceEngine_MiSTer | 6e0fd5e2bc815c335637000e61d3633eadbb9d99 (TheForceEngine_20261028) | 1498830 |
+| Xash3D | https://github.com/ItsDanik/Xash3D_MiSTer | e55f1713854a4a7685846eb3d249648141d5ff6f (Xash3D_20261028) | 1498830 |
+| YQuake2 | https://github.com/ItsDanik/YQuake2_MiSTer | 21a53036db68606341262e91b16cd538539e911b (YQuake2_20261028) | 1498830 |
+| NBloodD (the clone of 2026-12-02 with Blood's Cheats lines, see above) | https://github.com/ItsDanik/NBlood_MiSTer | 05efbfea738585153d72d29b5731934cdf4fd5a6 plus `games/Blood/build-tools/nblood_core_cheats.patch` | 96756c8 |
+| ECWolf (the clone with Dune II's Cheats lines) | https://github.com/ItsDanik/ecwolf_MiSTer | 50bcc8d97d147046c1fb0c2e0c968cf47c12fca9 (WindyCityJess's commit on Danik's tree) | 96756c8 |

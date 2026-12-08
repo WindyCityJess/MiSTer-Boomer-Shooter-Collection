@@ -32,6 +32,7 @@ The toolchain image (Debian bullseye, glibc 2.31 to match the MiSTer) is built f
 
 ### Development notes
 
+- *Gamma* (WindyCityJess, 2026-12-08): the framework's OSD line after *Scandoubler Fx* (status bits 112:110; `hybrid/README.md` "Video modes", `hybrid/rtl/hybrid_gamma.sv`), between `hybrid_host` and `video_mixer` in `core/CrispyDoom.sv`, as in the template. No game code.
 - `./build.sh host` builds the same game for the PC. It runs against `hybrid/tools/fakecore`, a stand-in for the FPGA core that takes scripted input and saves screenshots and audio:
   ```sh
   gcc -O2 -o build/host/fakecore hybrid/tools/fakecore.c

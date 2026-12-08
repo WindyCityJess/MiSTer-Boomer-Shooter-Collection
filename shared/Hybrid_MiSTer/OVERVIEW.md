@@ -132,6 +132,7 @@
 - Menus at 480i move at 60 pictures a second on a CRT, not 30.
 - 240-line modes where the game allows them: the view fills the whole screen, and *HUD (Top)* / *HUD (Bottom)* move the HUD out of your CRT's overscan, live while you watch.
 - *FPS Counter* in the OSD.
+- *Gamma* in the OSD (1.2 to 2.0 brighter, 0.8 darker), done in the FPGA: dark games stay readable on an LCD, with MiSTer's own gamma still on top.
 
 ### Sound and music
 
