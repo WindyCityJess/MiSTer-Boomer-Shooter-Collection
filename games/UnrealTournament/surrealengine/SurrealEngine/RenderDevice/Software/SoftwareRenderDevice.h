@@ -91,6 +91,10 @@ public:
 
 	static bool IsSoftwareFormat(TextureFormat Format);
 
+	// tests (SURREAL_CLIPPIC, Render/RenderScene.cpp): the frame being drawn
+	std::vector<uint32_t>& TestColor() { return Color; }
+	std::vector<float>& TestDepth() { return Depth; }
+
 private:
 	struct TextureSource
 	{

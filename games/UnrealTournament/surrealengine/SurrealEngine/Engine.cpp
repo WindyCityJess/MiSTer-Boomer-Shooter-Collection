@@ -62,6 +62,7 @@
 #include "VM/ScriptCall.h"
 #include "Video/VideoPlayer.h"
 #include "Utils/Convert.h"
+#include "Utils/FrameProfile.h"
 #include <chrono>
 #include <set>
 
@@ -73,7 +74,8 @@ Engine::Engine(GameLaunchInfo launchinfo) : LaunchInfo(launchinfo)
 
 	packages = std::make_unique<PackageManager>(LaunchInfo);
 
-	std::srand((unsigned int)std::time(nullptr));
+	// MiSTer (2026-12-08): SURREAL_SEED=<n> fixes the random seed (test runs that are compared)
+	std::srand(getenv("SURREAL_SEED") ? (unsigned int)atoi(getenv("SURREAL_SEED")) : (unsigned int)std::time(nullptr));
 
 	auto transientpkg = packages->GetTransientPackage();
 	auto enginepkg = packages->GetPackage("Engine");
@@ -214,8 +216,14 @@ void Engine::Run()
 
 		if (EntryLevel && EntryLevel != Level)
 			EntryLevel->Tick(entryLevelElapsed, m_GamePaused);
-		Level->Tick(levelElapsed, m_GamePaused);
-		ULevel::FreeExpiredActors(m_GamePaused ? 0.0f : levelElapsed);   // MiSTer (2026-12-05): expired actors freed
+		{
+			FrameProfileScope profile(FrameProfile::Tick);
+			Level->Tick(levelElapsed, m_GamePaused);
+		}
+		{
+			FrameProfileScope profile(FrameProfile::Expired);
+			ULevel::FreeExpiredActors(m_GamePaused ? 0.0f : levelElapsed);   // MiSTer (2026-12-05): expired actors freed
+		}
 
 		if (dxRootWindow)
 			dxRootWindow->Tick(levelElapsed); // Should this maybe be realTimeElapsed?
@@ -1107,6 +1115,11 @@ float Engine::CalcTimeElapsed()
 
 	uint64_t deltaTime = currentTime - lastTime;
 	lastTime = currentTime;
+	// MiSTer (2026-12-08): SURREAL_FIXEDSTEP=<ms> makes every frame that long in game time,
+	// so two runs with SURREAL_SEED tick the same (test runs that are compared)
+	static float fixedStep = getenv("SURREAL_FIXEDSTEP") ? (float)atof(getenv("SURREAL_FIXEDSTEP")) / 1000.0f : 0.0f;
+	if (fixedStep > 0.0f)
+		return fixedStep;
 	return clamp(deltaTime / 1'000'000.0f, 0.0f, 1.0f);
 }
 

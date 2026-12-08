@@ -76,8 +76,10 @@ void TraceAABBModel::Trace(const dvec3 origin, const double tmin, const dvec3 di
 					}
 				}
 
-				// Check for collision for any bevel plane we need to insert at the hull edges
-				for (int i = 0; i < hullPlanesCount; i++)
+				// Check for collision for any bevel plane we need to insert at the hull edges.
+				// MiSTer (2026-12-08): not once the cursor has missed (a plane or bevel returned false):
+				// nothing after that can make it hit, and the bevels were most of a bot's walking test
+				for (int i = 0; i < hullPlanesCount && !cursor.Missed(); i++)
 				{
 					dvec4 plane0 = planes[i];
 					for (int j = 0; j < i; j++)

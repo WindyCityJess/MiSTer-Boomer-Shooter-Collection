@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Utils/FrameProfile.h"
 #include "ULevel.h"
 #include "Packages/Core/UClass.h"
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
@@ -109,11 +110,56 @@ void ULevel::TickActor(float elapsed, UActor* actor)
 // PointRegion's Zone) and dynamic arrays are walked; classes, functions and other fields are not scanned.
 static UObject* clearLogOwner = nullptr; // SURREAL_FREELOG: the object being scanned, for the log
 
+// MiSTer (2026-12-08): which properties can hold a reference, worked out once per class and struct. ClearObject
+// asked dynamic_cast up to three times for every property of every actor (~600 actors, ~150 properties each) every
+// time expired actors were freed: ~0.4 million casts every 2 s, and on the ARM a cast compares type names with
+// strcmp. The same references are cleared; only the properties that cannot hold one are no longer looked at.
+// The tables are made again after a map's objects are freed (classes of the map can go with it).
+enum class RefKind : uint8_t { None, Object, Struct, Array };
+static std::unordered_map<UProperty*, RefKind> RefKinds;
+static std::unordered_map<UStruct*, std::vector<UProperty*>> RefProperties;
+
+static const std::vector<UProperty*>& GetRefProperties(UStruct* s);
+
+static RefKind GetRefKind(UProperty* prop)
+{
+	auto it = RefKinds.find(prop);
+	if (it != RefKinds.end())
+		return it->second;
+	RefKind kind = RefKind::None;
+	if (dynamic_cast<UObjectProperty*>(prop))
+		kind = RefKind::Object;
+	else if (auto sp = dynamic_cast<UStructProperty*>(prop))
+		kind = (sp->Struct && !GetRefProperties(sp->Struct).empty()) ? RefKind::Struct : RefKind::None;
+	else if (auto ap = dynamic_cast<UArrayProperty*>(prop))
+		kind = (ap->Inner && GetRefKind(ap->Inner) != RefKind::None) ? RefKind::Array : RefKind::None;
+	RefKinds[prop] = kind;
+	return kind;
+}
+
+static const std::vector<UProperty*>& GetRefProperties(UStruct* s)
+{
+	auto it = RefProperties.find(s);
+	if (it != RefProperties.end())
+		return it->second;
+	std::vector<UProperty*> list;
+	for (UProperty* prop : s->Properties)
+	{
+		if (GetRefKind(prop) != RefKind::None)
+			list.push_back(prop);
+	}
+	return RefProperties[s] = std::move(list);
+}
+
 static void ClearElement(UProperty* prop, void* data, const std::unordered_set<UObject*>& victims, size_t& cleared)
 {
 	if (!data)
 		return;
-	if (dynamic_cast<UObjectProperty*>(prop))
+	switch (GetRefKind(prop))
+	{
+	case RefKind::None:
+		break;
+	case RefKind::Object:
 	{
 		UObject*& ref = *static_cast<UObject**>(data);
 		if (ref && victims.count(ref))
@@ -123,26 +169,28 @@ static void ClearElement(UProperty* prop, void* data, const std::unordered_set<U
 			ref = nullptr;
 			cleared++;
 		}
+		break;
 	}
-	else if (auto sp = dynamic_cast<UStructProperty*>(prop))
+	case RefKind::Struct:
 	{
-		if (!sp->Struct)
-			return;
-		for (UProperty* member : sp->Struct->Properties)
+		auto sp = static_cast<UStructProperty*>(prop);
+		for (UProperty* member : GetRefProperties(sp->Struct))
 		{
 			void* m = static_cast<uint8_t*>(data) + member->DataOffset.DataOffset;
 			for (int i = 0; i < member->ArrayDimension; i++)
 				ClearElement(member, member->GetElement(m, i), victims, cleared);
 		}
+		break;
 	}
-	else if (auto ap = dynamic_cast<UArrayProperty*>(prop))
+	case RefKind::Array:
 	{
-		if (!ap->Inner)
-			return;
+		auto ap = static_cast<UArrayProperty*>(prop);
 		ScriptArray* array = static_cast<ScriptArray*>(data);
 		size_t count = array->GetSize();
 		for (size_t i = 0; i < count; i++)
 			ClearElement(ap->Inner, array->GetItem(i), victims, cleared);
+		break;
+	}
 	}
 }
 
@@ -153,7 +201,7 @@ static void ClearObject(UObject* obj, const std::unordered_set<UObject*>& victim
 	static int log = -1;
 	if (log < 0) log = getenv("SURREAL_FREELOG") ? 1 : 0;
 	clearLogOwner = log ? obj : nullptr;
-	for (UProperty* prop : obj->Class->Properties)
+	for (UProperty* prop : GetRefProperties(obj->Class))
 	{
 		if (prop->DataOffset.DataOffset + prop->ArraySize() > obj->PropertyData.Size)
 			continue;
@@ -192,8 +240,12 @@ size_t ULevel::ClearReferencesTo(const std::vector<GCObject*>& victims, bool all
 	ULevel* levels[2] = { engine->Level, engine->EntryLevel };
 	if (allObjects)
 	{
+		RefKinds.clear();
+		RefProperties.clear();
 		for (GCAllocation* a = GC::AllAllocations(); a; a = a->allocklistNext)
 			ClearObject(dynamic_cast<UObject*>(a->object()), set, cleared);
+		RefKinds.clear();   // the map's classes and properties are freed next
+		RefProperties.clear();
 	}
 	else
 	{
@@ -278,10 +330,29 @@ void ULevel::Tick(float elapsed, bool gamePaused)
 	}
 	else
 	{
+		// SURREAL_TICKSPIKE=<ms> (tests): the actors whose tick took longer, on stderr
+		static double spike = getenv("SURREAL_TICKSPIKE") ? atof(getenv("SURREAL_TICKSPIKE")) / 1000.0 : 0.0;
 		for (size_t i = 0; i < Actors.size(); i++)
 		{
 			if (Actors[i])
-				TickActor(elapsed, Actors[i]);
+			{
+				SpikeProfile::On = spike > 0.0;
+				if (SpikeProfile::On)
+					SpikeProfile::Reset();
+				double start = spike > 0.0 ? FrameProfile::Now() : 0.0;
+				UActor* actor = Actors[i];
+				TickActor(elapsed, actor);
+				if (spike > 0.0 && FrameProfile::Now() - start > spike)
+				{
+					fprintf(stderr, "tickspike: %.1f ms %s (%s) state %s:", (FrameProfile::Now() - start) * 1000.0, actor->Name.ToString().c_str(), actor->Class->Name.ToString().c_str(), actor->GetStateName().ToString().c_str());
+					for (int k = 0; k < SpikeProfile::Count; k++)
+					{
+						if (SpikeProfile::Calls[k])
+							fprintf(stderr, " %s %.1f (%d)", SpikeProfile::Names[k], SpikeProfile::Time[k] * 1000.0, SpikeProfile::Calls[k]);
+					}
+					fprintf(stderr, "\n");
+				}
+			}
 		}
 	}
 

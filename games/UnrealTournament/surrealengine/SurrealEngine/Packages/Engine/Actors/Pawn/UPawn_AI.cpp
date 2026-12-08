@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Utils/FrameProfile.h"
 #include "UPawn.h"
 #include "UPlayerPawn.h"
 #include "Packages/Core/UClass.h"
@@ -13,6 +14,7 @@
 
 bool UPawn::LineOfSightTo(UActor* other, bool ignoreDistance)
 {
+	SpikeScope spike(SpikeProfile::LineOfSight);
 	if (!other)
 		return false;
 

@@ -134,6 +134,12 @@ private:
 			return hitnormal;
 		}
 
+		// once a plane has shown the box cannot hit, HitFraction() is tmax whatever else is clipped
+		bool Missed() const
+		{
+			return nohit;
+		}
+
 	private:
 		dvec3 start;
 		dvec3 end;

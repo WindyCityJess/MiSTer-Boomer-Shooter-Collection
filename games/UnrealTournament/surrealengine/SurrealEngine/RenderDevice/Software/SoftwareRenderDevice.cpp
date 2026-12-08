@@ -177,13 +177,16 @@ namespace
 			fprintf(stderr, "prof: %.2f ms/frame (%.1f fps): outside %.2f scene %.2f world %.2f mesh %.2f tile %.2f line %.2f other %.2f present %.2f | convert %.2f (%ld, %ld texels) polys %ld\n",
 				total, 1000.0 / total, t[Outside] * k, t[Scene] * k, t[World] * k, t[Mesh] * k, t[Tile] * k, t[Line] * k, t[Other] * k, t[Present] * k,
 				t[Convert] * k, converts / frames, texels / frames, polys / frames);
-			static const char* names[FrameProfile::Count] = { "visibility", "lightmaps", "fogmaps", "meshes", "overlays", "postrender" };
+			const char* const* names = FrameProfile::Names;
 			fprintf(stderr, "prof:   engine parts (in scene, meshes and overlays include their draw calls):");
 			for (int i = 0; i < FrameProfile::Count; i++)
 			{
 				fprintf(stderr, " %s %.2f (%ld)", names[i], FrameProfile::Time[i] * k, FrameProfile::Calls[i] / frames);
+				if (i >= FrameProfile::Tick)
+					fprintf(stderr, " [max %.1f]", FrameProfile::Max[i] * 1000.0);
 				FrameProfile::Time[i] = 0.0;
 				FrameProfile::Calls[i] = 0;
+				FrameProfile::Max[i] = 0.0;
 			}
 			fprintf(stderr, "\n");
 			frames = 0;

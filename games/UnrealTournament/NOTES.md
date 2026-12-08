@@ -179,3 +179,126 @@ middle (the crosshair's timing) and, for the mesh culling, nothing visible.
 
 ARM binary of this state: `build/mister/surrealengine` md5 6d055fa897ac81a44cfd69b360ce7932 (with the other
 sessions' changes of the moment: `ULevel::ClearReferencesTo`, the gamepad).
+
+## The CPU side: freeing expired actors, the bots' path search, the BSP clipper, the tick spikes (2026-12-08)
+
+The SS1's first profile had `outside` (the tick) at 53-70 ms and `visibility` at 23-25 ms with the bots fighting.
+Measured on the PC with a build of the ARM's code paths (`-DSURREAL_NOSSE`: the plain C paths the ARM takes instead
+of SSE), callgrind (instruction counts) and the new parts of `SURREAL_PROF`'s second line, in the practice match
+(DM-Deck16][, four bots, Fire at frame 200), standing and walking (`SURREAL_PADTEST`).
+
+### Changes
+
+- `Packages/Engine/Resources/Level/ULevel.cpp` (freeing expired actors, every 2 s): before the actors are freed,
+  every property of every actor was looked at with up to three `dynamic_cast`s, to clear the references to them
+  (`ClearReferencesTo`): ~600 actors with ~150 properties, ~0.4 million casts each time, 25-50 ms on the PC in one
+  frame every 2 s (0.2-0.25 ms a frame on average; about as much as the whole tick of the level). Which properties
+  can hold a reference is now worked out once per class and struct (`GetRefProperties`); the others are not looked
+  at. The same references are cleared (`SURREAL_FREELOG` lists the same frees and clears before and after). The
+  tables are made again after a map's objects are freed. PC: 40-48 ms to 1.5-2.4 ms the longest, 0.19-0.25 to
+  0.01 ms a frame.
+- `Packages/Engine/Actors/Pawn/UPawn_Path.cpp` (`FindPathToEndPoint`, the bots' path search, run once for every
+  item a bot wants in `FindBestInventoryPath`): the shortest distance to each point was kept in a hash map made for
+  every search (a tenth of the tick in callgrind); it is now kept in the point (`UActor::PathSearchStamp`,
+  `PathSearchDistance`, valid for one search). Checked by running the old search next to the new one in the same
+  game: 2,000 searches, none different. Tick 0.60-0.67 to 0.54-0.61 ms (within the noise of the PC; the longest
+  tick of a bot, 13-32 ms, is still the path search plus the walking tests it makes).
+- `Render/BspClipper.cpp` (visibility): the clipper that decides which surfaces and actors can be seen draws
+  every surface's spans at 2048x1080, whatever the size of the picture (1080 rows a surface at 320x240). It still
+  does, so it finds the same surfaces as before, but it now keeps cells of 64x8 of its buffer that are covered
+  from end to end (`AreCellsCovered`): a surface whose picture lies in such cells is not rasterized at all, and a
+  triangle's rows are drawn in bands of 8, a band in covered cells being skipped (its rows would find nothing
+  open and change nothing). A cell found open is not looked at again until something is drawn into it.
+  `SURREAL_CLIPCELLS=0` turns it off. Standing in DM-Deck16][: 115,000 rows a frame to 27,000, 404 of 708
+  surfaces skipped whole; callgrind 14.7 to 11.2 billion instructions in 900 frames (-24 %). Walking (the
+  `SURREAL_PADTEST` route, mostly open views): 11.6 to 11.5 billion, no gain. Same surfaces and the same lightmap
+  calls a frame (150/143/141/144 in both); `SURREAL_CLIPPIC=1` (the scene drawn without and with the cells in the
+  same frame): 0 pixels differ in 2,400 frames; the game the same actor for actor.
+  An earlier version of this day worked at the picture's size with a test of the pixels a surface only touches
+  (`IsTouchingVisible`): visibility 23-25 to 13 ms on the SS1, but it passed 20-25 % more surfaces and the world
+  draw rose 8-9 ms, so it was taken out. What it would need to be both cheap and as tight: coverage at the
+  picture's size, and the full-resolution rule only for the pixels on a surface's edges.
+- `Packages/Core/UObject.h` (`TryCast`): the result of the last `dynamic_cast` to each type is kept with the
+  object's vtable (thread_local), as a cast depends only on the object's class. A bot's walking test casts itself
+  in every move; on the ARM a cast compares type names with strcmp. `dynamic_cast` in the tick 153 to 39 million
+  instructions in 1,500 frames.
+- `Collision/BottomLevel/TraceAABBModel.cpp`: a box sweep against a BSP hull went on clipping the bevel planes
+  after a plane had shown it cannot hit (nothing after that changes the result). Small: the bots' reachability
+  tests 5 % fewer instructions.
+
+PC, practice match, 3,600 frames standing (averages of the windows after the first, two runs each), and the
+walking route; the PC's times are noisy (WSL), callgrind's counts are not:
+
+| | before | after |
+|---|---|---|
+| Standing: outside | 0.74-0.90 ms | 0.50 ms |
+| Standing: tick | 0.48-0.58 ms | 0.42 ms |
+| Standing: visibility | 1.50-1.78 ms | 1.45-1.47 ms |
+| Walking: outside | 0.74-0.84 ms | 0.53-0.55 ms |
+| Freeing expired actors, the longest | 27-46 ms | 1.1-1.4 ms |
+| Level tick, callgrind, 1,500 frames | 2.88 billion | 2.44 billion |
+| Visibility standing, callgrind, 900 frames | 14.7 billion | 11.2 billion |
+
+The SS1 with the first version (2026-12-08, the coordinator's run): outside 53-71 to 30-56 ms, `expired` 0.2-0.75 ms
+a frame [max 18-27 ms], `tick` 27-53 ms [max 108-143 ms].
+
+### The tick spikes
+
+`SURREAL_TICKSPIKE=<ms>` now also says where a long tick went (`Utils/FrameProfile.h`, `SpikeProfile`; the parts
+nest). On the PC every long tick of a bot (6-12 ms; 100-230 ms on the SS1) is the same: a bot in `Roaming` deciding
+where to go. `FindBestInventoryPath` runs one path search per item it wants (57-67 of them, 2-5 ms), and it and the
+two `FindPathToward` calls that follow each mark the reachable navigation points (`MarkReachableNavEndPoints`, 3
+times, 3-6 ms): 50-165 `ActorReachable` tests, each simulating the walk there in up to 32 steps of 4-5 box sweeps,
+1,100-3,400 sweeps in one tick (`ReachableWalking`, 89 % of `ActorReachable`). Everything that keeps the game the
+same was done (the path search's map, the casts, the bevels); what is left is the number of sweeps. Making the
+spikes go needs a change in what the bots do, for Jess to choose: remember a point's reachability for a short time
+(the three markings in one tick test the same points from the same place, but scripts may move things between
+them), spread one decision over several frames, or fewer walking steps.
+
+### Pictures
+
+With the cells: 0 pixels differ (above). With the earlier picture-size clipper: 57 frames of 2,400 differed,
+413 pixels.
+
+### Game behavior and its test hooks
+
+- `SURREAL_SEED=<n>` fixes the random seed, `SURREAL_FIXEDSTEP=<ms>` makes every frame that long in game time:
+  two runs of the same binary then play the same game, also with the PC loaded (6 at once).
+- `SURREAL_PAWNLOG` also prints a checksum of every actor's place, rotation, velocity and state
+  (`actors <n> checksum <x>`); `SURREAL_PAWNLOG_ALL=1` every actor's values (as hex floats).
+- `SURREAL_TICKSPIKE=<ms>` names the actors whose tick took longer, and where the time went.
+- `SURREAL_PROF`'s second line has `tick` (the level's actors) and `expired` (freeing), with `[max <ms>]`.
+- Build options for the PC: `-DSURREAL_NOSSE` (the ARM's C paths), `-DSURREAL_CALLGRIND` with
+  `SURREAL_CG=<start>:<stop>` (frames) for `valgrind --tool=callgrind --instr-atstart=no`.
+
+Found on the way, not fixed: the game depends on where the heap puts things. The same binary, with only glibc's
+allocator told not to keep its per-thread cache (`GLIBC_TUNABLES=glibc.malloc.tcache_count=0`), plays a different
+game from about frame 800 (first an item's place, then the bots' paths); so does any build whose objects have
+another size (the path search's two ints in `UActor`), and one that finds the visible set an extra time each frame. valgrind's memcheck finds no read of memory that was not written up to frame 950, so it is an order or a
+hash of pointers somewhere, not a read of garbage. Because of it, runs of the new build were not compared with the
+old one frame by frame past that point; the changes were checked each on its own (the same frees, the same paths,
+the pictures in the same frame). Also: the game's random numbers are shared with the drawing (the fire textures
+call `rand()`), so whatever changes what is drawn changes the game's later random numbers too.
+
+ARM binary of this state: `~/ut-cpu-arm/out/surrealengine` (WSL), md5 a80ef0e3a4391e98d9b1f3c130cd255d (linked with
+`-no-pie -static-libstdc++ -static-libgcc`, as build.sh), built from
+HEAD 7147357fec plus these changes only (not the other sessions' uncommitted work: the OpenGL1 device, the gamepad
+and window changes).
+
+### On the SS1 (2026-12-08, installed: 7b9c6dea, the old one kept as surrealengine.prev_20261208)
+
+Same practice match, `scratchpad sweep/utprof.sh` (SURREAL_PROF=120, Fire at frame 200), the in-match lines:
+
+| build | ms/frame | outside | visibility | world | tick [longest call] |
+|---|---|---|---|---|---|
+| 7a1b286d (before) | 146-187 | 53-71 | 23-25 | 28-30 | - |
+| first try (picture-size clipper) | 127-149 | 30-56 | 13 | **37-38** | 27-53 [108-143] |
+| a80ef0e3 (cells clipper, tick changes) | 119-165 | 18-56 | 20 | 29-34 | 15-53 [69-364] |
+| 7b9c6dea (the same + the Pinedra work, off) | 129-158 | 22-65 | 20 | 29-30 | 18-63 [93-211] |
+
+- The picture-size clipper let ~20% more surfaces through (lightmap calls 182 vs 143), and drawing them cost what
+  visibility saved: dropped for the cells version, which keeps the old surface set exactly.
+- Freeing expired actors: at most 18-29 ms once every 2 s (was a much larger spike).
+- The bots' single-tick spikes (100-360 ms) remain: removing them changes bot behavior, Jess's decision (above).
+- The ARM build must link `-static-libstdc++ -static-libgcc` (tools/build_mister.sh does): the SS1's libstdc++
+  lacks GLIBCXX_3.4.29+.

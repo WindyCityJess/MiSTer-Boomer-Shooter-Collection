@@ -18,6 +18,15 @@ BspClipper::~BspClipper()
 
 void BspClipper::Setup(const mat4& world_to_projection, const Array<PortalSpan>& portalSpans, const vec4& portalPlane)
 {
+	static bool cellsOff = getenv("SURREAL_CLIPCELLS") && atoi(getenv("SURREAL_CLIPCELLS")) == 0;
+	UseCells = !cellsOff && !NoCells;
+	CellsX = (ViewportWidth + CellWidth - 1) / CellWidth;
+	CellsY = (ViewportHeight + CellHeight - 1) / CellHeight;
+	Cells.clear();
+	Cells.resize(CellsX * CellsY);
+	RowX0.resize(ViewportHeight);
+	RowX1.resize(ViewportHeight);
+
 	WorldToProjection = world_to_projection;
 	FrustumClip = FrustumPlanes(world_to_projection);
 	PortalPlane = portalPlane;
@@ -60,9 +69,74 @@ Array<PortalSpan> BspClipper::CheckPortal(const vec3* vertices, uint32_t count)
 	return VisibleSpans;
 }
 
+// MiSTer (2026-12-08): a surface (or box) whose picture lies in cells of the span buffer that are
+// already covered from end to end can neither be seen nor cover anything more, so it is not
+// rasterized: the result and the buffer are the same as with the 1080 rows of its spans walked,
+// which was most of "visibility" for the surfaces behind others. A cell found covered stays
+// so for the frame (coverage only grows). SURREAL_CLIPCELLS=0 turns it off.
+bool BspClipper::AreCellsCovered(int x0, int y0, int x1, int y1)
+{
+	x0 = std::max(x0, 0);
+	y0 = std::max(y0, 0);
+	x1 = std::min(x1, ViewportWidth);
+	y1 = std::min(y1, ViewportHeight);
+	if (x0 >= x1 || y0 >= y1)
+		return true; // nothing of it on the buffer
+	for (int cy = y0 / CellHeight, cyEnd = (y1 - 1) / CellHeight; cy <= cyEnd; cy++)
+	{
+		for (int cx = x0 / CellWidth, cxEnd = (x1 - 1) / CellWidth; cx <= cxEnd; cx++)
+		{
+			Cell& cell = Cells[cy * CellsX + cx];
+			if (cell.Covered)
+				continue;
+			if (cell.OpenAt == cell.Changes)
+				return false; // found open before, and nothing drawn into it since
+			int rowEnd = std::min((cy + 1) * CellHeight, ViewportHeight);
+			int left = cx * CellWidth, right = std::min(left + CellWidth, ViewportWidth);
+			for (int y = cy * CellHeight; y < rowEnd; y++)
+			{
+				if (IsVisible(y, left, right))
+				{
+					cell.OpenAt = cell.Changes;
+					return false;
+				}
+			}
+			cell.Covered = true;
+		}
+	}
+	return true;
+}
+
+bool BspClipper::IsSurfaceCovered(const vec3* vertices, uint32_t count)
+{
+	// The box of the polygon's projected corners, two pixels larger on every side (the rasterizer rounds,
+	// and the clipped corners are interpolated). Only when every corner is in front of the eye: then the
+	// clipped polygon's picture lies inside the corners' picture.
+	float minX = 1e30f, minY = 1e30f, maxX = -1e30f, maxY = -1e30f;
+	for (uint32_t i = 0; i < count; i++)
+	{
+		vec4 p = WorldToProjection * vec4(vertices[i], 1.0f);
+		if (!(p.w > 0.01f))
+			return false;
+		float rw = 1.0f / p.w;
+		float x = ViewportWidth * (1.0f + p.x * rw) * 0.5f;
+		float y = ViewportHeight * (1.0f - p.y * rw) * 0.5f;
+		minX = std::min(minX, x);
+		maxX = std::max(maxX, x);
+		minY = std::min(minY, y);
+		maxY = std::max(maxY, y);
+	}
+	if (!(minX > -100000.0f && maxX < 100000.0f && minY > -100000.0f && maxY < 100000.0f))
+		return false;
+	return AreCellsCovered((int)std::floor(minX) - 2, (int)std::floor(minY) - 2, (int)std::ceil(maxX) + 2, (int)std::ceil(maxY) + 2);
+}
+
 bool BspClipper::CheckSurface(const vec3* vertices, uint32_t count, bool solid)
 {
 	if (count < 3)
+		return false;
+
+	if (UseCells && IsSurfaceCovered(vertices, count))
 		return false;
 
 	numSurfs++;
@@ -159,6 +233,8 @@ bool BspClipper::IsAABBVisible(const BBox& bbox)
 	int x1 = clamp((int)max2d.x, 0, ViewportWidth);
 	if (x0 >= x1)
 		return false;
+	if (UseCells && AreCellsCovered(x0, topY, x1, bottomY))
+		return false;
 	for (int y = topY; y < bottomY; y++)
 	{
 		if (IsVisible(y, x0, x1))
@@ -216,6 +292,13 @@ bool BspClipper::DrawSpan(int16_t y, int16_t x0, int16_t x1, bool solid)
 		if (left < right)
 		{
 			visible = true;
+
+			if (UseCells)
+			{
+				Cell* cellRow = &Cells[(y / CellHeight) * CellsX];
+				for (int cx = left / CellWidth, cxEnd = (right - 1) / CellWidth; cx <= cxEnd; cx++)
+					cellRow[cx].Changes++;
+			}
 
 			if (collect)
 			{
@@ -590,7 +673,8 @@ bool BspClipper::DrawClippedTriangle(const vec4* const* vertices, bool solid)
 			x0 = clamp(x0, clipleft, clipright);
 			x1 = clamp(x1, clipleft, clipright);
 
-			result |= DrawSpan(y, x0, x1, solid);
+			RowX0[y] = x0;
+			RowX1[y] = x1;
 
 			shortPos += shortStep;
 			longPos += longStep;
@@ -613,12 +697,42 @@ bool BspClipper::DrawClippedTriangle(const vec4* const* vertices, bool solid)
 			x0 = clamp(x0, clipleft, clipright);
 			x1 = clamp(x1, clipleft, clipright);
 
-			result |= DrawSpan(y, x0, x1, solid);
+			RowX0[y] = x0;
+			RowX1[y] = x1;
 
 			shortPos += shortStep;
 			longPos += longStep;
 			y++;
 		}
+	}
+
+	// MiSTer (2026-12-08): the rows are drawn in bands of a cell's height; a band whose spans lie in cells
+	// that are covered from end to end is skipped (each of its rows would find nothing open and change
+	// nothing), so a surface behind others no longer walks all of its rows
+	int16_t endY = y;
+	for (int band = topY; band < endY;)
+	{
+		int bandEnd = std::min((band / CellHeight + 1) * CellHeight, (int)endY);
+		if (UseCells)
+		{
+			int minX = ViewportWidth, maxX = 0;
+			for (int r = band; r < bandEnd; r++)
+			{
+				if (RowX0[r] < RowX1[r])
+				{
+					minX = std::min(minX, (int)RowX0[r]);
+					maxX = std::max(maxX, (int)RowX1[r]);
+				}
+			}
+			if (minX >= maxX || AreCellsCovered(minX, band, maxX, bandEnd))
+			{
+				band = bandEnd;
+				continue;
+			}
+		}
+		for (int r = band; r < bandEnd; r++)
+			result |= DrawSpan(r, RowX0[r], RowX1[r], solid);
+		band = bandEnd;
 	}
 
 	return result;

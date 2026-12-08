@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Utils/FrameProfile.h"
 #include "UPawn.h"
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #include "Packages/Engine/Actors/NavigationPoint/UNavigationPoint.h"
@@ -65,6 +66,7 @@ UActor* UPawn::PathSpecialHandling(const Array<UNavigationPoint*>& bestPath)
 
 std::pair<Array<UNavigationPoint*>, int32_t> UPawn::FindPathToEndPoint(UNavigationPoint* start, int maxNodes)
 {
+	SpikeScope spike(SpikeProfile::EndPoint);
 	if ((start->bPlayerOnly() && !bIsPlayer()))
 		return { {}, 0 };
 
@@ -79,8 +81,11 @@ std::pair<Array<UNavigationPoint*>, int32_t> UPawn::FindPathToEndPoint(UNavigati
 		int32_t distance;
 	};
 
-	std::unordered_map<UNavigationPoint*, int32_t> shortestDistance;
-	std::set<int> visited;
+	// the shortest distance found so far to each point (0: none yet) is kept in the point
+	// (PathSearchStamp, PathSearchDistance); a new stamp for every search
+	static int searchStamp = 0;
+	if (++searchStamp == 0)
+		searchStamp = 1;
 	Array<Step> steps;
 	Array<size_t> stepEnds;
 	const Array<LevelReachSpec>& reachSpecs = XLevel()->ReachSpecs;
@@ -119,7 +124,12 @@ std::pair<Array<UNavigationPoint*>, int32_t> UPawn::FindPathToEndPoint(UNavigati
 					distance += steps[prevStep].distance;
 
 				// Is this distance shorter than last time we reached this point?
-				int32_t& pointDistance = shortestDistance[endActor];
+				if (endActor->PathSearchStamp != searchStamp)
+				{
+					endActor->PathSearchStamp = searchStamp;
+					endActor->PathSearchDistance = 0;
+				}
+				int32_t& pointDistance = endActor->PathSearchDistance;
 				if (pointDistance == 0 || distance < pointDistance)
 				{
 					// Yes. Track this path and reject any future paths going through here that are longer.
@@ -187,6 +197,7 @@ void UPawn::ClearPaths()
 
 UObject* UPawn::FindRandomDest()
 {
+	SpikeScope spike(SpikeProfile::RandomDest);
 	// Find initial navpoints reachable from our location
 	int maxActorReachableCalls = 8; // upper bound for how expensive this can get
 	vec3 eyePos = Location();
@@ -255,6 +266,7 @@ UObject* UPawn::FindPathTo(const vec3& aPoint, bool bSinglePath)
 
 bool UPawn::MarkReachableNavEndPoints()
 {
+	SpikeScope spike(SpikeProfile::MarkEnds);
 	int maxActorReachableCalls = 8; // upper bound for how expensive this can get
 	int endPointsFound = 0;
 	for (UNavigationPoint* navPoint = Level()->NavigationPointList(); navPoint; navPoint = navPoint->nextNavigationPoint())
@@ -284,6 +296,7 @@ bool UPawn::MarkReachableNavEndPoints()
 
 UObject* UPawn::FindPathToward(UObject* anActor, bool singlePath)
 {
+	SpikeScope spike(SpikeProfile::PathToward);
 	if (auto aNavPoint = UObject::TryCast<UNavigationPoint>(anActor))
 	{
 		if (!MarkReachableNavEndPoints())
@@ -338,6 +351,7 @@ UNavigationPoint* UPawn::FindClosestNavPoint(vec3 location)
 
 UObject* UPawn::FindBestInventoryPath(bool predictRespawns, float& outBestWeight)
 {
+	SpikeScope spike(SpikeProfile::Inventory);
 	if (!MarkReachableNavEndPoints())
 	{
 		outBestWeight = 0.0f;
@@ -357,10 +371,11 @@ UObject* UPawn::FindBestInventoryPath(bool predictRespawns, float& outBestWeight
 		if (!inv)
 			continue;
 
-		if (inv->GetStateName() != "PickUp")
+		static const NameString pickUpName("PickUp"), botDesireabilityName("BotDesireability");
+		if (inv->GetStateName() != pickUpName)
 			continue;
 
-		float desire = CallEvent(inv, "BotDesireability", { ExpressionValue::ObjectValue(this) }).ToFloat();
+		float desire = CallEvent(inv, botDesireabilityName, { ExpressionValue::ObjectValue(this) }).ToFloat();
 		if (desire > 0.0f)
 		{
 			auto [path, pathDist] = FindPathToEndPoint(invSpot, 1000);

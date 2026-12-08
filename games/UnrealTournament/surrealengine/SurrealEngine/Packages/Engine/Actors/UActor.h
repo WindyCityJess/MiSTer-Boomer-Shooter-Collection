@@ -625,6 +625,11 @@ public:
 	// Index in level Actors array
 	int Index = -1;
 
+	// MiSTer (2026-12-08): UPawn::FindPathToEndPoint's shortest distance to this navigation point, valid while
+	// PathSearchStamp is that of the search (was a hash map made for every search)
+	int PathSearchStamp = 0;
+	int32_t PathSearchDistance = 0;
+
 	// Child actor tracking
 	Array<UActor*> ChildActors;
 	// Based actor tracking

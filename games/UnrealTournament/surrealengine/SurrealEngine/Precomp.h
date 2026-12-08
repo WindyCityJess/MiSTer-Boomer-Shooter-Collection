@@ -29,7 +29,7 @@
 #define BSWAP32(i) i
 #define BSWAP64(i) i
 
-#if (defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))) || ((defined(__i386__) || defined(__x86_64__) || defined(__e2k__)) && defined(__SSE2__))
+#if ((defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))) || ((defined(__i386__) || defined(__x86_64__) || defined(__e2k__)) && defined(__SSE2__))) && !defined(SURREAL_NOSSE) // SURREAL_NOSSE: the ARM's plain C paths on a PC (profiling)
 #define USE_SSE2
 #else
 #define NOSSE

@@ -37,8 +37,13 @@ public:
 	int numSurfs;
 	int numTris;
 
+	// tests (SURREAL_CLIPPIC, Render/RenderScene.cpp): without the covered cells, as before
+	static inline bool NoCells = false;
+
 private:
 	bool IsVisible(int16_t y, int16_t x0, int16_t x1);
+	bool AreCellsCovered(int x0, int y0, int x1, int y1);
+	bool IsSurfaceCovered(const vec3* vertices, uint32_t count);
 
 	struct ShadedVertex
 	{
@@ -70,4 +75,18 @@ private:
 
 	const int ViewportWidth = 2048;
 	const int ViewportHeight = 1080;
+
+	// MiSTer (2026-12-08): cells of 64x8 of the span buffer: known to be covered from end to end, or
+	// known to be open as long as nothing was drawn into them since (Changes)
+	enum { CellWidth = 64, CellHeight = 8 };
+	struct Cell
+	{
+		bool Covered = false;
+		int Changes = 0;
+		int OpenAt = -1;
+	};
+	int CellsX = 0, CellsY = 0;
+	Array<Cell> Cells;
+	bool UseCells = true;
+	Array<int16_t> RowX0, RowX1; // a triangle's spans, row by row
 };
