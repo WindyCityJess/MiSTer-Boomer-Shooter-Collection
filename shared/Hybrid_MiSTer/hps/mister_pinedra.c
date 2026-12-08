@@ -1,0 +1,1144 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Part of Hybrid_MiSTer (hps/LICENSE).
+//
+// The library on the Pinedra GPU core (mister_pinedra.h, docs/PINEDRA.md):
+// a model of the hybrid core (hybrid/rtl/hybrid_host.sv) in the program's own
+// memory, fed from Pinedra's control block, so that mister_hybrid.c runs on it
+// unchanged, as it runs on tools/fakecore.c's file. Built only with
+// -DMISTER_PINEDRA; in every other build this file has the stubs of the
+// MH_Pnd* calls alone.
+//
+// What the model does at each of its fields (tick()), as hybrid_host.sv at
+// a vblank:
+//   - the control block (the program's words) latched: framebuffer, mode,
+//     audio, FM and MIDI enables, the menu mask, the info box, the overlay
+//   - the status block written: field counter, the OSD's options remapped
+//     from Pinedra's option word (0x3100_2010) and pulse word (0x2018) to the
+//     hybrid positions (MISTER_HYBRID_BITMAP), the reset count (the Reset
+//     line's pulse), the overlay's handover (the game's logo), the MIDI
+//     synthesizer's voices
+// and between them, every millisecond, the input: Pinedra's input ring
+// (0x3100_2800) into the joystick, stick, mouse and keyboard words.
+//
+// Its fields follow Pinedra's refresh count (0x3100_2008 [15:0]): one at each
+// refresh, and more when the screen refreshes slower than the hybrid core's
+// 59.64 Hz (50 Hz), so that MH_CheckAlive() never finds the count behind. A
+// count that stands still for 100 ms is a core gone: the fields stop, and
+// MH_CheckAlive() sees that.
+//
+// Sound: the audio ring at 44.1 kHz, the FM chip (Nuked OPL3, tools/nuked/)
+// and the MIDI synthesizer (its C model, tools/midisynth/) mixed as the core
+// mixes them, Stereo Mix applied, resampled to 48 kHz and written to
+// /dev/MrAudio by a thread of its own (the only writer: the game's SDL audio
+// must not be open beside it), or handed to the game's own audio callback
+// (MH_PndAudioPull()).
+
+#define _GNU_SOURCE
+#include "mister_pinedra.h"
+
+#ifndef MISTER_PINEDRA
+
+// A hybrid build: no bridge. mister_hybrid.c refuses a Pinedra core itself.
+int MH_PndActive(void) {
+    return 0;
+}
+
+int MH_PndCoreVersion(char* buf, int size) {
+    if (buf != 0 && size > 0) {
+        buf[0] = 0;
+    }
+    return 0;
+}
+
+int MH_PndAudioPull(int16_t* out, int frames) {
+    (void)out;
+    (void)frames;
+    return 0;
+}
+
+int MH_PndScreen(mh_pnd_screen* s) {
+    (void)s;
+    return 0;
+}
+
+void MH_PndStereoMix(int16_t* frames, int count) {
+    (void)frames;
+    (void)count;
+}
+
+#else
+
+#include "mister_hybrid.h"
+#include "mister_midi.h"
+
+#include <dlfcn.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <pthread.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/mman.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+
+// The FM chip and the synthesizer, compiled in here under names of their own
+// (a game may link another copy of Nuked OPL3)
+#define OPL3_Generate mhpnd_OPL3_Generate
+#define OPL3_GenerateResampled mhpnd_OPL3_GenerateResampled
+#define OPL3_Reset mhpnd_OPL3_Reset
+#define OPL3_WriteReg mhpnd_OPL3_WriteReg
+#define OPL3_WriteRegBuffered mhpnd_OPL3_WriteRegBuffered
+#define OPL3_GenerateStream mhpnd_OPL3_GenerateStream
+#define OPL3_Generate4Ch mhpnd_OPL3_Generate4Ch
+#define OPL3_Generate4ChResampled mhpnd_OPL3_Generate4ChResampled
+#define OPL3_Generate4ChStream mhpnd_OPL3_Generate4ChStream
+#define ms_new mhpnd_ms_new
+#define ms_free mhpnd_ms_free
+#define ms_reset mhpnd_ms_reset
+#define ms_push mhpnd_ms_push
+#define ms_queued mhpnd_ms_queued
+#define ms_frame mhpnd_ms_frame
+#define ms_effects mhpnd_ms_effects
+#define ms_output mhpnd_ms_output
+#define ms_aligned mhpnd_ms_aligned
+#define ms_playing mhpnd_ms_playing
+#include "../tools/nuked/opl3.c"
+// The synthesizer's C model works in 128-bit integers (its filter, sample
+// exact to the RTL), which a 32-bit ARM compiler does not have: on the MiSTer
+// there is no synthesizer yet (docs/PINEDRA.md, "Open"), MH_MidiWanted() is 0
+// and a game plays its FM music, as with a hybrid core built without one.
+// On a 64-bit PC (pinedra/guard_test.c) it is there.
+#if defined(__SIZEOF_INT128__) && !defined(MISTER_PINEDRA_NO_SYNTH)
+#define PND_SYNTH 1
+#include "../tools/midisynth/midisynth.c"
+#else
+#define PND_SYNTH 0
+typedef struct midisynth midisynth;
+static void ms_reset(midisynth* ms) { (void)ms; }
+static int ms_queued(const midisynth* ms) { (void)ms; return 0; }
+static int ms_push(midisynth* ms, const uint64_t* cmd) { (void)ms; (void)cmd; return 0; }
+static void ms_frame(midisynth* ms, uint32_t frame, int64_t* sums) { (void)ms; (void)frame; sums[0] = sums[1] = sums[2] = sums[3] = 0; }
+static void ms_effects(midisynth* ms, int64_t* sums) { (void)ms; (void)sums; }
+static void ms_output(const int64_t* sums, int volume, int16_t* out) { (void)sums; (void)volume; out[0] = out[1] = 0; }
+static int ms_playing(const midisynth* ms, uint32_t* bits) { (void)ms; (void)bits; return 0; }
+#endif
+
+// ---- Pinedra's control block (pinedra-gpu doc/CORE.md section 6) ----
+#define PND_CTRL_PHYS 0x31000000
+#define PND_CTRL_MAP 0x3000
+#define PND_ID 0x10         // [31:0] "PNDR", [63:32] identity level
+#define PND_ID_MAGIC 0x52444E50
+#define PND_FRAMES 0x08     // [31:0] frames rendered
+#define PND_BUSY 0x40       // [31:0] DDR wait clocks, [47:32] scanout underruns, [63:48] frames that waited
+#define PND_VERSION 0x58    // [15:0] patch, [31:16] minor, [47:32] major (level 15 on)
+#define PND_HIDE 0x60       // [15:0] the OSD's hidden lines, [63:32] "HIDE" (level 16 on)
+#define PND_HIDE_TAG 0x45444948
+#define PND_IN_COUNT 0x2000 // input events written
+#define PND_DISPLAY 0x2008  // [15:0] refreshes, [16] HDMI, [63:32] framebuffer shown
+#define PND_OPTIONS 0x2010  // the OSD's option word [63:0]
+#define PND_PULSES 0x2018   // bit i flips at each rise of option bit i (level 17 on)
+#define PND_RING 0x2800     // 256 input events of 8 bytes
+
+// ---- the hybrid core's memory (hybrid_host.sv), in the file ----
+#define SHM_SIZE 0x400000
+#define SHM_FILE_SIZE 0x05000000 // and the MIDI sample memory, 64 MB at 0x01000000 (as fakecore's)
+#define SAMPLES_OFFSET 0x01000000
+#define CTRL_MAGIC 0x4259484D
+#define STATUS_MAGIC 0x5359484D
+#define MSG_MAGIC 0x534D484D
+#define HOST_VERSION 18
+#define FIELD_NS 16768000 // the hybrid core's field: 400 x 262 pixels at 6.25 MHz
+#define MIDI_QUEUE 64
+
+// ---- the output ----
+#define OUT_RATE 48000
+#define IN_RATE 44100
+#define PERIOD 512   // frames a write, as the runtime's SDL "mraudio"
+#define QUEUE 3      // periods queued at most (PND_AUDIO_MS)
+#define MRAUDIO "/dev/MrAudio"
+
+static pthread_mutex_t attach_lock = PTHREAD_MUTEX_INITIALIZER;
+static int attached;     // the bridge runs
+static char shm_path[64];
+static int ctl_fd = -1, shm_fd = -1;
+static volatile uint8_t* pnd;     // Pinedra's control block (0x3100_0000, PND_CTRL_MAP bytes)
+static volatile uint8_t* shm;     // the hybrid core's memory
+static volatile uint32_t* ctrl;
+static volatile uint32_t* status;
+static int log_on;
+static volatile int gone; // the Pinedra core went away: nothing is touched any more
+static pthread_t bridge_thread;
+
+// ---- the OSD's bit map ----
+typedef struct {
+    uint8_t h, p, pulse;
+} bitmap_entry;
+static bitmap_entry bitmap[128];
+static int bitmap_n;
+static int reset_p = -1; // the Pinedra bit of the Reset line (hybrid bit 0, a pulse)
+
+// ---- MH_OSDInfo()'s texts ----
+#define INFO_TEXTS 256
+static char* info_text[INFO_TEXTS];
+static const char* const info_framework[] = {
+    [14] = "No SoundFont found\nFM music instead\nCopy GeneralUser-GS.sf2 to\ngames/dnk/SoundFonts/",
+    [15] = "The SoundFont is damaged\nor no SoundFont 2 file\nFM music instead",
+    [16] = "The SoundFont is too big\n(over 64 MB)\nFM music instead",
+    [17] = "Diagnostic report saved\nin games/dnk/diagnostics/",
+    [18] = "Diagnostic report not saved\n(no space or the folder\ncannot be written)",
+};
+
+// ---- the model's state (the bridge thread's, but for the locked parts) ----
+static uint32_t field = 1000; // the core's intro is over (mister_hybrid.c LOGO_INTRO 300)
+static int ctrl_valid, fb_index, fb_format, fb_mode, resets, msg_shown;
+static int ovl_on, ovl_t, ovl_fade, ovl_gone, game_on;
+static unsigned hide_written;
+static uint32_t pulses_seen;
+static uint64_t options_now, pulses_now;
+static uint32_t in_pos = UINT32_MAX, in_events, in_lost;
+static int32_t mouse_x, mouse_y;
+static int16_t mouse_wheel;
+static uint32_t toast_seq, toast_n;
+static struct timespec toast_time;
+static pthread_mutex_t screen_lock = PTHREAD_MUTEX_INITIALIZER;
+
+// ---- sound (under audio_lock) ----
+static pthread_mutex_t audio_lock = PTHREAD_MUTEX_INITIALIZER;
+static int audio_on, fm_on, midi_on, stereo_mix;
+static uint32_t fm_volume, midi_volume, fm_count, midi_count;
+static uint32_t audio_fetch, fm_fetch, midi_fetch;
+static opl3_chip fm_chip;
+static midisynth* midi_ms;
+static const int16_t* midi_samples __attribute__((unused));
+static int32_t rs_prev[2], rs_cur[2];
+static uint32_t rs_acc;
+static volatile int pull_mode; // MH_PndAudioPull() was called
+static int audio_mode;         // 0 writer, 1 pull (MISTER_HYBRID_PND_AUDIO=pull), 2 off
+static pthread_t writer_thread;
+static int writer_on;
+static volatile int writer_stop;
+static uint32_t periods_written, queue_empty;
+
+// ---- diagnostics: one slot a second, the last 60 ----
+#define DIAG_SLOTS 60
+typedef struct {
+    uint32_t fields, refreshes, frames_core, frames_drv, ddr_wait, underruns, waited;
+} diag_slot;
+static diag_slot diag_slots[DIAG_SLOTS];
+static int diag_n, diag_head;
+
+static uint32_t rd32(uint32_t off) {
+    return ((volatile uint32_t*)(pnd + off))[0];
+}
+
+static uint64_t rd64(uint32_t off) {
+    uint32_t hi, lo;
+
+    do {
+        hi = rd32(off + 4);
+        lo = rd32(off);
+    } while (rd32(off + 4) != hi);
+    return (uint64_t)hi << 32 | lo;
+}
+
+static int64_t now_ns(void) {
+    struct timespec t;
+
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+
+static void sleep_us(long us) {
+    struct timespec ts = { us / 1000000, (us % 1000000) * 1000 };
+
+    nanosleep(&ts, NULL);
+}
+
+// The driver's word that the core is gone (libGL.so.1's pnd_gl_core_gone, as
+// the runtime's SDL "mraudio" looks for it): NULL while the program has no
+// Pinedra driver loaded
+static int driver_core_gone(void) {
+    static int (*fn)(void);
+    static int look;
+
+    if (fn == NULL && look-- <= 0) {
+        look = 100;
+        fn = (int (*)(void))dlsym(RTLD_DEFAULT, "pnd_gl_core_gone");
+    }
+    return fn != NULL && fn();
+}
+
+// ---- the bit map ----
+
+static void bitmap_parse(const char* s) {
+    bitmap_n = 0;
+    reset_p = -1;
+    while (s != NULL && *s && bitmap_n < 128) {
+        int h, p, n = 0;
+
+        if (sscanf(s, "%d:%d%n", &h, &p, &n) == 2 && h >= 0 && h < 128 && p >= 0 && p < 64) {
+            bitmap_entry* e = &bitmap[bitmap_n++];
+
+            e->h = (uint8_t)h;
+            e->p = (uint8_t)p;
+            e->pulse = s[n] == 't';
+            if (h == 0) {
+                reset_p = p;
+            }
+        }
+        s = strchr(s, ',');
+        s = s ? s + 1 : NULL;
+    }
+}
+
+// The hybrid OSD status [127:0] from Pinedra's option and pulse words
+static void virtual_status(uint64_t options, uint64_t pulses, uint32_t v[4]) {
+    int i;
+
+    v[0] = v[1] = v[2] = v[3] = 0;
+    for (i = 0; i < bitmap_n; i++) {
+        const bitmap_entry* e = &bitmap[i];
+        uint64_t w = e->pulse ? pulses : options;
+
+        if (e->h != 0 && ((w >> e->p) & 1)) {
+            v[e->h >> 5] |= 1u << (e->h & 31);
+        }
+    }
+}
+
+static void info_parse(const char* s) {
+    int n = 24;
+
+    while (s != NULL && n < INFO_TEXTS) {
+        const char* end = strchr(s, '|');
+        size_t len = end ? (size_t)(end - s) : strlen(s);
+        char* t = malloc(len + 1);
+        size_t i, k = 0;
+
+        if (t == NULL) {
+            return;
+        }
+        // "\n" written as two characters in a shell variable
+        for (i = 0; i < len; i++) {
+            if (s[i] == '\\' && i + 1 < len && s[i + 1] == 'n') {
+                t[k++] = '\n';
+                i++;
+            } else {
+                t[k++] = s[i];
+            }
+        }
+        t[k] = 0;
+        info_text[n++] = t;
+        s = end ? end + 1 : NULL;
+    }
+}
+
+// ---- input: Pinedra's ring into the hybrid core's input words ----
+
+static void key_set(int index, int down) {
+    volatile uint32_t* w = &status[16 + ((index & 0x1ff) >> 5)];
+
+    if (down) {
+        *w |= 1u << (index & 31);
+    } else {
+        *w &= ~(1u << (index & 31));
+    }
+}
+
+static void input_poll(void) {
+    uint32_t n = rd32(PND_IN_COUNT);
+
+    if (in_pos == UINT32_MAX) {
+        in_pos = n;
+    } else if (n - in_pos > 256) {
+        in_lost += n - in_pos - 256;
+        in_pos = n - 256;
+    }
+    for (; in_pos != n; in_pos++) {
+        uint32_t off = PND_RING + 8u * (in_pos % 256);
+        uint32_t payload = rd32(off), hi = rd32(off + 4);
+        unsigned type = (hi >> 12) & 0xF;
+
+        if ((hi >> 16) != (in_pos & 0xFFFF)) {
+            break; // not in memory yet
+        }
+        in_events++;
+        switch (type) {
+        case 1: // key: [9] pressed, [8] E0, [7:0] PS/2 set 2
+            key_set((int)(payload & 0x1ff), (payload >> 9) & 1);
+            break;
+        case 2: { // mouse: PS/2 status, dx, dy (up positive), wheel
+            uint32_t st = payload & 0xff;
+            int dx = (int)((payload >> 8) & 0xff) - ((st & 0x10) ? 256 : 0);
+            int dy = (int)((payload >> 16) & 0xff) - ((st & 0x20) ? 256 : 0);
+
+            mouse_x += dx;
+            mouse_y += dy;
+            mouse_wheel = (int16_t)(mouse_wheel + (int8_t)(payload >> 24));
+            status[10] = (uint32_t)mouse_x;
+            status[11] = (uint32_t)mouse_y;
+            status[12] = (st & 7) | ((uint32_t)(uint16_t)mouse_wheel << 16);
+            break;
+        }
+        case 3: // pad 0's buttons: the same word as the hybrid core's joystick_0
+            status[4] = payload;
+            break;
+        case 4: // pad 0's sticks: lx, ly, rx, ry, as the hybrid core's word 3 low half
+            status[6] = payload;
+            break;
+        case 5: // pad 1's buttons (core 1.6.0)
+            status[5] = payload;
+            break;
+        case 6: { // one stick of pad 1: [16] the right one
+            uint32_t xy = payload & 0xffff;
+
+            status[7] = (payload >> 16) & 1 ? (status[7] & 0xffff) | xy << 16 : (status[7] & 0xffff0000u) | xy;
+            break;
+        }
+        default: // players 3 to 6: the hybrid core has two
+            break;
+        }
+        if (log_on) {
+            printf("mister pinedra: input type %u, %08x\n", type, payload);
+        }
+    }
+}
+
+// ---- sound ----
+
+// The FM ring's entries due at `frame` (register writes; MIDI bytes for an
+// MT32-pi have nowhere to go here)
+static void fm_ring_frame(uint32_t frame) {
+    while (fm_fetch != fm_count) {
+        volatile uint32_t* e = (volatile uint32_t*)(shm + 0x20000 + (fm_fetch % MH_FM_RING_WRITES) * 8);
+
+        if ((int32_t)(frame - e[0]) < 0) {
+            break;
+        }
+        if (((e[1] >> 24) & 3) == 0 && fm_on) {
+            OPL3_WriteReg(&fm_chip, (e[1] >> 8) & 0xff, e[1] & 0xff);
+        }
+        fm_fetch++;
+    }
+}
+
+static void midi_frame(uint32_t frame, int* l, int* r) {
+    int64_t sums[4];
+    int16_t out[2];
+    uint64_t cmd[MH_MIDI_CMD_WORDS];
+    int i;
+
+    while (midi_fetch != midi_count && ms_queued(midi_ms) < MIDI_QUEUE) {
+        const volatile uint32_t* e = (const volatile uint32_t*)(shm + 0x30000 + (midi_fetch % MH_MIDI_RING_CMDS) * 128);
+
+        for (i = 0; i < MH_MIDI_CMD_WORDS; i++) {
+            cmd[i] = e[2 * i] | (uint64_t)e[2 * i + 1] << 32;
+        }
+        ms_push(midi_ms, cmd);
+        midi_fetch++;
+    }
+    ms_frame(midi_ms, frame, sums);
+    ms_effects(midi_ms, sums);
+    ms_output(sums, (int)midi_volume, out);
+    *l += out[0];
+    *r += out[1];
+}
+
+static int clamp16(int v) {
+    return v > 32767 ? 32767 : v < -32768 ? -32768 : v;
+}
+
+// One 44.1 kHz frame of the core's mix (audio_lock held)
+static void next44(int32_t* lr) {
+    uint32_t v = ((volatile uint32_t*)(shm + 0x10000))[audio_fetch % MH_AUDIO_RING_FRAMES];
+    int l = (int16_t)(v & 0xffff), r = (int16_t)(v >> 16);
+
+    if (fm_on || midi_on) {
+        fm_ring_frame(audio_fetch);
+        if (fm_on) {
+            int16_t o[2];
+            int fm;
+
+            OPL3_GenerateResampled(&fm_chip, o);
+            fm = clamp16(o[0] * (int)fm_volume / 32);
+            l += fm;
+            r += fm;
+        }
+        if (midi_on && midi_ms != NULL) {
+            midi_frame(audio_fetch, &l, &r);
+        }
+    }
+    audio_fetch++;
+    *(volatile uint32_t*)(shm + 0xC0) = audio_fetch;
+    // Stereo Mix (OSD bits 6:5): None, 25 %, 50 %, 100 % of the way to mono
+    if (stereo_mix) {
+        int d = (l - r) * stereo_mix / 8; // 1/8, 2/8, 4/8 of the difference
+        l -= d;
+        r += d;
+    }
+    lr[0] = clamp16(l);
+    lr[1] = clamp16(r);
+}
+
+// `frames` frames at 48 kHz (audio_lock held): linear interpolation between
+// the 44.1 kHz frames, the rates exact in the long run
+static void render48(int16_t* out, int frames) {
+    int i;
+
+    for (i = 0; i < frames; i++) {
+        out[2 * i] = (int16_t)(rs_prev[0] + (int32_t)((int64_t)(rs_cur[0] - rs_prev[0]) * rs_acc / OUT_RATE));
+        out[2 * i + 1] = (int16_t)(rs_prev[1] + (int32_t)((int64_t)(rs_cur[1] - rs_prev[1]) * rs_acc / OUT_RATE));
+        rs_acc += IN_RATE;
+        while (rs_acc >= OUT_RATE) {
+            rs_acc -= OUT_RATE;
+            rs_prev[0] = rs_cur[0];
+            rs_prev[1] = rs_cur[1];
+            next44(rs_cur);
+        }
+    }
+}
+
+int MH_PndAudioPull(int16_t* out, int frames) {
+    int made = 0;
+
+    pull_mode = 1;
+    if (!attached || out == NULL || frames <= 0) {
+        return 0;
+    }
+    pthread_mutex_lock(&audio_lock);
+    if (audio_on && !gone) {
+        render48(out, frames);
+        made = frames;
+    }
+    pthread_mutex_unlock(&audio_lock);
+    return made;
+}
+
+void MH_PndStereoMix(int16_t* frames, int count) {
+    int k = attached && !gone ? stereo_mix : 0, i;
+
+    for (i = 0; k != 0 && frames != NULL && i < count; i++) {
+        int d = (frames[2 * i] - frames[2 * i + 1]) * k / 8;
+
+        frames[2 * i] = (int16_t)(frames[2 * i] - d);
+        frames[2 * i + 1] = (int16_t)(frames[2 * i + 1] + d);
+    }
+}
+
+// Bytes /dev/MrAudio still has to play, or -1 (the runtime's SDL "mraudio"
+// reads them the same way)
+static int mraudio_queued(void) {
+    char msg[96];
+    const char* p;
+    ssize_t n;
+    int fd = open(MRAUDIO, O_RDONLY | O_CLOEXEC);
+
+    if (fd < 0) {
+        return -1;
+    }
+    n = read(fd, msg, sizeof(msg) - 1);
+    close(fd);
+    if (n <= 0) {
+        return -1;
+    }
+    msg[n] = 0;
+    p = strstr(msg, "len:");
+    return p ? atoi(p + 4) : -1;
+}
+
+static void* writer_main(void* arg) {
+    int16_t buf[PERIOD * 2];
+    const int bytes = (int)sizeof(buf);
+    int target = QUEUE * bytes;
+    const char* ms = getenv("PND_AUDIO_MS");
+    int fd = open(MRAUDIO, O_WRONLY | O_CLOEXEC);
+
+    (void)arg;
+    // Named as SDL's audio thread, which the Pinedra driver places on the
+    // core with room for it (driver/src/thread.c)
+    pthread_setname_np(pthread_self(), "SDLAudioMH");
+    if (fd < 0) {
+        fprintf(stderr, "mister pinedra: cannot open %s (%s): no sound\n", MRAUDIO, strerror(errno));
+        return NULL;
+    }
+    if (ms != NULL && atoi(ms) > 0) {
+        int k = (atoi(ms) * (OUT_RATE / 1000) + PERIOD / 2) / PERIOD;
+        target = (k < 2 ? 2 : k > 24 ? 24 : k) * bytes;
+    }
+    // a period of silence first: a core that has played nothing since it was
+    // loaded skips to the first write it sees
+    memset(buf, 0, sizeof(buf));
+    if (write(fd, buf, sizeof(buf)) < 0) {
+        fprintf(stderr, "mister pinedra: %s: %s\n", MRAUDIO, strerror(errno));
+    }
+    printf("mister pinedra: sound to %s, 48 kHz, %d frames whenever fewer than %d are queued\n", MRAUDIO, PERIOD,
+        target / 4);
+    fflush(stdout);
+    while (!writer_stop && !pull_mode) {
+        int q, last = -1;
+
+        if (gone || driver_core_gone()) {
+            sleep_us(PERIOD * 1000000 / OUT_RATE);
+            continue;
+        }
+        for (;;) {
+            q = mraudio_queued();
+            // a queue that does not shrink is not being played: write anyway
+            if (q <= target || (last >= 0 && q >= last) || writer_stop) {
+                break;
+            }
+            last = q;
+            sleep_us((long)(q - target) * 1000 / (OUT_RATE * 4 / 1000) + 1000);
+        }
+        if (q == 0) {
+            queue_empty++;
+        }
+        pthread_mutex_lock(&audio_lock);
+        if (audio_on) {
+            render48(buf, PERIOD);
+        } else {
+            memset(buf, 0, sizeof(buf));
+        }
+        pthread_mutex_unlock(&audio_lock);
+        {
+            const uint8_t* p = (const uint8_t*)buf;
+            size_t left = sizeof(buf);
+
+            while (left > 0) {
+                ssize_t n = write(fd, p, left);
+
+                if (n < 0 && errno == EINTR) {
+                    continue;
+                }
+                if (n <= 0) {
+                    break;
+                }
+                p += n;
+                left -= (size_t)n;
+            }
+        }
+        periods_written++;
+    }
+    close(fd);
+    return NULL;
+}
+
+static void writer_start(void) {
+    if (writer_on || pull_mode || audio_mode != 0) {
+        return;
+    }
+    writer_stop = 0;
+    writer_on = pthread_create(&writer_thread, NULL, writer_main, NULL) == 0;
+}
+
+static void writer_end(void) {
+    if (writer_on) {
+        writer_stop = 1;
+        pthread_join(writer_thread, NULL);
+        writer_on = 0;
+    }
+}
+
+// ---- the core's work at a field (hybrid_host.sv's vblank) ----
+
+static void hide_write(unsigned mask) {
+    volatile uint32_t* w = (volatile uint32_t*)(pnd + PND_HIDE);
+
+    // the tag last (and cleared first), so that no mask half written is taken
+    w[1] = 0;
+    __sync_synchronize();
+    w[0] = mask & 0xffff;
+    __sync_synchronize();
+    w[1] = PND_HIDE_TAG;
+    __sync_synchronize();
+    hide_written = mask;
+}
+
+static void tick(void) {
+    uint32_t c0 = ctrl[0], c1 = ctrl[1], c3 = ctrl[3], c4 = ctrl[4], c5 = ctrl[5];
+    uint64_t options = rd64(PND_OPTIONS), pulses = rd64(PND_PULSES);
+    uint32_t v[4];
+    int audio_en, fm_en, midi_en;
+
+    ctrl_valid = c0 == CTRL_MAGIC;
+    // the game's reset: the Reset line's pulse (hybrid bit 0) counted, and
+    // the control block forgotten, as hybrid_host does
+    if (reset_p >= 0 && (((uint32_t)(pulses >> reset_p) ^ pulses_seen) & 1)) {
+        resets++;
+        ctrl[0] = 0;
+        ctrl_valid = 0;
+        printf("mister pinedra: field %u: the OSD's Reset (%d)\n", field, resets);
+        fflush(stdout);
+    }
+    pulses_seen = reset_p >= 0 ? (uint32_t)(pulses >> reset_p) & 1 : 0;
+    if (log_on && (options != options_now || pulses != pulses_now)) {
+        printf("mister pinedra: options %016llx, pulses %016llx\n", (unsigned long long)options,
+            (unsigned long long)pulses);
+    }
+    options_now = options;
+    pulses_now = pulses;
+
+    // the overlay (the game's logo): its handover, given up the picture
+    // going out, then the game (as tools/fakecore.c, hybrid_host.sv's timing)
+    {
+        int want = ctrl_valid && ((c1 >> 26) & 1);
+        int out = want && ((c5 >> 26) & 1);
+
+        if (want && !ovl_on && !game_on) {
+            ovl_on = 1;
+            ovl_t = 0;
+            ovl_gone = 0;
+        } else if (ovl_on && want) {
+            if (out && ovl_t > 61) {
+                ovl_t = (ovl_t > 92 ? 92 : ovl_t) - 1;
+            } else if (!(out && ovl_t == 61) && ovl_t < 127) {
+                ovl_t++;
+            }
+            ovl_gone = out && ovl_t == 61;
+        } else if (ovl_on && !want) {
+            ovl_on = 0;
+            ovl_fade = ctrl_valid ? 43 : 0;
+        }
+        if (!ctrl_valid) {
+            game_on = 0;
+            ovl_fade = 0;
+        } else if (!want && !game_on) {
+            if (ovl_fade > 0) {
+                ovl_fade--;
+            } else {
+                game_on = 1;
+            }
+        }
+    }
+    // a message (0x1800): logged when it changes; the GL helper draws it
+    {
+        static uint32_t shown_seq = 0xFFFFFFFF;
+        volatile uint32_t* m = (volatile uint32_t*)(shm + 0x1800);
+        uint32_t seq = m[0] == MSG_MAGIC ? m[1] : 0xFFFFFFFF;
+
+        msg_shown = seq != 0xFFFFFFFF;
+        if (seq != shown_seq && msg_shown) {
+            int l;
+
+            printf("mister pinedra: %s:\n", (seq >> 17) & 1 ? "list" : "message");
+            for (l = 0; l < 4; l++) {
+                printf("  |%.71s\n", (const char*)(shm + 0x1808 + l * 80));
+            }
+            fflush(stdout);
+        }
+        shown_seq = seq;
+    }
+    // MH_OSDInfo(): a new request shows its text (a toast of the GL helper's).
+    // Here and below, unlike hybrid_host, without the control block's magic:
+    // a GL game never presents a frame through the library (MH_Present()),
+    // which is what sets it; the words are written while the library is open
+    if (((c5 >> 16) & 0xff) != toast_seq) {
+        toast_seq = (c5 >> 16) & 0xff;
+        if (((c5 >> 8) & 0xff) != 0) {
+            pthread_mutex_lock(&screen_lock);
+            toast_n = (c5 >> 8) & 0xff;
+            clock_gettime(CLOCK_MONOTONIC, &toast_time);
+            pthread_mutex_unlock(&screen_lock);
+            printf("mister pinedra: info %u: %s\n", toast_n,
+                info_text[toast_n] ? info_text[toast_n] : toast_n < 19 && info_framework[toast_n] ? info_framework[toast_n] : "");
+            fflush(stdout);
+        }
+    }
+    // the menu mask (w0[63:60]) into Pinedra's hidden lines, H0..H3 = 0..3
+    if (((c1 >> 28) & 15) != hide_written) {
+        hide_write((c1 >> 28) & 15);
+    }
+    virtual_status(options, pulses, v);
+
+    // sound: what is enabled, as hybrid_host takes it at the vblank
+    audio_en = (c1 >> 24) & 1;
+    fm_en = audio_en && ((c1 >> 25) & 1);
+    midi_en = audio_en && ((c5 >> 7) & 1);
+    pthread_mutex_lock(&audio_lock);
+    if (fm_en && !fm_on) {
+        OPL3_Reset(&fm_chip, IN_RATE);
+    }
+    if (!fm_en && !midi_en) {
+        fm_fetch = 0;
+    }
+    if (!midi_en && midi_on && midi_ms != NULL) {
+        ms_reset(midi_ms);
+    }
+    if (!midi_en) {
+        midi_fetch = 0;
+    }
+    if (!audio_en) {
+        audio_fetch = 0;
+        rs_acc = 0;
+        rs_prev[0] = rs_prev[1] = rs_cur[0] = rs_cur[1] = 0;
+    }
+    audio_on = audio_en;
+    fm_on = fm_en;
+    midi_on = midi_en;
+    fm_volume = (c1 >> 17) & 127;
+    midi_volume = c5 & 127;
+    fm_count = c3;
+    midi_count = c4;
+    stereo_mix = (int)((v[0] >> 5) & 3) == 3 ? 4 : (int)((v[0] >> 5) & 3);
+    status[15] = fm_fetch;
+    {
+        uint32_t bits[4] = { 0, 0, 0, 0 };
+        int n = midi_ms != NULL ? ms_playing(midi_ms, bits) : 0;
+
+        status[36] = midi_fetch;
+        status[37] = (uint32_t)n << 16;
+        status[38] = bits[0];
+        status[39] = bits[1];
+        status[40] = bits[2];
+        status[41] = bits[3];
+        status[42] = audio_fetch;
+    }
+    pthread_mutex_unlock(&audio_lock);
+    if (audio_en) {
+        writer_start();
+    } else if (writer_on) {
+        writer_end();
+    }
+
+    if (ctrl_valid) {
+        fb_index = (c1 & 0xff) > 2 ? 0 : (int)(c1 & 3);
+        fb_format = (c1 >> 8) & 1;
+        fb_mode = (c1 >> 12) & 15;
+        if (fb_mode > 7 || fb_mode == 5 || fb_mode == 6) {
+            fb_mode = 0;
+        }
+    } else {
+        fb_mode = 4; // the core's own picture, 640x480
+    }
+    field++;
+    status[8] = v[0];
+    status[9] = v[1];
+    status[34] = v[2];
+    status[35] = v[3];
+    // word 1: mode, valid, shown (17), 31 kHz (18: HDMI), the game has the
+    // screen, a message, the synthesizer, the overlay, the resets. No OSD-open
+    // flag (Pinedra does not pass it: docs/PINEDRA.md), no MT32-pi, no flicker
+    // filter (Pinedra's Video page has its own)
+    status[2] = (uint32_t)fb_index | (uint32_t)fb_format << 8 | (uint32_t)ctrl_valid << 10 | (uint32_t)fb_mode << 12
+        | 1u << 17 | 1u << 18 | (uint32_t)game_on << 19 | (uint32_t)(msg_shown && !game_on) << 20
+        | (uint32_t)(midi_ms != NULL) << 28 | (uint32_t)ovl_on << 29 | (uint32_t)ovl_gone << 30
+        | (uint32_t)(resets & 15) << 4;
+    status[3] = HOST_VERSION;
+    status[13] = 0;
+    status[0] = STATUS_MAGIC;
+    __sync_synchronize();
+    status[1] = field;
+}
+
+// ---- diagnostics: Pinedra's counters, the last minute, for the report ----
+
+static void diag_second(uint32_t fields, uint32_t refreshes) {
+    static uint32_t last_frames, last_drv, last_wait, last_under, last_waited;
+    static int primed;
+    typedef struct { uint32_t frame; } counters;
+    static const counters* (*stats)(void);
+    static int looked;
+    uint64_t busy = rd64(PND_BUSY);
+    uint32_t frames = rd32(PND_FRAMES), drv = 0;
+    uint32_t wait = (uint32_t)busy, under = (uint32_t)(busy >> 32) & 0xffff, waited = (uint32_t)(busy >> 48);
+    diag_slot* s;
+    char text[8192];
+    char version[32];
+    int level, len = 0, i;
+
+    if (!looked) {
+        looked = 1;
+        stats = (const counters* (*)(void))dlsym(RTLD_DEFAULT, "pnd_gl_get_stats");
+    }
+    if (stats != NULL && stats() != NULL) {
+        drv = stats()->frame;
+    }
+    if (primed) {
+        s = &diag_slots[diag_head];
+        diag_head = (diag_head + 1) % DIAG_SLOTS;
+        if (diag_n < DIAG_SLOTS) {
+            diag_n++;
+        }
+        s->fields = fields;
+        s->refreshes = refreshes;
+        s->frames_core = frames - last_frames;
+        s->frames_drv = drv - last_drv;
+        s->ddr_wait = wait - last_wait;
+        s->underruns = (under - last_under) & 0xffff;
+        s->waited = (waited - last_waited) & 0xffff;
+    }
+    primed = 1;
+    last_frames = frames;
+    last_drv = drv;
+    last_wait = wait;
+    last_under = under;
+    last_waited = waited;
+
+    level = MH_PndCoreVersion(version, sizeof(version));
+    len += snprintf(text + len, sizeof(text) - len,
+        "Pinedra core %s, identity level %d (docs/PINEDRA.md)\n"
+        "Field %u; option word %016llx, pulse word %016llx\n"
+        "Input events %u, lost %u; the menu mask written %x\n"
+        "Sound: %s; periods written %u, the queue found empty %u times\n"
+        "Bit map: %s\n\n"
+        "Last %d seconds, oldest first: fields, Pinedra refreshes, frames rendered by the core, frames swapped by the "
+        "driver, DDR wait (ms of the core's clock), scanout underruns, frames that waited for the screen\n",
+        version[0] ? version : "(before 1.1.0)", level, field, (unsigned long long)options_now,
+        (unsigned long long)pulses_now, in_events, in_lost, hide_written,
+        audio_mode == 2 ? "off (MISTER_HYBRID_PND_AUDIO=off)" : pull_mode ? "pulled by the game (MH_PndAudioPull)"
+        : writer_on ? "written to " MRAUDIO : "not playing",
+        periods_written, queue_empty, getenv("MISTER_HYBRID_BITMAP") ? getenv("MISTER_HYBRID_BITMAP") : MH_PND_DEFAULT_BITMAP,
+        diag_n);
+    for (i = 0; i < diag_n && len < (int)sizeof(text) - 96; i++) {
+        const diag_slot* d = &diag_slots[(diag_head - diag_n + i + DIAG_SLOTS) % DIAG_SLOTS];
+
+        len += snprintf(text + len, sizeof(text) - len, "%3u %3u %3u %3u %6.1f %3u %3u\n", d->fields, d->refreshes,
+            d->frames_core, d->frames_drv, d->ddr_wait / 100000.0, d->underruns, d->waited);
+    }
+    MH_DiagAdd("pinedra.txt", text);
+}
+
+// ---- the bridge thread ----
+
+static void* bridge_main(void* arg) {
+    uint32_t last_count = rd32(PND_DISPLAY) & 0xffff;
+    int64_t t = now_ns(), last_change = t, anchor = t, second = t;
+    uint32_t anchor_field = field, fields_second = 0, refresh_second = 0;
+    int polls = 0;
+
+    (void)arg;
+    pthread_setname_np(pthread_self(), "mh_pinedra");
+    while (!gone) {
+        uint32_t count;
+
+        sleep_us(1000);
+        t = now_ns();
+        if (++polls >= 100) {
+            polls = 0;
+            if (rd32(PND_ID) != PND_ID_MAGIC || driver_core_gone()) {
+                // another core: its memory from now on, never touched again
+                gone = 1;
+                printf("mister pinedra: the Pinedra core is gone\n");
+                fflush(stdout);
+                break;
+            }
+        }
+        input_poll();
+        count = rd32(PND_DISPLAY) & 0xffff;
+        if (count != last_count) {
+            refresh_second += (count - last_count) & 0xffff;
+            if (t - last_change > 100000000) {
+                // it moves again after standing still: count from here
+                anchor = t;
+                anchor_field = field;
+            }
+            last_count = count;
+            last_change = t;
+            tick();
+            fields_second++;
+        } else if (t - last_change < 100000000 && (t - anchor) / FIELD_NS > (int64_t)(field - anchor_field)) {
+            // slower than 59.64 Hz (a 50 Hz screen): a field in between
+            tick();
+            fields_second++;
+        }
+        if (t - second >= 1000000000) {
+            second += 1000000000;
+            diag_second(fields_second, refresh_second);
+            fields_second = refresh_second = 0;
+        }
+    }
+    return NULL;
+}
+
+// ---- attaching ----
+
+static int map_control_block(void) {
+    const char* file = getenv("MISTER_HYBRID_PND_MEM");
+    int is_file = file != NULL && file[0] != 0;
+    void* p;
+
+    ctl_fd = open(is_file ? file : "/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
+    if (ctl_fd < 0) {
+        return 0;
+    }
+    p = mmap(NULL, PND_CTRL_MAP, PROT_READ | PROT_WRITE, MAP_SHARED, ctl_fd, is_file ? 0 : PND_CTRL_PHYS);
+    if (p == MAP_FAILED) {
+        close(ctl_fd);
+        ctl_fd = -1;
+        return 0;
+    }
+    pnd = p;
+    return 1;
+}
+
+// The file for the hybrid core's memory: memory of the process's own (a
+// memfd), named through /proc so that mister_hybrid.c opens it as fakecore's
+static int make_shm_file(void) {
+#ifdef SYS_memfd_create
+    shm_fd = (int)syscall(SYS_memfd_create, "mister_hybrid", 0);
+    if (shm_fd >= 0) {
+        snprintf(shm_path, sizeof(shm_path), "/proc/self/fd/%d", shm_fd);
+    }
+#endif
+    if (shm_fd < 0) {
+        // an older kernel: a file in /tmp (MiSTer's is in memory), gone once unlinked
+        snprintf(shm_path, sizeof(shm_path), "/tmp/mister_hybrid_pnd.%d", (int)getpid());
+        shm_fd = open(shm_path, O_RDWR | O_CREAT | O_EXCL, 0600);
+        if (shm_fd < 0) {
+            return 0;
+        }
+        unlink(shm_path);
+        snprintf(shm_path, sizeof(shm_path), "/proc/self/fd/%d", shm_fd);
+    }
+    if (ftruncate(shm_fd, SHM_FILE_SIZE) != 0) {
+        close(shm_fd);
+        shm_fd = -1;
+        return 0;
+    }
+    return 1;
+}
+
+const char* mh_pnd_attach(void) {
+    const char* env;
+    void* p;
+
+    pthread_mutex_lock(&attach_lock);
+    if (attached) {
+        pthread_mutex_unlock(&attach_lock);
+        return gone ? NULL : shm_path;
+    }
+    if (pnd == NULL && !map_control_block()) {
+        fprintf(stderr, "mister pinedra: cannot map the Pinedra core's control block\n");
+        pthread_mutex_unlock(&attach_lock);
+        return NULL;
+    }
+    if (rd32(PND_ID) != PND_ID_MAGIC || !make_shm_file()) {
+        fprintf(stderr, "mister pinedra: no Pinedra core, or no memory for the bridge\n");
+        pthread_mutex_unlock(&attach_lock);
+        return NULL;
+    }
+    p = mmap(NULL, SHM_SIZE, PROT_READ | PROT_WRITE, MAP_SHARED, shm_fd, 0);
+    if (p == MAP_FAILED) {
+        fprintf(stderr, "mister pinedra: cannot map the bridge's memory\n");
+        pthread_mutex_unlock(&attach_lock);
+        return NULL;
+    }
+    shm = p;
+    ctrl = (volatile uint32_t*)shm;
+    status = (volatile uint32_t*)(shm + 0x40);
+#if PND_SYNTH
+    // the synthesizer's sample memory, which mister_hybrid.c fills when a
+    // game plays MIDI (untouched pages of the file take no memory)
+    p = mmap(NULL, MH_MIDI_MAX_SAMPLES * 2, PROT_READ, MAP_SHARED, shm_fd, SAMPLES_OFFSET);
+    if (p != MAP_FAILED) {
+        midi_samples = p;
+        midi_ms = ms_new(midi_samples, MH_MIDI_MAX_SAMPLES);
+    }
+#endif
+    log_on = getenv("MISTER_HYBRID_PND_LOG") != NULL && atoi(getenv("MISTER_HYBRID_PND_LOG")) != 0;
+    env = getenv("MISTER_HYBRID_BITMAP");
+    bitmap_parse(env != NULL && env[0] != 0 ? env : MH_PND_DEFAULT_BITMAP);
+    info_parse(getenv("MISTER_HYBRID_INFO"));
+    env = getenv("MISTER_HYBRID_PND_AUDIO");
+    audio_mode = env == NULL ? 0 : strcmp(env, "pull") == 0 ? 1 : strcmp(env, "off") == 0 ? 2 : 0;
+    pull_mode = audio_mode == 1;
+    // the pulses as they are now are no presses: only their changes are
+    pulses_now = rd64(PND_PULSES);
+    pulses_seen = reset_p >= 0 ? (uint32_t)(pulses_now >> reset_p) & 1 : 0;
+    // the hidden lines as the core has them after its reset (none) unless
+    // the tag says another program set some
+    hide_written = rd32(PND_HIDE + 4) == PND_HIDE_TAG ? rd32(PND_HIDE) & 15 : 0;
+    input_poll();
+    tick();
+    if (pthread_create(&bridge_thread, NULL, bridge_main, NULL) != 0) {
+        fprintf(stderr, "mister pinedra: cannot start the bridge's thread\n");
+        pthread_mutex_unlock(&attach_lock);
+        return NULL;
+    }
+    attached = 1;
+    {
+        char version[32];
+        int level = MH_PndCoreVersion(version, sizeof(version));
+
+        const char* map = getenv("MISTER_HYBRID_BITMAP");
+
+        printf("mister pinedra: Pinedra core %s (identity level %d), the hybrid framework through the bridge; "
+            "OSD bit map %s\n",
+            version[0] ? version : "before 1.1.0", level, map != NULL && map[0] != 0 ? map : MH_PND_DEFAULT_BITMAP);
+        fflush(stdout);
+    }
+    pthread_mutex_unlock(&attach_lock);
+    return shm_path;
+}
+
+int MH_PndActive(void) {
+    return attached && !gone;
+}
+
+int MH_PndCoreVersion(char* buf, int size) {
+    int level;
+
+    if (buf != NULL && size > 0) {
+        buf[0] = 0;
+    }
+    if (pnd == NULL || rd32(PND_ID) != PND_ID_MAGIC) {
+        return 0;
+    }
+    level = (int)rd32(PND_ID + 4);
+    if (level >= 15 && buf != NULL && size > 0) {
+        uint64_t v = rd64(PND_VERSION);
+
+        snprintf(buf, (size_t)size, "%u.%u.%u", (unsigned)(v >> 32) & 0xffff, (unsigned)(v >> 16) & 0xffff,
+            (unsigned)v & 0xffff);
+    }
+    return level;
+}
+
+int MH_PndScreen(mh_pnd_screen* s) {
+    volatile uint32_t* m;
+    struct timespec now;
+    int l;
+
+    memset(s, 0, sizeof(*s));
+    if (!attached || gone) {
+        return 0;
+    }
+    m = (volatile uint32_t*)(shm + 0x1800);
+    if (m[0] == MSG_MAGIC) {
+        uint32_t w = m[1];
+
+        s->message = 1;
+        s->error = (w >> 16) & 1;
+        s->list = (w >> 17) & 1;
+        s->selected = (w >> 18) & 3;
+        for (l = 0; l < 4; l++) {
+            int c;
+
+            for (c = 0; c < 71; c++) {
+                char ch = (char)shm[0x1808 + l * 80 + c];
+
+                s->lines[l][c] = ch >= 32 && ch <= 126 ? ch : ' ';
+            }
+            s->lines[l][71] = 0;
+        }
+    }
+    s->game = game_on;
+    s->fps_on = MH_OSD_FPS(((uint64_t)status[9] << 32) | status[8]);
+    pthread_mutex_lock(&screen_lock);
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (toast_n != 0 && (now.tv_sec - toast_time.tv_sec) * 1000 + (now.tv_nsec - toast_time.tv_nsec) / 1000000 < 2000) {
+        const char* t = info_text[toast_n] ? info_text[toast_n] : toast_n < 19 ? info_framework[toast_n] : NULL;
+
+        if (t != NULL) {
+            snprintf(s->toast, sizeof(s->toast), "%s", t);
+        } else {
+            snprintf(s->toast, sizeof(s->toast), "Info %u", toast_n);
+        }
+    }
+    pthread_mutex_unlock(&screen_lock);
+    return 1;
+}
+
+#endif
