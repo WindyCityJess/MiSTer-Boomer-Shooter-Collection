@@ -17,6 +17,7 @@
 #include "mister_diag.h"
 #include "mister_font.h"
 #include "mister_midi.h"
+#include "mister_pinedra.h"
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -93,6 +94,7 @@ static volatile uint32_t* ctrl;
 static volatile uint32_t* status;
 static char core_name[64];
 static int shm_is_file;
+static int shm_is_pinedra; // the file is the Pinedra bridge's (mister_pinedra.c), not a development one
 
 static int fb_format;
 static int fb_mode;
@@ -314,7 +316,7 @@ static int corename_matches(void) {
     size_t len = strlen(core_name);
     FILE* f;
 
-    if (len == 0 || shm_is_file) {
+    if (len == 0 || (shm_is_file && !shm_is_pinedra)) {
         return 1;
     }
     f = fopen("/tmp/CORENAME", "r");
@@ -366,6 +368,43 @@ static void reset_unwatch(void) {
     }
 }
 
+// 1 if the Pinedra GPU core is loaded and running (docs/PINEDRA.md): its
+// identity "PNDR" at 0x3100_0010 and its count of the screen's refreshes at
+// 0x3100_2008 moving (the memory keeps the identity after another core is
+// loaded). Only read. MISTER_HYBRID_PND_MEM: a file standing for those 64 KB
+// (pinedra/guard_test.c).
+int mh_pinedra_loaded(void) {
+    const char* file = getenv("MISTER_HYBRID_PND_MEM");
+    int is_file = file != NULL && file[0] != 0;
+    int fd = open(is_file ? file : "/dev/mem", O_RDONLY | O_SYNC);
+    volatile uint32_t* w;
+    void* p;
+    int loaded = 0, i;
+
+    if (fd < 0) {
+        return 0;
+    }
+    p = mmap(NULL, 0x3000, PROT_READ, MAP_SHARED, fd, is_file ? 0 : 0x31000000);
+    close(fd);
+    if (p == MAP_FAILED) {
+        return 0;
+    }
+    w = p;
+    if (w[0x10 / 4] == 0x52444E50) {
+        uint32_t count = w[0x2008 / 4] & 0xffff;
+
+        // a refresh comes every 8 to 42 ms (120 Hz to 24 Hz)
+        for (i = 0; i < 50 && !loaded; i++) {
+            loaded = (w[0x2008 / 4] & 0xffff) != count;
+            if (!loaded) {
+                sleep_ms(2);
+            }
+        }
+    }
+    munmap(p, 0x3000);
+    return loaded;
+}
+
 int MH_Open(void) {
     const char* env;
     const char* shm_file = getenv("MISTER_HYBRID_SHM");
@@ -375,6 +414,21 @@ int MH_Open(void) {
 
     if (shm != NULL) {
         return !detached;
+    }
+    // The Pinedra GPU core has its framebuffer 0 at 0x3000_0000 and its
+    // control block at 0x3100_0000: the hybrid layout must never be written
+    // there. A build for it (MISTER_PINEDRA) runs on its bridge instead.
+    shm_is_pinedra = 0;
+    if ((shm_file == NULL || shm_file[0] == 0) && mh_pinedra_loaded()) {
+#ifdef MISTER_PINEDRA
+        shm_file = mh_pnd_attach();
+        shm_is_pinedra = shm_file != NULL;
+#endif
+        if (!shm_is_pinedra) {
+            fprintf(stderr, "mister: the Pinedra GPU core is loaded, not a hybrid core: running headless "
+                            "(hybrid/docs/PINEDRA.md)\n");
+            return 0;
+        }
     }
     env = getenv("MISTER_HYBRID_CORE");
     snprintf(core_name, sizeof(core_name), "%s", env ? env : "");
@@ -2085,7 +2139,7 @@ int MH_CheckAlive(void) {
 
 int MH_CoreReloaded(void) {
     // caught while it is being loaded, the counter stands still and the name is all there is
-    return detached && (reloaded || (core_name[0] != 0 && !shm_is_file && corename_matches()));
+    return detached && (reloaded || (core_name[0] != 0 && (!shm_is_file || shm_is_pinedra) && corename_matches()));
 }
 
 int MH_OSDOpen(void) {
@@ -3246,7 +3300,7 @@ static void midi_service(void) {
 void MH_QuitToMenu(void) {
     FILE* f;
 
-    if (shm_is_file) {
+    if (shm_is_file && !shm_is_pinedra) {
         return;
     }
     f = fopen("/dev/MiSTer_cmd", "w");
