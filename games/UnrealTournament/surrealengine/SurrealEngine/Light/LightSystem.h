@@ -220,4 +220,5 @@ private:
 
 	Array<UActor*> TempDynLightList;
 	LightActorTree LightTree;
+	std::vector<UActor*> PreviousLights; // last frame's LightTree.Lights, sorted
 };

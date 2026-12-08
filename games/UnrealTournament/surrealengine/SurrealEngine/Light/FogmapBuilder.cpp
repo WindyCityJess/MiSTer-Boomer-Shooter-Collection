@@ -5,6 +5,9 @@
 #include "Packages/Engine/Actors/UActor.h"
 #include "RenderDevice/RenderDevice.h"
 #include "Math/hsb.h"
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
 
 #ifndef NOSSE
 #include <immintrin.h>
@@ -54,6 +57,36 @@ void FogmapBuilder::AddLight(UActor* light, vec3 view)
 
 	size_t size = (size_t)width * height;
 	const vec3* locations = WorldLocations();
+	bool skipCheck = false;
+
+	// MiSTer (2026-12-07): a fog ball that no ray from the camera to this
+	// surface can cross adds nothing (SphereDensity() is 0 for every texel, and
+	// the texels stay as they are). The rays lie inside the box around the camera
+	// and the surface's texels: a ball apart from that box is skipped. Every
+	// surface of a fog zone was built against every fog ball of the map
+	if (size > 0)
+	{
+		vec3 lo = view, hi = view;
+		for (size_t i = 0; i < size; i++)
+		{
+			lo = vec3(std::min(lo.x, locations[i].x), std::min(lo.y, locations[i].y), std::min(lo.z, locations[i].z));
+			hi = vec3(std::max(hi.x, locations[i].x), std::max(hi.y, locations[i].y), std::max(hi.z, locations[i].z));
+		}
+		float dx = std::max(std::max(lo.x - lightpos.x, lightpos.x - hi.x), 0.0f);
+		float dy = std::max(std::max(lo.y - lightpos.y, lightpos.y - hi.y), 0.0f);
+		float dz = std::max(std::max(lo.z - lightpos.z, lightpos.z - hi.z), 0.0f);
+		if (dx * dx + dy * dy + dz * dz > radius * radius * 1.0001f + 1.0f)
+		{
+			// SURREAL_FOGCHECK=1: build it anyway and count the texels the skip would have missed
+			static const bool check = getenv("SURREAL_FOGCHECK") && atoi(getenv("SURREAL_FOGCHECK"));
+			if (!check)
+				return;
+			skipCheck = true;
+		}
+	}
+	std::vector<vec4> before;
+	if (skipCheck)
+		before.assign(fogcolors.begin(), fogcolors.begin() + size);
 	vec4* dest = fogcolors.data();
 	for (size_t i = 0; i < size; i++)
 	{
@@ -72,6 +105,22 @@ void FogmapBuilder::AddLight(UActor* light, vec3 view)
 		dest[i].g = std::min(fogcolor.g * fogamount + dest[i].g * invalpha, 1.0f);
 		dest[i].b = std::min(fogcolor.b * fogamount + dest[i].b * invalpha, 1.0f);
 		dest[i].a = std::min(dest[i].a + alpha, 1.0f);
+	}
+
+	if (skipCheck)
+	{
+		static long skipped = 0, wrong = 0;
+		skipped++;
+		for (size_t i = 0; i < size; i++)
+		{
+			if (before[i].r != fogcolors[i].r || before[i].g != fogcolors[i].g || before[i].b != fogcolors[i].b || before[i].a != fogcolors[i].a)
+			{
+				wrong++;
+				break;
+			}
+		}
+		if (skipped % 1000 == 0 || wrong)
+			fprintf(stderr, "fogcheck: %ld fog balls skipped, %ld of them changed texels\n", skipped, wrong);
 	}
 }
 

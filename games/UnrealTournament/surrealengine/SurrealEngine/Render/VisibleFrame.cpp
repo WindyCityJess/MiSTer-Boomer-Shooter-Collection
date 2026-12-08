@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "VisibleFrame.h"
+#include "Utils/FrameProfile.h"
 #include "VisibleCorona.h"
 #include "RenderSubsystem.h"
 #include "RenderDevice/RenderDevice.h"
@@ -13,6 +14,7 @@
 
 void VisibleFrame::Process(const vec3& location, const mat4& worldToView, const Coords& viewRotation, bool mirrorFlag, int portalDepth, const Array<PortalSpan>& portalSpans, const vec4& portalPlane)
 {
+	FrameProfileScope profile(FrameProfile::Visibility);
 	engine->render->Stats.Frames++;
 
 	Device = engine->render->Device;

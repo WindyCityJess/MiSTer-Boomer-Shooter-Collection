@@ -29,7 +29,7 @@ Nothing below has run with game data or on a MiSTer. Checked so far (2026-11-25)
 - [ ] `SceneNode::NearClip` (the mirror's clip plane) and `Zoom` are ignored
 - [ ] Macro textures and detail textures are not drawn (fog maps are)
 - [x] The intro (and every map) drawn white with black shapes (2026-12-07, `RenderDevice/Software/SoftwareRenderDevice.cpp`): the light system's lightmaps and fog maps are `RGBA32_F` and this game's textures have S3TC mipmaps (`bHasComp`), none of which `ConvertMip()` knew, so each was filled with white: white light and an opaque white fog over every world surface. `RGBA32_F` is converted now, S3TC textures are drawn from their 8-bit mipmaps (as UT's own software renderer did), and BC1/BC2/BC3 are decoded for a texture that has only those. Not ARM-specific: the PC build showed the same picture
-- [ ] Fog maps are rebuilt and converted from float every frame (`LightSystem::GetFogmap` marks them changed each scene): on the PC, frames drawn in the same 90 s fell from 29x60 to 16x60 once lightmaps and fog were really drawn (not measured further). A cheaper path: 8-bit fog maps (the `#else` branch in `LightSystem_Fog.cpp`), or converting only the texels that changed
+- [x] Fog maps are rebuilt and converted from float every frame (`LightSystem::GetFogmap` marks them changed each scene): on the PC, frames drawn in the same 90 s fell from 29x60 to 16x60 once lightmaps and fog were really drawn (not measured further). A cheaper path: 8-bit fog maps (the `#else` branch in `LightSystem_Fog.cpp`), or converting only the texels that changed. 2026-12-07: measured, the conversion was 0.4-0.6 ms a frame and the building 3-9 ms; fog maps are now built again only when the camera or the surface moved, and fog balls that cannot reach a surface are skipped (4.6 to 1.5 ms in the intro, NOTES.md)
 - [ ] Textures with S3TC mipmaps keep both sets in memory (`UTexture::Load` copies the compressed ones into `UsedMipmaps` as well): on the MiSTer the S3TC copies could be dropped
 - [ ] Texture filtering: nearest only; one mipmap per 16-pixel span, picked along the row
 - [ ] `PF_Environment` and the wavy flags have no special handling in the device
@@ -38,23 +38,34 @@ Nothing below has run with game data or on a MiSTer. Checked so far (2026-11-25)
 
 ### Software render device: speed
 
-Ideas, most promising first. None is measured yet.
+Measured 2026-12-07 on the PC with `SURREAL_PROF` (NOTES.md, "Speed, a crash and the missing opponents"). A
+botmatch frame: world 3-6 ms, meshes 2-4, the first person weapon 3, the HUD's scripts 2, visibility 1-4, the tick
+2-3.5; the intro: the tick 8-16 (thousands of smoke puffs), visibility 4, lightmaps 3, world 6. Not yet measured on
+the SS1 itself (qemu's split is distorted by its software floating point). Left, most promising first:
 
-- [ ] Both CPUs: split the screen into two halves (rows), one thread each. Draw calls would be queued per frame and replayed by both
-- [ ] Less overdraw: the engine draws through a z-buffer back to front in places. A span buffer or front-to-back order for the world (it comes out of a BSP) would skip hidden pixels before they are textured
-- [ ] 16-bit frame and 16-bit depth (half the memory traffic; the DE10-nano's DDR3 is slow)
-- [ ] Specialised inner loops per state (opaque + lightmap is nearly all of the world) instead of the one loop with branches
+- [ ] Measure on the SS1: `SURREAL_PROF=60` in the game's log, a botmatch and the intro, to rank what follows for the ARM
+- [ ] Both CPUs: draw calls queued per frame and replayed by two threads, each on half the rows (the device is 40-60 % of a botmatch frame on the PC). The second core also mixes the sound: measure
+- [ ] NEON: the engine's SSE2 paths (`USE_SSE2`: lightmap building, light effects, matrices) fall back to plain C on ARM. The sse2neon header could map them to NEON. Lightmaps rebuilt every frame for pulsing lights cost 1-10 ms on the PC in the intro
+- [ ] Meshes: each face computes its 3 vertices and their light again (shared vertices 6 times); a vertex pass per mesh first, then the faces
+- [ ] Less overdraw: a span buffer or front-to-back order for the world (it comes out of a BSP) would skip hidden pixels before they are textured
+- [ ] 16-bit frame and 16-bit depth (half the memory traffic; the DE10-nano's DDR3 is slow); `Lock()` clears 600 KB a frame
 - [ ] Surface cache as in Quake: texture times lightmap built once per surface and mipmap, so the inner loop is a plain copy
-- [ ] NEON: the engine's SSE2 paths (`USE_SSE2`: lightmap building, light effects, the BSP clipper, matrices) fall back to plain C on ARM. The sse2neon header could map them to NEON
-- [ ] The UnrealScript VM and the lightmap builder are engine costs outside the device: profile before guessing
+- [ ] Fog maps when the camera moves: still built every frame for the surfaces a fog ball reaches (1.5 ms in the intro on the PC); every second frame would halve it, with a change in the picture
+- [x] Specialized inner loops (2026-12-07): the opaque, depth tested, power-of-two span by one of 16 loops; world 14-20 % less under qemu, 0-18 % on the PC (`SURREAL_SLOWSPAN=1` for the old one)
+- [x] Back faces of meshes skipped before they are lit (2026-12-07, `Render/VisibleMesh.cpp`, LOD meshes): mesh draw calls 3.4 to 1.9 ms on the PC (`SURREAL_MESHCULL=0` for the old way)
+- [x] The BSP clipper without SSE clipped every triangle (2026-12-07, `Render/BspClipper.cpp`): a wrong test (`clipd[i]` for `clipd[j] < 0`); ARM only
+- [x] Fog maps built again only when the camera or surface moved, and only against the fog balls that can reach the surface (2026-12-07)
 
 ### Sound and input
 
 - [ ] Sound goes through the engine's own mixer (`AudioPlayerDevice`) to SDL: not heard yet. Upstream's default device is OpenAL, which this build leaves out
 - [ ] Music: tracker modules through libopenmpt on the ARM; may be a large share of the CPU
-- [ ] Gamepad: mapped (`MiSTer/MisterGamepad.cpp`, defaults for an 8BitDo Pro style pad) but not tried with a pad or the game; stick speeds are set from the keyboard's values and will need tuning
+- [ ] Gamepad: stick speeds are set from the keyboard's values and will need tuning on a real pad
 - [x] Gamepad in the menus (2026-12-07, `MiSTer/MisterGamepad.cpp`): the d-pad puts the pointer on the next UWindow control in that direction (menu bar and pull-down items, tabs, buttons, checkboxes, combos and their open lists, list rows, sliders, edit boxes), scrolling pages and lists as it goes; on a slider left / right change the value, on a combo with arrows they press them. OK / Fire click (a closed combo opens with its script's `DropDown()`), Back / Start close (an open combo list first), the left stick moves the pointer. Driven on the PC with `SURREAL_PADTEST="<frames>:<button> ..."` (`SURREAL_PADLOG=1`, `SURREAL_PADDUMP=1` print what it does): menu bar, pull-downs, Preferences (tabs, page scrolling, combos, sliders, checkboxes, Close), Practice Session (Start launched the match). Not yet tried with a real pad on the MiSTer
+- [x] Gamepad in play (2026-12-07, `MiSTer/MisterGamepad.cpp`): Jess on the SS1 (8BitDo Pro, X-input): "one button brings up the menu and I'm not getting a jump button". In play the MiSTer menu's OK / Back (buttons 28 / 29) were Enter and Escape, and Back is B (bottom) by default: the jump button opened the menu. They do nothing in play now; Start alone opens it (the menus keep OK / Back). Jump itself was fine (`Jump` and `aUp`: the player's z rises on the PC). Buttons laid out as the collection's other shooters (EDuke32 `misterButtons`, Terminator): R / R2 Fire, B / L2 Alt Fire (UT has no use / open), A Jump, L Duck, Y Next Weapon, X Use Item, R3 Prev Weapon, L3 walk / run, Select Scores, Start menu, d-pad walk and strafe. The core's button positions stay as they were (`jn` R, L, B, A, X, Y, Select, Start); only what each does and the `J1` names changed (the names show after the next core build). Checked on the PC with `SURREAL_PADTEST` (now takes every button: a b x y l r select start l2 r2 l3 r3, the d-pad, ok back, both sticks, `*<frames>` to hold) and `SURREAL_PADTRACE=<n>` in a practice match (DM-Deck16][): A jumps (z -658 to -595), B and L2 alt-fire, R and R2 fire, B / OK / Back leave the menu shut, Start opens it, the d-pad strafes, L ducks, L3 walks (119 against 400). Not yet tried with a real pad
 - [ ] Gamepad in the menus: typing (player name, server address) needs a keyboard; the server browser's grid is reached with the stick only
+- [ ] Single player ladder and tutorials: `Engine::LoginPlayer` accepts travel items only for `TRAVEL_Relative`, and the ladder starts its matches with `ClientTravel(..., TRAVEL_Absolute, True)`: the LadderInventory is dropped, `InitRatedGame` never runs, and no rated bot can spawn (the tutorial's opponent at its last step, every ladder match's bots). Fix in `Engine.cpp`: also when `ClientTravelInfo.TransferItems` (2026-12-07, NOTES.md). Not yet tried
+- [x] Crash a few seconds into a botmatch (2026-12-07, `Light/LightSystem.cpp`): an actor's `TouchingLights` kept a light destroyed by its LifeSpan, freed 3 s later by `ULevel::FreeExpiredActors`; drawing the first person weapon read it. Lists are made again when a light leaves the level
 - [ ] Gamepad bindings are fixed in the port; `User.ini`'s joystick lines are ignored
 - [ ] `MiSTer_PickGame()`: one game only (the folder the launch script names). Unreal Gold would be a second entry of `package/games.txt`
 

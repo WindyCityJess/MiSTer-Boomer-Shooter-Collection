@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "VisibleMesh.h"
+#include "Utils/FrameProfile.h"
 #include "VisibleFrame.h"
 #include "RenderSubsystem.h"
 #include "RenderDevice/RenderDevice.h"
@@ -15,6 +16,7 @@
 
 bool VisibleMesh::DrawMesh(VisibleFrame* frame, UActor* actor, bool wireframe, bool translucentPass)
 {
+	FrameProfileScope profile(FrameProfile::Meshes);
 	UMesh* mesh = actor->Mesh();
 	if (!mesh)
 		return false;
@@ -455,6 +457,18 @@ bool VisibleMesh::DrawLodMeshFace(VisibleFrame* frame, UActor* actor, UActor* li
 	VertexLight vertexLight;
 	lightsys->InitVertexLight(vertexLight, lightLocationActor, zoneActor, vec4((ObjectToWorld * (mesh->BoundingSphere.xyz(), 1.0f)).xyz(), mesh->BoundingSphere.z * scale));
 
+	// MiSTer (2026-12-07): faces turned away from the camera are skipped before
+	// they are lit, unless their material is two sided, as UE1's renderers did
+	// (the GPU devices draw both sides and let the depth test hide the back).
+	// SURREAL_MESHCULL=0 draws them all again, -1 culls the other side (tests)
+	static const float cullSetting = getenv("SURREAL_MESHCULL") ? (float)atoi(getenv("SURREAL_MESHCULL")) : 1.0f;
+	float cullSign = cullSetting;
+	if (mat3::determinant(mat3(ObjectToWorld)) < 0.0)
+		cullSign = -cullSign;
+	if (frame->MirrorFlag)
+		cullSign = -cullSign;
+	const vec3 eye = frame->ViewLocation.xyz();
+
 	bool needTranslucentPass = false;
 
 	GouraudVertex vertices[3];
@@ -529,6 +543,13 @@ bool VisibleMesh::DrawLodMeshFace(VisibleFrame* frame, UActor* actor, UActor* li
 			vertices[i].Point = (ObjectToWorld * vec4(vertex, 1.0f)).xyz();
 			vertices[i].UV = { wedge.U * uscale, wedge.V * vscale };
 			normals[i] = normalize(ObjectNormalToWorld * normal);
+		}
+
+		if (cullSign != 0.0f && !(renderflags & PF_TwoSided))
+		{
+			vec3 facing = cross(vertices[1].Point - vertices[0].Point, vertices[2].Point - vertices[0].Point);
+			if (dot(facing, vertices[0].Point - eye) * cullSign > 0.0f)
+				continue;
 		}
 
 		if (renderflags & PF_Environment)

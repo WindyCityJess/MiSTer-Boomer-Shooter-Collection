@@ -12,13 +12,105 @@
 #include "Packages/Engine/Resources/Level/UPolys.h"
 #include "VM/ScriptCall.h"
 #include "Engine.h"
+#include "Utils/FrameProfile.h"
+#include "Packages/Engine/Actors/Info/ULevelInfo.h"
+#include "Packages/Engine/Actors/Pawn/UPawn.h"
+#include "Packages/Engine/Resources/Mesh/UMesh.h"
+#include "Packages/Core/UClass.h"
+#include "Packages/Engine/Actors/Info/UGameInfo.h"
+#include <cstdio>
+#include <cstdlib>
 
 RenderSubsystem::RenderSubsystem(RenderDevice* renderdevice) : Device(renderdevice)
 {
 }
 
+// Test hooks for the PC (no keyboard on the MiSTer's fake core):
+// SURREAL_EXEC="<frame>:<command>|<frame>:<command>..." runs each command as
+// if it were bound to a key, at that frame; SURREAL_PAWNLOG=<n> lists the
+// level's pawns every n frames on stderr
+static void RunTestHooks()
+{
+	static int frame = 0;
+	static const char* exec = getenv("SURREAL_EXEC");
+	static int pawnlog = getenv("SURREAL_PAWNLOG") ? atoi(getenv("SURREAL_PAWNLOG")) : 0;
+	frame++;
+	if (exec)
+	{
+		std::string list = exec;
+		size_t pos = 0;
+		while (pos < list.size())
+		{
+			size_t end = list.find('|', pos);
+			if (end == std::string::npos)
+				end = list.size();
+			std::string item = list.substr(pos, end - pos);
+			size_t colon = item.find(':');
+			if (colon != std::string::npos && atoi(item.c_str()) == frame)
+			{
+				std::string command = item.substr(colon + 1);
+				fprintf(stderr, "exec %d: %s\n", frame, command.c_str());
+				if (command.rfind("!game ", 0) == 0 && engine->LevelInfo && engine->LevelInfo->Game())
+				{
+					// "!game <property> <value>": a property of the level's GameInfo
+					std::string rest = command.substr(6);
+					size_t space = rest.find(' ');
+					if (space != std::string::npos)
+						engine->LevelInfo->Game()->SetPropertyFromString(NameString(rest.substr(0, space)), rest.substr(space + 1));
+				}
+				else if (command.rfind("!con ", 0) == 0)
+				{
+					// "!con <command>": an engine console command ("!con exit")
+					uint32_t foundBits = 0;
+					BitfieldBool found = { &foundBits, 1 };
+					engine->ConsoleCommand(nullptr, command.substr(5), found);
+				}
+				else
+				{
+					engine->InputCommand(command, IK_None, 0);
+				}
+			}
+			pos = end + 1;
+		}
+	}
+	if (pawnlog > 0 && frame % pawnlog == 0 && engine->LevelInfo)
+	{
+		vec3 cam = engine->CameraActor ? engine->CameraActor->Location() : vec3(0.0f);
+		fprintf(stderr, "pawns at frame %d (camera %.0f %.0f %.0f):\n", frame, cam.x, cam.y, cam.z);
+		for (UPawn* p = engine->LevelInfo->PawnList(); p; p = p->nextPawn())
+		{
+			vec3 l = p->Location();
+			fprintf(stderr, "  %s %s state %s health %d at %.0f %.0f %.0f hidden %d drawtype %d mesh %s\n",
+				p->Class->Name.ToString().c_str(), p->Name.ToString().c_str(), p->GetStateName().ToString().c_str(), p->Health(),
+				l.x, l.y, l.z, (int)(bool)p->bHidden(), (int)p->DrawType(), p->Mesh() ? p->Mesh()->Name.ToString().c_str() : "none");
+		}
+		// SURREAL_GAMEPROPS="<property>,<property>...": those of the level's GameInfo too
+		static const char* props = getenv("SURREAL_GAMEPROPS");
+		UObject* game = engine->LevelInfo->Game();
+		if (props && game)
+		{
+			fprintf(stderr, "  %s state %s:", game->Class->Name.ToString().c_str(), game->GetStateName().ToString().c_str());
+			std::string list = props;
+			size_t pos = 0;
+			while (pos < list.size())
+			{
+				size_t end = list.find(',', pos);
+				if (end == std::string::npos)
+					end = list.size();
+				std::string name = list.substr(pos, end - pos);
+				std::string value;
+				try { value = game->GetPropertyAsString(NameString(name)); } catch (...) { value = "?"; }
+				fprintf(stderr, " %s=%s", name.c_str(), value.c_str());
+				pos = end + 1;
+			}
+			fprintf(stderr, "\n");
+		}
+	}
+}
+
 void RenderSubsystem::DrawGame(float levelTimeElapsed)
 {
+	RunTestHooks();
 	LevelTimeElapsed = levelTimeElapsed;
 	AutoUV += levelTimeElapsed * 64.0f;
 	engine->Level->Light.Tick(levelTimeElapsed);
@@ -47,13 +139,19 @@ void RenderSubsystem::DrawGame(float levelTimeElapsed)
 	if (engine->LaunchInfo.ue1Version <= 219 || engine->console->bNoDrawWorld() == false)
 	{
 		DrawScene();
-		RenderOverlays();
+		{
+			FrameProfileScope profile(FrameProfile::Overlays);
+			RenderOverlays();
+		}
 		if (engine->LaunchInfo.IsDeusEx())
 			PostRenderFlash();
 		Device->EndFlash();
 	}
 
-	PostRender();
+	{
+		FrameProfileScope profile(FrameProfile::PostRender);
+		PostRender();
+	}
 
 	Device->Unlock(true);
 }
