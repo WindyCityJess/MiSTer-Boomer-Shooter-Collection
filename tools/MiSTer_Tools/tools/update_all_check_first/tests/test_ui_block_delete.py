@@ -33,6 +33,23 @@ def filter_terms():
 
 BEFORE = len(filter_terms())
 real_analyze = ucf.analyze
+real_load = ucf.load_databases
+
+
+def load_databases():
+    # The databases of drop-in inis (downloader_*.ini) are blocked in their own ini: copies under WORK, never the
+    # card's. Before 2026-12-07 only the main ini was a copy, and a run blocked a new database's items in its real
+    # ini (downloader_pinedra_gpu.ini got "filter = !pinedra", so Update All skipped Pinedra's core).
+    gf, dbs = real_load()
+    for db in dbs:
+        if db['ini'] != ucf.MAIN_INI:
+            copy = os.path.join(WORK, 'dropin_' + os.path.basename(db['ini']))
+            shutil.copy(db['ini'], copy)
+            db['ini'] = copy
+    return gf, dbs
+
+
+ucf.load_databases = load_databases
 
 
 def analyze(progress=print):
