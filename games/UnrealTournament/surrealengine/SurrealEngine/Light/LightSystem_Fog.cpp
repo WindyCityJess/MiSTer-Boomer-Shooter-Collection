@@ -1,6 +1,8 @@
 
 #include "Precomp.h"
 #include "LightSystem.h"
+#include "Utils/FrameProfile.h"
+#include <unordered_map>
 #include "RenderDevice/RenderDevice.h"
 #include "FogmapBuilder.h"
 #include "Packages/Engine/Actors/Brush/UMover.h"
@@ -18,6 +20,18 @@
 #if defined(DEBUG) || defined(_DEBUG)
 #define NOFOG
 #endif
+
+namespace
+{
+	struct FogBuildKey
+	{
+		vec3 camera, origin, xaxis, yaxis;
+		bool valid = false;
+		bool operator==(const FogBuildKey& o) const { return valid && o.valid && camera == o.camera && origin == o.origin && xaxis == o.xaxis && yaxis == o.yaxis; }
+	};
+	// what each fog map was last built for (by texture; a new texture starts invalid)
+	std::unordered_map<const LightmapTexture*, FogBuildKey> FogBuildKeys;
+}
 
 TextureInfo LightSystem::GetMoverFogmap(UMover* mover, const Poly& poly, UZoneInfo* zoneActor, UModel* model)
 {
@@ -46,6 +60,7 @@ TextureInfo LightSystem::GetLevelFogmap(BspSurface& surface, UZoneInfo* zoneActo
 
 TextureInfo LightSystem::GetFogmap(UModel* model, int lightmapIndex, const Coords& coords, UZoneInfo* zoneActor)
 {
+	FrameProfileScope profile(FrameProfile::Fogmap);
 #ifdef NOFOG
 	return {};
 #else
@@ -69,6 +84,7 @@ TextureInfo LightSystem::GetFogmap(UModel* model, int lightmapIndex, const Coord
 		fogtexture = std::make_unique<LightmapTexture>();
 		fogtexture->Format = TextureFormat::RGBA32_F;
 		fogtexture->Mip = std::move(fogmip);
+		FogBuildKeys.erase(fogtexture.get());
 #else // Low quality lightmaps like UE1 got them
 		UnrealMipmap fogmip;
 		fogmip.Width = lmindex.UClamp;
@@ -90,7 +106,21 @@ TextureInfo LightSystem::GetFogmap(UModel* model, int lightmapIndex, const Coord
 
 	if (firstDrawThisScene)
 	{
-		UpdateFogmapTexture((uint32_t*)fogtexture->Mip.Data.data(), model, coords, lightmapIndex, zoneActor);
+		// MiSTer (2026-12-07): a fog map depends on the camera's location and the
+		// surface's place (a mover's moves); the fog balls' own values are read
+		// once (FogInfo). Built again only when one of those changed, so a camera
+		// that stands still costs no fog building nor converting
+		FogBuildKey key = { engine->CameraLocation, coords.Origin, coords.XAxis, coords.YAxis, true };
+		FogBuildKey& last = FogBuildKeys[fogtexture.get()];
+		if (!(last == key))
+		{
+			UpdateFogmapTexture((uint32_t*)fogtexture->Mip.Data.data(), model, coords, lightmapIndex, zoneActor);
+			last = key;
+		}
+		else
+		{
+			firstDrawThisScene = false;
+		}
 	}
 
 	TextureInfo texinfo;

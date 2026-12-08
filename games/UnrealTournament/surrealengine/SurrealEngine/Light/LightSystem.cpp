@@ -118,6 +118,33 @@ void LightSystem::BeginFrame()
 		LightTree.Lights.push_back(actor);
 	}
 	LightTree.CreateTLAS();
+
+	// MiSTer (2026-12-07): an actor keeps the lights touching it (TouchingLights)
+	// until it moves. A light that leaves the level (a weapon's flash, an effect
+	// destroyed by its LifeSpan) stayed in the lists of the actors that did not
+	// move, such as a first person weapon, and once ULevel::FreeExpiredActors had
+	// freed it, lighting that actor read freed memory (the crash a few seconds
+	// into a botmatch). When a light is gone, every actor's list is made again
+	std::vector<UActor*> lights(LightTree.Lights.begin(), LightTree.Lights.end());
+	std::sort(lights.begin(), lights.end());
+	bool lightGone = false;
+	for (UActor* light : PreviousLights)
+	{
+		if (!std::binary_search(lights.begin(), lights.end(), light))
+		{
+			lightGone = true;
+			break;
+		}
+	}
+	PreviousLights.swap(lights);
+	if (lightGone)
+	{
+		for (UActor* actor : engine->Level->Actors)
+		{
+			if (actor)
+				actor->TouchingLights.NeedsUpdate = true;
+		}
+	}
 }
 
 void LightSystem::UpdateLightList(UActor* actor)

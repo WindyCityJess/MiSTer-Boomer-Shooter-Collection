@@ -424,8 +424,11 @@ int BspClipper::ClipEdge(const ShadedVertex* const* verts)
 		//clipd[6] = v.gl_ClipDistance[0];
 		//clipd[7] = v.gl_ClipDistance[1];
 		//clipd[8] = v.gl_ClipDistance[2];
+		// MiSTer (2026-12-07): was "needsclipping || clipd[i]", true for any
+		// nonzero distance, so without SSE (the ARM) every triangle went through
+		// the clipper. Now as the SSE path: only when a distance is negative
 		for (int j = 0; j < numclipdistances; j++)
-			needsclipping = needsclipping || clipd[i];
+			needsclipping = needsclipping || clipd[j] < 0.0f;
 		clipd += numclipdistances;
 	}
 

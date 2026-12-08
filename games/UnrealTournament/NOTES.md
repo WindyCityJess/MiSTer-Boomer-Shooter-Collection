@@ -88,3 +88,84 @@ that has no others. Meshes were drawn right before (P8 skins), which is why the 
 Frames without a screen: `SURREAL_SHOT=<prefix>` writes every `SURREAL_SHOT_EVERY`'th frame (300 by default) as
 `<prefix><n>.ppm`. On the PC: `SURREAL_SHOT=~/xd/ut/r SURREAL_SHOT_EVERY=60 SDL_VIDEODRIVER=dummy
 SDL_AUDIODRIVER=dummy ~/ionfury/third/surreal-host2/SurrealEngine <data folder>`.
+
+## Speed, a crash and the missing opponents (2026-12-07)
+
+### Where a frame's time goes
+
+`SURREAL_PROF=<n>` prints, every n frames, the time of a frame split into: `outside` (between two frames: the
+game's tick, scripts, physics), `scene` (inside the frame but not in a draw call: visibility, lightmap and fog map
+building, the HUD's scripts), the draw calls by kind (`world`, `mesh`, `tile`, ...), `convert` (texture, lightmap
+and fog map conversion, part of the draw calls), and a second line with the engine's parts
+(`Utils/FrameProfile.h`: `visibility`, `lightmaps`, `fogmaps`, `meshes`, `overlays`, `postrender`). Off unless set.
+
+PC (WSL, -O2), 320x240, averages:
+
+| | before | after |
+|---|---|---|
+| Intro (CityIntro), 2,400 frames | 34.7-37.2 ms: outside 14-16, scene 13 (visibility 3.8, lightmaps 2.6, fog maps 4.6), world 6, convert 0.4-0.6 | 24.9-34.2 ms: fog maps 1.5, mesh draw half |
+| Botmatch DM-Deck16][, playing | 14-23 ms: world 3-6, meshes 3-5 (device 2.3-3.4), overlays (weapon) 3, HUD scripts 1.9, visibility 1-4, outside 2-3.5 | 11-14 ms: mesh draw 1.5-1.9 |
+
+The conversions of lightmaps and fog maps were not the cost the white-picture fix added (0.4-0.6 ms a frame in the
+intro): lightmaps are converted only when rebuilt, and the fog maps' building (3-9 ms in the intro, every frame) was.
+
+qemu (`qemu-arm-static -cpu cortex-a9`, the ARM binary) is no guide for the ARM's split: it emulates VFP/NEON
+floating point in software, so float code (physics, AI, the BSP walk) comes out 50-150 times the PC's while the
+integer span loops are 10-15 times. Static view in DM-Deck16][: world 91.6 ms with the new span loops against
+114.2 ms with the old one (`SURREAL_SLOWSPAN=1`), the same frame. A real profile on the SS1 is still to be made.
+
+### Changes
+
+- `Light/LightSystem.cpp` (crash): a practice match crashed on the PC 5 to 10 seconds after Fire started it, in
+  `LightSystem::InitVertexLight` drawing the first person weapon. An actor keeps the lights touching it until it
+  moves; a light that was destroyed (an effect's LifeSpan) stayed in that list and `ULevel::FreeExpiredActors` freed
+  it 3 s later. Now, when a light leaves the level, every actor's list is made again. `SURREAL_KEEP_EXPIRED=1` did
+  not crash, which pointed at it. The other session's `ULevel::ClearReferencesTo` clears script properties, not this
+  C++ list.
+- `RenderDevice/Software/SoftwareRenderDevice.cpp`: the common span (opaque, depth tested, power-of-two texture) drawn
+  by one of 16 specialized loops (masked, lit, fogged, depth write) instead of the general one with its tests per
+  pixel; the same arithmetic. `SURREAL_SLOWSPAN=1` uses the general loop. qemu 14-20 % less world time (the same frame), PC 0-18 %.
+- `Light/LightSystem_Fog.cpp`: a fog map is built again only when the camera or the surface moved
+  (`engine->CameraLocation`, the surface's coordinates); before, every frame. A camera standing still in fog costs
+  nothing now.
+- `Light/FogmapBuilder.cpp`: every surface of a fog zone was built against every fog ball of the map; a ball that no
+  ray from the camera to the surface can cross (apart from the box around the camera and the surface's texels) is
+  skipped. Intro fog maps 4.6 to 1.5 ms. `SURREAL_FOGCHECK=1` builds them anyway and counts texels the skip would
+  have changed: 331,000 skips, 0 texels.
+- `Render/VisibleMesh.cpp` (LOD meshes, all of UT's): faces turned away from the camera are skipped before they are
+  lit, unless two sided, as UE1's renderers did (the GPU devices draw both and let the depth test hide them).
+  `SURREAL_MESHCULL=0` draws both again (-1 the wrong side, for tests). Mesh draw calls 3.4 to 1.9 ms, 2.3 to 1.5 ms.
+  The weapon and the bots look the same (compared in a match; the other sign shows the weapon's inside).
+- `Render/BspClipper.cpp`: without SSE (the ARM) the test for "this triangle needs no clipping" was
+  `needsclipping || clipd[i]`, true for any distance that is not 0, so every triangle of the visibility pass went
+  through the 6-plane clipper. Now `clipd[j] < 0.0f`, as the SSE path. The clipper's result for a triangle inside
+  is the same triangle, so the picture is the same. Not measurable under qemu (see above).
+
+Pictures: frames written with `SURREAL_SHOT` before and after each change are the same, except 1-2 pixels in the
+middle (the crosshair's timing) and, for the mesh culling, nothing visible.
+
+### Test hooks (the PC, `Render/RenderSubsystem.cpp`)
+
+- `SURREAL_EXEC="<frame>:<command>|..."`: a command at a frame, as if bound to a key (`fire`, `summon <class>`);
+  `!con <command>` an engine console command (`!con exit` ends the run cleanly); `!game <property> <value>` sets a
+  property of the level's GameInfo.
+- `SURREAL_PAWNLOG=<n>`: every n frames the level's pawns (class, state, health, where, hidden, mesh);
+  `SURREAL_GAMEPROPS="<property>,..."` adds the GameInfo's.
+
+### The missing enemies
+
+- Practice match (DM-Deck16][, `?Game=Botpack.DeathMatchPlus`): the 4 bots (`InitialBots`) are spawned at once and
+  wait hidden in `Dying` / `WaitingForStart` while the player is in `PlayerWaiting`; Fire starts the match and they
+  come out (`Roaming`, `RangedAttack`, the player's health 100 to 52). They tick and are drawn. A few seconds later
+  the crash above.
+- Tutorial (DM-Tutorial, `TrainingDM`): the steps advance with the pad (strafe, jump, look); at step 20 the Nali
+  target is spawned on the barrel (`!game EventIndex 20` to get there) and is drawn. The opponent of the last step
+  (23, `RemainingBots = 1`) is a rated bot: `SpawnRatedBot` needs `RatedMatchConfig`, made by `InitRatedGame`, which
+  `LadderInventory.TravelPostAccept` calls. The ladder starts the tutorial with `ClientTravel(..., TRAVEL_Absolute,
+  True)`, and `Engine::LoginPlayer` accepts travel items only for `TRAVEL_Relative`: the LadderInventory is dropped,
+  `InitRatedGame` never runs, no rated bot can be spawned (the same for every ladder match). Fix (Engine.cpp, the
+  other session's file): accept them also when the travel carried items, `ClientTravelInfo.TravelType ==
+  ETravelType::TRAVEL_Relative || ClientTravelInfo.TransferItems`, as UE1 did. Not yet tried.
+
+ARM binary of this state: `build/mister/surrealengine` md5 6d055fa897ac81a44cfd69b360ce7932 (with the other
+sessions' changes of the moment: `ULevel::ClearReferencesTo`, the gamepad).

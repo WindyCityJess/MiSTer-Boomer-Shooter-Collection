@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "SoftwareRenderDevice.h"
+#include "Utils/FrameProfile.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
 #include "Packages/Engine/Resources/Textures/UTexture.h"
@@ -10,6 +11,7 @@
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
+#include <chrono>
 
 #ifdef MISTER_HYBRID
 extern "C" {
@@ -51,6 +53,163 @@ namespace
 			out[shift == 24 ? 3 : k] = value;
 		}
 	}
+
+	// One span of the common case: opaque, depth tested, a texture whose sides
+	// are powers of two. The same arithmetic as the general loop in
+	// DrawPolygon(), with the per-pixel decisions made once per polygon
+	struct OpaqueSpan
+	{
+		uint32_t* dst;
+		float* zbuf;
+		const uint32_t* texels;
+		int lw, umask, vmask, shift;
+		int u, v, du, dv;
+		float w, dw;
+		int lr, lg, lb, dlr, dlg, dlb;
+		int fr, fg, fb, fa, dfr, dfg, dfb, dfa;
+		int len;
+	};
+
+	template<bool Masked, bool Lit, bool Fog, bool DepthWrite>
+	void DrawOpaqueSpan(OpaqueSpan& s)
+	{
+		uint32_t* dst = s.dst;
+		float* zbuf = s.zbuf;
+		const uint32_t* texels = s.texels;
+		const int lw = s.lw, umask = s.umask, vmask = s.vmask, shift = s.shift;
+		int u = s.u, v = s.v;
+		const int du = s.du, dv = s.dv;
+		float w = s.w;
+		const float dw = s.dw;
+		int lr = s.lr, lg = s.lg, lb = s.lb;
+		int fr = s.fr, fg = s.fg, fb = s.fb, fa = s.fa;
+		for (int i = 0; i < s.len; i++)
+		{
+			if (w >= zbuf[i])
+			{
+				uint32_t texel = texels[((v >> shift) & vmask) * lw + ((u >> shift) & umask)];
+				if (!Masked || (texel >> 24) >= 128)
+				{
+					int r = (int)((texel >> 16) & 255);
+					int g = (int)((texel >> 8) & 255);
+					int bl = (int)(texel & 255);
+					if (Lit)
+					{
+						r = (r * (lr >> 8)) >> 8; if (r > 255) r = 255;
+						g = (g * (lg >> 8)) >> 8; if (g > 255) g = 255;
+						bl = (bl * (lb >> 8)) >> 8; if (bl > 255) bl = 255;
+					}
+					if (Fog)
+					{
+						int keep = 256 - (fa >> 8);
+						r = (fr >> 8) + ((r * keep) >> 8); if (r > 255) r = 255;
+						g = (fg >> 8) + ((g * keep) >> 8); if (g > 255) g = 255;
+						bl = (fb >> 8) + ((bl * keep) >> 8); if (bl > 255) bl = 255;
+					}
+					dst[i] = 0xff000000 | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)bl;
+					if (DepthWrite)
+						zbuf[i] = w;
+				}
+			}
+			u += du; v += dv;
+			w += dw;
+			if (Lit)
+			{
+				lr += s.dlr; lg += s.dlg; lb += s.dlb;
+			}
+			if (Fog)
+			{
+				fr += s.dfr; fg += s.dfg; fb += s.dfb; fa += s.dfa;
+			}
+		}
+	}
+
+	typedef void (*OpaqueSpanFunc)(OpaqueSpan& s);
+
+	OpaqueSpanFunc GetOpaqueSpanFunc(bool masked, bool lit, bool fog, bool depthWrite)
+	{
+		static const OpaqueSpanFunc funcs[16] =
+		{
+			DrawOpaqueSpan<false, false, false, false>, DrawOpaqueSpan<false, false, false, true>,
+			DrawOpaqueSpan<false, false, true, false>, DrawOpaqueSpan<false, false, true, true>,
+			DrawOpaqueSpan<false, true, false, false>, DrawOpaqueSpan<false, true, false, true>,
+			DrawOpaqueSpan<false, true, true, false>, DrawOpaqueSpan<false, true, true, true>,
+			DrawOpaqueSpan<true, false, false, false>, DrawOpaqueSpan<true, false, false, true>,
+			DrawOpaqueSpan<true, false, true, false>, DrawOpaqueSpan<true, false, true, true>,
+			DrawOpaqueSpan<true, true, false, false>, DrawOpaqueSpan<true, true, false, true>,
+			DrawOpaqueSpan<true, true, true, false>, DrawOpaqueSpan<true, true, true, true>,
+		};
+		return funcs[(masked ? 8 : 0) | (lit ? 4 : 0) | (fog ? 2 : 0) | (depthWrite ? 1 : 0)];
+	}
+
+	// SURREAL_PROF=<n>: every n frames, where the time of a frame went, on stderr.
+	// outside: between two frames (the game's tick: scripts, physics, sound);
+	// scene: inside Lock/Unlock but not in a draw call (visibility, lightmap and
+	// fogmap building, the HUD's scripts); then the draw calls by kind, and the
+	// texture conversions (part of the draw calls' time)
+	struct Profile
+	{
+		enum Slot { Outside, Scene, World, Mesh, Tile, Line, Other, Convert, Present, Count };
+		bool on = false;
+		int every = 0;
+		int frames = 0;
+		double t[Count] = {};
+		long converts = 0, texels = 0, polys = 0;
+		double lockTime = 0.0, unlockTime = 0.0, drawTime = 0.0;
+
+		Profile()
+		{
+			const char* env = getenv("SURREAL_PROF");
+			every = env ? atoi(env) : 0;
+			on = every > 0;
+			FrameProfile::On = on;
+		}
+
+		static double Now()
+		{
+			return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+		}
+
+		void Print()
+		{
+			double k = 1000.0 / frames;
+			double total = (t[Outside] + t[Scene] + t[World] + t[Mesh] + t[Tile] + t[Line] + t[Other] + t[Present]) * k;
+			fprintf(stderr, "prof: %.2f ms/frame (%.1f fps): outside %.2f scene %.2f world %.2f mesh %.2f tile %.2f line %.2f other %.2f present %.2f | convert %.2f (%ld, %ld texels) polys %ld\n",
+				total, 1000.0 / total, t[Outside] * k, t[Scene] * k, t[World] * k, t[Mesh] * k, t[Tile] * k, t[Line] * k, t[Other] * k, t[Present] * k,
+				t[Convert] * k, converts / frames, texels / frames, polys / frames);
+			static const char* names[FrameProfile::Count] = { "visibility", "lightmaps", "fogmaps", "meshes", "overlays", "postrender" };
+			fprintf(stderr, "prof:   engine parts (in scene, meshes and overlays include their draw calls):");
+			for (int i = 0; i < FrameProfile::Count; i++)
+			{
+				fprintf(stderr, " %s %.2f (%ld)", names[i], FrameProfile::Time[i] * k, FrameProfile::Calls[i] / frames);
+				FrameProfile::Time[i] = 0.0;
+				FrameProfile::Calls[i] = 0;
+			}
+			fprintf(stderr, "\n");
+			frames = 0;
+			for (double& v : t)
+				v = 0.0;
+			converts = texels = polys = 0;
+		}
+	};
+	Profile Prof;
+
+	struct ProfScope
+	{
+		Profile::Slot slot;
+		double start;
+		ProfScope(Profile::Slot s) : slot(s), start(Prof.on ? Profile::Now() : 0.0) {}
+		~ProfScope()
+		{
+			if (Prof.on)
+			{
+				double d = Profile::Now() - start;
+				Prof.t[slot] += d;
+				if (slot != Profile::Convert)
+					Prof.drawTime += d;
+			}
+		}
+	};
 }
 
 SoftwareRenderDevice::SoftwareRenderDevice(Widget* viewport)
@@ -103,6 +262,16 @@ bool SoftwareRenderDevice::Exec(std::string Cmd, OutputDevice& Ar)
 
 void SoftwareRenderDevice::Lock(vec4 InFlashScale, vec4 InFlashFog, vec4 ScreenClear, uint8_t* HitData, int* HitSize)
 {
+	if (Prof.on)
+	{
+		double now = Profile::Now();
+		if (Prof.unlockTime > 0.0)
+			Prof.t[Profile::Outside] += now - Prof.unlockTime;
+		Prof.lockTime = now;
+		Prof.drawTime = 0.0;
+	}
+	ProfScope prof(Profile::Other);
+
 	FlashScale = InFlashScale;
 	FlashFog = InFlashFog;
 
@@ -153,10 +322,13 @@ static void DumpFrame(int width, int height, const uint32_t* pixels)
 
 void SoftwareRenderDevice::Unlock(bool Blit)
 {
+	if (Prof.on)
+		Prof.t[Profile::Scene] += Profile::Now() - Prof.lockTime - Prof.drawTime;
 	if (Blit)
 		DumpFrame(Width, Height, Color.data());
 	if (Blit && Viewport)
 	{
+		ProfScope prof(Profile::Present);
 		Viewport->PresentBitmap(Width, Height, Color.data());
 #ifdef MISTER_HYBRID
 		// one frame for every field of the core's picture
@@ -164,6 +336,12 @@ void SoftwareRenderDevice::Unlock(bool Blit)
 #endif
 	}
 	IsLocked = false;
+	if (Prof.on)
+	{
+		Prof.unlockTime = Profile::Now();
+		if (++Prof.frames >= Prof.every)
+			Prof.Print();
+	}
 }
 
 /////////////////////////////////////////////////////////////////////////////
@@ -393,6 +571,12 @@ SoftwareRenderDevice::TextureSource SoftwareRenderDevice::GetTextureSource(const
 
 void SoftwareRenderDevice::UploadTexture(CachedTexture& tex, TextureInfo& info, bool masked)
 {
+	ProfScope prof(Profile::Convert);
+	if (Prof.on)
+	{
+		Prof.converts++;
+		Prof.texels += info.NumMips > 0 && info.Mips ? (long)info.Mips[0].Width * info.Mips[0].Height : 0;
+	}
 	TextureSource src = GetTextureSource(info);
 	tex.mips.clear();
 	for (int i = 0; i < src.count; i++)
@@ -455,6 +639,8 @@ void SoftwareRenderDevice::DrawPolygon(const RVertex* v, int count, const DrawSt
 	const CachedTexture* tex = s.tex ? s.tex : WhiteTexture.get();
 	if (count < 3 || tex->mips.empty() || ClipX0 >= ClipX1 || ClipY0 >= ClipY1)
 		return;
+	if (Prof.on)
+		Prof.polys++;
 
 	const int n = s.numAttrs;
 
@@ -549,6 +735,11 @@ void SoftwareRenderDevice::DrawPolygon(const RVertex* v, int count, const DrawSt
 			fog[3] = ClampInt((int)P[9], 0, 256);
 		}
 	};
+
+	// SURREAL_SLOWSPAN=1: the general loop for every span (to compare frames)
+	static const bool slowSpans = getenv("SURREAL_SLOWSPAN") && atoi(getenv("SURREAL_SLOWSPAN"));
+	const OpaqueSpanFunc opaqueSpan = (!slowSpans && blend == Blend::Opaque && s.depthTest && texPow2) ?
+		GetOpaqueSpanFunc(s.masked, !plainLight, hasFog, s.depthWrite) : nullptr;
 
 	for (int y = y0; y < y1; y++)
 	{
@@ -660,7 +851,14 @@ void SoftwareRenderDevice::DrawPolygon(const RVertex* v, int count, const DrawSt
 			float w = A[0];
 			const float dw = gradX[0];
 
-			for (int i = 0; i < len; i++, x++)
+			if (opaqueSpan)
+			{
+				OpaqueSpan span = { dst + x, zbuf + x, texels, lw, umask, vmask, shift, u, vv, du, dv, w, dw,
+					lr, lg, lb, dlr, dlg, dlb, fr, fg, fb, fa, dfr, dfg, dfb, dfa, len };
+				opaqueSpan(span);
+				x += len;
+			}
+			else for (int i = 0; i < len; i++, x++)
 			{
 				if (!s.depthTest || w >= zbuf[x])
 				{
@@ -880,6 +1078,7 @@ void SoftwareRenderDevice::SetSceneNode(SceneNode* Frame)
 
 void SoftwareRenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet& Facet)
 {
+	ProfScope prof(Profile::World);
 	uint32_t PolyFlags = ApplyPrecedenceRules(Surface.PolyFlags);
 	if ((PolyFlags & PF_Invisible) || !CurrentFrame || !Facet.Vertices || Facet.VertexCount < 3)
 		return;
@@ -948,6 +1147,7 @@ void SoftwareRenderDevice::DrawComplexSurface(SurfaceInfo& Surface, SurfaceFacet
 
 void SoftwareRenderDevice::DrawGouraudPolygon(TextureInfo& Info, const GouraudVertex* Pts, int NumPts, uint32_t PolyFlags)
 {
+	ProfScope prof(Profile::Mesh);
 	if (NumPts < 3 || !CurrentFrame)
 		return;
 	PolyFlags = ApplyPrecedenceRules(PolyFlags);
@@ -991,6 +1191,7 @@ void SoftwareRenderDevice::DrawGouraudPolygon(TextureInfo& Info, const GouraudVe
 
 void SoftwareRenderDevice::DrawTile(TextureInfo& Info, float X, float Y, float XL, float YL, float U, float V, float UL, float VL, float Z, vec4 InColor, vec4 Fog, uint32_t PolyFlags)
 {
+	ProfScope prof(Profile::Tile);
 	if (!CurrentFrame)
 		return;
 
@@ -1103,6 +1304,7 @@ static uint32_t ToColor(const vec4& c)
 
 void SoftwareRenderDevice::Draw3DLine(vec4 InColor, uint32_t LineFlags, vec3 P1, vec3 P2)
 {
+	ProfScope prof(Profile::Line);
 	if (!CurrentFrame)
 		return;
 	float x1, y1, w1, x2, y2, w2;
@@ -1112,6 +1314,7 @@ void SoftwareRenderDevice::Draw3DLine(vec4 InColor, uint32_t LineFlags, vec3 P1,
 
 void SoftwareRenderDevice::Draw2DLine(vec4 InColor, uint32_t LineFlags, vec3 P1, vec3 P2)
 {
+	ProfScope prof(Profile::Line);
 	if (!CurrentFrame)
 		return;
 	float xb = (float)CurrentFrame->XB, yb = (float)CurrentFrame->YB;
@@ -1136,6 +1339,7 @@ void SoftwareRenderDevice::Draw2DPoint(vec4 InColor, uint32_t LineFlags, float X
 
 void SoftwareRenderDevice::ClearZ()
 {
+	ProfScope prof(Profile::Other);
 	std::fill(Depth.begin(), Depth.end(), 0.0f);
 }
 
@@ -1155,6 +1359,7 @@ void SoftwareRenderDevice::ReadPixels(TextureColor* Pixels)
 
 void SoftwareRenderDevice::EndFlash()
 {
+	ProfScope prof(Profile::Other);
 	if (FlashScale == vec4(0.5f, 0.5f, 0.5f, 0.0f) && FlashFog == vec4(0.0f, 0.0f, 0.0f, 0.0f))
 		return;
 

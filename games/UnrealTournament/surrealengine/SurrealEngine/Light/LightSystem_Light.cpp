@@ -1,6 +1,7 @@
 
 #include "Precomp.h"
 #include "LightSystem.h"
+#include "Utils/FrameProfile.h"
 #include "RenderDevice/RenderDevice.h"
 #include "Engine.h"
 #include "Render/RenderSubsystem.h"
@@ -86,6 +87,7 @@ TextureInfo LightSystem::GetLevelLightmap(BspSurface& surface, UZoneInfo* zoneAc
 
 TextureInfo LightSystem::GetLightmap(UModel* model, int lightmapIndex, const Coords& coords, UZoneInfo* zoneActor, const vec3& worldLocation, float radius, UMover* dynamicMover, bool specialLit)
 {
+	FrameProfileScope profile(FrameProfile::Lightmap);
 	if (lightmapIndex < 0)
 		return {};
 
