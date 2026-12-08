@@ -520,7 +520,11 @@ void G_BuildTiccmd (ticcmd_t* cmd, int maketic)
     // [crispy] toggle "always run"
     if (gamekeydown[key_toggleautorun])
     {
+#ifdef MISTER_HYBRID
+        static int joybspeed_old = MISTER_JOY_L2;   // L2 runs (patch_doompad_house.py)
+#else
         static int joybspeed_old = 2;
+#endif
 
         if (joybspeed >= MAX_JOY_BUTTONS)
         {

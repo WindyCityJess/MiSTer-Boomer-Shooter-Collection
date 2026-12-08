@@ -11,6 +11,8 @@ nerve|Doom II - No Rest for the Living
 master|Doom II - Master Levels
 tnt|Final Doom - TNT Evilution
 plutonia|Final Doom - Plutonia Experiment
+freedoom1|Freedoom - Phase 1
+freedoom2|Freedoom - Phase 2
 heretic|Heretic
 hexen|Hexen
 hexdd|Hexen - Deathkings

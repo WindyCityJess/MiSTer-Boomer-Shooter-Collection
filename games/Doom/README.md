@@ -41,6 +41,7 @@ With `update_all` (Downloader 2.4 or newer, which update_all keeps up to date):
    | Master Levels | `MASTERLEVELS.WAD` (or the 20 WADs of the Master Levels CD: `ATTACK.WAD`, `CANYON.WAD` and so on) and `DOOM2.WAD` |
    | TNT: Evilution | `TNT.WAD`, and `TNT31.WAD` where your copy has it (id's fix of MAP31's yellow key), which is then loaded as well |
    | The Plutonia Experiment | `PLUTONIA.WAD` |
+   | Freedoom: Phase 1, Phase 2 | `freedoom1.wad`, `freedoom2.wad`: free to share (BSD license), from [freedoom.github.io](https://freedoom.github.io/) |
    | Heretic | `HERETIC.WAD` (shareware: `HERETIC1.WAD`) |
    | Hexen | `HEXEN.WAD` |
    | Deathkings of the Dark Citadel | `HEXDD.WAD` and the `HEXEN.WAD` of Hexen 1.1 |
@@ -84,7 +85,7 @@ Run it from the `Scripts` menu again whenever you want to change something. Its 
 | Music | **MIDI**: General MIDI on the core's synthesizer, or on an MT32-pi when one is on (default)<br>**FM chip**: on the FM chip, as the original<br><br>Each game keeps its own choice |
 | SoundFont | **Default**: GeneralUser GS, which comes with the port<br>**1 to 7**: your own `.sf2` files in `games/dnk/SoundFonts/`, in the order of their names, or as the MIDI Player core sets them<br><br>A SoundFont that is missing, damaged or too big (over 64 MB of samples) is said in the MiSTer's info box, and the music goes to the FM chip |
 | MT32-pi | **On**: the music is played on the MT32-pi (default)<br>**Off**: as without it<br>**MT32-pi Synth**: SoundFont (default) or MT-32 (it needs the MT-32 ROMs on the Pi's card)<br>**MT32-pi ROM**: MT-32 v1, MT-32 v2 or CM-32L<br>**MT32-pi SoundFont**: Pi's own (default) or one of the first eight on its card, 0 to 7<br>**Reset Hanging Notes**: the Pi stops all its notes, the music goes on<br><br>Only there while an [MT32-pi](https://github.com/dwhinham/mt32-pi) answers on the MiSTer's user port. The game's *Music Volume* sets its level. Applies at once |
-| Rumble | **On**: when you are hurt, fire, land from a fall, and in Hexen's earthquakes (default)<br>**Off**: never<br><br>Every controller that can rumble does; not in demos |
+| Rumble | **100%** (default), **125%**, **150%**, **200%**, **Off**, **25%** to **75%**: how strongly the controller rumbles when you are hurt, fire, land from a fall, and in Hexen's earthquakes<br><br>Every controller that can rumble does; not in demos |
 | Turn Sensitivity, Look Sensitivity | **Turn Sensitivity**: how fast the right stick turns<br>**Look Sensitivity**: how fast it looks up and down<br><br>100% (default) to 200% in steps of 25%, then 25% to 75%; 150% is the speed of the releases up to 20261023. Applies at once |
 | Cheats | **God Mode** (IDDQD): nothing hurts you<br>**No Clipping** (IDCLIP): through walls<br>**Infinite Ammo**: firing uses none<br>**Buddha**: never below 1% health<br>**No Target**: the monsters do not notice you<br>**Give All** (IDKFA): every weapon, full ammo, all keys and armor<br>**Kill All Monsters**: every monster of the level dies<br>**Next Level**: completes the level<br>**Full Map** (IDDT): the whole automap, then its things, then off<br><br>In every game, with its own cheat where it has one. Strife's Next Level goes to the map with the next number, which can skip part of the story. Not in demos or multiplayer |
 | Reset | starts the game again from its beginning, as the USER button does |
@@ -114,15 +115,15 @@ Crispy Doom's own options are in its menu, under *Options* and *Crispness*. Its 
 |---|---|
 | Left stick | move and strafe |
 | Right stick | turn (and look up and down, with *Allow Free Look* on in Crispy's options) |
-| D-pad | move and turn |
-| A (Xbox B / PlayStation Circle) | run (held) |
+| D-pad | move and strafe |
+| A (Xbox B / PlayStation Circle) | jump, with *Allow Jumping* on in Crispy's options; with it off, run (held) |
 | B (Xbox A / PlayStation Cross) | use (doors, switches) |
 | X (Xbox Y / PlayStation Triangle) | previous weapon |
 | Y (Xbox X / PlayStation Square) | next weapon |
 | L (LB / L1) | strafe (held: the d-pad and the right stick strafe) |
 | R (RB / R1), R2 | fire |
 | L2 | run (held) |
-| L3 (click the left stick) | jump, with *Allow Jumping* on in Crispy's options (Doom; Hexen and Strife jump with X) |
+| L3 (click the left stick) | always run on / off (Hexen and Strife jump with X) |
 | Select | automap |
 | Start | Menu (on its release; Start + L3 is the quick save, Start + R3 the quick load) |
 
@@ -140,7 +141,7 @@ In Heretic, Hexen and Strife the d-pad is for the inventory, and the left stick 
 | Keyboard only | | | `K` the keys, `Z` the inventory |
 
 > [!NOTE]
-> All the games share one list of buttons, so the button called *Run* in *Define CrispyDoom buttons* runs in Doom and Strife but **flies down in Heretic and Hexen**. There you run with **L2** alone, whichever button *Run* is on: putting *Run* on another button moves flying down, not running.
+> All the games share one list of buttons, so the button called *Run* in *Define CrispyDoom buttons* **jumps in Doom** (the layout of the other first-person ports; it runs when *Allow Jumping* is off), runs in Strife and **flies down in Heretic and Hexen**. There you run with **L2** alone, whichever button *Run* is on: putting *Run* on another button moves flying down, not running.
 
 Change the buttons in the OSD under *Define CrispyDoom buttons*. *Menu OK* and *Menu Back* there are only needed for a spare button without a game function. While the OSD is open, the game gets no input.
 

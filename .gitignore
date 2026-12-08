@@ -143,3 +143,6 @@ games/UnrealTournament/surrealengine/Assets/surreal-engine-icon-orig.svg
 # the games' manuals, one manual/ folder per game (2026-12-07, Jess's decision)
 !games/*/manual/**
 games/*/manual/**/*.docx
+
+# Freedoom: free to share (BSD license, games/Freedoom/COPYING.txt), so its WADs, manual and credits go to GitHub
+!games/Freedoom/**

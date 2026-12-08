@@ -30,6 +30,8 @@ enum {
     MISTER_JOY_DPAD_LEFT,
     MISTER_JOY_DPAD_RIGHT,
     MISTER_JOY_L2,
+    // L3 (a click of the left stick) as a button of its own: the jump in Doom (WindyCityJess, 2026-12-04)
+    MISTER_JOY_L3,
 
     MISTER_JOY_MENU_OK = 28,
     MISTER_JOY_MENU_BACK = 29
