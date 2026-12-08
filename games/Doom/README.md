@@ -124,6 +124,7 @@ Crispy Doom's own options are in its menu, under *Options* and *Crispness*. Its 
 | R (RB / R1), R2 | fire |
 | L2 | run (held) |
 | L3 (click the left stick) | always run on / off (Hexen and Strife jump with X) |
+| R3 (click the right stick) | center the view (Doom; with Start held it is the quick load) |
 | Select | automap |
 | Start | Menu (on its release; Start + L3 is the quick save, Start + R3 the quick load) |
 | L4 / R4 (an 8BitDo pad's back buttons, D-input mode) | quick save / quick load |
