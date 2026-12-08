@@ -13,6 +13,7 @@ cmake --build $R/build/tools -j"$(nproc)" >> $R/build/tools.log 2>&1
 python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7mister.py $R
 python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7module.py $R
 python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7text.py $R
+python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7menutext.py $R   # hard-edged larger menu text, brighter dim lines (2026-12-07)
 python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7cheats.py $R
 python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7aim.py $R
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecmenuquit.py $R   # Abort / Exit greyed out in a running mission (2026-12-02)

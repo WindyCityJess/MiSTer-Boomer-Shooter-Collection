@@ -31,6 +31,8 @@ int V_TTTextWidth(FTTFont *font, int pixelHeight, const char *text);
 // MiSTer: every glyph column drawn this many times (2 on the 640x200 and 640x240
 // screens, whose pixels are at least twice as tall as wide); widths follow
 extern int g_ttXStretch;
+// MiSTer: text under 14 px in the game's pixel fonts (patch_ec7menutext.py)
+extern int g_ttBitmap;
 
 // Ascent above the baseline, in real pixels, at this size. Callers position by
 // the text's top edge, so this is what converts a top to a baseline.

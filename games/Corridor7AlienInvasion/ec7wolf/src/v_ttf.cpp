@@ -21,6 +21,18 @@
 #define STBTT_STATIC
 #include "stb_truetype.h"
 
+#if defined(MISTER_HYBRID)
+#include "v_font.h"
+// MiSTer: the game's own pixel font for a size under 14 px (patch_ec7menutext.py), NULL for TrueType
+static FFont *BitmapFont(int pixelHeight)
+{
+	if(!g_ttBitmap || pixelHeight >= 14)
+		return NULL;
+	FFont *f = pixelHeight >= 10 ? BigFont : SmallFont;
+	return f != NULL ? f : (BigFont != NULL ? BigFont : SmallFont);
+}
+#endif
+
 namespace
 {
 	struct Glyph
@@ -208,15 +220,24 @@ FTTFont *V_GetTTFont(const char *lumpname)
 
 int V_TTAscent(FTTFont *font, int pixelHeight)
 {
+#if defined(MISTER_HYBRID)
+	if(FFont *bf = BitmapFont(pixelHeight))
+		return bf->GetHeight();
+#endif
 	if(font == NULL || !font->IsOk())
 		return 0;
 	return font->GetSize(pixelHeight)->ascent;
 }
 
 int g_ttXStretch = 1;
+int g_ttBitmap = 0;
 
 int V_TTTextWidth(FTTFont *font, int pixelHeight, const char *text)
 {
+#if defined(MISTER_HYBRID)
+	if(FFont *bf = BitmapFont(pixelHeight))
+		return text != NULL ? bf->StringWidth(text) * (g_ttXStretch > 1 ? g_ttXStretch : 1) : 0;
+#endif
 	if(font == NULL || !font->IsOk() || text == NULL)
 		return 0;
 
@@ -237,6 +258,21 @@ int V_TTTextWidth(FTTFont *font, int pixelHeight, const char *text)
 void V_TTDrawText(FTTFont *font, int pixelHeight, int x, int y,
 	const char *text, int r, int g, int b)
 {
+#if defined(MISTER_HYBRID)
+	if(FFont *bf = BitmapFont(pixelHeight))
+	{
+		if(text == NULL || screen == NULL)
+			return;
+		// each font pixel g_ttXStretch wide: drawn on a virtual screen that much narrower
+		const int xs = g_ttXStretch > 1 ? g_ttXStretch : 1;
+		const int vw = screen->GetWidth() / xs, vh = screen->GetHeight();
+		screen->DrawText(bf, CR_UNTRANSLATED, x / xs + 1, y + 1, text, DTA_VirtualWidth, vw,
+			DTA_VirtualHeight, vh, DTA_FillColor, MAKERGB(0, 0, 0), TAG_DONE);
+		screen->DrawText(bf, CR_UNTRANSLATED, x / xs, y, text, DTA_VirtualWidth, vw,
+			DTA_VirtualHeight, vh, DTA_FillColor, MAKERGB(r, g, b), TAG_DONE);
+		return;
+	}
+#endif
 	if(font == NULL || !font->IsOk() || text == NULL || screen == NULL)
 		return;
 

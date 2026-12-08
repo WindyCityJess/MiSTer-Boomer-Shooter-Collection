@@ -38,10 +38,18 @@ namespace
 	// fraction of the real screen derived from these, so the proportions hold at
 	// any aspect ratio instead of only at 16:10.
 	const double kDesignW = 1280.0, kDesignH = 800.0;
+#if defined(MISTER_HYBRID)
+	// MiSTer (200/240 lines): a wider column for the game's pixel fonts (patch_ec7menutext.py)
+	const double kLabelX  = 0.42;
+	const double kValueX  = 0.97;
+	const double kFadeIn  = 0.20;
+	const double kFadeOut = 0.40;
+#else
 	const double kLabelX  = 786.0 / kDesignW;	// label column left edge
 	const double kValueX  = 1215.0 / kDesignW;	// value column right edge
 	const double kFadeIn  = 0.38;	// art fully opaque left of here
 	const double kFadeOut = 0.66;	// fully black right of here
+#endif
 
 	// Accent colors land on palette entries the game already uses: the status
 	// bar's amber readouts and its grays.
@@ -49,7 +57,11 @@ namespace
 	const int kAmberDimR = 150, kAmberDimG = 108, kAmberDimB = 20;
 	const int kWhiteR = 222, kWhiteG = 222, kWhiteB = 222;
 	const int kGrayR = 150, kGrayG = 150, kGrayB = 150;
+#if defined(MISTER_HYBRID)
+	const int kDimR = 150, kDimG = 150, kDimB = 150;	// (96,96,96) vanished (patch_ec7menutext.py)
+#else
 	const int kDimR = 96, kDimG = 96, kDimB = 96;
+#endif
 
 	FTTFont *g_regular = NULL;
 	FTTFont *g_bold = NULL;
@@ -82,6 +94,7 @@ namespace
 	{
 #ifdef MISTER_HYBRID
 		g_ttXStretch = (SCREENWIDTH * 3 >= SCREENHEIGHT * 4 * 2) ? 2 : 1;
+		g_ttBitmap = SCREENHEIGHT <= 240;
 #endif
 	}
 
@@ -93,6 +106,9 @@ namespace
 			g_regular = V_GetTTFont("fonts/c7menu.ttf");
 			g_bold = V_GetTTFont("fonts/c7menub.ttf");
 		}
+#if defined(MISTER_HYBRID)
+		SetTextStretch();
+#endif
 		return g_regular != NULL && g_bold != NULL;
 	}
 
@@ -256,9 +272,21 @@ bool C7Menu_Draw(const Menu *menu)
 			kWhiteR, kWhiteG, kWhiteB);
 		V_TTDrawText(g_bold, titleSize, labelX + wordW, ty, "7",
 			kAmberR, kAmberG, kAmberB);
+#if defined(MISTER_HYBRID)
+		V_TTDrawText(g_regular, TextPx(13), labelX + Scaled(3), ty + Scaled(64),
+#else
 		V_TTDrawText(g_regular, TextPx(13), labelX + Scaled(3), ty + Scaled(62),
+#endif
+#if defined(MISTER_HYBRID)
+			"ALIEN INVASION", kDimR, kDimG, kDimB);
+#else
 			"A L I E N   I N V A S I O N", kDimR, kDimG, kDimB);
+#endif
+#if defined(MISTER_HYBRID)
+		DrawRule(labelX, ty + Scaled(108), ruleW, Scaled(2));
+#else
 		DrawRule(labelX, ty + Scaled(88), ruleW, Scaled(2));
+#endif
 		y = Scaled(244);
 	}
 	else
@@ -338,8 +366,13 @@ bool C7Menu_Draw(const Menu *menu)
 		{
 			const int cs = Scaled(18);
 			DrawCursor(labelX - Scaled(26), y + Scaled(6), cs);
-			screen->Clear(labelX, y + rowStep - Scaled(12),
-				labelX + ruleW, y + rowStep - Scaled(12) + 1,
+#if defined(MISTER_HYBRID)
+			const int ruleGap = 1;
+#else
+			const int ruleGap = Scaled(12);
+#endif
+			screen->Clear(labelX, y + rowStep - ruleGap,
+				labelX + ruleW, y + rowStep - ruleGap + 1,
 				ColorMatcher.Pick(70, 50, 8), 0);
 		}
 
@@ -413,8 +446,13 @@ bool C7Menu_Draw(const Menu *menu)
 		fy - Scaled(14) + 1, ColorMatcher.Pick(48, 48, 48), 0);
 	V_TTDrawText(g_regular, Scaled(15), labelX, fy,
 		menu != NULL && menu->hasDefaultsListener() ?
+#if defined(MISTER_HYBRID)
+			"A  Select    B  Back    F12  Defaults" :
+			"A  Select    B  Back", kDimR, kDimG, kDimB);
+#else
 			"ENTER  Select      ESC  Back      F12  Restore Defaults" :
 			"ENTER  Select      ESC  Back", kDimR, kDimG, kDimB);
+#endif
 
 	return true;
 }
