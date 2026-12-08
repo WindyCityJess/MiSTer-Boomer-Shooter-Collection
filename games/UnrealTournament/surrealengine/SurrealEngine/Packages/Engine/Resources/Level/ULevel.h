@@ -45,6 +45,9 @@ public:
 	void Tick(float elapsed, bool gamePaused);
 	// MiSTer (2026-12-05): the actors their LifeSpan destroyed, with the time, freed a few seconds later
 	static void FreeExpiredActors(float elapsed);   // once a frame, from Engine::Run
+	// MiSTer (2026-12-07): sets every object reference to the victims to None before they are freed, as the original
+	// engine does for destroyed actors; scans the levels' actors and the console, or every object (allObjects)
+	static size_t ClearReferencesTo(const std::vector<GCObject*>& victims, bool allObjects);
 	// shared by every level: a map reload must not leave a queue behind
 	static std::vector<std::pair<UActor*, double>> ExpiredActors;
 	static double ExpiredClock, LastExpiredFree;

@@ -11,7 +11,11 @@ void UWetTexture::UpdateFrame()
 		UnrealMipmap& mipmap = UsedMipmaps.front();
 
 		UTexture* tex = SourceTexture();
-		if (tex && !tex->UsedMipmaps.empty() && tex->UsedMipmaps.front().Width == mipmap.Width && tex->UsedMipmaps.front().Height == mipmap.Height)
+		// MiSTer (2026-12-07): both mips must hold width * height bytes (one byte a pixel); a compressed
+		// source mip is smaller and was read past its end
+		size_t pixelCount = (size_t)mipmap.Width * mipmap.Height;
+		if (tex && !tex->UsedMipmaps.empty() && tex->UsedMipmaps.front().Width == mipmap.Width && tex->UsedMipmaps.front().Height == mipmap.Height &&
+			tex->UsedMipmaps.front().Data.size() >= pixelCount && mipmap.Data.size() >= pixelCount)
 		{
 			int width = mipmap.Width;
 			int height = mipmap.Height;

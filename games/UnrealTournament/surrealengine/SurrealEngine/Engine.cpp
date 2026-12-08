@@ -696,6 +696,7 @@ static void FreeMapPackage(PackageManager* packages, Package* old)
 	auto& queue = ULevel::ExpiredActors;
 	queue.erase(std::remove_if(queue.begin(), queue.end(), [&](const std::pair<UActor*, double>& e) { return e.first->package == old; }), queue.end());
 	victims.push_back(old);
+	ULevel::ClearReferencesTo(victims, true);   // what stays (the entry level, the menus) must not point into the old map
 	GC::FreeObjects(victims);
 }
 
@@ -1038,7 +1039,10 @@ void Engine::LoginPlayer()
 	CallEvent(pawn, EventName::TravelPreAccept);
 
 	Array<UObject*> acceptedObjects;
-	if (actorActuallySpawned && ClientTravelInfo.TravelType == ETravelType::TRAVEL_Relative)
+	// MiSTer (2026-12-07): items also travel when the travel asked for them (bItems), as in the original engine: UT's
+	// ladder starts its matches with an absolute travel that carries the LadderInventory, and without it no rated
+	// bot spawned (the tutorials and every ladder match had no enemies)
+	if (actorActuallySpawned && (ClientTravelInfo.TravelType == ETravelType::TRAVEL_Relative || ClientTravelInfo.TransferItems))
 	{
 		std::string playerName = url.GetOption("Name");
 		if (playerName.empty())

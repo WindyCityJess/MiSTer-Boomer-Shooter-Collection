@@ -6,8 +6,15 @@
 #include "Packages/Engine/Actors/Pawn/UPlayerPawn.h"
 #include "Packages/Engine/Actors/NavigationPoint/UNavigationPoint.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
+#include "Packages/Engine/Actors/Pawn/UPawn.h"
+#include "Packages/Engine/UConsole.h"
+#include "Packages/Core/Properties/UObjectProperty.h"
+#include "Packages/Core/Properties/UStructProperty.h"
+#include "Packages/Core/Properties/UArrayProperty.h"
+#include "GC/GC.h"
 #include "Engine.h"
 #include "VM/ScriptCall.h"
+#include <unordered_set>
 
 ULevel::ULevel(NameString name, UClass* base, ObjectFlags flags) : ULevelBase(name, base, flags)
 {
@@ -95,6 +102,129 @@ void ULevel::TickActor(float elapsed, UActor* actor)
 	}
 }
 
+// MiSTer (2026-12-07): before freed objects go, every reference to them in the objects that stay is set to None, as
+// the original engine does when it purges destroyed actors. Without it an actor freed 3 s after its LifeSpan (or an
+// object of an unloaded map) was still read through another actor's property: "Property offset out of bounds" in
+// TickWalking (the player's zone), a segfault in LightSystem::InitVertexLight. Object properties, structs (a
+// PointRegion's Zone) and dynamic arrays are walked; classes, functions and other fields are not scanned.
+static UObject* clearLogOwner = nullptr; // SURREAL_FREELOG: the object being scanned, for the log
+
+static void ClearElement(UProperty* prop, void* data, const std::unordered_set<UObject*>& victims, size_t& cleared)
+{
+	if (!data)
+		return;
+	if (dynamic_cast<UObjectProperty*>(prop))
+	{
+		UObject*& ref = *static_cast<UObject**>(data);
+		if (ref && victims.count(ref))
+		{
+			if (clearLogOwner)
+				fprintf(stderr, "free:   %s.%s -> %s (%s) cleared\n", clearLogOwner->Name.ToString().c_str(), prop->Name.ToString().c_str(), ref->Name.ToString().c_str(), UObject::GetUClassName(ref).ToString().c_str());
+			ref = nullptr;
+			cleared++;
+		}
+	}
+	else if (auto sp = dynamic_cast<UStructProperty*>(prop))
+	{
+		if (!sp->Struct)
+			return;
+		for (UProperty* member : sp->Struct->Properties)
+		{
+			void* m = static_cast<uint8_t*>(data) + member->DataOffset.DataOffset;
+			for (int i = 0; i < member->ArrayDimension; i++)
+				ClearElement(member, member->GetElement(m, i), victims, cleared);
+		}
+	}
+	else if (auto ap = dynamic_cast<UArrayProperty*>(prop))
+	{
+		if (!ap->Inner)
+			return;
+		ScriptArray* array = static_cast<ScriptArray*>(data);
+		size_t count = array->GetSize();
+		for (size_t i = 0; i < count; i++)
+			ClearElement(ap->Inner, array->GetItem(i), victims, cleared);
+	}
+}
+
+static void ClearObject(UObject* obj, const std::unordered_set<UObject*>& victims, size_t& cleared)
+{
+	if (!obj || !obj->Class || victims.count(obj) || dynamic_cast<UField*>(obj))
+		return;
+	static int log = -1;
+	if (log < 0) log = getenv("SURREAL_FREELOG") ? 1 : 0;
+	clearLogOwner = log ? obj : nullptr;
+	for (UProperty* prop : obj->Class->Properties)
+	{
+		if (prop->DataOffset.DataOffset + prop->ArraySize() > obj->PropertyData.Size)
+			continue;
+		void* data = obj->PropertyData.Ptr(prop);
+		for (int i = 0; i < prop->ArrayDimension; i++)
+			ClearElement(prop, prop->GetElement(data, i), victims, cleared);
+	}
+}
+
+// an actor whose zone was cleared gets its level's zone (as at its spawn) until it moves
+static void RestoreZone(UActor* actor)
+{
+	if (!actor || actor->bDeleteMe() || !actor->Level())
+		return;
+	if (!actor->Region().Zone)
+		actor->Region().Zone = actor->Level();
+	if (auto pawn = UObject::TryCast<UPawn>(actor))
+	{
+		if (!pawn->FootRegion().Zone) pawn->FootRegion().Zone = actor->Level();
+		if (!pawn->HeadRegion().Zone) pawn->HeadRegion().Zone = actor->Level();
+	}
+}
+
+size_t ULevel::ClearReferencesTo(const std::vector<GCObject*>& victims, bool allObjects)
+{
+	std::unordered_set<UObject*> set;
+	for (GCObject* v : victims)
+	{
+		if (UObject* o = dynamic_cast<UObject*>(v))
+			set.insert(o);
+	}
+	if (set.empty())
+		return 0;
+
+	size_t cleared = 0;
+	ULevel* levels[2] = { engine->Level, engine->EntryLevel };
+	if (allObjects)
+	{
+		for (GCAllocation* a = GC::AllAllocations(); a; a = a->allocklistNext)
+			ClearObject(dynamic_cast<UObject*>(a->object()), set, cleared);
+	}
+	else
+	{
+		for (ULevel* level : levels)
+		{
+			if (level && !set.count(level))
+			{
+				for (UActor* actor : level->Actors)
+					ClearObject(actor, set, cleared);
+			}
+		}
+		ClearObject(engine->console, set, cleared);
+	}
+	for (ULevel* level : levels)
+	{
+		if (level && !set.count(level))
+		{
+			for (UActor* actor : level->Actors)
+			{
+				if (actor && !set.count(actor))
+					RestoreZone(actor);
+			}
+		}
+	}
+	static int log = -1;
+	if (log < 0) log = getenv("SURREAL_FREELOG") ? 1 : 0;
+	if (log)
+		fprintf(stderr, "free: %d objects, %d references to them cleared (%s)\n", (int)set.size(), (int)cleared, allObjects ? "map" : "expired actors");
+	return cleared;
+}
+
 // MiSTer (2026-12-05): the actors destroyed by their LifeSpan are freed 3 seconds later, checked every 2 seconds.
 // Nothing else frees a destroyed actor (the GC does not run), and effects such as UT_SpriteSmokePuff are spawned by
 // the thousand. SURREAL_KEEP_EXPIRED=1 turns it off.
@@ -122,6 +252,7 @@ void ULevel::FreeExpiredActors(float elapsed)
 		n++;
 	}
 	ExpiredActors.erase(ExpiredActors.begin(), ExpiredActors.begin() + n);
+	ClearReferencesTo(victims, false);   // no actor may keep pointing at them
 	GC::FreeObjects(victims);
 }
 
