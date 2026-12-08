@@ -36,6 +36,7 @@
 #ifdef MISTER_HYBRID
 #include "m_controls.h"
 #include "mister/mister_port.h"
+#include "crispy.h"   // crispy->jump: the house layout's A (WindyCityJess, 2026-12-08)
 #endif
 
 static SDL_GameController *gamepad = NULL;
@@ -603,7 +604,14 @@ static void MiSTer_InitJoystick(void)
     joybmenu = MISTER_JOY_MENU;
     joybstrafeleft = -1;
     joybstraferight = -1;
-    joybjump = -1;
+    // Doom: the house layout of the ports (WindyCityJess, 2026-12-08): A, the core's Run button, jumps (Allow
+    // Jumping; with it off A runs, MiSTer_UpdateJoystick()), L2 runs, L3 turns always-run on and off
+    // (Heretic, Hexen, Strife: their own, below)
+    joybjump = mister_dpad_actions ? -1 : MISTER_JOY_RUN;
+    if (!mister_dpad_actions && joybspeed < MAX_VIRTUAL_BUTTONS)
+    {
+        joybspeed = MISTER_JOY_L2;
+    }
     // Heretic, Hexen, Strife: the d-pad for the inventory, flying up (Run
     // down) and jumping
     if (mister_dpad_actions & MISTER_DPAD_INVENTORY)
@@ -703,7 +711,8 @@ static void MiSTer_UpdateJoystick(void)
     }
     if (SDL_JoystickGetAxis(joystick, 4) > TRIGGER_THRESHOLD)
     {
-        buttons |= 1u << (mister_dpad_actions & MISTER_DPAD_FLY ? MISTER_JOY_L2 : MISTER_JOY_RUN);
+        // L2 runs: its own button in Doom (A jumps there) and in Heretic and Hexen (Run flies down)
+        buttons |= 1u << (mister_dpad_actions & MISTER_DPAD_FLY || !mister_dpad_actions ? MISTER_JOY_L2 : MISTER_JOY_RUN);
     }
 
     hat = SDL_JoystickGetHat(joystick, 0);
@@ -744,6 +753,20 @@ static void MiSTer_UpdateJoystick(void)
         }
         if (pulse) { buttons |= 1u << MISTER_JOY_MENU; pulse--; }
         startWas = start; l3Was = l3; r3Was = r3;
+        // L3 on its own (not with Start): in Doom it turns always-run on and off, Crispy's key for it (its
+        // message), only the key down, which G_BuildTiccmd() takes back itself (WindyCityJess, 2026-12-08)
+        if (!mister_dpad_actions)
+        {
+            static unsigned int l3Alone;
+            if (l3 && !start && !l3Alone && !combo)
+            {
+                event_t kev;
+                memset(&kev, 0, sizeof kev);
+                kev.type = ev_keydown; kev.data1 = key_toggleautorun; D_PostEvent(&kev);
+            }
+            l3Alone = l3;
+        }
+        else if (l3 && !start) buttons |= 1u << MISTER_JOY_L3;
         if (quick)
         {
             event_t kev;
@@ -751,6 +774,40 @@ static void MiSTer_UpdateJoystick(void)
             kev.type = ev_keydown; kev.data1 = quick; D_PostEvent(&kev);
             kev.type = ev_keyup; D_PostEvent(&kev);
         }
+    }
+    // Start + L3 is the quick save, Start + R3 the quick load (the games' keys for them, with their messages);
+    // Start alone reaches the game on its release, so the menu does not open first (WindyCityJess, 2026-12-03)
+    {
+        static unsigned int startWas, combo, pulse, l3Was, r3Was;
+        unsigned int start = buttons & (1u << MISTER_JOY_MENU);
+        unsigned int l3 = buttons & (1u << 30), r3 = buttons & (1u << 31);
+        int quick = 0;
+
+        if (start)
+        {
+            if (l3 && !l3Was) { quick = key_menu_qsave; combo = 1; }
+            if (r3 && !r3Was) { quick = key_menu_qload; combo = 1; }
+            buttons &= ~(1u << MISTER_JOY_MENU);
+        }
+        else
+        {
+            if (startWas && !combo) pulse = 2;
+            combo = 0;
+        }
+        if (pulse) { buttons |= 1u << MISTER_JOY_MENU; pulse--; }
+        startWas = start; l3Was = l3; r3Was = r3;
+        if (quick)
+        {
+            event_t kev;
+            memset(&kev, 0, sizeof kev);
+            kev.type = ev_keydown; kev.data1 = quick; D_PostEvent(&kev);
+            kev.type = ev_keyup; D_PostEvent(&kev);
+        }
+    }
+    // Doom with Allow Jumping off: A has no jump to do, so it runs, as on the other ports' games without one
+    if (!mister_dpad_actions && !crispy->jump && (buttons & (1u << MISTER_JOY_RUN)))
+    {
+        buttons |= 1u << MISTER_JOY_L2;
     }
     mister_joy_pressed = buttons & ~mister_joy_held;
     mister_joy_held = buttons;

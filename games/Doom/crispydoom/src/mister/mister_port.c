@@ -31,6 +31,10 @@ static const char *const Doom1Files[] = { "DOOM1.WAD", NULL };
 static const char *const Doom2Files[] = { "DOOM2.WAD", NULL };
 static const char *const TNTFiles[] = { "TNT.WAD", NULL };
 static const char *const PlutoniaFiles[] = { "PLUTONIA.WAD", NULL };
+// Freedoom (BSD license, free to share): Crispy knows both IWADs (d_iwad.c)
+// (WindyCityJess, 2026-12-08)
+static const char *const Freedoom1Files[] = { "freedoom1.wad", NULL };
+static const char *const Freedoom2Files[] = { "freedoom2.wad", NULL };
 static const char *const HereticFiles[] = { "HERETIC.WAD", NULL };
 static const char *const Heretic1Files[] = { "HERETIC1.WAD", NULL };
 static const char *const HexenFiles[] = { "HEXEN.WAD", NULL };
@@ -66,6 +70,10 @@ static mh_game Games[] = {
     { "plutonia", "Final Doom - Plutonia Experiment", PlutoniaFiles, NULL,
       "The Plutonia Experiment (Final Doom) was not found. Copy PLUTONIA.WAD "
       "to %s/." },
+    { "freedoom1", "Freedoom - Phase 1", Freedoom1Files, NULL,
+      "Freedoom: Phase 1 was not found. Copy freedoom1.wad to %s/." },
+    { "freedoom2", "Freedoom - Phase 2", Freedoom2Files, NULL,
+      "Freedoom: Phase 2 was not found. Copy freedoom2.wad to %s/." },
     { "heretic", "Heretic", HereticFiles, NULL,
       "Heretic was not found. Copy HERETIC.WAD (or HERETIC1.WAD of the "
       "shareware) to %s/." },
@@ -100,6 +108,8 @@ static const struct {
     { PROGRAM_DOOM, 3, MISTER_EXP_MASTER, "savegames/master" },   // master
     { PROGRAM_DOOM, 0, MISTER_EXP_NONE, NULL },                   // tnt
     { PROGRAM_DOOM, 0, MISTER_EXP_NONE, NULL },                   // plutonia
+    { PROGRAM_DOOM, 0, MISTER_EXP_NONE, NULL },                   // freedoom1
+    { PROGRAM_DOOM, 0, MISTER_EXP_NONE, NULL },                   // freedoom2
     { PROGRAM_HERETIC, 0, MISTER_EXP_NONE, NULL },                // heretic
     { PROGRAM_HERETIC, 0, MISTER_EXP_NONE, NULL },                // heretic1
     { PROGRAM_HEXEN, 0, MISTER_EXP_NONE, NULL },                  // hexen
@@ -119,7 +129,8 @@ static const char *const Programs[][2] = {
 #define NO_GAME \
     "No game found. Copy DOOM.WAD, DOOM2.WAD, TNT.WAD, PLUTONIA.WAD, " \
     "HERETIC.WAD, HEXEN.WAD or STRIFE1.WAD (or the shareware's DOOM1.WAD, " \
-    "HERETIC1.WAD, STRIFE0.WAD) to %s/."
+    "HERETIC1.WAD, STRIFE0.WAD), or Freedoom's freedoom1.wad or " \
+    "freedoom2.wad, to %s/."
 
 // The player came through the list: quitting a game goes back to it
 static int PickedFromList = 0;
@@ -473,17 +484,19 @@ void MiSTer_Rumble(int strong, int weak, int ms)
 void MiSTer_RumbleHit(int damage)
 {
     if (damage > 0)
-        MiSTer_Rumble(40 + damage * 6, 80 + damage * 4,
-                      damage < 96 ? 120 + damage * 5 : 600);
+        // stronger (Jess, 2026-12-08, patch_doomrumble.py)
+        MiSTer_Rumble(90 + damage * 8, 140 + damage * 6,
+                      damage < 96 ? 160 + damage * 6 : 750);
 }
 
 void MiSTer_RumbleShot(int weight)
 {
     switch (weight) {
-    case 1: MiSTer_Rumble(0, 90, 70); break;
-    case 2: MiSTer_Rumble(110, 150, 140); break;
-    case 3: MiSTer_Rumble(180, 160, 200); break;
-    case 4: MiSTer_Rumble(255, 220, 400); break;
+    // stronger (Jess, 2026-12-08, patch_doomrumble.py)
+    case 1: MiSTer_Rumble(120, 180, 100); break;
+    case 2: MiSTer_Rumble(200, 230, 180); break;
+    case 3: MiSTer_Rumble(255, 240, 260); break;
+    case 4: MiSTer_Rumble(255, 255, 550); break;
     }
 }
 
@@ -492,8 +505,9 @@ void MiSTer_RumbleLand(int momz)
     int speed = -momz >> 16; // 8 .. about 40
 
     if (speed > 8)
-        MiSTer_Rumble(60 + (speed - 8) * 12, 60,
-                      speed < 40 ? 100 + (speed - 8) * 6 : 300);
+        // stronger (Jess, 2026-12-08, patch_doomrumble.py)
+        MiSTer_Rumble(110 + (speed - 8) * 14, 110,
+                      speed < 40 ? 140 + (speed - 8) * 7 : 380);
 }
 
 static void RumbleUpdate(void)
