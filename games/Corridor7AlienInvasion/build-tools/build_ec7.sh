@@ -10,6 +10,7 @@ mkdir -p $R/build
 # the build tools (zipdir for the pk3) for this PC
 cmake -S $R -B $R/build/tools -DCMAKE_BUILD_TYPE=Release -DTOOLS_ONLY=ON -DINTERNAL_ZLIB=ON -DINTERNAL_BZIP2=ON > $R/build/tools.log 2>&1
 cmake --build $R/build/tools -j"$(nproc)" >> $R/build/tools.log 2>&1
+python3 $EDUKE32/tools/patch_paddle_quicksave.py --strip ec7wolf $R || exit 1   # out first: the older patches below check their own text whole (2026-12-08)
 python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7mister.py $R
 python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7module.py $R
 python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7text.py $R
@@ -18,6 +19,7 @@ python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7cheats.py $R
 python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7aim.py $R
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecmenuquit.py $R   # Abort / Exit greyed out in a running mission (2026-12-02)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecquicksave.py $R   # Start + L3 / R3 quick save and load (2026-12-03)
+python3 $EDUKE32/tools/patch_paddle_quicksave.py ec7wolf $R || exit 1   # L4 / R4 quick save and load (2026-12-08)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_eccrosshair.py $R   # the center cross: where a shot lands (2026-12-04)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ectriggers.py $R 0 5   # R2 attacks, L2 runs (2026-12-04)
 # gdtoa asks the target about its floating point: ARMv7 hard-float answers

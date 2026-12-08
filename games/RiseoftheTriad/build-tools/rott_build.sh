@@ -6,11 +6,13 @@ set -e
 W=~/ionfury; R=$W/third/rottexpr; P=$W/EDuke32_MiSTer/build/sdl/mister/prefix; JA=$W/tier2/jfcorr8/build/CMakeFiles/jfcorr8.dir/jfaudiolib/src
 T=$EDUKE32/games/RiseoftheTriad/build-tools
 export PATH=$P/bin:$W/bin:$PATH
+python3 $EDUKE32/tools/patch_paddle_quicksave.py --strip rott $R || exit 1   # out first: the older patches below check their own text whole (2026-12-08)
 python3 $T/patch_rottmister.py $R $T
 python3 $T/patch_rottcheats.py $R
 python3 $T/patch_rottrumble.py $R src || exit 1   # gamepad rumble (2026-12-02)
 python3 $T/patch_rottmenu.py $R src || exit 1   # no END GAME / QUIT in a running game's menu (2026-12-02)
 python3 $T/patch_rottquicksave.py $R src || exit 1   # Start + L3 / R3 quick save and load (2026-12-03)
+python3 $EDUKE32/tools/patch_paddle_quicksave.py rott $R || exit 1   # L4 / R4 quick save and load (2026-12-08)
 python3 $T/patch_rottcrosshair.py $R src || exit 1   # the aim cross on, at 320 wide too (2026-12-04)
 python3 $T/patch_rottads.py $R src || exit 1   # R3: aim down the barrel (2026-12-04)
 n=$(sed -n '/typedef enum/,/}/p' $W/tier2/jfcorr8/jfaudiolib/include/sndcards.h | grep -o '^ *ASS_[A-Za-z0-9]*' | grep -n ASS_MisterFM | cut -d: -f1)

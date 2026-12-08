@@ -18,11 +18,13 @@ if [ ! -f $PREFIX/lib/libvorbisfile.a ]; then
 	echo "libvorbisfile.a is not in $PREFIX: run  tools/vorbis.sh mister build/vorbis $PREFIX  first (it downloads libogg and libvorbis)"
 	exit 3
 fi
+python3 $EDUKE32/tools/patch_paddle_quicksave.py --strip jfbuild jfsw || exit 1   # out first: the older patches below check their own text whole (2026-12-08)
 python3 "$E/shared/jf-mister-tools/patch_rumble.py" jfsw || exit 1
 python3 "$E/games/ShadowWarrior/build-tools/patch_swrumble.py" jfsw || exit 1
 python3 "$E/games/ShadowWarrior/build-tools/patch_swmenu.py" jfsw || exit 1   # Quit greyed out in a running game's menu (2026-12-02)
 python3 "$E/games/Witchaven/build-tools/patch_padquicksave.py" jfsw || exit 1   # Start + L3 / R3 in the engine layer (2026-12-03)
 python3 "$E/games/ShadowWarrior/build-tools/patch_swquicksave.py" jfsw || exit 1   # ... taken as F6 / F9 (2026-12-03)
+python3 $EDUKE32/tools/patch_paddle_quicksave.py jfbuild jfsw || exit 1   # L4 / R4 quick save and load (2026-12-08)
 python3 "$E/games/ShadowWarrior/build-tools/patch_swcrosshair.py" jfsw || exit 1   # the crosshair where the shot lands (2026-12-04)
 python3 "$E/games/Witchaven/build-tools/patch_padads.py" jfsw || exit 1   # R3: aim down the barrel (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggers.py" jfsw || exit 1   # R2 fires like R (2026-12-04)

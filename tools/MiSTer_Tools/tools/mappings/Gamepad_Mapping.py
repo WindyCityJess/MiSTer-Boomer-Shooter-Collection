@@ -262,7 +262,7 @@ recs = [
  'PROPOSED HOUSE LAYOUT, first-person games with two sticks (it is Danik\'s EDuke32 / jfSW / NBloodD layout, which 15 of his 42 games already use):  '
  'Left stick walk + strafe; Right stick turn + look; D-pad walk + turn (menus too);  R and R2 Fire;  L2 Alternate fire / kick (the game\'s secondary action);  '
  'B Open / Use;  A Jump (Run where the game has no jump: Wolfenstein, Doom);  L Crouch (Strafe where the game has no crouch);  Y Next weapon;  X Use item (Previous weapon where the game has no items);  '
- 'L3 Run on/off;  R3 Center view / turn around;  Select Map;  Start Menu;  Menu OK / Menu Back in every menu.',
+ 'L3 Run on/off;  R3 Center view / turn around;  Select Map;  Start Menu;  Menu OK / Menu Back in every menu;  L4 Quick save, R4 Quick load (the back buttons of an 8BitDo pad in D-input mode, 2026-12-08; Start + L3 / Start + R3 as well).',
  (1, 'Done 2026-11-19', 'Us', 'TekWar, Witchaven, Witchaven II, Corridor 8 (jfSW core)', 'Was: A = Use, B = Jump', 'Swapped: A = Jump, B = Use (patch_tekpad.py, patch_whpad.py, port_wh2b.py, c8port.c; rebuilt)',
   'Every other Build game on the MiSTer (Duke, Shadow Warrior, Blood, Redneck, PowerSlave, our seven EDuke32 sets) jumps on A and opens on B, and the OSD "Define jfSW buttons" page already labels A "Jump" and B "Open" for these games.',
   'TekWar\\build-tools\\patch_tekpad.py (joyb bit order), shared\\jf-mister-tools\\patch_whpad.py (butbit order), jfwhaven2 src/whinp.c misterjoykeys, jfcorr8 src/c8port.c buttons[]'),

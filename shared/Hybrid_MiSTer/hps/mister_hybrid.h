@@ -339,6 +339,9 @@ int MH_WheelConnected(void);
 // controller whose driver names them otherwise has none here), pressed on
 // any controller. Returns 0 while no gamepad is connected.
 int MH_ReadStickButtons(int* left, int* right);
+// The back buttons L4 and R4 (an 8BitDo pad in D-input mode), 1 while pressed, read from Linux as the stick
+// buttons are: the quick save (L4) and quick load (R4) of the ports. Returns 0 while no such pad is connected.
+int MH_ReadPaddles(int* left, int* right);
 // L2 and R2 as buttons, 1 while pressed on any gamepad (not a wheel's pedals):
 // a trigger's button (BTN_TL2 / BTN_TR2: a Switch's ZL / ZR) or an analog
 // trigger pressed past half way. For a menu that uses them (dnkLauncher's

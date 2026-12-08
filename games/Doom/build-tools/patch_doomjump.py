@@ -9,6 +9,10 @@ root = sys.argv[1]
 def edit(rel, pairs):
     p = os.path.join(root, rel)
     s = open(p, encoding='utf-8', errors='surrogateescape', newline='').read(); n = 0
+    # i_joystick.c with the house layout (patch_doompad_house.py, 2026-12-08), which goes on after this patch and
+    # rewrote its lines: this patch is in
+    if rel.endswith('i_joystick.c') and 'house layout of the ports' in s:
+        print(rel, 'already (the house layout)'); return
     nl = '\r\n' if '\r\n' in s else '\n'
     for old, new in pairs:
         old, new = old.replace('\n', nl), new.replace('\n', nl)

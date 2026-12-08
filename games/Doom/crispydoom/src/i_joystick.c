@@ -37,6 +37,7 @@
 #include "m_controls.h"
 #include "mister/mister_port.h"
 #include "crispy.h"   // crispy->jump: the house layout's A (WindyCityJess, 2026-12-08)
+int MH_ReadPaddles(int *left, int *right);   // L4 alone is the quick save, R4 the quick load: the back buttons of an 8BitDo pad (MH_ReadPaddles; WindyCityJess, 2026-12-08)
 #endif
 
 static SDL_GameController *gamepad = NULL;
@@ -767,6 +768,15 @@ static void MiSTer_UpdateJoystick(void)
             l3Alone = l3;
         }
         else if (l3 && !start) buttons |= 1u << MISTER_JOY_L3;
+        // L4 alone is the quick save, R4 the quick load: the back buttons of an 8BitDo pad (MH_ReadPaddles; WindyCityJess, 2026-12-08)
+        {
+            static int l4Was, r4Was;
+            int l4 = 0, r4 = 0;
+            MH_ReadPaddles(&l4, &r4);
+            if (l4 && !l4Was) quick = key_menu_qsave;
+            if (r4 && !r4Was) quick = key_menu_qload;
+            l4Was = l4; r4Was = r4;
+        }
         if (quick)
         {
             event_t kev;

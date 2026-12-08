@@ -15,6 +15,10 @@ def edit(rel, pairs):
         old, new = old.replace('\n', nl), new.replace('\n', nl)
         if new in s:
             continue
+        # the block is in once its own Start + L3 line is: later patches (aim down the barrel, the triggers)
+        # rewrite other lines of it, and a check for the whole block put another copy in at every build (2026-12-08)
+        if '{ misterquicksave = 1; combo = 1; }' in s and 'misterquicksave = 1' in new and 'int misterquicksave' not in new:
+            continue
         assert s.count(old) == 1, (rel, old[:60], s.count(old))
         s = s.replace(old, new); n += 1
     if n:

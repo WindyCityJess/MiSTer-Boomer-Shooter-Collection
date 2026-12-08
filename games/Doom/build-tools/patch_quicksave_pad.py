@@ -41,7 +41,9 @@ new = '''    // Start + L3 is the quick save, Start + R3 the quick load (the gam
     }
     mister_joy_pressed = buttons & ~mister_joy_held;
 '''.replace('\n', nl)
-if new in s:
+# the block is in once its own Start + L3 line is (the later patches rewrite other lines of it: patch_doomjump.py,
+# patch_doompad_house.py; a check for the whole block put a second copy in every build after them, 2026-12-08)
+if new in s or 'if (l3 && !l3Was) { quick = key_menu_qsave; combo = 1; }' in s:
     print('i_joystick.c already')
 else:
     assert s.count(old) == 1, s.count(old)

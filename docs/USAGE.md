@@ -90,6 +90,12 @@ library and the engines read:
   2026-12-04, Wolfenstein 3D (`games/Wolf3D/build-tools/patch_ecwolfquicksave.py`). Not yet: TekWar, Witchaven, Witchaven II and Corridor 8 (their
   saves are menus with a slot to pick), PowerSlave (no quick save in the game), Fate and Skilander (no saves at all),
   Dune II, OutRun and Unreal Tournament.
+- L4 quick save, R4 quick load (WindyCityJess, 2026-12-08, at Jess's request): the back buttons of an 8BitDo pad in
+  D-input mode (the Pro 2 over USB with its switch on D: L4 sends BTN_Z, R4 BTN_C) save and load on their own, without
+  Start, in every game above that has the quick save. The hybrid library reads them from Linux (`MH_ReadPaddles()`,
+  `shared/Hybrid_MiSTer/hps/mister_triggers.c`, only on 8BitDo pads: elsewhere C and Z are face buttons), each engine
+  takes them next to its Start + L3 block (`tools/patch_paddle_quicksave.py`). Start + L3 / Start + R3 still work, for a
+  pad in X-input mode, which has no L4 / R4 of its own (its back buttons can only copy another button).
 - Projected crosshair (WindyCityJess, 2026-12-04, Jess: "Give all games a projected crosshair"): the crosshair sits
   where the shot would land, as Crispy Doom's projected crosshair: the player's hitscan is traced each frame the way
   the game aims it (the auto aim, no spread) and the hit point is projected to the screen with the renderer's own
