@@ -1,5 +1,9 @@
 # update_all_check_first changes
 
+## 1.2.1 (2026-12-07)
+- The screen is cleared before each menu and dialog clears it when a menu closes: on the MiSTer's console a
+  menu stayed drawn around the smaller one that opened after it ("not redrawing cascading menus correctly").
+
 ## 1.2.0 (2026-12-04)
 - The menus size themselves from the console (dialog's own auto size cut the lists down on the MiSTer's console
   under the help text: "building the menus wrong").

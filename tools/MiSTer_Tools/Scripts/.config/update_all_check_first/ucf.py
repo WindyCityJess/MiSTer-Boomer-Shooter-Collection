@@ -623,7 +623,11 @@ def release_deferred():
 # ---------------------------------------------------------------- dialog UI
 
 def dlg(args):
-    r = subprocess.run(['dialog', '--backtitle', BACKTITLE] + args, stderr=subprocess.PIPE)
+    # Each menu is a dialog process of its own; on the MiSTer's console the one before stayed on the screen around a
+    # smaller one that followed (a choice menu, then its list again: "not redrawing cascading menus correctly"). The
+    # screen is cleared before every dialog and dialog clears its own when it ends (--clear). 1.2.1
+    os.write(1, b'\033[H\033[2J')
+    r = subprocess.run(['dialog', '--clear', '--backtitle', BACKTITLE] + args, stderr=subprocess.PIPE)
     return r.returncode, r.stderr.decode('utf-8', 'replace').strip()
 
 
