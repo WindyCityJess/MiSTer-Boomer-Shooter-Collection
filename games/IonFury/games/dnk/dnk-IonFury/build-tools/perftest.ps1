@@ -20,6 +20,8 @@ $games = @{
     LIQUIDATOR = @{ dir = 'EDuke32_LIQUIDATOR'; mgl = 'dnk-Liquidator.mgl';      log = 'liquidator'; args = '-v1 -l1 -s2' }
     PAINTBRAWL = @{ dir = 'EDuke32_PAINTBRAWL'; mgl = 'dnk-Extreme Paintbrawl.mgl'; log = 'paintbrawl'; args = '-v1 -l1 -s2' }
     AGEOFEVIL = @{ dir = 'EDuke32_AGEOFEVIL'; mgl = 'dnk-Age of Evil.mgl';        log = 'ageofevil'; args = '-v1 -l1 -s2' }
+    PLATOONL  = @{ dir = 'EDuke32_WW2GI';     mgl = 'dnk-WWII GI Platoon Leader.mgl'; log = 'platoonl'; args = '-v1 -l1 -s2' }
+    WW2GI     = @{ dir = 'EDuke32_WW2GI';     mgl = 'dnk-WWII GI.mgl';            log = 'ww2gi';     args = '-v1 -l1 -s2' }
     FURY      = @{ dir = 'EDuke32_FURY';      mgl = 'dnk-Ion Fury.mgl';           log = 'fury';      args = '-v1 -l1 -s2'; prog = 'fury'; envfile = 'fury_env.sh' }
 }
 $g = $games[$Set]; if (-not $g) { throw "unknown set $Set" }

@@ -168,3 +168,26 @@ daemon's environment would need the switch (a line in linux/user-startup.sh: not
 **Turok, 03:25**: the small-triangle rows as a pass mask (set bits only): level-1 start 111 ms a frame, 9.0 fps (176 ms,
 5.7 fps at dusk). Tried without gain and left as switches: opaque calls sorted near to far (TUROK_SOFT_SORT), wider
 thread stripes (TUROK_SOFT_STRIPE). Installed 223f47e3.
+
+## 2026-12-07/08: every game played on the SS1, and the classic renderer's wall loops
+
+**The sweep** (`scratchpad sweep.sh`: each of the 77 menu entries loaded, Esc then Enter x5 on a virtual keyboard
+(`uinput_kbd.py`), 45 s of walking, turning and firing, two screenshots, the log's pacing lines; the launch daemon
+with `MISTER_HYBRID_PACE=1` for Danik's ports). 52 of 77 every frame on time. Slow in play: Turok (~290 late of 300;
+the Pinedra work), WWII GI Platoon Leader (16-163), WWII GI (0-103), NAM (to 77), Ion Fury (one window of 300).
+Slow at their menus: Half-Life (~225, the quit dialog over the menu scene), Blue Shift (~55), Electric Highways
+(150-185, the menu over the 3D city). Capped by design (late but "0.0 ms into a field"): both Rise of the Triad
+(35 Hz), Dune II, Descent (~60), Screamer (~33). Returned to the menu (the sweep's Esc+Enter took each one's quit
+prompt; no crash in the logs): Blood Cryptic Passage, Carmageddon, Carmageddon Splat Pack, OutRun, Witchaven.
+Descent II stayed at its difficulty menu. Unreal Tournament profiled on its own (games/UnrealTournament/NOTES.md).
+
+**WWII GI Platoon Leader, sampled** (`perftest.ps1 -Set PLATOONL`, Hill 41 standing, 145-172 late of 300; 48,844
+samples): `mvlineasm4` 6,460, `classicDrawSprite` 5,167 (its own code: the loops over the walls drawn so far),
+`hlineasm4` 2,400, `vlineasm4` 1,698, `tabledivide64` 1,316, `sortsprites` 552; 18% of samples outside the
+program's text. `shared/EDuke32/build-tools/patch_smostx.py`: the screen x range of each wall stored beside
+`smostwall[]` when it is appended, and the six sprite / mask-wall loops reject on it first (two arrays read straight
+through instead of three scattered loads a wall). A/B, the same spot, two runs each, late of 300: before
+145,139,125,130,142,166 / 140,138,123,132,141,163; after 136,134,120,125,133,151 / 137,134,117,123,134,148 (about 5%
+fewer). The pictures differ only where the scene moves (rain, sway), as two runs of the old build do. Installed
+4501a9e1 in every set of the shared engine (12; `eduke32.prev_20261207` = 45dfdb7a beside each); Ion Fury's own
+build not. NAM's first level after it: 93-107 late (103-132 on 2026-12-04); Duke Nukem 3D still 0.

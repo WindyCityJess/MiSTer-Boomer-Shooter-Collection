@@ -1488,6 +1488,9 @@ uint8_t* mirrorBuffer;
 static int32_t smostcnt;
 static int32_t smoststart[MAXWALLSB];
 static char smostwalltype[MAXWALLSB];
+// the screen x range of each smostwall entry, in its order (patch_smostx.py): the sprite and mask-wall loops reject
+// on these, read straight through, instead of xb1/xb2[smostwall[i]]
+static int32_t smostx1[MAXWALLSB], smostx2[MAXWALLSB];
 static int32_t smostwall[MAXWALLSB], smostwallcnt = -1;
 
 static vec3_t spritesxyz[MAXSPRITESONSCREEN + 1];
@@ -4636,7 +4639,7 @@ static void classicDrawBunches(int32_t bunch)
                     break;
             if (x >= x2)
             {
-                smostwall[smostwallcnt] = z;
+                smostwall[smostwallcnt] = z; smostx1[smostwallcnt] = xb1[z]; smostx2[smostwallcnt] = xb2[z];
                 smostwalltype[smostwallcnt] = 0;
                 smostwallcnt++;
                 continue;
@@ -4802,7 +4805,7 @@ static void classicDrawBunches(int32_t bunch)
                     if (smostcnt+i < ysavecnt)
                     {
                         smoststart[smostwallcnt] = smostcnt;
-                        smostwall[smostwallcnt] = z;
+                        smostwall[smostwallcnt] = z; smostx1[smostwallcnt] = xb1[z]; smostx2[smostwallcnt] = xb2[z];
                         smostwalltype[smostwallcnt] = 1;   //1 for umost
                         smostwallcnt++;
                         copybufbyte(&umost[x1],&smost[smostcnt],i*sizeof(smost[0]));
@@ -4914,7 +4917,7 @@ static void classicDrawBunches(int32_t bunch)
                     if (smostcnt+i < ysavecnt)
                     {
                         smoststart[smostwallcnt] = smostcnt;
-                        smostwall[smostwallcnt] = z;
+                        smostwall[smostwallcnt] = z; smostx1[smostwallcnt] = xb1[z]; smostx2[smostwallcnt] = xb2[z];
                         smostwalltype[smostwallcnt] = 2;   //2 for dmost
                         smostwallcnt++;
                         copybufbyte(&dmost[x1],&smost[smostcnt],i*sizeof(smost[0]));
@@ -4942,7 +4945,7 @@ static void classicDrawBunches(int32_t bunch)
                     {
                         smostwallcnt = startsmostwallcnt;
                         smostcnt = startsmostcnt;
-                        smostwall[smostwallcnt] = z;
+                        smostwall[smostwallcnt] = z; smostx1[smostwallcnt] = xb1[z]; smostx2[smostwallcnt] = xb2[z];
                         smostwalltype[smostwallcnt] = 0;
                         smostwallcnt++;
                     }
@@ -4988,7 +4991,7 @@ static void classicDrawBunches(int32_t bunch)
             for (x=x1; x<=x2; x++)
                 if (umost[x] <= dmost[x])
                     { umost[x] = 1; dmost[x] = 0; numhits--; }
-            smostwall[smostwallcnt] = z;
+            smostwall[smostwallcnt] = z; smostx1[smostwallcnt] = xb1[z]; smostx2[smostwallcnt] = xb2[z];
             smostwalltype[smostwallcnt] = 0;
             smostwallcnt++;
 
@@ -5638,6 +5641,7 @@ static void classicDrawSprite(int32_t snum)
 
             for (i=smostwallcnt-1; i>=0; i--)
             {
+                if (smostx1[i] > rx || smostx2[i] < lx) continue;
                 j = smostwall[i];
 
                 if (xb1[j] > rx || xb2[j] < lx)
@@ -5772,6 +5776,7 @@ static void classicDrawSprite(int32_t snum)
         {
             for (i=smostwallcnt-1; i>=0; i--)
             {
+                if (smostx1[i] > rx || smostx2[i] < lx) continue;
                 j = smostwall[i];
                 if ((xb1[j] > rx) || (xb2[j] < lx)) continue;
                 if ((yp <= yb1[j]) && (yp <= yb2[j])) continue;
@@ -6032,6 +6037,7 @@ draw_as_face_sprite:
         int32_t daclip = 0;
         for (i=smostwallcnt-1; i>=0; i--)
         {
+            if (smostx1[i] > rx || smostx2[i] < lx) continue;
             if (smostwalltype[i]&daclip) continue;
             j = smostwall[i];
             if ((xb1[j] > rx) || (xb2[j] < lx)) continue;
@@ -6276,6 +6282,7 @@ draw_as_face_sprite:
 
         for (i=smostwallcnt-1; i>=0; i--)
         {
+            if (smostx1[i] > sx2 || smostx2[i] < sx1) continue;
             j = smostwall[i];
 
             if (xb1[j] > sx2 || xb2[j] < sx1)
@@ -6735,6 +6742,7 @@ draw_as_face_sprite:
         //Additional uwall/dwall clipping goes here
         for (i=smostwallcnt-1; i>=0; i--)
         {
+            if (smostx1[i] > rx || smostx2[i] < lx) continue;
             j = smostwall[i];
             if ((xb1[j] > rx) || (xb2[j] < lx)) continue;
             if ((yp <= yb1[j]) && (yp <= yb2[j])) continue;
@@ -7248,6 +7256,7 @@ static void renderDrawMaskedWall(int16_t damaskwallcnt)
 
     for (bssize_t i=smostwallcnt-1; i>=0; i--)
     {
+        if (smostx1[i] > xb2[z] || smostx2[i] < xb1[z]) continue;
         int j=smostwall[i];
         if ((xb1[j] > xb2[z]) || (xb2[j] < xb1[z])) continue;
         if (wallfront(j,z)) continue;
