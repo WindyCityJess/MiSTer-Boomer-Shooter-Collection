@@ -25,9 +25,11 @@ fi
 ls -la "$OUT/pk3/$zipname"
 
 echo "=== configure (ARM)"
+# -shared-libgcc, not -static-libgcc: glibc's backtrace() (Exception::Throw) uses the MiSTer's
+# /lib/libgcc_s.so.1; mixed with GCC 14's static unwinder it shifts d8-d15 by one register (PINEDRA.md)
 cmake -S "$SRC" -B "$OUT/mister" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE="$TC" -DCMAKE_FIND_ROOT_PATH="$PREFIX" -DCMAKE_PREFIX_PATH="$PREFIX" \
-    "-DCMAKE_EXE_LINKER_FLAGS=-no-pie -static-libstdc++ -static-libgcc" \
+    "-DCMAKE_EXE_LINKER_FLAGS=-no-pie -static-libstdc++ -shared-libgcc" \
     -DMISTER_HYBRID=ON -DENABLE_SDL3=OFF -DSURREAL_HOST_PK3="$OUT/pk3/$zipname" 2>&1 | tail -n 15
 
 echo "=== build (ARM)"
