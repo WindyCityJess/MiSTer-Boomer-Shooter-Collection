@@ -41,6 +41,10 @@ games/Terminator/data/
 # Shadow Warrior: the jfSW core tree merged in from the fork (the voxel pack next to it stays out)
 !games/ShadowWarrior/jfSW_MiSTer/**
 
+# Dark Forces: The Force Engine as Danik's mister branch has it (ef956c7b, unchanged; DarkForces/NOTES.md), the
+# patches in build-tools/ (2026-12-08)
+!games/DarkForces/theforceengine/**
+
 # the sets' own small files: launchers, switches, configs (no game data)
 !**/games/dnk/*/danik_hybrid_launch.sh
 !**/games/dnk/*/eduke32_env.sh

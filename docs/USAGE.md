@@ -87,14 +87,17 @@ library and the engines read:
   patch_padquicksave.py` in the jfbuild layer with `games/ShadowWarrior/build-tools/patch_swquicksave.py`), Rock'n Shaolin
   (slot 0, as its menu), Rise of the Triad in both builds (`games/RiseoftheTriad/build-tools/patch_rottquicksave.py`), Turok
   (the port's quick save file, no message yet), Corridor 7 (`games/Wolf3D/build-tools/patch_ecquicksave.py`) and, since
-  2026-12-04, Wolfenstein 3D (`games/Wolf3D/build-tools/patch_ecwolfquicksave.py`). Not yet: TekWar, Witchaven, Witchaven II and Corridor 8 (their
+  2026-12-04, Wolfenstein 3D (`games/Wolf3D/build-tools/patch_ecwolfquicksave.py`) and, since 2026-12-08, Dark Forces
+  (`games/DarkForces/build-tools/patch_tfe_house.py`: The Force Engine's own quick save, its two alternating slots and
+  "Game Saved." message, in play only). Not yet: TekWar, Witchaven, Witchaven II and Corridor 8 (their
   saves are menus with a slot to pick), PowerSlave (no quick save in the game), Fate and Skilander (no saves at all),
   Dune II, OutRun and Unreal Tournament.
 - L4 quick save, R4 quick load (WindyCityJess, 2026-12-08, at Jess's request): the back buttons of an 8BitDo pad in
   D-input mode (the Pro 2 over USB with its switch on D: L4 sends BTN_Z, R4 BTN_C) save and load on their own, without
   Start, in every game above that has the quick save. The hybrid library reads them from Linux (`MH_ReadPaddles()`,
   `shared/Hybrid_MiSTer/hps/mister_triggers.c`, only on 8BitDo pads: elsewhere C and Z are face buttons), each engine
-  takes them next to its Start + L3 block (`tools/patch_paddle_quicksave.py`). Start + L3 / Start + R3 still work, for a
+  takes them next to its Start + L3 block (`tools/patch_paddle_quicksave.py`; Dark Forces in its own
+  `games/DarkForces/build-tools/patch_tfe_house.py`). Start + L3 / Start + R3 still work, for a
   pad in X-input mode, which has no L4 / R4 of its own (its back buttons can only copy another button).
 - Projected crosshair (WindyCityJess, 2026-12-04, Jess: "Give all games a projected crosshair"): the crosshair sits
   where the shot would land, as Crispy Doom's projected crosshair: the player's hitscan is traced each frame the way
