@@ -755,6 +755,36 @@ int MH_ReadStickButtons(int* left, int* right) {
     return found;
 }
 
+// The back buttons L4 / R4 of an 8BitDo pad in D-input mode (the Pro 2: BTN_Z and BTN_C, measured on the SS1,
+// WindyCityJess 2026-12-08), 1 while pressed; only on 8BitDo pads, where those codes are no face buttons (a
+// Saturn-style pad's C and Z are). Held back while the OSD is open. Returns 0 while no such pad is connected.
+int MH_ReadPaddles(int* left, int* right) {
+    static int left_held, right_held;
+    unsigned long keys[KEY_MAX / (8 * sizeof(long)) + 1];
+    int found = 0;
+    int i;
+
+    *left = *right = 0;
+    refresh();
+    for (i = 0; i < MAX_PADS; i++) {
+        pad* p = &pads[i];
+
+        if (p->fd < 0 || p->vendor != 0x2dc8) {
+            continue;
+        }
+        memset(keys, 0, sizeof keys);
+        if (ioctl(p->fd, EVIOCGKEY(sizeof keys), keys) < 0) {
+            continue;
+        }
+        found = 1;
+        *left |= has_bit(keys, BTN_Z);
+        *right |= has_bit(keys, BTN_C);
+    }
+    *left = mh_osd_hold(&left_held, *left);
+    *right = mh_osd_hold(&right_held, *right);
+    return found;
+}
+
 int MH_ReadTriggerButtons(int* left, int* right) {
     static int left_held, right_held;
     const char* fixed = getenv("MISTER_HYBRID_TRIGGERBUTTONS"); // "left,right": for tests without a controller

@@ -10,9 +10,11 @@ export PATH=$W/bin:$PATH
 mkdir -p $B
 cmake -S $R -B $B/tools -DCMAKE_BUILD_TYPE=Release -DTOOLS_ONLY=ON -DINTERNAL_ZLIB=ON -DINTERNAL_BZIP2=ON > $B/tools.log 2>&1
 cmake --build $B/tools -j"$(nproc)" >> $B/tools.log 2>&1
+python3 $EDUKE32/tools/patch_paddle_quicksave.py --strip ecwolf $R || exit 1   # out first: the older patches below check their own text whole (2026-12-08)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecdpad.py $R
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecmenuquit.py $R   # End Game / Quit greyed out in a running game (2026-12-02)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecwolfquicksave.py $R   # Start + L3 / R3 quick save and load (2026-12-04)
+python3 $EDUKE32/tools/patch_paddle_quicksave.py ecwolf $R || exit 1   # L4 / R4 quick save and load (2026-12-08)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_eccrosshair.py $R   # the center cross: where a shot lands (2026-12-04)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ectriggers.py $R 0 2   # R2 attacks, L2 runs (2026-12-04)
 mkdir -p $B/mister/deps/gdtoa
