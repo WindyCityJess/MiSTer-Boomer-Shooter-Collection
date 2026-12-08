@@ -49,7 +49,8 @@ CERTS = [os.environ.get('SSL_CERT_FILE', ''), BASE + '/Scripts/.config/downloade
 # Update All rewrites the filter line of these databases on every run, so a block there would not stick.
 UA_OWNED_FILTER_DBS = {'coin-opcollection/distribution-misterfpga', 'ranny-snice/ranny-snice-wallpapers'}
 TERM_RE = re.compile(r'^[a-z0-9]+[-_a-z0-9.]*$')
-BACKTITLE = 'Update All - Check First'
+VERSION = '1.2.3'
+BACKTITLE = 'Update All - Check First %s' % VERSION
 CATEGORY_ORDER = ['Console', 'Computer', 'Arcade', 'Other', 'Utility', 'Scripts']
 CORE_FOLDERS = {'_console': 'Console', '_computer': 'Computer', '_arcade': 'Arcade',
                 '_other': 'Other', '_utility': 'Utility'}
@@ -893,6 +894,7 @@ def confirm_and_apply(a):
 
 def run_ui():
     os.system('clear')
+    print('%s\n' % BACKTITLE, flush=True)
     # Items deferred last time are still filtered if Update All was interrupted (or rebooted)
     # before the launcher could release them: release them first so they are offered again.
     if load_deferred():
@@ -973,6 +975,7 @@ def run_ui():
 
 
 def report():
+    print(BACKTITLE)
     pending = load_deferred()
     if pending:
         print('NOTE: %d deferred term(s) are still in the filter (released at the next interactive run): %s'

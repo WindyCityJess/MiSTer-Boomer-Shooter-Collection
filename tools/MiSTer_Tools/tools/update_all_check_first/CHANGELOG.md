@@ -1,5 +1,9 @@
 # update_all_check_first changes
 
+## 1.2.3 (2026-12-07)
+- The version is on the screen: in the title line of every menu, and as the first line when it starts
+  (and in `--report`).
+
 ## 1.2.2 (2026-12-07)
 - "Checking N databases..." is followed by a line of dots, one for each database as it is checked, and the count
   checked at the end, so the screen shows the script is working and not stuck.
