@@ -347,12 +347,15 @@ def analyze(progress=print):
     progress('Checking %d databases...' % len(dbs))
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
         futs = {ex.submit(fetch_db, db, ctx): db for db in dbs}
-        for fut in concurrent.futures.as_completed(futs):
+        # a dot under "Checking ..." for every database checked, so the screen shows it is working (1.2.2)
+        for done, fut in enumerate(concurrent.futures.as_completed(futs), 1):
             db = futs[fut]
             try:
                 results[db['id']] = fut.result()
             except Exception as e:
                 errors.append('%s: %s' % (db['section'], e))
+            print('.' if done % 60 else '.\n', end='', flush=True)
+        print(' %d of %d' % (len(dbs) - len(errors), len(dbs)), flush=True)
 
     updates, auto_new, unblockable, core_additions = [], [], [], []
     installed_stems = {core_stem(p) for s in store.values() for p in s.get('files', {})
