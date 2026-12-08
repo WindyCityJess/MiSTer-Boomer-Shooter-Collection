@@ -1,6 +1,7 @@
 # The shared FPGA side of a hybrid core. sys/ of the core has pll_cfg.
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) hybrid_host.sv ]
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) hybrid_vclk.sv ]
+set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) hybrid_gamma.sv ]
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) hybrid_fm.sv ]
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) hybrid_midi.sv ]
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) hybrid_midi_lib.sv ]
