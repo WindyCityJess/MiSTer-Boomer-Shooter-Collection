@@ -30,6 +30,7 @@ The toolchain image (Debian bullseye, glibc 2.31 to match the MiSTer) is built f
 
 ### Development notes
 
+- *Gamma* (WindyCityJess, 2026-12-08): the framework's OSD line after *Scandoubler Fx* (status bits 112:110; `hybrid/README.md` "Video modes", `hybrid/rtl/hybrid_gamma.sv`), between `hybrid_host` and `video_mixer` in `core/Turok.sv`, as in the template. No game code.
 - `./build.sh host` builds the same game for the PC. It runs against `hybrid/tools/fakecore`, a stand-in for the FPGA core that takes scripted input and saves screenshots and audio:
   ```sh
   gcc -O2 -o build/host/fakecore hybrid/tools/fakecore.c
@@ -59,3 +60,9 @@ next to `src/` (tengine, the game) and `seqtest/` (sequence test utilities). Not
 For the port this means the audio half is a libaudio-on-the-CPU problem: those alSndp*/alSeq* routines (or a reimplementation
 of the handful tengine calls) have to be linked in place of `port/src/audio_lib_stub.c`. Where the sources come from, and
 whether a leaked archive may be used at all, is WindyCityJess's call; nothing of it is in this repository.
+
+## Pinedra GPU build (2026-12-07)
+
+A second, separate build that draws with the Pinedra GPU core (fixed-function OpenGL 1.4) instead of the software
+rasterizer: `tools/build_pinedra.sh`, the renderer `mister/gfx_pinedra.cpp`. How it works, the combiner mapping, the PC
+check and how to try it on a MiSTer: [PINEDRA.md](PINEDRA.md).
