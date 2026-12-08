@@ -14,6 +14,7 @@ python3 $P/patch_quicksave_pad.py $R     # Start + L3 / R3 quick save and load (
 python3 $P/patch_doomjump.py $R          # L3 jumps in Doom (2026-12-04)
 python3 $P/patch_doompad_house.py $R     # Doom: the ports' house layout, A jumps, L2 runs, L3 always-run (2026-12-08)
 python3 $P/patch_doomrumble.py $R        # stronger rumble (2026-12-08)
+python3 $P/patch_doomr3.py $R            # Doom: R3 alone centers the view (2026-12-08)
 python3 $EDUKE32/tools/patch_paddle_quicksave.py crispy $R || exit 1   # L4 / R4 quick save and load (2026-12-08)
 # the games only: the tools (mus2mid, midiread, crispy-server) do not link against the MiSTer code
 cmake --build $B -j"$(nproc)" --target crispy-doom crispy-heretic crispy-hexen crispy-strife > ~/build_crispy.log 2>&1 || { grep -n "error" ~/build_crispy.log | head -20; exit 1; }

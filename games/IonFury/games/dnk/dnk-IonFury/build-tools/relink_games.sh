@@ -31,7 +31,7 @@ step jfskilander $W/tier2/jfskilander/build/jfskilander cmake --build $W/tier2/j
 step jffate     $W/tier2/jffate/build/jffate         cmake --build $W/tier2/jffate/build -j4
 step jfshaolin  $W/tier2/jfshaolin/build/jfshaolin   cmake --build $W/tier2/jfshaolin/build -j4
 # Rise of the Triad, both engines (their scripts build from scratch)
-step rott       $W/third/rottexpr/rott         bash $E/games/RiseoftheTriad/build-tools/rott_build.sh
+step rott       $W/third/rottexpr/src/rott         bash $E/games/RiseoftheTriad/build-tools/rott_build.sh
 step taradino   $W/third/taradino/build/mister/taradino     bash $E/games/RiseoftheTriad/build-tools/taradino_build.sh
 # Crispy Doom, all four games
 step crispy-doom $W/third/CrispyDoom_MiSTer/build/mister/src/crispy-doom cmake --build $W/third/CrispyDoom_MiSTer/build/mister --target crispy-doom crispy-heretic crispy-hexen crispy-strife -j4

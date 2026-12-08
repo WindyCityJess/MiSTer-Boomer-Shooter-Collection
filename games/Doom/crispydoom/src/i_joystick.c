@@ -814,6 +814,25 @@ static void MiSTer_UpdateJoystick(void)
             kev.type = ev_keyup; D_PostEvent(&kev);
         }
     }
+    // Doom: R3 alone centers the view, the house layout's R3: Crispy's look-center key held while R3 is; not with
+    // Start, Start + R3 is the quick load (patch_doomr3.py, WindyCityJess, 2026-12-08)
+    if (!mister_dpad_actions)
+    {
+        static int r3Center;
+        int r3 = (buttons >> 31) & 1, start = SDL_JoystickGetButton(joystick, MISTER_JOY_MENU);
+        event_t kev;
+
+        memset(&kev, 0, sizeof kev);
+        kev.data1 = key_lookcenter;
+        if (r3 && !start && !r3Center && key_lookcenter)
+        {
+            kev.type = ev_keydown; D_PostEvent(&kev); r3Center = 1;
+        }
+        else if (!r3 && r3Center)
+        {
+            kev.type = ev_keyup; D_PostEvent(&kev); r3Center = 0;
+        }
+    }
     // Doom with Allow Jumping off: A has no jump to do, so it runs, as on the other ports' games without one
     if (!mister_dpad_actions && !crispy->jump && (buttons & (1u << MISTER_JOY_RUN)))
     {
