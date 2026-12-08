@@ -1,5 +1,9 @@
 # update_all_check_first changes
 
+## 1.2.2 (2026-12-07)
+- "Checking N databases..." is followed by a line of dots, one for each database as it is checked, and the count
+  checked at the end, so the screen shows the script is working and not stuck.
+
 ## 1.2.1 (2026-12-07)
 - The screen is cleared before each menu and dialog clears it when a menu closes: on the MiSTer's console a
   menu stayed drawn around the smaller one that opened after it ("not redrawing cascading menus correctly").
