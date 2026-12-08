@@ -114,6 +114,16 @@ floating point in software, so float code (physics, AI, the BSP walk) comes out 
 integer span loops are 10-15 times. Static view in DM-Deck16][: world 91.6 ms with the new span loops against
 114.2 ms with the old one (`SURREAL_SLOWSPAN=1`), the same frame. A real profile on the SS1 is still to be made.
 
+### The SS1 itself (2026-12-07 21:42, build 7a1b286d)
+
+The first profile on the SS1: `SURREAL_PROF=120`, 320x240, the practice match DM-Deck16][ with four bots started
+from the command line (`SURREAL_ARGS="--url=DM-Deck16][?Game=Botpack.DeathMatchPlus"`, `SURREAL_EXEC="200:fire"`),
+about 100 s. Before the bots come out 86-97 ms a frame (10-12 fps); with the bots fighting 150-175 ms (5.7-6.9 fps):
+outside (the game's tick, scripts, physics) 53-70, visibility 23-25, world draw 28-29, mesh draw 11-14 (the meshes
+part 18-24 with their lighting), lightmaps 6-7, overlays (the weapon) about 10, postrender about 8.5, present 2.5.
+174 MB resident. Drawing is about 45 ms of it: a GPU (the Pinedra work) would take the frame to roughly 100-120 ms;
+the larger levers are the script/physics tick with bots and the BSP visibility walk, both on the ARM.
+
 ### Changes
 
 - `Light/LightSystem.cpp` (crash): a practice match crashed on the PC 5 to 10 seconds after Fire started it, in
