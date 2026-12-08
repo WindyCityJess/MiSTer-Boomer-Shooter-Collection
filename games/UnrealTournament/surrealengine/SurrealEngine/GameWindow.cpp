@@ -3,6 +3,9 @@
 #include "GameWindow.h"
 #include "LauncherSettings.h"
 #include "RenderDevice/RenderDevice.h"
+#ifdef MISTER_PINEDRA
+#include "RenderDevice/OpenGL1/GL1RenderDevice.h"
+#endif
 #ifndef MISTER_HYBRID
 #include <surrealgpu/vulkansurface.h>
 #include <surrealgpu/vulkancompatibledevice.h>
@@ -156,6 +159,15 @@ void GameWindow::OnLostFocus()
 
 std::unique_ptr<GameWindow> GameWindow::Create(GameWindowHost* windowHost)
 {
+#ifdef MISTER_PINEDRA
+	// the Pinedra GPU core: an OpenGL window for the GL1 render device
+	// (SURREAL_RENDER=software: the software device, as on the hybrid core)
+	if (GL1RenderDevice::Wanted())
+	{
+		GL1RenderDevice::PrepareWindow();
+		return std::make_unique<GameWindow>(windowHost, RenderAPI::OpenGL);
+	}
+#endif
 #ifdef MISTER_HYBRID
 	// the software render device hands the window a bitmap
 	return std::make_unique<GameWindow>(windowHost, RenderAPI::Bitmap);

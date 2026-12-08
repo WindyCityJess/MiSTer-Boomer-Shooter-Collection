@@ -6,6 +6,9 @@ project(SurrealEngine)
 # the MiSTer's ARM, which has no GPU. Software render device, SDL2 for the
 # window, sound and input, nothing else from the system.
 option(MISTER_HYBRID "Build for a MiSTer hybrid core (software renderer, SDL2 only)" OFF)
+# The Pinedra GPU core on the MiSTer (with MISTER_HYBRID): the OpenGL 1.x render
+# device, the Pinedra runtime's shared SDL2 and libGL (games/UnrealTournament/PINEDRA.md)
+option(MISTER_PINEDRA "Build for the Pinedra GPU core (OpenGL 1.x render device)" OFF)
 
 add_subdirectory(Thirdparty/openmpt)
 if(NOT MISTER_HYBRID)
@@ -1144,6 +1147,24 @@ if(MISTER_HYBRID)
 	list(REMOVE_ITEM SURREALCOMMON_LIBS surrealgpu)
 	set(SURREALCOMMON_UNIX_LIBS SDL2::SDL2-static)
 	add_definitions(-DMISTER_HYBRID -DUSE_SDL2)
+endif()
+
+if(MISTER_HYBRID AND MISTER_PINEDRA)
+	# SDL2::SDL2: the runtime's shared libSDL2 (its "pinedra" video, input and
+	# "mraudio" drivers); PINEDRA_GL_LIBRARY: its libGL.so.1 (a link stub, the
+	# installed driver at run time). No hybrid library: mister_port_pinedra.c
+	set(PINEDRA_GL_LIBRARY "GL" CACHE STRING "The OpenGL 1.x library to link")
+	list(REMOVE_ITEM SURREALCOMMON_SOURCES SurrealEngine/MiSTer/mister_port.c)
+	list(APPEND SURREALCOMMON_SOURCES
+		SurrealEngine/MiSTer/mister_port_pinedra.c
+		SurrealEngine/RenderDevice/OpenGL1/GL1Api.h
+		SurrealEngine/RenderDevice/OpenGL1/GL1RenderDevice.cpp
+		SurrealEngine/RenderDevice/OpenGL1/GL1RenderDevice.h
+		SurrealEngine/RenderDevice/OpenGL1/GL1Textures.cpp
+		SurrealEngine/RenderDevice/OpenGL1/GL1Textures.h
+	)
+	set(SURREALCOMMON_UNIX_LIBS SDL2::SDL2 ${PINEDRA_GL_LIBRARY})
+	add_definitions(-DMISTER_PINEDRA)
 endif()
 
 include_directories(SurrealEngine SurrealWidgets/include Thirdparty SurrealGPU/include Thirdparty/openmpt Thirdparty/openal-soft/include Thirdparty/miniz)

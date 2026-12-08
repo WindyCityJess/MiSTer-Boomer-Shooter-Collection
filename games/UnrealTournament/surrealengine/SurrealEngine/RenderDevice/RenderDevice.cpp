@@ -4,6 +4,9 @@
 #include "LauncherSettings.h"
 #ifdef MISTER_HYBRID
 #include "Software/SoftwareRenderDevice.h"
+#ifdef MISTER_PINEDRA
+#include "OpenGL1/GL1RenderDevice.h"
+#endif
 #else
 #include "Vulkan/VulkanRenderDevice.h"
 #include "OpenGL/GLRenderDevice.h"
@@ -34,6 +37,11 @@ RenderDevice::RenderDevice()
 std::unique_ptr<RenderDevice> RenderDevice::Create(Widget* viewport, RenderAPI renderAPI)
 {
 #ifdef MISTER_HYBRID
+#ifdef MISTER_PINEDRA
+	// the Pinedra GPU core: OpenGL 1.x (GameWindow::Create made an OpenGL window)
+	if (renderAPI == RenderAPI::OpenGL)
+		return std::make_unique<GL1RenderDevice>(viewport);
+#endif
 	// no GPU on the MiSTer's ARM
 	return std::make_unique<SoftwareRenderDevice>(viewport);
 #else
