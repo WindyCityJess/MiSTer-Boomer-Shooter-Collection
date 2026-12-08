@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Utils/FrameProfile.h"
 #include "UPawn.h"
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #include "Packages/Engine/Actors/NavigationPoint/UNavigationPoint.h"
@@ -11,6 +12,7 @@
 
 bool UPawn::ActorReachable(UActor* anActor, bool checkNavpoint)
 {
+	SpikeScope spike(SpikeProfile::Reachable);
 	if (!anActor)
 		return false;
 

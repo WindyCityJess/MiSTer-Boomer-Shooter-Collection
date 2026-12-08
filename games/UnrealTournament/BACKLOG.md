@@ -55,6 +55,11 @@ the SS1 itself (qemu's split is distorted by its software floating point). Left,
 - [x] Back faces of meshes skipped before they are lit (2026-12-07, `Render/VisibleMesh.cpp`, LOD meshes): mesh draw calls 3.4 to 1.9 ms on the PC (`SURREAL_MESHCULL=0` for the old way)
 - [x] The BSP clipper without SSE clipped every triangle (2026-12-07, `Render/BspClipper.cpp`): a wrong test (`clipd[i]` for `clipd[j] < 0`); ARM only
 - [x] Fog maps built again only when the camera or surface moved, and only against the fog balls that can reach the surface (2026-12-07)
+- [x] The BSP clipper (visibility) skips surfaces and bands of rows in cells of its buffer already covered (2026-12-08, `Render/BspClipper.cpp`): the same surfaces, 24 % fewer instructions standing, none walking (`SURREAL_CLIPCELLS=0` for the old one; NOTES.md). A picture-size clipper was tried and taken out (20-25 % more surfaces drawn on the SS1)
+- [ ] The BSP clipper: coverage at the picture's size with the 2048x1080 rule only on surface edges, to be cheap and as tight
+- [x] Freeing expired actors without a `dynamic_cast` per property (2026-12-08, `ULevel::ClearReferencesTo`): 40-48 ms every 2 s on the PC to 2 ms; and the bots' path search without a hash map per search
+- [ ] Bot tick spikes (100-230 ms on the SS1): a Roaming bot's decision makes 1,100-3,400 box sweeps (`ReachableWalking` in 3 `MarkReachableNavEndPoints`); `SURREAL_TICKSPIKE` shows it. Needs a behavior change to go: short-lived reachability cache, a decision spread over frames, or fewer walking steps (NOTES.md)
+- [ ] The game depends on heap addresses (2026-12-08, NOTES.md): the same binary with `GLIBC_TUNABLES=glibc.malloc.tcache_count=0` plays another game from about frame 800; memcheck finds no read of unwritten memory. Some order or hash of pointers
 
 ### Sound and input
 

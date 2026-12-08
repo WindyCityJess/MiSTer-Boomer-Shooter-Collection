@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include "Utils/FrameProfile.h"
 #include "UActor.h"
 #include "VM/ScriptCall.h"
 #include "Engine.h"
@@ -11,6 +12,7 @@
 
 void UActor::TickPhysics(float elapsed)
 {
+	SpikeScope spike(SpikeProfile::Physics);
 	for (float timeLeft = elapsed; timeLeft > 0.0f && !bDeleteMe(); timeLeft -= 0.02f)
 	{
 		float physTimeElapsed = std::min(timeLeft, 0.02f);

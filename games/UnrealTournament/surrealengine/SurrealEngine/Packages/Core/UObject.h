@@ -379,8 +379,29 @@ public:
 		return target;
 	}
 
+	// MiSTer (2026-12-08): the result of the last cast to T is kept with the object's vtable: a dynamic_cast
+	// depends only on the object's class, which the vtable names, and the same class is often cast again
+	// (a bot's walking test casts itself in every move). Without SSE this is the ARM's case too, where
+	// dynamic_cast compares type names with strcmp. thread_local: the audio thread casts as well.
 	template<typename T>
 	static T* TryCast(UObject* obj)
+	{
+		if (!obj)
+			return nullptr;
+		struct CastCache { const void* vtable = nullptr; ptrdiff_t offset = 0; bool ok = false; };
+		static thread_local CastCache cache;
+		const void* vtable = *reinterpret_cast<const void* const*>(obj);
+		if (vtable == cache.vtable)
+			return cache.ok ? reinterpret_cast<T*>(reinterpret_cast<char*>(obj) + cache.offset) : nullptr;
+		T* result = TryCastUncached<T>(obj);
+		cache.vtable = vtable;
+		cache.ok = result != nullptr;
+		cache.offset = result ? reinterpret_cast<char*>(result) - reinterpret_cast<char*>(obj) : 0;
+		return result;
+	}
+
+	template<typename T>
+	static T* TryCastUncached(UObject* obj)
 	{
 		try
 		{

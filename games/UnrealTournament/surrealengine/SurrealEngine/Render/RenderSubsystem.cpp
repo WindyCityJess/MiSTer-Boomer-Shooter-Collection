@@ -20,6 +20,9 @@
 #include "Packages/Engine/Actors/Info/UGameInfo.h"
 #include <cstdio>
 #include <cstdlib>
+#ifdef SURREAL_CALLGRIND
+#include <valgrind/callgrind.h>
+#endif
 
 RenderSubsystem::RenderSubsystem(RenderDevice* renderdevice) : Device(renderdevice)
 {
@@ -35,6 +38,12 @@ static void RunTestHooks()
 	static const char* exec = getenv("SURREAL_EXEC");
 	static int pawnlog = getenv("SURREAL_PAWNLOG") ? atoi(getenv("SURREAL_PAWNLOG")) : 0;
 	frame++;
+#ifdef SURREAL_CALLGRIND
+	// profiling build only: SURREAL_CG="<start frame>:<stop frame>" for valgrind --instr-atstart=no
+	static const char* cg = getenv("SURREAL_CG");
+	if (cg && frame == atoi(cg)) CALLGRIND_START_INSTRUMENTATION;
+	if (cg && strchr(cg, ':') && frame == atoi(strchr(cg, ':') + 1)) { CALLGRIND_STOP_INSTRUMENTATION; CALLGRIND_DUMP_STATS; }
+#endif
 	if (exec)
 	{
 		std::string list = exec;
@@ -84,6 +93,25 @@ static void RunTestHooks()
 				p->Class->Name.ToString().c_str(), p->Name.ToString().c_str(), p->GetStateName().ToString().c_str(), p->Health(),
 				l.x, l.y, l.z, (int)(bool)p->bHidden(), (int)p->DrawType(), p->Mesh() ? p->Mesh()->Name.ToString().c_str() : "none");
 		}
+		// MiSTer (2026-12-08): a checksum of every actor's place, rotation, velocity and state,
+		// so two runs (SURREAL_SEED, SURREAL_FIXEDSTEP) can be compared exactly
+		uint64_t sum = 1469598103934665603ULL;
+		int count = 0;
+		auto mix = [&](const void* data, size_t size) { for (size_t i = 0; i < size; i++) { sum ^= ((const uint8_t*)data)[i]; sum *= 1099511628211ULL; } };
+		for (UActor* a : engine->Level->Actors)
+		{
+			if (!a || a->bDeleteMe())
+				continue;
+			vec3 loc = a->Location(), vel = a->Velocity();
+			Rotator rot = a->Rotation();
+			int state = a->GetStateName().GetCompareIndex();
+			mix(&loc, sizeof(loc)); mix(&vel, sizeof(vel)); mix(&rot, sizeof(rot)); mix(&state, sizeof(state));
+			count++;
+			static bool all = getenv("SURREAL_PAWNLOG_ALL") != nullptr;
+			if (all)
+				fprintf(stderr, "    %s %s %a %a %a v %a %a %a r %d %d %d\n", a->Name.ToString().c_str(), a->GetStateName().ToString().c_str(), loc.x, loc.y, loc.z, vel.x, vel.y, vel.z, rot.Pitch, rot.Yaw, rot.Roll);
+		}
+		fprintf(stderr, "  actors %d checksum %016llx\n", count, (unsigned long long)sum);
 		// SURREAL_GAMEPROPS="<property>,<property>...": those of the level's GameInfo too
 		static const char* props = getenv("SURREAL_GAMEPROPS");
 		UObject* game = engine->LevelInfo->Game();
