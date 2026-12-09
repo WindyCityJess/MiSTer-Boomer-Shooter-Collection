@@ -12,6 +12,9 @@
 #endif
 
 extern char tkeys[256];
+#ifdef MISTER_HYBRID
+int MH_ReadPaddles(int *left, int *right);   // hps/mister_triggers.c: L4 / R4 of an 8BitDo pad (2026-12-09)
+#endif
 int xdimgame = 320, ydimgame = 200, bppgame = 8, forcesetup = 1;
 char tempbuf[8192];
 // the BUILD editor's globals the game shares with it (Ken's build.c)
@@ -70,6 +73,19 @@ static void c8_padkeys(void) {
             stickdown[k] = down;
         }
     }
+#ifdef MISTER_HYBRID
+    {
+        // L4 alone is the quick save (F6), R4 the quick load (F9): the back buttons of an 8BitDo pad in D-input mode,
+        // as in the other ports (MH_ReadPaddles; WindyCityJess, 2026-12-09). Written only when they change, so the
+        // keyboard's F6 / F9 still work.
+        static int l4Was, r4Was;
+        int l4 = 0, r4 = 0;
+        MH_ReadPaddles(&l4, &r4);
+        if (l4 != l4Was) keystatus[K_F6] = l4;
+        if (r4 != r4Was) keystatus[K_F9] = r4;
+        l4Was = l4; r4Was = r4;
+    }
+#endif
 }
 
 void c8_nextpage(void) {

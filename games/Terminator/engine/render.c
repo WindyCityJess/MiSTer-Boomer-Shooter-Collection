@@ -105,12 +105,15 @@ static void raster_tri(const sv_t *a, const sv_t *b, const sv_t *c, const paint_
             float sh = v[0]->s + dsdx * x0f + dsdy * dyv;
             uint8_t *fb = g_fb + y * SCR_W;
             uint16_t *zb = s_zb + y * SCR_W;
-            int32_t zf = (int32_t)(iz * ZSCALE * 65536.f), dzf = (int32_t)(dizdx * ZSCALE * 65536.f);
+            /* 1/z in 16.16 needs more than 32 bits: at NEAR it is 65535.0, and in 32 bits anything nearer than
+               2 x NEAR wrapped negative and failed the depth test, so the side of a model next to the eye went
+               missing (2026-12-09) */
+            int64_t zf = (int64_t)(iz * ZSCALE * 65536.f), dzf = (int64_t)(dizdx * ZSCALE * 65536.f);
             int32_t sf = (int32_t)(sh * 65536.f), dsf = (int32_t)(dsdx * 65536.f);
             r_stat_px += x1 - x0;
             if (pt->flat >= 0) {
                 for (x = x0; x < x1; x++) {
-                    int zz = zf >> 16;
+                    int zz = (int)(zf >> 16); if (zz > 65535) zz = 65535;
                     if (zz > zb[x]) {
                         int s = sf >> 16; if (s < 0) s = 0; if (s > 63) s = 63;
                         fb[x] = g_haze[s][pt->flat]; zb[x] = (uint16_t)zz;
@@ -131,7 +134,7 @@ static void raster_tri(const sv_t *a, const sv_t *b, const sv_t *c, const paint_
                 uf = (int32_t)(u0 * 65536.f); vf = (int32_t)(v0 * 65536.f);
                 duf = (int32_t)((u1 - u0) * 65536.f / n); dvf = (int32_t)((v1 - v0) * 65536.f / n);
                 for (k = 0; k < n; k++, x++) {
-                    int zz = zf >> 16;
+                    int zz = (int)(zf >> 16); if (zz > 65535) zz = 65535;
                     if (zz > zb[x]) {
                         int tu, tv, c, s;
                         if (pt->pow2) { tu = (uf >> 16) & pt->wmask; tv = (vf >> 16) & pt->hmask; }
@@ -281,12 +284,27 @@ void r_mesh_frame(const mesh_t *m, int frame, const float R[9], float px, float 
         static cv_t poly[256];
         paint_t pt;
         int k;
-        /* the back face test in camera space: (b - a) x (c - a) against the eye's direction */
-        {
-            const float *a = s_mv[m->idx[f->first]], *b = s_mv[m->idx[f->first + 1]], *cc = s_mv[m->idx[f->first + 2]];
-            float e0[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] }, e1[3] = { cc[0] - a[0], cc[1] - a[1], cc[2] - a[2] };
-            float n[3] = { e0[1] * e1[2] - e0[2] * e1[1], e0[2] * e1[0] - e0[0] * e1[2], e0[0] * e1[1] - e0[1] * e1[0] };
-            if (!r_nocull && n[0] * -a[0] + n[1] * -a[1] + n[2] * -a[2] <= 0) continue;
+        /* the back face test in camera space: the face's normal against the eye's direction. The normal is Newell's,
+           from every corner: the first three alone are often in a line (big floors and walls carry corners along
+           their edges), and their cross product, zero or of either sign by rounding, dropped those faces: the floor
+           under the player and the near walls went missing (2026-12-09) */
+        if (!r_nocull) {
+            float n[3] = { 0, 0, 0 }, cx = 0, cy = 0, cz = 0;
+            int nn = f->n < 256 ? f->n : 256;
+            for (k = 0; k < nn; k++) {
+                const float *p = s_mv[m->idx[f->first + k]], *q = s_mv[m->idx[f->first + (k + 1) % nn]];
+                n[0] += (p[1] - q[1]) * (p[2] + q[2]);
+                n[1] += (p[2] - q[2]) * (p[0] + q[0]);
+                n[2] += (p[0] - q[0]) * (p[1] + q[1]);
+                cx += p[0]; cy += p[1]; cz += p[2];
+            }
+            /* Newell's sum points as (b - a) x (c - a) does for the same winding; the eye's direction is taken to
+               the face's centre (the corners' sum: only the sign counts). The models' faces wind outward in the
+               world, but camera space (right, up, forward) is a mirror of it (right x up = -forward), so here a
+               face toward the eye has its normal pointing AWAY from the eye: draw those. The test had the other sign
+               and drew every closed model inside out: the near side of cars and buses missing, the far side's
+               inside showing through, and holes in room floors and walls (WindyCityJess, 2026-12-09) */
+            if (nn >= 3 && n[0] * -cx + n[1] * -cy + n[2] * -cz >= 0) continue;
         }
         for (k = 0; k < f->n && k < 256; k++) {
             const float *q = s_mv[m->idx[f->first + k]];
