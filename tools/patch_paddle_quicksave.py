@@ -22,28 +22,34 @@ WHY = 'L4 alone is the quick save, R4 the quick load: the back buttons of an 8Bi
       'WindyCityJess, 2026-12-08)'
 
 
-def patch(rel, proto_anchor, proto, call_anchor, call):
-    """proto (the helper) goes after proto_anchor (must be once); call goes after every call_anchor"""
+def patch(rel, proto_anchor, proto, call_anchor, call, more=()):
+    """proto (the helper) goes after proto_anchor (must be once); call goes after every call_anchor; each
+    (anchor, call) of more goes in too (once per frame where the pad code only runs on the core's pad events)"""
     p = os.path.join(root, rel)
     s = open(p, encoding='utf-8', errors='surrogateescape', newline='').read()
     nl = '\r\n' if '\r\n' in s else '\n'
     proto_anchor, proto = proto_anchor.replace('\n', nl), proto.replace('\n', nl)
-    call_anchor, call = call_anchor.replace('\n', nl), call.replace('\n', nl)
+    calls = [(a.replace('\n', nl), c.replace('\n', nl)) for a, c in [(call_anchor, call)] + list(more)]
     if STRIP:
         if MARK not in s:
             print(rel, 'not applied'); return
         assert s.count(proto_anchor + proto) == 1, (rel, 'strip: helper not as put in')
-        s = s.replace(proto_anchor + proto, proto_anchor).replace(call_anchor + call, call_anchor)
+        s = s.replace(proto_anchor + proto, proto_anchor)
+        for a, c in calls:
+            s = s.replace(a + c, a)
         assert MARK not in s, (rel, 'strip: left over')
         open(p, 'w', encoding='utf-8', errors='surrogateescape', newline='').write(s)
         print(rel, 'stripped'); return
     if MARK in s:
         print(rel, 'already'); return
     assert s.count(proto_anchor) == 1, (rel, 'proto anchor', s.count(proto_anchor))
-    n = s.count(call_anchor)
+    n = s.count(calls[0][0])
     assert n >= 1, (rel, 'call anchor missing')
+    for a, c in calls[1:]:
+        assert s.count(a) == 1, (rel, 'per-frame anchor', s.count(a))
     s = s.replace(proto_anchor, proto_anchor + proto, 1)
-    s = s.replace(call_anchor, call_anchor + call)
+    for a, c in calls:
+        s = s.replace(a, a + c)
     open(p, 'w', encoding='utf-8', errors='surrogateescape', newline='').write(s)
     print(rel, 'patched (%d call%s)' % (n, '' if n == 1 else 's'))
 
@@ -71,7 +77,9 @@ elif engine == 'jfbuild':
           'int misterquicksave = 0;   // Start + L3 = 1, Start + R3 = 2 (patch_padquicksave.py)\n',
           helper('', 'misterquicksave = 1', 'misterquicksave = 2'),
           '\t\tstartWas = start; l3Was = l3; r3Was = r3;\n',
-          '\t\tmisterPaddles();\n')
+          '\t\tmisterPaddles();\n',
+          # misterjoyupdate only runs on the core's pad events, and L4 / R4 are none: once a frame too (2026-12-08)
+          more=[('int handleevents(void)\n{\n', '\tmisterPaddles();   // L4 / R4 alone send the core nothing\n')])
 elif engine == 'crispy':
     # the key events are posted by the block itself: only its first copy, the one with Doom's L3 (it is once)
     patch('src/i_joystick.c',
