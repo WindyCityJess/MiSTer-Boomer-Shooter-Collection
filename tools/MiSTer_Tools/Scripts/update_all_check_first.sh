@@ -289,6 +289,24 @@ set +e
 python3 "${UCF_HELPER}" --release-deferred
 set -e
 
+# CHECK FIRST (added 2026-12-08): Downloader puts the released dnk-*_YYYYMMDD.rbf cores back next to the newer
+# builds made for this MiSTer. The menu loads the newest one anyway; the older ones are moved out of the menu to
+# /media/fat/cores_superseded so _Other shows one core of each. A filter can't do it: those cores share their tags
+# with the games' programs and menu entries, and Downloader deletes what a filter excludes.
+set +e
+for UCF_DIR in "${LOCATION_STR}/_Other/dnk" "${LOCATION_STR}/_Other" ; do
+    for UCF_BASE in $(ls "${UCF_DIR}"/*_20[0-9][0-9][0-9][0-9][0-9][0-9].rbf 2>/dev/null | sed -E 's/_[0-9]{8}\.rbf$//' | sort -u) ; do
+        UCF_NEWEST="$(ls "${UCF_BASE}"_20[0-9]*.rbf | sort | tail -1)"
+        for UCF_OLD in "${UCF_BASE}"_20[0-9]*.rbf ; do
+            if [ "${UCF_OLD}" != "${UCF_NEWEST}" ] ; then
+                mkdir -p "${LOCATION_STR}/cores_superseded"
+                mv -f "${UCF_OLD}" "${LOCATION_STR}/cores_superseded/" && echo "Older core moved out of the menu: ${UCF_OLD##*/}"
+            fi
+        done
+    done
+done
+set -e
+
 if [[ ${UA_RET} -ne 0 ]] ; then
     echo -e "Update All failed!\n"
     exit 1

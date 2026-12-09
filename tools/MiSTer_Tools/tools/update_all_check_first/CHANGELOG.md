@@ -1,5 +1,10 @@
 # update_all_check_first changes
 
+## 1.2.4 (2026-12-08)
+- After Update All, older dated cores (`dnk-EDuke32_20261028.rbf` next to `dnk-EDuke32_20261208.rbf`) in `_Other` and
+  `_Other/dnk` are moved to `/media/fat/cores_superseded`, so the menu folder shows one core of each. The newest one
+  stays; it is the one the menu loads anyway.
+
 ## 1.2.3 (2026-12-07)
 - The version is on the screen: in the title line of every menu, and as the first line when it starts
   (and in `--report`).

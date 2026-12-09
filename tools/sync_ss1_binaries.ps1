@@ -3,7 +3,7 @@
   Compare the programs, cores and logos this repository stores with the ones on the SS1, and copy the SS1's over
   the repository's where they differ (WindyCityJess, written with AI assistance, 2026-12-08).
 .DESCRIPTION
-  Every tracked ELF program, .rbf core and .mhl logo under games/<game>/games/dnk/, games/<game>/_Other/dnk/ and
+  Every tracked ELF program, .rbf core, .mhl logo and .pk3 (the engines' own data) under games/<game>/games/dnk/, games/<game>/_Other/dnk/ and
   shared/<x>/_Other/dnk/ is matched with /media/fat/games/dnk/... or /media/fat/_Other/dnk/... on the SS1.
   -Check only lists (exit code 1 when something differs). -Skip takes regular expressions of repository paths to
   leave alone (another session's builds under test). Copies are md5-checked; nothing is staged or committed.
@@ -28,7 +28,7 @@ try {
     $files = git ls-files 'games/*/games/dnk/*' 'games/*/_Other/dnk/*' 'shared/*/_Other/dnk/*' | Where-Object {
         $p = $_
         if ($Skip | Where-Object { $p -match $_ }) { return $false }
-        if ($p -match '\.(rbf|mhl)$') { return $true }
+        if ($p -match '\.(rbf|mhl|pk3)$') { return $true }
         $b = [byte[]]::new(4)
         $fs = [IO.File]::OpenRead((Join-Path $repo $p)); try { [void]$fs.Read($b, 0, 4) } finally { $fs.Dispose() }
         [Text.Encoding]::ASCII.GetString($b, 1, 3) -eq 'ELF' -and $b[0] -eq 0x7f
