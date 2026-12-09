@@ -59,6 +59,13 @@ typedef struct br_buffer_stored {
     br_uint_32 palette_revision;
     struct br_device_clut *palette_pointer;
 
+#ifdef BRENDER_GL1
+    /* the texture's filters as last set (gl1rend.c), 0: not known */
+    GLint gl1_min_filter;
+    GLint gl1_mag_filter;
+    br_boolean gl1_mipmaps;
+#endif
+
 } br_buffer_stored;
 
 #endif

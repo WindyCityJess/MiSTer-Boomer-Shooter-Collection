@@ -7,6 +7,24 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef BRENDER_GL1
+/* The fixed-function build has no shaders, uniform blocks or vertex arrays objects (gl1rend.c) */
+HVIDEO VIDEO_Open(HVIDEO hVideo, const char* vertShader, const char* fragShader) {
+    (void)vertShader;
+    (void)fragShader;
+    if (hVideo == NULL) {
+        BR_FATAL("VIDEO: Invalid handle.");
+        return NULL;
+    }
+    hVideo->maxSamples = 0;
+    hVideo->maxAnisotropy = 1.0f;
+    return hVideo;
+}
+
+void VIDEO_Close(HVIDEO hVideo) {
+    (void)hVideo;
+}
+#else
 int glContextIsOpenGLES() {
     const char* version = (const char*)glGetString(GL_VERSION);
     if (version == NULL) {
@@ -215,6 +233,8 @@ void VIDEO_Close(HVIDEO hVideo) {
 
     glDeleteProgram(hVideo->defaultProgram.program);
 }
+
+#endif /* BRENDER_GL1 */
 
 br_error VIDEOI_BrPixelmapGetTypeDetails(br_uint_8 pmType, GLint* internalFormat, GLenum* format, GLenum* type,
     GLsizeiptr* elemBytes, br_boolean* blended) {

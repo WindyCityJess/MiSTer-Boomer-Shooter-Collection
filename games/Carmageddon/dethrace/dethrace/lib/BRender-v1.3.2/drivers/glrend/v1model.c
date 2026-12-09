@@ -5,6 +5,12 @@
 #include "drv.h"
 #include <string.h>
 
+#ifdef BRENDER_GL1
+/* the fixed-function build: gl1rend.c */
+void StoredGLRenderGroup(br_geometry_stored* self, br_renderer* renderer, const gl_groupinfo* groupinfo) {
+    GL1_RenderGroup(self, renderer, groupinfo);
+}
+#else
 static void apply_blend_mode(state_stack* self) {
     /* C_result = (C_source * F_Source) + (C_dest * F_dest) */
 
@@ -360,3 +366,4 @@ void StoredGLRenderGroup(br_geometry_stored* self, br_renderer* renderer, const 
     renderer->scene_stats.vertices_rendered_count += groupinfo->group->nfaces * 3;
     GL_CHECK_ERROR();
 }
+#endif /* BRENDER_GL1 */

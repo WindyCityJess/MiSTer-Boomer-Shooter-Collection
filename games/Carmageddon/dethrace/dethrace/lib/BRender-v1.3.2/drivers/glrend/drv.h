@@ -16,7 +16,12 @@ extern "C" {
 
 #include <assert.h>
 
+#ifdef BRENDER_GL1
+/* the fixed-function build (gl1.h, gl1rend.c) */
+#include "gl1.h"
+#else
 #include "glad/glad.h"
+#endif
 
 #define BR_DEVICE_PRIVATE
 #define BR_OUTPUT_FACILITY_PRIVATE

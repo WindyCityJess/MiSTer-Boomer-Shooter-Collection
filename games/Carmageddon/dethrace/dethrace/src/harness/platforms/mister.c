@@ -28,6 +28,13 @@
 //   DETHRACE_MISTER_FRAMECRC  write a checksum of every frame presented to
 //                             framecrc.txt, to compare the picture of two
 //                             renderers over a whole fixed step run
+//
+// The Pinedra build (DETHRACE_MISTER_PINEDRA, games/Carmageddon/PINEDRA.md):
+// with --opengl (the 3dfx mode, 640x480) the game draws through BRender's
+// glrend (its fixed-function path, BRENDER_GL1) into an SDL2 OpenGL window,
+// Pinedra's on the MiSTer; the hybrid library runs on its Pinedra bridge
+// (input, sound, OSD). Without --opengl it is the hybrid build as before.
+//   DETHRACE_PND_VSYNC        0: swap without waiting for the screen (default 1)
 
 #define _GNU_SOURCE
 #include "harness.h"
@@ -40,6 +47,12 @@
 #include "mister_rast.h"
 
 #include <mister_hybrid.h>
+
+#ifdef DETHRACE_MISTER_PINEDRA
+#include <SDL.h>
+#include <GL/gl.h>
+#include <mister_pinedra.h>
+#endif
 
 #include <dirent.h>
 #include <pthread.h>
@@ -406,6 +419,67 @@ static void write_framecrc(br_pixelmap* src) {
     fprintf(framecrc_file, "%08x\n", ~crc);
 }
 
+#ifdef DETHRACE_MISTER_PINEDRA
+// The OpenGL window (the 3dfx mode): its pixels for the checksum and the
+// screenshots, top row first (glReadPixels: slow, for tests only)
+static int pnd_gl;
+static SDL_Window* pnd_window;
+static SDL_GLContext pnd_context;
+static int pnd_width, pnd_height;
+
+static br_uint_8* pnd_read_frame(void) {
+    static br_uint_8* rgb;
+    static br_uint_8* row;
+    int y;
+
+    if (rgb == NULL) {
+        rgb = malloc((size_t)pnd_width * pnd_height * 3);
+        row = malloc((size_t)pnd_width * 3);
+    }
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, pnd_width, pnd_height, GL_RGB, GL_UNSIGNED_BYTE, rgb);
+    for (y = 0; y < pnd_height / 2; y++) {
+        br_uint_8* a = rgb + (size_t)y * pnd_width * 3;
+        br_uint_8* b = rgb + (size_t)(pnd_height - 1 - y) * pnd_width * 3;
+        memcpy(row, a, (size_t)pnd_width * 3);
+        memcpy(a, b, (size_t)pnd_width * 3);
+        memcpy(b, row, (size_t)pnd_width * 3);
+    }
+    return rgb;
+}
+
+static void pnd_write_framecrc(void) {
+    br_uint_32 crc = 0xffffffffu;
+    br_uint_8* p = pnd_read_frame();
+    size_t i, n = (size_t)pnd_width * pnd_height * 3;
+    int k;
+
+    for (i = 0; i < n; i++) {
+        crc ^= p[i];
+        for (k = 0; k < 8; k++) {
+            crc = (crc >> 1) ^ (0xedb88320u & -(crc & 1));
+        }
+    }
+    fprintf(framecrc_file, "%08x\n", ~crc);
+}
+
+static void pnd_write_screenshot(void) {
+    char path[MAX_PATH];
+    FILE* f;
+    br_uint_8* p = pnd_read_frame();
+
+    snprintf(path, sizeof(path), "%s/shot_%04d.ppm", out_dir, shot_count++);
+    f = fopen(path, "wb");
+    if (f == NULL) {
+        return;
+    }
+    fprintf(f, "P6\n%d %d\n255\n", pnd_width, pnd_height);
+    fwrite(p, 3, (size_t)pnd_width * pnd_height, f);
+    fclose(f);
+    printf("mister: screenshot %s (t=%u)\n", path, mister_get_ticks());
+}
+#endif
+
 static void write_screenshot(br_pixelmap* src) {
     char path[MAX_PATH];
     br_uint_8* row;
@@ -743,6 +817,34 @@ static void apply_rumble(br_uint_64 osd) {
     }
 }
 
+#ifdef DETHRACE_MISTER_PINEDRA
+// Pinedra's core names its buttons A, B, X, Y, L, R, Select, Start (bits 4..11)
+// where the Dethrace core has Accelerate, Brake, Handbrake, Change View, Repair,
+// Recover, Map, Pause: each to the Dethrace button that the Dethrace core's
+// "jn" puts on the same pad button (B Accelerate, Y Brake, A Handbrake, X View,
+// L Repair, R Map, Select Recover, Start Pause). DETHRACE_PND_PADMAP=0: as it comes
+static br_uint_32 pnd_pad(br_uint_32 j) {
+    static const signed char to[8] = { 6, 4, 7, 5, 8, 10, 9, 11 };
+    static int on = -1;
+    br_uint_32 out = j & 0xf;
+    int i;
+
+    if (on < 0) {
+        const char* env = getenv("DETHRACE_PND_PADMAP");
+        on = MH_PndActive() && (env == NULL || atoi(env) != 0);
+    }
+    if (!on) {
+        return j;
+    }
+    for (i = 0; i < 8; i++) {
+        if (j & (1u << (4 + i))) {
+            out |= 1u << to[i];
+        }
+    }
+    return out;
+}
+#endif
+
 static void update_input(void) {
     tMiSTer_input input;
     br_uint_32 keys[8];
@@ -755,6 +857,10 @@ static void update_input(void) {
     }
     if (MiSTer_FPGA_IsOpen()) {
         MiSTer_FPGA_ReadInput(&input);
+#ifdef DETHRACE_MISTER_PINEDRA
+        input.joystick[0] = pnd_pad(input.joystick[0]);
+        input.joystick[1] = pnd_pad(input.joystick[1]);
+#endif
         MiSTer_Input_Map(&input, keys);
         apply_osd_options(input.osd_status);
         apply_hud_margins(input.osd_status);
@@ -965,7 +1071,28 @@ static const char* carma_missing(const char* dir) {
     return message;
 }
 
+#ifdef DETHRACE_MISTER_PINEDRA
+// On Pinedra's core the library's lists are not on the screen: the game is the
+// menu entry's, DETHRACE_PND_GAME=CARMA or SPLAT (Carmageddon without it)
+static void pnd_select_game(void) {
+    const char* want = getenv("DETHRACE_PND_GAME");
+    const char* dir = want != NULL && strcasecmp(want, "SPLAT") == 0 ? "SPLATPAK" : ".";
+
+    if (chdir(dir) != 0) {
+        fprintf(stderr, "mister: cannot go into %s\n", dir);
+        exit(EXIT_TO_MENU);
+    }
+    printf("mister: %s (%s)\n", dir[0] == '.' ? "Carmageddon" : "Carmageddon: Splat Pack", dir);
+}
+#endif
+
 void MiSTer_SelectGame(void) {
+#ifdef DETHRACE_MISTER_PINEDRA
+    if (MH_IsOpen() || getenv("DETHRACE_PND_GAME") != NULL) {
+        pnd_select_game();
+        return;
+    }
+#endif
     static const char* const dirs[2] = { ".", "SPLATPAK" };
     // what game_in() found the game by, from the game's folder: the files
     // MH_PickGame() looks for, so that the logo has "Checking Game Data..."
@@ -1062,7 +1189,71 @@ static void mister_at_exit(void) {
 // Platform callbacks
 //
 
+#ifdef DETHRACE_MISTER_PINEDRA
+// An OpenGL window of the game's size: on the MiSTer the Pinedra runtime's
+// SDL2 (the window is the framebuffer), on a PC Mesa (SDL_VIDEODRIVER=offscreen)
+static void pnd_create_window(const char* title, int width, int height) {
+    const char* env;
+
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        LOG_PANIC2("mister: SDL_INIT_VIDEO: %s", SDL_GetError());
+    }
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+#ifndef BRENDER_GL1
+    // the GL 3.1 glrend (a PC build, for comparisons)
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+#endif
+    pnd_window = SDL_CreateWindow(title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, SDL_WINDOW_OPENGL);
+    if (pnd_window == NULL) {
+        LOG_PANIC2("mister: SDL_CreateWindow: %s", SDL_GetError());
+    }
+    pnd_context = SDL_GL_CreateContext(pnd_window);
+    if (pnd_context == NULL) {
+        LOG_PANIC2("mister: SDL_GL_CreateContext: %s", SDL_GetError());
+    }
+    env = getenv("DETHRACE_PND_VSYNC");
+    SDL_GL_SetSwapInterval(env != NULL ? atoi(env) : 1);
+    SDL_ShowCursor(SDL_DISABLE);
+    pnd_gl = 1;
+    pnd_width = width;
+    pnd_height = height;
+    printf("mister: OpenGL window %dx%d: %s, %s\n", width, height, (const char*)glGetString(GL_VERSION),
+        (const char*)glGetString(GL_RENDERER));
+}
+
+static void pnd_swap(void) {
+    SDL_Event ev;
+    br_uint_64 t0 = mister_get_micros();
+
+    if (MiSTer_FPGA_IsOpen()) {
+        // the FPS counter, OSD info and messages of the hybrid library
+        MH_PndOverlay(pnd_width, pnd_height);
+    }
+    SDL_GL_SwapWindow(pnd_window);
+    present_us += mister_get_micros() - t0;
+    present_count++;
+    while (SDL_PollEvent(&ev)) {
+        // SIGTERM (another core loaded) comes as SDL_QUIT through the runtime's SDL
+        if (ev.type == SDL_QUIT) {
+            printf("mister: quit\n");
+            exit(0);
+        }
+    }
+}
+#endif
+
 static void mister_create_window(const char* title, int width, int height, tHarness_window_type window_type) {
+#ifdef DETHRACE_MISTER_PINEDRA
+    if (window_type == eWindow_type_opengl) {
+        screen_width = width;
+        screen_height = height;
+        pnd_create_window(title, width, height);
+        return;
+    }
+#endif
     printf("mister: framebuffer %dx%d\n", width, height);
     screen_width = width;
     screen_height = height;
@@ -1105,6 +1296,38 @@ static void mister_swap(br_pixelmap* back_buffer) {
     static int shown_height = 200;
     br_uint_32 now;
 
+#ifdef DETHRACE_MISTER_PINEDRA
+    if (pnd_gl) {
+        // the OpenGL window: everything is drawn, the frame goes out with the swap
+        if (framecrc_file != NULL) {
+            pnd_write_framecrc();
+        }
+        if (fixed_step_us != 0) {
+            if (!fixed_seeded) {
+                fixed_seeded = 1;
+                srand(1);
+            }
+            fixed_time_us += fixed_step_us;
+            fixed_reads = 0;
+        } else if (harness_game_config.fps != 0) {
+            limit_fps();
+        }
+        now = mister_get_ticks();
+        if (shot_interval_ms != 0 && now >= next_shot_time) {
+            next_shot_time = now + shot_interval_ms;
+            shot_requested = 1;
+        }
+        if (shot_requested) {
+            shot_requested = 0;
+            pnd_write_screenshot();
+        }
+        pnd_swap();
+        stats_frame();
+        run_script();
+        update_input();
+        return;
+    }
+#endif
     // 320x240: a race is shown from the tall back screen, of which the back
     // screen is the 200 rows at the top. Everything else stays 320x200.
     if (gTall_back_screen != NULL && back_buffer->height == 200 && PDIsTallFrame()) {
@@ -1275,6 +1498,13 @@ static int mister_platform_init(tHarness_platform* platform) {
     }
     // 320x200, with races in 320x240 as an option (640x480 is too slow for the CPU); override a Hires=1 ini
     gGraf_spec_index = 0;
+#ifdef DETHRACE_MISTER_PINEDRA
+    // the 3dfx mode (--opengl) is 640x480 (PDAllocateScreenAndBack() wants a graf spec other than 0)
+    if (harness_game_config.opengl_3dfx_mode) {
+        gGraf_spec_index = 1;
+    }
+    platform->GL_GetProcAddress = SDL_GL_GetProcAddress;
+#endif
     atexit(mister_at_exit);
 
     platform->ProcessWindowMessages = mister_process_window_messages;
@@ -1299,6 +1529,10 @@ static int mister_platform_init(tHarness_platform* platform) {
 const tPlatform_bootstrap MISTER_bootstrap = {
     "mister",
     "MiSTer FPGA hybrid core",
+#ifdef DETHRACE_MISTER_PINEDRA
+    ePlatform_cap_software | ePlatform_cap_opengl,
+#else
     ePlatform_cap_software,
+#endif
     mister_platform_init,
 };

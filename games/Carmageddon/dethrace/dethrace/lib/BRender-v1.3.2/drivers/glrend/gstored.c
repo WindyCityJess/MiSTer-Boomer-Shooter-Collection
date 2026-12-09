@@ -25,6 +25,7 @@ static struct br_tv_template_entry templateEntries[] = {
 };
 #undef F
 
+#ifndef BRENDER_GL1
 static GLuint create_vao(HVIDEO hVideo, GLuint vbo_posn, GLuint vbo, GLuint ibo) {
     GLuint vao;
     glGenVertexArrays(1, &vao);
@@ -135,6 +136,7 @@ static GLuint build_ibo(const struct v11model* model, size_t total_faces, gl_gro
     BrScratchFree(idx);
     return buf;
 }
+#endif /* !BRENDER_GL1 */
 
 br_geometry_stored* GeometryStoredGLAllocate(br_geometry_v1_model* gv1model, const char* id, br_renderer* r, struct v11model* model) {
     size_t total_vertices, total_faces;
@@ -160,6 +162,22 @@ br_geometry_stored* GeometryStoredGLAllocate(br_geometry_v1_model* gv1model, con
         total_faces += model->groups[i].nfaces;
     }
 
+#ifdef BRENDER_GL1
+    /*
+     * The fixed-function build draws each group from the prepared model's own
+     * arrays (client-side vertex arrays, gl1rend.c): nothing to upload. The
+     * model stays prepared (BRT_SHARED_B), and BrModelUpdate() makes a new
+     * stored object when it changes.
+     */
+    (void)total_vertices;
+    (void)total_faces;
+    for (br_uint_16 i = 0; i < model->ngroups; ++i) {
+        self->groups[i].count = (GLsizei)model->groups[i].nfaces * 3;
+        self->groups[i].offset = NULL;
+        self->groups[i].group = model->groups + i;
+    }
+    return (br_geometry_stored*)self;
+#else
     glBindVertexArray(0);
 
     self->gl_vbo_posn = build_vbo_posn(model, total_vertices);
@@ -171,6 +189,7 @@ br_geometry_stored* GeometryStoredGLAllocate(br_geometry_v1_model* gv1model, con
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     return (br_geometry_stored*)self;
+#endif /* BRENDER_GL1 */
 }
 
 static void BR_CMETHOD(br_geometry_stored_gl, free)(br_object* _self) {
@@ -178,10 +197,12 @@ static void BR_CMETHOD(br_geometry_stored_gl, free)(br_object* _self) {
 
     ObjectContainerRemove(self->gv1model->renderer_facility, (br_object*)self);
 
+#ifndef BRENDER_GL1
     glDeleteVertexArrays(1, &self->gl_vao);
     glDeleteBuffers(1, &self->gl_vbo_posn);
     glDeleteBuffers(1, &self->gl_vbo);
     glDeleteBuffers(1, &self->gl_ibo);
+#endif
     BrResFreeNoCallback(self);
 }
 

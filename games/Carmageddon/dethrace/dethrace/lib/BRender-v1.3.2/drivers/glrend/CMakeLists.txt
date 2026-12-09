@@ -107,6 +107,16 @@ set(GLREND_FILES
         glad.c
         )
 
+# The fixed-function path (gl1rend.c, OpenGL 1.3/1.4 without shaders: the Pinedra
+# GPU core on the MiSTer): no glad, no shaders, linked to libGL (BRENDER_GL1_LIBRARY)
+option(BRENDER_GL1 "glrend: fixed-function OpenGL 1.x instead of GL 3.1 / GLES 3.0 shaders" OFF)
+set(BRENDER_GL1_LIBRARY "" CACHE FILEPATH "libGL for BRENDER_GL1 (default: find_library GL)")
+if(BRENDER_GL1)
+        list(REMOVE_ITEM GLREND_FILES glad.c quad.c)
+        list(APPEND GLREND_FILES gl1.h gl1rend.c)
+        list(REMOVE_ITEM VIDEO_FILES shader_brender.c shader_default.c)
+endif()
+
 set(INC_FILES
         include/brglrend.h
         include/brglrend_p.h
@@ -154,6 +164,13 @@ endif()
 target_include_directories(glrend PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
 target_link_libraries(glrend PRIVATE BRender::DDI)
+if(BRENDER_GL1)
+        target_compile_definitions(glrend PUBLIC BRENDER_GL1)
+        if(NOT BRENDER_GL1_LIBRARY)
+                find_library(BRENDER_GL1_LIBRARY NAMES GL REQUIRED)
+        endif()
+        target_link_libraries(glrend PUBLIC "${BRENDER_GL1_LIBRARY}" m)
+endif()
 target_link_libraries(glrend PUBLIC glrend-headers)
 
 set_target_properties(glrend PROPERTIES

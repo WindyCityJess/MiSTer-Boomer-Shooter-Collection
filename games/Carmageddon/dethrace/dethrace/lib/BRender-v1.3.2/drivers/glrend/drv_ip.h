@@ -190,7 +190,28 @@ struct br_device_clut* DeviceClutGLAllocate(br_device* dev, char* identifier);
 
 
 
+#ifdef BRENDER_GL1
+/*
+ * gl1rend.c: the fixed-function build. glGetError() only with GL1_CHECK_ERRORS
+ * (on Pinedra a query can wait for the driver thread).
+ */
+#ifdef GL1_CHECK_ERRORS
 #define GL_CHECK_ERROR() GL_AssertOrWarnIfError(__FILE__,__LINE__);
+#else
+#define GL_CHECK_ERROR()
+#endif
+struct br_buffer_stored;
+struct gl_groupinfo;
+void GL1_Begin(br_device_pixelmap* screen);
+void GL1_SceneBegin(br_renderer* self);
+void GL1_SceneEnd(br_renderer* self);
+void GL1_RenderGroup(br_geometry_stored* self, br_renderer* renderer, const struct gl_groupinfo* groupinfo);
+void GL1_DrawOverlay(br_device_pixelmap* screen, br_device_pixelmap* back);
+void GL1_FreeOverlay(br_device_pixelmap* back);
+void* GL1_AllocLocked(br_device_pixelmap* self);
+#else
+#define GL_CHECK_ERROR() GL_AssertOrWarnIfError(__FILE__,__LINE__);
+#endif
 
 #ifdef __cplusplus
 };
