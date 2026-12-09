@@ -9,7 +9,8 @@
 3. Put the game's data in the set folder as the set's `README.txt` or `MISTER_README.txt` says. A USB drive works
    too: `/media/usb0/games/dnk/<Core>_<ID>/` (programs stay on the SD card; USB is mounted noexec).
 4. Build the program (`shared/EDuke32`, `fury`, `jftekwar`, `rott`, `opendune`, `cannonball`, `games/Turok`...) into the set
-   folder. The build scripts are in each `build-tools/` or `tools/`; binaries are not in this repository.
+   folder, or take the one in the set folder here: the repository stores each set's program as the SS1 runs it
+   (since 2026-12-07). The build scripts are in each `build-tools/` or `tools/`.
 5. Add the game to the launcher's lists: a line in `games/dnk/<Core>/games.txt` and in
    `Scripts/.danik_hybrid_ports/catalogue.txt`. update_all rewrites both files when the official ports
    update, so the lines have to be re-added afterwards.
@@ -181,6 +182,13 @@ its anchor, applies once, and reports "already" on a second run):
 | Turok | `Turok/tools/build_mister.sh <turok tree>` (WSL cross compiler, no Docker; `host` builds the rasterizer's PC test); `games/Turok/tools/install_ss1.sh` and `install_core_ss1.sh` for the SS1 |
 | Unreal Tournament | `games/UnrealTournament/tools/build_mister.sh` (WSL, no Docker: builds `zipdir` natively for the pk3, then the ARM engine); `games/UnrealTournament/tools/install_ss1.sh` for the SS1 |
 | The FPGA cores | `quartus_sh --flow compile <Core>` in `games/Turok/core`, `games/UnrealTournament/core`, `shared/EDuke32/core`, `games/Doom/core`, `games/ShadowWarrior/jfSW_MiSTer/core` with Quartus Prime Lite 17.0.2 (the version MiSTer cores are built with; its installer needs no `--accept_eula`, needs elevation, and re-enables Intel's JTAG server, which is not needed) |
+
+Two checks keep the repository and the SS1 in step (2026-12-08):
+
+- `pwsh tools/sync_ss1_binaries.ps1 -Check` lists every program, `.rbf` core and `.mhl` logo whose copy here differs from
+  the SS1's (`-Skip <regex>` leaves paths out; without `-Check` it copies the SS1's over, md5-checked, and stages nothing).
+- `tools/check_build_idempotent.sh [game ...]` (WSL) builds each game twice and fails when the second build changes its
+  source tree: a patch script that does not see its own work adds its code again at every build.
 
 Python scripts that need Pillow or openpyxl run with `py -3.14`. The WSL build trees were clones of the former
 forks; builds now read the trees in this repository (or a WSL-side copy of them for faster I/O).
