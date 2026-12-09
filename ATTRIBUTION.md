@@ -224,3 +224,5 @@ bevel and shadow; the PNGs are in each game's `package/logos/`. The fonts come f
 | Metal Mania | FATE | Open Window, 2012 (Reserved Font Name "Metal Mania") |
 | Bangers | ROCK'N SHAOLIN, LEGEND OF THE SEVEN PALADINS | The Bangers Project Authors, 2010 |
 | Bungee | DUKE PLUS | The Bungee Project Authors, 2023 |
+
+| Dethrace (Carmageddon, `games/Carmageddon/dethrace/`: a copy, changed for speed) | https://github.com/ItsDanik/Dethrace_MiSTer 93b7bd4ff1e40e2f8674c63f6fd6c7fd1f72eaf3, with its submodules https://github.com/ItsDanik/dethrace 9ce433e4eb7bf8cd21152efe26db5cd6756aa27b (branch mister, a fork of https://github.com/dethrace-labs/dethrace), https://github.com/ItsDanik/BRender-v1.3.2 df0c9a14d4a147e24b2cde4f00e7dabab1712c15, https://github.com/ItsDanik/Hybrid_MiSTer 96756c8864f8b670f0e66c476a855111b4f482d0 (2026-12-08) | GPL-3.0 (dethrace), MIT (BRender), GPL-3.0 / GPL-2.0 (framework); releases/ and build/ left out |

@@ -1,11 +1,13 @@
 # Carmageddon
 
-Carmageddon and the Splat Pack run on ItsDanik's **Dethrace** hybrid core, unchanged. Nothing in this collection modifies it yet; the folder holds Danik's release as it goes on the SD card, for reference and as the place for any future work.
+Carmageddon and the Splat Pack run on ItsDanik's **Dethrace** hybrid core. The folder holds Danik's release as it goes on the SD card, and a fork of its source (`dethrace/`) with faster races: the same pictures, drawn on both CPUs, and the Splat Pack's blended triangles rewritten. Not installed yet; see [NOTES.md](NOTES.md).
 
 ## Layout
 
 | Path | What |
 |---|---|
+| `dethrace/` | the source: a copy of [Dethrace_MiSTer](https://github.com/ItsDanik/Dethrace_MiSTer) with its submodules, changed for speed ([NOTES.md](NOTES.md)) |
+| `build-tools/` | the ARM build in WSL (profile guided), benchmark races on the PC, under qemu and on the SS1, picture checksums |
 | `_Other/dnk/dnk-Dethrace_20261028.rbf` | the core (the .rbf is not in the repository) |
 | `_Other/*.mgl` | the menu entries (`dnk-Carmageddon*.mgl`) |
 | `games/dnk/Dethrace/` | the set folder: the program, `danik_hybrid_launch.sh`, `games.txt`, `info.txt`, the licenses, loader logos, covers and OLED images (only the scripts, lists and readmes go into the repository) |
