@@ -226,3 +226,17 @@ bevel and shadow; the PNGs are in each game's `package/logos/`. The fonts come f
 | Bungee | DUKE PLUS | The Bungee Project Authors, 2023 |
 
 | Dethrace (Carmageddon, `games/Carmageddon/dethrace/`: a copy, changed for speed) | https://github.com/ItsDanik/Dethrace_MiSTer 93b7bd4ff1e40e2f8674c63f6fd6c7fd1f72eaf3, with its submodules https://github.com/ItsDanik/dethrace 9ce433e4eb7bf8cd21152efe26db5cd6756aa27b (branch mister, a fork of https://github.com/dethrace-labs/dethrace), https://github.com/ItsDanik/BRender-v1.3.2 df0c9a14d4a147e24b2cde4f00e7dabab1712c15, https://github.com/ItsDanik/Hybrid_MiSTer 96756c8864f8b670f0e66c476a855111b4f482d0 (2026-12-08) | GPL-3.0 (dethrace), MIT (BRender), GPL-3.0 / GPL-2.0 (framework); releases/ and build/ left out |
+
+## Xash3D (Half-Life) engine, forked for the menus' speed (2026-12-08)
+`games/HalfLife/xash3d/` is a copy of Danik's core tree with the engine's own sources, and the engine changed in
+`ref/soft` (the software renderer's 2D drawing; `games/HalfLife/README.md`). Everything else is his, unchanged.
+Not copied: the engine's `3rdparty/`, `android/` and `Documentation/`, and the `hybrid/` and `hlsdk/` submodules
+(their commits below and in `xash3d/SUBMODULES.txt`). Licenses as upstream: GPL-3.0 (Xash3D FWGS and the core tree),
+the Half-Life SDK license for hlsdk.
+
+| Part | Origin | Commit |
+|---|---|---|
+| Core tree (Xash3D_MiSTer) | https://github.com/ItsDanik/Xash3D_MiSTer | 936c92680729192d7597832d602b5562f24331a8 (main; the release Xash3D_20261028 is e55f171, docs only since) |
+| Engine (xash3d-fwgs, branch mister) | https://github.com/ItsDanik/xash3d-fwgs (a fork of https://github.com/FWGS/xash3d-fwgs) | 459b6407f3aa7abaf223092d0883ba7a2cd43c9c, plus `games/HalfLife/xash3d/xash3d-menu-caches.patch` |
+| Games' libraries (hlsdk-portable) | https://github.com/ItsDanik/hlsdk-portable | 6c168fc79d95c8ffb934fa37aaafbbd424e03c1a (unchanged, not rebuilt: the SS1 keeps Danik's) |
+| Framework (Hybrid_MiSTer) | https://github.com/ItsDanik/Hybrid_MiSTer | 96756c8864f8b670f0e66c476a855111b4f482d0 (the static SDL2 and its hybrid library of the build) |

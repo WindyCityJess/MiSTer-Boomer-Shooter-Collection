@@ -177,3 +177,6 @@ games/*/manual/**/*.docx
 !games/Carmageddon/dethrace/**
 games/Carmageddon/dethrace/**/*.dll
 games/Carmageddon/dethrace/**/*.exe
+
+# Half-Life: the Xash3D core's tree (ItsDanik/Xash3D_MiSTer) with the engine's own sources, forked (HalfLife/README.md)
+!games/HalfLife/xash3d/**
