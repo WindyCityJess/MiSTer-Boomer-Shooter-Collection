@@ -144,3 +144,4 @@ Found by search in November 2026. Only the pages named were read; none of their 
 | [zefir1990/SurrealEngine-Emscripten](https://github.com/zefir1990/SurrealEngine-Emscripten) | A web build of SurrealEngine with an OpenGL ES 2.0 renderer in progress | Another reduced-platform build of the same engine: where its build differs from upstream's |
 
 Not to be used: repositories that host Epic's original Unreal Engine 1 source (one turned up in the search). That code is Epic's and has no licence that allows copying it into this port.
+- [x] A Roaming bot's FindBestInventoryPath spread over frames (2026-12-08, `SURREAL_BOTSPREAD`, Jess's choice): the most sweeps in one tick 4,700-5,800 to 1,600-3,000 on the PC; left: `FindPathToward`'s own marking (Roaming without a fresh marking, and the other states)

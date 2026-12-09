@@ -12,6 +12,8 @@
 #include "Utils/Logger.h"
 #include "Engine.h"
 
+static int BotSpreadBudget();
+
 UNavigationPoint* UPawn::SetRouteCache(const Array<UNavigationPoint*>& points)
 {
 	if (engine->LaunchInfo.ue1Version > 219)
@@ -269,6 +271,7 @@ bool UPawn::MarkReachableNavEndPoints()
 	SpikeScope spike(SpikeProfile::MarkEnds);
 	int maxActorReachableCalls = 8; // upper bound for how expensive this can get
 	int endPointsFound = 0;
+	BotSpread.LastMarks.clear();
 	for (UNavigationPoint* navPoint = Level()->NavigationPointList(); navPoint; navPoint = navPoint->nextNavigationPoint())
 	{
 		navPoint->bEndPoint() = false;
@@ -288,9 +291,13 @@ bool UPawn::MarkReachableNavEndPoints()
 
 			navPoint->bEndPoint() = true;
 			endPointsFound++;
+			BotSpread.LastMarks.push_back(navPoint);
 		}
 	}
 
+	BotSpread.LastMarksValid = true;
+	BotSpread.LastMarksLocation = Location();
+	BotSpread.LastMarksTime = Level()->TimeSeconds();
 	return endPointsFound > 0;
 }
 
@@ -299,7 +306,18 @@ UObject* UPawn::FindPathToward(UObject* anActor, bool singlePath)
 	SpikeScope spike(SpikeProfile::PathToward);
 	if (auto aNavPoint = UObject::TryCast<UNavigationPoint>(anActor))
 	{
-		if (!MarkReachableNavEndPoints())
+		// SURREAL_BOTSPREAD: a Roaming bot that has not moved since its last marking (the one of
+		// FindBestInventoryPath, or another FindPathToward of the same decision) uses it again
+		static const NameString roamingName("Roaming");
+		auto& spread = BotSpread;
+		if (BotSpreadBudget() > 0 && spread.LastMarksValid && Location() == spread.LastMarksLocation &&
+			Level()->TimeSeconds() - spread.LastMarksTime <= 0.25f && GetStateName() == roamingName)
+		{
+			ApplyNavEndPoints(spread.LastMarks);
+			if (spread.LastMarks.empty())
+				return SetRouteCache({});
+		}
+		else if (!MarkReachableNavEndPoints())
 			return SetRouteCache({});
 		if (!IsInPathSpecialHandling)
 			return PathSpecialHandling(FindPathToEndPoint(aNavPoint, 1000).first);
@@ -349,9 +367,258 @@ UNavigationPoint* UPawn::FindClosestNavPoint(vec3 location)
 	return nullptr;
 }
 
+// MiSTer (2026-12-08): SURREAL_BOTSPREAD=<n> (on in MiSTer builds, 96; 0 = as before): a Roaming bot's
+// FindBestInventoryPath, which marks the navigation points it can walk to (up to ~60 walking tests of ~150
+// box sweeps) and then makes one path search per item it wants (~60), is done over several frames: <n> units a
+// frame for each bot (in the call and then in the bot's tick), a walking test 4 units, a path search 1 (a
+// decision is 120-300 units: 2-3 frames). Until it is done the call returns the bot's current MoveTarget (or,
+// without one, the nearest navigation point), so the bot keeps going where it was going and its scripts do not
+// take the "nothing found" branch; see BotSpreadTick for how the result reaches it. The same scoring and the same
+// steps as before, in the same order; only the world may have moved on in between. Counted in work, not time,
+// so SURREAL_FIXEDSTEP runs repeat.
+static int BotSpreadBudget()
+{
+	static int budget = -1;
+	if (budget < 0)
+	{
+		const char* env = getenv("SURREAL_BOTSPREAD");
+#ifdef MISTER_HYBRID
+		budget = env ? std::max(atoi(env), 0) : 96;
+#else
+		budget = env ? std::max(atoi(env), 0) : 0;
+#endif
+		if (budget > 0 && budget < 4)
+			budget = 4; // at least one walking test a frame
+	}
+	return budget;
+}
+
+void UPawn::ApplyNavEndPoints(const Array<UNavigationPoint*>& endPoints)
+{
+	for (UNavigationPoint* navPoint = Level()->NavigationPointList(); navPoint; navPoint = navPoint->nextNavigationPoint())
+		navPoint->bEndPoint() = false;
+	for (UNavigationPoint* navPoint : endPoints)
+		navPoint->bEndPoint() = true;
+}
+
 UObject* UPawn::FindBestInventoryPath(bool predictRespawns, float& outBestWeight)
 {
 	SpikeScope spike(SpikeProfile::Inventory);
+	static const NameString roamingName("Roaming");
+	static bool log = getenv("SURREAL_BOTSPREADLOG") != nullptr;
+	int budget = BotSpreadBudget();
+	auto& s = BotSpread;
+	float now = Level()->TimeSeconds();
+
+	if (budget <= 0 || GetStateName() != roamingName)
+	{
+		s.Active = s.Done = false;
+		return FindBestInventoryPathNow(predictRespawns, outBestWeight);
+	}
+
+	// a decision finished in the bot's tick (BotSpreadTick) that the scripts have not had yet
+	if (s.Done)
+	{
+		s.Done = false;
+		if (s.PredictRespawns == predictRespawns && now - s.DoneTime <= 0.5f)
+		{
+			if (log)
+				fprintf(stderr, "botspread: %s gets %s (%.2f s)\n", Name.ToString().c_str(), s.Result ? s.Result->Name.ToString().c_str() : "nothing", now - s.StartTime);
+			outBestWeight = s.ResultWeight;
+			return s.Result;
+		}
+	}
+
+	// what the bot goes on with until the decision is done (the "hold" point): its MoveTarget, or else the
+	// nearest navigation point it can walk to; the bot's tick goes on with the decision meanwhile. Only a
+	// plain PathNode: Roaming's state code does more with items, InventorySpots and TrapSpringers than walk to
+	// them (it waits at a spot whose item is taken), and lift points have their own handling (a bot held at a
+	// LiftExit waited for the lift for good). And only one near the bot (four radii), so that it is reached
+	// within a few frames and the state code asks again; without one the decision is made at once, as before
+	static const NameString pathNodeName("PathNode");
+	auto plainTarget = [&](UActor* a) { return a && a->IsA(pathNodeName); };
+	float nearDist2 = CollisionRadius() * CollisionRadius() * 16.0f;
+	auto isNear = [&](UActor* a) { vec3 d = a->Location() - Location(); return dot(d, d) < nearDist2; };
+	UActor* hold = (plainTarget(MoveTarget()) && isNear(MoveTarget())) ? MoveTarget() : nullptr;
+	if (!hold)
+	{
+		UNavigationPoint* nearest = nullptr;
+		float best = nearDist2;
+		for (UNavigationPoint* navPoint = Level()->NavigationPointList(); navPoint; navPoint = navPoint->nextNavigationPoint())
+		{
+			vec3 d = navPoint->Location() - Location();
+			float dist2 = dot(d, d);
+			if (dist2 < best && plainTarget(navPoint))
+			{
+				best = dist2;
+				nearest = navPoint;
+			}
+		}
+		if (nearest && (best < CollisionRadius() * CollisionRadius() * 4.0f || ActorReachable(nearest)))
+			hold = nearest;
+	}
+	if (!hold)
+	{
+		s.Active = false;
+		return FindBestInventoryPathNow(predictRespawns, outBestWeight);
+	}
+
+	// a decision left half done (another state in between, or another call) starts again
+	if (s.Active && (s.PredictRespawns != predictRespawns || now - s.LastStepTime > 0.25f))
+		s.Active = false;
+	if (!s.Active)
+	{
+		s.Active = true;
+		s.Marking = true;
+		s.PredictRespawns = predictRespawns;
+		s.Cursor = Level()->NavigationPointList();
+		s.EndPointsFound = 0;
+		s.EndPoints.clear();
+		s.BestWeight = 0.0f;
+		s.BestSpot = nullptr;
+		s.BestPath.clear();
+		s.StartTime = now;
+		if (log)
+			fprintf(stderr, "botspread: %s starts at %.2f\n", Name.ToString().c_str(), now);
+	}
+	s.Hold = hold;
+
+	if (BotSpreadStep(budget))
+	{
+		s.Done = false; // made in this call: given at once
+		if (log)
+			fprintf(stderr, "botspread: %s done in the call (%.2f s): %s\n", Name.ToString().c_str(), now - s.StartTime, s.Result ? s.Result->Name.ToString().c_str() : "nothing");
+		outBestWeight = s.ResultWeight;
+		return s.Result;
+	}
+	return hold;
+}
+
+// The bot's tick goes on with a decision that is not done (SURREAL_BOTSPREAD). The result is kept for the
+// scripts' next call (within 0.5 s, when the bot has reached its hold point), which gets it instead of starting
+// a new decision, so the scripts act on it as they would have at once. (Ending the bot's walk to the hold point
+// early, by taking its MoveTarget or ending its MoveToward, left bots standing still for good in some matches.)
+void UPawn::BotSpreadTick()
+{
+	auto& s = BotSpread;
+	static const NameString roamingName("Roaming");
+	if (!s.Active)
+		return;
+	if (GetStateName() != roamingName)
+	{
+		s.Active = false;
+		return;
+	}
+	if (!BotSpreadStep(BotSpreadBudget()))
+		return;
+	s.Done = true;
+	s.DoneTime = Level()->TimeSeconds();
+
+	static bool log = getenv("SURREAL_BOTSPREADLOG") != nullptr;
+	if (log)
+		fprintf(stderr, "botspread: %s done in its tick (%.2f s): %s (%d end points)\n", Name.ToString().c_str(), s.DoneTime - s.StartTime, s.Result ? s.Result->Name.ToString().c_str() : "nothing", s.EndPointsFound);
+}
+
+// One frame's share of the decision: true when it is done (s.Result, s.ResultWeight)
+bool UPawn::BotSpreadStep(int budget)
+{
+	auto& s = BotSpread;
+	float now = Level()->TimeSeconds();
+	s.LastStepTime = now;
+	if (s.BudgetTime != now)
+	{
+		s.BudgetTime = now;
+		s.Budget = budget;
+	}
+
+	// MarkReachableNavEndPoints, a few walking tests at a time
+	if (s.Marking)
+	{
+		const int maxActorReachableCalls = 8;
+		while (s.Cursor)
+		{
+			UNavigationPoint* navPoint = s.Cursor;
+			if (s.EndPointsFound < maxActorReachableCalls && !(navPoint->bPlayerOnly() && !bIsPlayer()))
+			{
+				float maxDist = 1000.0;
+				vec3 d = navPoint->Location() - Location();
+				if (dot(d, d) <= maxDist * maxDist)
+				{
+					if (s.Budget < 4)
+						return false; // the rest in the next frame
+					s.Budget -= 4;
+					if (ActorReachable(navPoint))
+					{
+						s.EndPoints.push_back(navPoint);
+						s.EndPointsFound++;
+					}
+				}
+			}
+			s.Cursor = navPoint->nextNavigationPoint();
+		}
+		s.Marking = false;
+		s.Cursor = Level()->NavigationPointList();
+		s.LastMarks = s.EndPoints;
+		s.LastMarksValid = true;
+		s.LastMarksLocation = Location();
+		s.LastMarksTime = now;
+		if (s.EndPointsFound == 0)
+		{
+			ApplyNavEndPoints(s.EndPoints);
+			s.Active = false;
+			s.ResultWeight = 0.0f;
+			s.Result = SetRouteCache({});
+			return true;
+		}
+	}
+
+	// the path search to every item the bot wants, a few at a time (other bots may have marked
+	// other points in between: this bot's are set again)
+	ApplyNavEndPoints(s.EndPoints);
+	static const NameString pickUpName("PickUp"), botDesireabilityName("BotDesireability");
+	while (s.Cursor)
+	{
+		UNavigationPoint* navPoint = s.Cursor;
+		auto invSpot = UObject::TryCast<UInventorySpot>(navPoint);
+		auto inv = invSpot ? invSpot->markedItem() : nullptr;
+		if (inv && inv->GetStateName() == pickUpName)
+		{
+			if (s.Budget < 1)
+				return false;
+			s.Budget -= 1;
+			float desire = CallEvent(inv, botDesireabilityName, { ExpressionValue::ObjectValue(this) }).ToFloat();
+			if (desire > 0.0f)
+			{
+				auto [path, pathDist] = FindPathToEndPoint(invSpot, 1000);
+				float distance = std::max((float)pathDist, 1.0f);
+				float weight = desire / distance;
+				if (!s.BestSpot || weight > s.BestWeight)
+				{
+					s.BestSpot = invSpot;
+					s.BestWeight = weight;
+					s.BestPath = std::move(path);
+				}
+			}
+		}
+		s.Cursor = navPoint->nextNavigationPoint();
+	}
+
+	s.Active = false;
+	if (s.BestSpot)
+	{
+		s.ResultWeight = s.BestWeight;
+		s.Result = PathSpecialHandling(s.BestPath);
+	}
+	else
+	{
+		s.ResultWeight = 0.0f;
+		s.Result = SetRouteCache({});
+	}
+	return true;
+}
+
+UObject* UPawn::FindBestInventoryPathNow(bool predictRespawns, float& outBestWeight)
+{
 	if (!MarkReachableNavEndPoints())
 	{
 		outBestWeight = 0.0f;

@@ -41,6 +41,7 @@ The toolchain image (Debian bullseye, glibc 2.31 to match the MiSTer) is built f
 
 ### Development notes
 
+- *Gamma* (WindyCityJess, 2026-12-08): the framework's OSD line after *Scandoubler Fx* (status bits 112:110; `hybrid/README.md` "Video modes", `hybrid/rtl/hybrid_gamma.sv`), between `hybrid_host` and `video_mixer` in `core/SurrealEngine.sv`, as in the template. No game code. Not installed on the SS1 (Unreal Tournament runs on the jfSW core there, `dnk-Unreal Tournament.mgl`); built so the core stays in step.
 - `./build.sh host` builds the same game for the PC. It runs against `hybrid/tools/fakecore`, a stand-in for the FPGA core that takes scripted input and saves screenshots and audio:
   ```sh
   gcc -O2 -o build/host/fakecore hybrid/tools/fakecore.c
@@ -302,3 +303,64 @@ Same practice match, `scratchpad sweep/utprof.sh` (SURREAL_PROF=120, Fire at fra
 - The bots' single-tick spikes (100-360 ms) remain: removing them changes bot behavior, Jess's decision (above).
 - The ARM build must link `-static-libstdc++ -static-libgcc` (tools/build_mister.sh does): the SS1's libstdc++
   lacks GLIBCXX_3.4.29+.
+
+## A bot's destination spread over frames (2026-12-08, `SURREAL_BOTSPREAD`)
+
+Jess's choice for the tick spikes (above): a Roaming bot's choice of where to go is made over several frames.
+`Packages/Engine/Actors/Pawn/UPawn_Path.cpp`, `UPawn.h`, `UPawn_Tick.cpp`.
+
+- `SURREAL_BOTSPREAD=<n>`: on in MiSTer builds (96), `0` as before. A bot's work in a frame is counted, not timed,
+  so `SURREAL_FIXEDSTEP` runs repeat: a walking test (`ActorReachable`) 4 units, a path search 1, <n> units a frame
+  for each bot.
+- `FindBestInventoryPath` from the Roaming state is done in steps. First it marks the points the bot can walk to,
+  as `MarkReachableNavEndPoints` (up to ~60 tests). Then it runs one path search for every item the bot wants (~60).
+  The steps are the same as before, in the same order, with the same scoring. The bot's tick (`BotSpreadTick`) does
+  the steps in the frames after the call. Another bot's marking in between is undone for this bot's searches.
+- Until the decision is done, the call returns a "hold" point. That is the bot's MoveTarget, or else the nearest
+  navigation point it can walk to. The bot walks there and its scripts do not take the "nothing found" branch. When
+  it reaches the point (a frame or a few later) the state code calls again, and that call gets the finished result.
+  The result is kept for 0.5 s. A hold point is always a plain PathNode within four radii of the bot:
+  - Holding at an InventorySpot made the state code wait there for a taken item.
+  - Holding at a LiftExit left bots waiting for the lift for good.
+  - Ending the walk early (taking its MoveTarget, or ending its MoveToward) left whole matches standing still.
+
+  Without such a point the decision is made at once, as before.
+- `FindPathToward` in the same decision (the hunt and roam branches after "nothing found") uses the marking made
+  for it again. That needs the bot in Roaming, at the same place and within 0.25 s; before, every call marked again
+  from the same place.
+- `SURREAL_BOTSPREADLOG=1` logs each decision (start, done, delivered, how long).
+
+Checked on the PC (`-DSURREAL_NOSSE`, `SURREAL_FIXEDSTEP=16.6667`, DM-Deck16][ with four bots, Fire at frame 200):
+
+- Same choice: the steps, their order and the scoring are the old function's. With the immediate search run beside
+  the spread one at each start (a debug build, the first 1,500 frames of one match) 37 of 37 decisions agreed, but
+  all of them were "nothing" there; a chosen item was not compared side by side.
+- Work in the longest single tick of an actor (`SURREAL_TICKSPIKE=0.3`; box sweeps, which the time follows):
+
+  | | before (4 matches, 30,000-36,000 frames) | spread (8 matches, 15,000 frames) |
+  |---|---|---|
+  | most sweeps in one tick | 4,748-5,793 | 1,622-3,000 |
+  | 99th percentile of the ticks over 0.3 ms | 3,371-3,808 | 714-1,282 |
+
+  The longest ticks left are `FindPathToward`'s own marking (1 search, 60-75 walking tests). That happens when a
+  Roaming bot hunts or roams without a fresh marking, and in the other states (Hunting, Attacking), which are not
+  spread.
+- Decisions delivered 0.02-0.22 s after they started, most within 0.09 s (2-5 frames at 60 per second). The work is
+  per frame, so on the SS1 the same 2-5 frames are 0.3-0.7 s of game time.
+- The bots still play. Per match of 15,000 frames:
+
+  | | deaths | pickups taken (sampled) |
+  |---|---|---|
+  | before (9 matches) | 8-26 | 50-87 |
+  | spread (8 matches) | 12-24 | 53-74 |
+
+  - Spread: one bot stood still from frame 9,000 on in 2 of the 8 matches (Roaming).
+  - Before: the same in 1 of 9 (seed 3), so standing still also happens before.
+  - The player is not driven in these runs, so it dies once and stays dead.
+- The pawn log also prints every pawn's MoveTarget, and the score of each player with the pickups taken
+  (`score: <name> <score>/<deaths> ... pickups taken <n>`).
+
+ARM binary: `~/ut-cpu-arm/out/surrealengine` (WSL), md5 7c6fa3b8e182aa8b6a5ced947da5a51d, linked `-no-pie -static-libstdc++
+-shared-libgcc` (PINEDRA.md, "The d8 crash"; no static `_Unwind_VRS_Pop` in it, `libgcc_s.so.1` needed, at most
+GCC_4.0.0 / GLIBC_2.27). Built from 7147357fec plus all of this day's CPU changes (as committed in 02fc9095d7) and
+these, not the other sessions' uncommitted work.

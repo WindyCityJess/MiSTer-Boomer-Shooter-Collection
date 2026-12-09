@@ -69,6 +69,10 @@ public:
 	UObject* FindPathTo(const vec3& aPoint, bool bSinglePath);
 	UObject* FindPathToward(UObject* anActor, bool singlePath);
 	UObject* FindBestInventoryPath(bool predictRespawns, float& outBestWeight);
+	UObject* FindBestInventoryPathNow(bool predictRespawns, float& outBestWeight);
+	bool BotSpreadStep(int budget);
+	void BotSpreadTick();
+	void ApplyNavEndPoints(const Array<UNavigationPoint*>& endPoints);
 	UNavigationPoint* FindClosestNavPoint(vec3 location);
 	bool MarkReachableNavEndPoints();
 
@@ -256,4 +260,34 @@ public:
 
 private:
 	bool IsInPathSpecialHandling = false;
+
+	// MiSTer (2026-12-08): a Roaming bot's FindBestInventoryPath spread over frames (SURREAL_BOTSPREAD,
+	// UPawn_Path.cpp), and the navigation points the last marking found, for the FindPathToward calls
+	// of the same decision
+	struct BotSpreadState
+	{
+		bool Active = false;
+		bool Marking = true;
+		bool PredictRespawns = false;
+		UNavigationPoint* Cursor = nullptr;
+		int EndPointsFound = 0;
+		Array<UNavigationPoint*> EndPoints;
+		float BestWeight = 0.0f;
+		UNavigationPoint* BestSpot = nullptr;
+		Array<UNavigationPoint*> BestPath;
+		float StartTime = 0.0f;
+		float BudgetTime = -1.0f;
+		int Budget = 0;
+		UActor* Hold = nullptr; // returned until the decision is done
+		float LastStepTime = 0.0f;
+		bool Done = false;
+		float DoneTime = 0.0f;
+		UObject* Result = nullptr;
+		float ResultWeight = 0.0f;
+
+		bool LastMarksValid = false;
+		Array<UNavigationPoint*> LastMarks;
+		vec3 LastMarksLocation = vec3(0.0f);
+		float LastMarksTime = 0.0f;
+	} BotSpread;
 };
