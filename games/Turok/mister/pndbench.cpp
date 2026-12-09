@@ -464,7 +464,8 @@ int main(int argc, char **argv) {
     }
     const double t = now_s() - t0;
     g_calls = 0; draw_frame(r);
-    printf("pndbench time: %d frames of %zu batches, %zu vertices: %.3f ms a frame (repack %.3f ms), %.4f us a vertex, %lu GL calls a frame\n",
-           frames, batches, verts, t * 1e3 / frames, prep / 1e3 / frames, t * 1e6 / frames / verts, g_calls);
+    GfxPinedraStats s1; r->start_frame(); gfx_pinedra_stats(&s1);
+    printf("pndbench time: %d frames of %zu batches, %zu vertices (%u computed): %.3f ms a frame (repack %.3f ms), %.4f us a vertex, %lu GL calls a frame\n",
+           frames, batches, verts, s1.unique, t * 1e3 / frames, prep / 1e3 / frames, t * 1e6 / frames / verts, g_calls);
     return 0;
 }

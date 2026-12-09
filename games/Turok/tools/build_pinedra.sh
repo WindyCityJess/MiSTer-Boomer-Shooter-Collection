@@ -139,6 +139,9 @@ export TUROK_CFG=${TUROK_CFG:-$DATA/turok_pnd.cfg}
 [ -f "$TUROK_CFG" ] || [ ! -f "$DATA/turok.cfg" ] || cp "$DATA/turok.cfg" "$TUROK_CFG"
 # the hybrid library (a PINEDRA_MH build) leaves the sound to the game's own SDL audio
 export MISTER_HYBRID_PND_AUDIO=${MISTER_HYBRID_PND_AUDIO:-off}
+# the ARM at 1000 MHz while the game runs (the driver sets it back at the end): on the SS1 5 minutes of level 1 at
+# 59-63 ms a frame against 74-79 at 800, stable; 1200 crashed the game and Main_MiSTer (2026-12-08/09)
+export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # switches for a test (PINEDRA.md): PND_HUD=1, PND_STATS=60, TUROK_PND_STATS=1, TUROK_WARP=0 (level 1)
 [ -f "$HERE/env.sh" ] && . "$HERE/env.sh"
 cd "$DATA" || exit 1

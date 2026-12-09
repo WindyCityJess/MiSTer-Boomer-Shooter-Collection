@@ -605,7 +605,9 @@ extern "C" unsigned turok_osd_cheats(int *triggers) {
  * the program's text, or, outside it (libGL, libc, SDL...), by library and symbol (dladdr, after the fact); samples on
  * other threads (the driver's, the sound's) are only counted. Printed with the stats line every 300 frames:
  *   [pc] game thread N samples (M in libraries), other threads K: <addr>:<count> ...   (addr2line -f -e turok.sym)
- *   [pc] libraries: <library>:<symbol>:<count> ... */
+ *   [pc] libraries: <library>:<symbol>:<count> ...
+ *   [pc] callers: <library>:<symbol> <- <caller>:<count> ...  (the caller from the link register: a turok address for
+ *        addr2line, or library:symbol; 2026-12-08, round 3, for the syscall samples) */
 #include <signal.h>
 #include <sys/time.h>
 #include <sys/syscall.h>
@@ -614,13 +616,13 @@ extern "C" unsigned turok_osd_cheats(int *triggers) {
 static uint32_t *pcHist; static uintptr_t pcBase, pcEnd; static int pcOn = -1;
 static volatile uint32_t pcSamples, pcOther; static long pcTid;
 static const int PC_LIBS = 32768;
-static uintptr_t *pcLib; static volatile uint32_t pcLibN;
+static uintptr_t *pcLib, *pcLibLr; static volatile uint32_t pcLibN;
 extern "C" char __executable_start, etext;
 static void pc_handler(int, siginfo_t *, void *ucv) {
     if (syscall(SYS_gettid) != pcTid) { pcOther++; return; }
     const uintptr_t pc = ((ucontext_t *)ucv)->uc_mcontext.arm_pc;
     if (pc >= pcBase && pc < pcEnd) pcHist[(pc - pcBase) >> 7]++;
-    else if (pcLibN < (uint32_t)PC_LIBS) pcLib[pcLibN++] = pc;
+    else if (pcLibN < (uint32_t)PC_LIBS) { pcLib[pcLibN] = pc; pcLibLr[pcLibN] = ((ucontext_t *)ucv)->uc_mcontext.arm_lr; pcLibN++; }
     pcSamples++;
 }
 static void pc_profile_tick(void) {
@@ -631,6 +633,7 @@ static void pc_profile_tick(void) {
         pcBase = (uintptr_t)&__executable_start; pcEnd = (uintptr_t)&etext;
         pcHist = (uint32_t *)calloc(((pcEnd - pcBase) >> 7) + 1, sizeof(uint32_t));
         pcLib = (uintptr_t *)calloc(PC_LIBS, sizeof(uintptr_t));
+        pcLibLr = (uintptr_t *)calloc(PC_LIBS, sizeof(uintptr_t));
         struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = pc_handler; sa.sa_flags = SA_SIGINFO | SA_RESTART;
         sigaction(SIGPROF, &sa, nullptr);
         struct itimerval it; it.it_interval.tv_sec = 0; it.it_interval.tv_usec = 1000; it.it_value = it.it_interval;
@@ -676,7 +679,46 @@ static void pc_profile_tick(void) {
         ent[best].n = 0;
     }
     fprintf(stderr, "\n");
-    memset(pcHist, 0, n * sizeof(uint32_t)); pcSamples = pcOther = 0; pcLibN = 0;
+    /* the callers of the library samples: the symbol sampled and who called it (lr) */
+    {
+        struct Call { const char *lib, *sym; uintptr_t caller; const char *clib, *csym; uint32_t n; };
+        static Call calls[256]; int nc = 0;
+        for (uint32_t i = 0; i < nl && i < (uint32_t)PC_LIBS; i++) {
+            Dl_info di; memset(&di, 0, sizeof di);
+            const char *lib = "?", *sym = "?";
+            if (dladdr((void *)pcLib[i], &di)) {
+                if (di.dli_fname) { lib = strrchr(di.dli_fname, '/'); lib = lib ? lib + 1 : di.dli_fname; }
+                if (di.dli_sname) sym = di.dli_sname;
+            }
+            const uintptr_t lr = pcLibLr[i] & ~(uintptr_t)1;
+            uintptr_t caller = 0; const char *clib = nullptr, *csym = nullptr;
+            if (lr >= pcBase && lr < pcEnd) caller = lr;
+            else {
+                Dl_info dc; memset(&dc, 0, sizeof dc);
+                clib = "?"; csym = "?";
+                if (dladdr((void *)lr, &dc)) {
+                    if (dc.dli_fname) { clib = strrchr(dc.dli_fname, '/'); clib = clib ? clib + 1 : dc.dli_fname; }
+                    if (dc.dli_sname) csym = dc.dli_sname;
+                }
+            }
+            int k = 0;
+            for (; k < nc; k++) if (calls[k].lib == lib && calls[k].sym == sym && calls[k].caller == caller && calls[k].clib == clib && calls[k].csym == csym) break;
+            if (k == nc) { if (nc == 256) continue; calls[nc++] = Call{ lib, sym, caller, clib, csym, 0 }; }
+            calls[k].n++;
+        }
+        fprintf(stderr, "[pc] callers:");
+        for (int r = 0; r < 24; r++) {
+            int best = -1;
+            for (int k = 0; k < nc; k++) if (calls[k].n && (best < 0 || calls[k].n > calls[best].n)) best = k;
+            if (best < 0) break;
+            const Call &c = calls[best];
+            if (c.caller) fprintf(stderr, " %s:%s<-%x:%u", c.lib, c.sym, (unsigned)c.caller, c.n);
+            else fprintf(stderr, " %s:%s<-%s:%s:%u", c.lib, c.sym, c.clib, c.csym, c.n);
+            calls[best].n = 0;
+        }
+        fprintf(stderr, "\n");
+    }
+    memset(pcHist, 0, n * sizeof(uint32_t)); pcSamples = 0; pcOther = 0; pcLibN = 0;
 }
 
 static void gfx_pinedra_wm_swap_buffers_begin(void) {

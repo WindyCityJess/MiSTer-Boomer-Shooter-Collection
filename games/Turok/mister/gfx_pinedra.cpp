@@ -1016,6 +1016,11 @@ inline float clamp01(float v) { return v < 0.f ? 0.f : (v > 1.f ? 1.f : v); }
 
 /* ------------------------------------------------------------------ GL state */
 
+/* TUROK_PND_GLSHADOW (2026-12-08, round 4): 1 the active texture unit switched only for a call that needs it and an
+ * unchanged texture environment skipped (round 2), 0 round 1's calls (the unit made active for every enabled unit
+ * every draw). The same picture either way; the SS1 decides which its driver prefers. */
+int gl_lazy = 1;
+
 void set_unit(int u) { if (sh.active_unit != u) { p_glActiveTexture(GL_TEXTURE0 + u); sh.active_unit = u; } }
 
 void bind_tex(int u, GLuint t) {
@@ -1036,7 +1041,7 @@ void apply_tex_params(GLuint t, GLint minf, GLint ws, GLint wt, int u = 0) {
 void set_env(int u, const StageEnv &e) {
     StageEnv &o = sh.env[u];
     const bool all = !sh.env_valid[u];
-    if (!all && !memcmp(&o, &e, sizeof e)) return;   /* nothing to change: the unit not made active */
+    if (gl_lazy && !all && !memcmp(&o, &e, sizeof e)) return;   /* nothing to change: the unit not made active */
     set_unit(u);
     if (all) glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
     if (all || o.fn_rgb != e.fn_rgb) glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, e.fn_rgb);
@@ -1065,6 +1070,7 @@ void apply_state(const PndDrawState &d) {
         if (on) {
             /* the active unit switched only for a call that needs it (it was switched every draw) */
             bind_tex(u, d.tex[u]);
+            if (!gl_lazy) set_unit(u);
             apply_tex_params(d.tex[u], d.min_filt[u], d.wrap_s[u], d.wrap_t[u], u);
             set_env(u, p.env[u]);
             if (!sh.k_valid[u] || memcmp(sh.k[u], d.k[u], sizeof d.k[u])) {
@@ -1626,6 +1632,10 @@ void check_batch(const ShaderProgram &prg, const float *base, int stride, int nv
 /* the batch's distinct vertices (2026-12-08): Fast3D writes a vertex once for each triangle that uses it, so a
  * batch repeats most of them. Each distinct float record is computed once (uidx: each vertex's row, urep: each row's
  * first vertex); two records equal to the bit give the same output, so the vertices handed to GL are the same. */
+/* TUROK_PND_DEDUP (2026-12-08, round 3): 0 every vertex computed (round 1's path, the default), 1 the distinct ones
+ * found by memcmp (round 2), 2 the same with an inline word compare. The SS1 measured round 2 slower in the game
+ * (2.7 vertices a distinct one, memcmp ~4.5 percent of the game's thread); pndbench on the captured frames decides. */
+int dedup_mode = 1;
 std::vector<int> uidx_buf, urep_buf;
 std::vector<PV> upv;
 std::vector<V4F> ucol;
@@ -1634,7 +1644,7 @@ int dedup_vertices(const float *base, int stride, int nv, int *uidx, int *urep) 
     const int TAB = 4096;
     static uint32_t tab[TAB];     /* generation << 12 | row */
     static uint32_t gen = 0;
-    if (nv > 2048) { for (int i = 0; i < nv; i++) uidx[i] = urep[i] = i; return nv; }
+    if (dedup_mode == 0 || nv > 2048) { for (int i = 0; i < nv; i++) uidx[i] = urep[i] = i; return nv; }
     if (++gen >= (1u << 20)) { memset(tab, 0, sizeof tab); gen = 1; }
     const size_t bytes = (size_t)stride * sizeof(float);
     int nu = 0;
@@ -1647,7 +1657,17 @@ int dedup_vertices(const float *base, int stride, int nv, int *uidx, int *urep) 
             const uint32_t e = tab[h];
             if ((e >> 12) != gen) { tab[h] = gen << 12 | (uint32_t)nu; urep[nu] = i; uidx[i] = nu++; break; }
             const int r = (int)(e & 0xfff);
-            if (!memcmp(v, base + (size_t)urep[r] * stride, bytes)) { uidx[i] = r; break; }
+            const float *w = base + (size_t)urep[r] * stride;
+            bool same;
+            if (dedup_mode == 1) same = !memcmp(v, w, bytes);
+            else {
+                same = true;
+                for (int k = 0; k < stride; k++) {
+                    uint32_t x, y; memcpy(&x, v + k, 4); memcpy(&y, w + k, 4);
+                    if (x != y) { same = false; break; }
+                }
+            }
+            if (same) { uidx[i] = r; break; }
             h = (h + 1) & (TAB - 1);
         }
     }
@@ -1808,6 +1828,11 @@ void draw_range(ShaderProgram &prg, const float *buf, int stride, int tri0, int 
      * in the batch's order (or, TUROK_PND_INDEXED, once each with indices) */
     if ((int)upv.size() < nu) { upv.resize(nu); ucol.resize(nu); ubad.resize(nu); }
     PV *pv = upv.data();
+    /* without distinct vertices (nu == nv, uidx the identity) and array draws: computed straight into the frame's
+     * array, as in round 1 */
+    const bool direct = nu == nv && !indexed && (dedup_mode == 0 || nv > 2048);
+    int dfirst = 0;
+    if (direct) { pv = reserve(nv); dfirst = vb_used; }
     V4F *ucl = ucol.data();
     uint8_t *ub = ubad.data();     /* bit 0: P.rgb's quotient 0 / 0, bit 1: P.a's */
     bool any_bad = false;
@@ -1911,10 +1936,10 @@ void draw_range(ShaderProgram &prg, const float *buf, int stride, int tri0, int 
         submit(d, ifirst, nv);
         return;
     }
-    PV *out = reserve(nv);
-    const int first = vb_used;
+    PV *out = direct ? pv : reserve(nv);
+    const int first = direct ? dfirst : vb_used;
     if (!any_bad) {
-        for (int i = 0; i < nv; i++) out[i] = pv[uidx[i]];
+        if (!direct) for (int i = 0; i < nv; i++) out[i] = pv[uidx[i]];
     } else {
         /* a vertex where a quotient is 0 / 0 takes its triangle's other vertices' value (per triangle, so a vertex
          * shared by two triangles may get two values: these batches are handed over vertex by vertex) */
@@ -1938,7 +1963,7 @@ void draw_range(ShaderProgram &prg, const float *buf, int stride, int tri0, int 
                 }
             }
             for (int i = 0; i < 3; i++) {
-                out[t + i] = pv[uidx[t + i]];
+                if (!direct) out[t + i] = pv[uidx[t + i]];
                 if (bad_c[0] || bad_c[1] || bad_c[2] || bad_a[0] || bad_a[1] || bad_a[2]) v_rgba8(out[t + i].c, v_ldf(col[i]));
             }
         }
@@ -2228,6 +2253,8 @@ void pnd_init(void) {
     { const char *e = getenv("TUROK_PND_STATS"); if (e && *e) stats_on = atoi(e) != 0; }
     { const char *e = getenv("TUROK_PND_CHECK"); if (e && *e) check_mode = atoi(e); }
     { const char *e = getenv("TUROK_PND_INDEXED"); if (e && *e) indexed = atoi(e) != 0; }
+    { const char *e = getenv("TUROK_PND_DEDUP"); if (e && *e) dedup_mode = atoi(e); }
+    { const char *e = getenv("TUROK_PND_GLSHADOW"); if (e && *e) gl_lazy = atoi(e) != 0; }
     ibuf.resize(IB_CAP);
     if (const char *e = getenv("TUROK_PND_DUMP")) if (*e) {
         static char path[512];
@@ -2274,6 +2301,8 @@ void pnd_init(void) {
     fprintf(stderr, "[pnd] %s: %s, %s (fog coordinate %s, merging %s, %s)\n", pnd_get_name(), (const char *)glGetString(GL_RENDERER),
             (const char *)glGetString(GL_VERSION), allow_fogcoord ? "on" : "off", allow_merge ? "on" : "off",
             indexed ? "indexed draws" : "array draws");
+    fprintf(stderr, "[pnd] GL shadow: %s\n", gl_lazy ? "units switched when needed" : "round 1 (units switched every draw)");
+    fprintf(stderr, "[pnd] distinct vertices: %s\n", dedup_mode == 0 ? "off (every vertex computed)" : (dedup_mode == 1 ? "memcmp" : "word compare"));
 }
 
 void pnd_on_resize(void) {}
