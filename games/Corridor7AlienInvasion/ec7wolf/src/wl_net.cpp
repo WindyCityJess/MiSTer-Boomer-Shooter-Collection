@@ -85,7 +85,20 @@
 // alien damage, attack sequences and charge refill all change the simulation.
 // Protocol 13 requires alien shots on their frames' ends (GitHub #29): an
 // alien's first round lands a frame later than under protocol 12.
-#define NET_PROTOCOL_VERSION 13
+// Protocol 14 requires the original's line of fire through marker-105 screens
+// (GitHub #31), the raised health maximum (#32) and alien weapons that reset
+// capacity rather than give charge (#34).
+// Protocol 15 requires the original's mine arming and trigger distances
+// (GitHub #37) and armor capped at 999 (#38).
+// Protocol 16 requires CustomInventory items used up on pickup (GitHub #39):
+// under 15 a second charge pack ran every tic without being taken.
+// Protocol 17 adds the alien weapon capacity (#40) and original map error (#51)
+// rules to the new-game packet, and requires mines that only projectiles set
+// off, dropped underfoot (#42, #49), duplicate weapons always taken (#48) and
+// doorless health chambers (#53).
+// Protocol 18 requires charge left above capacity (GitHub #55) and the
+// original's three-pass mine blast that hits its trigger again (#56).
+#define NET_PROTOCOL_VERSION 18
 // Present in the first datagram of every connection. A request used to be one
 // lone zero byte, so any stray packet arriving on the port was a new player.
 static const BYTE NetMagic[3] = { 'E', '7', 'N' };
@@ -222,6 +235,10 @@ struct NewGamePacket
 	BYTE shotgunMinimum;
 	// Protocol 11: the Corridor 7 Intruder Alert rule, 0 classic or 1 map-wide.
 	BYTE c7IntruderAlert;
+	// Protocol 17: the alien weapon capacity rule, 0 classic or 1 keep, and
+	// the original map errors rule, 0 classic or 1 fixed.
+	BYTE c7KeepAlienCapacity;
+	BYTE c7MapFixes;
 	char map[9];
 	// The authority's roster, which is the only place a slot with no peer can
 	// come from. Fixed size rather than counted: eleven bytes is cheaper than
@@ -801,7 +818,8 @@ static bool ValidateDeclaredSize(const StartPacket *data, int len)
 static bool ValidateDeclaredSize(const NewGamePacket *data, int)
 {
 	return (data->shotgunMinimum == 0 || data->shotgunMinimum == 50 ||
-		data->shotgunMinimum == 100) && data->c7IntruderAlert <= 1;
+		data->shotgunMinimum == 100) && data->c7IntruderAlert <= 1 &&
+		data->c7KeepAlienCapacity <= 1 && data->c7MapFixes <= 1;
 }
 
 // The other packet whose size is not sizeof(). Same rule as the start packet
@@ -1929,6 +1947,10 @@ void NewGame(int &difficulty, FString &map, FName (&playerClassNames)[MAXPLAYERS
 	// Demos keep the DOS rules, as they do for the shotgun.
 	myNewGameRequest.c7IntruderAlert = IWad::CheckGameFilter("Corridor7") &&
 		!demoplayback && !demorecord && c7_intruder_alert == 1 ? 1 : 0;
+	myNewGameRequest.c7KeepAlienCapacity = IWad::CheckGameFilter("Corridor7") &&
+		!demoplayback && !demorecord && c7_alien_capacity == 1 ? 1 : 0;
+	myNewGameRequest.c7MapFixes = IWad::CheckGameFilter("Corridor7") &&
+		!demoplayback && !demorecord && c7_map_fixes == 1 ? 1 : 0;
 	myNewGameRequest.playerClass = PlayerClass::FromName(playerClassNames[ConsolePlayer]);
 	strncpy(myNewGameRequest.map, map, 8);
 	myNewGameRequest.map[8] = 0;
@@ -1958,6 +1980,8 @@ void NewGame(int &difficulty, FString &map, FName (&playerClassNames)[MAXPLAYERS
 			difficulty = newGamePackets[peer].difficulty;
 			gamestate.shotgunMinimum = newGamePackets[peer].shotgunMinimum;
 			gamestate.c7IntruderAlert = newGamePackets[peer].c7IntruderAlert;
+			gamestate.c7KeepAlienCapacity = newGamePackets[peer].c7KeepAlienCapacity;
+			gamestate.c7MapFixes = newGamePackets[peer].c7MapFixes;
 			newGamePackets[peer].map[8] = 0;
 			map = newGamePackets[peer].map;
 		}
@@ -1970,6 +1994,10 @@ void NewGame(int &difficulty, FString &map, FName (&playerClassNames)[MAXPLAYERS
 				"enhanced (minimum 50)" : "classic"));
 		Printf("Corridor 7 intruder alert rule: %s\n",
 			gamestate.c7IntruderAlert == 1 ? "map-wide" : "classic");
+		Printf("Corridor 7 alien weapon capacity rule: %s\n",
+			gamestate.c7KeepAlienCapacity == 1 ? "keep" : "classic");
+		Printf("Corridor 7 original map errors rule: %s\n",
+			gamestate.c7MapFixes == 1 ? "fixed" : "classic");
 	}
 
 	// The arbiter's roster, adopted by everyone. A slot with no peer exists

@@ -205,6 +205,8 @@ SetSoundLoc(fixed gx,fixed gy)
 */
 void PlaySoundLocGlobal(const char* s,fixed gx,fixed gy,SoundChannel chan)
 {
+	if(Capture::Active())
+		Capture::NoteSound(s, gx, gy);
 	SetSoundLoc(gx, gy);
 	SD_PositionSound(leftchannel, rightchannel);
 
@@ -225,8 +227,20 @@ void PlaySoundLocGlobal(const char* s,fixed gx,fixed gy,SoundChannel chan)
 	}
 }
 
+// Corridor 7's PlaySoundLocGlobal (CORR7CD.EXE 8d46) skips a sound placed
+// so far off that the two channel attenuations add up to more than 12, for
+// its low-numbered samples (below 12, and 32). Wolf3D and ECWolf play it at
+// the quietest level instead.
+bool C7SoundLocTooFar(fixed gx, fixed gy)
+{
+	SetSoundLoc(gx, gy);
+	return leftchannel + rightchannel > 12;
+}
+
 void PlaySoundLocActor(const char* s, AActor *ob, SoundChannel chan)
 {
+	if(Capture::Active())
+		Capture::NoteSound(s, ob->x, ob->y);
 	SetSoundLoc(ob->x, ob->y);
 	SD_PositionSound(leftchannel, rightchannel);
 
@@ -1169,6 +1183,12 @@ restartgame:
 				if(IWad::CheckGameFilter("Corridor7"))
 				{
 					VW_FadeOut();
+					// The play loop leaves the palette shifted on a death, for
+					// the red of the death itself. A visor's night or infrared
+					// DAC was left with it, and the death page, the high scores
+					// and the menus behind them came up green or red (GitHub
+					// #41). Cleared on the black screen, as the menu does.
+					FinishPaletteShifts();
 					Corridor7Death();
 					if(screenHeight % 200 != 0)
 						VL_ClearScreen(0);

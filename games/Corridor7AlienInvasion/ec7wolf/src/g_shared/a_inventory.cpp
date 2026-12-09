@@ -262,7 +262,7 @@ void AInventory::Touch(AActor *toucher)
 				{ "C7MedicPack", "Medic Pack" },
 				{ "C7AmmoClip", "50 Rnd Clip" },
 				{ "C7AmmoPack", "Ammo Pack" },
-				{ "C7Adrenaline", "300 Health Boost" },
+				{ "C7Adrenaline", "Adrenaline Boost" },
 				{ "C7BodyArmor", "Body Armor" },
 				{ "C7Invulnerability", "Invulnerability Sphere" },
 				{ "C7FloorPlan", "Floor Plan" },
@@ -563,6 +563,18 @@ bool ACustomInventory::TryPickup(AActor *toucher)
 	const Frame *pickup = FindState(NAME_Pickup);
 	if(!ExecuteState(toucher, pickup))
 		return false;
+	// As ZDoom does: an item with nothing to Use has done its work once its
+	// Pickup state succeeds, and goes away instead of into the inventory.
+	// Kept in the inventory, the first one made every later one a duplicate
+	// at its maxamount of 1, refused after its Pickup state had already run --
+	// so it stayed on the floor and ran again every tic. Every item here but
+	// Corridor 7's charge pack is ALWAYSPICKUP, which hid that; the pack is
+	// refused at 999 capacity, so it cannot be (GitHub #39).
+	if(!FindState(NAME_Use))
+	{
+		GoAwayAndDie();
+		return true;
+	}
 	return Super::TryPickup(toucher);
 }
 
@@ -629,6 +641,36 @@ IMPLEMENT_POINTY_CLASS(Weapon)
 	DECLARE_POINTER(ammo[1])
 END_POINTERS
 
+// Corridor 7's alien weapons (ammo C7Energy) do not come with charge. The
+// original's give-weapon routine (CORR7CD.EXE 13ec1) sets the energy capacity
+// back to 100 for any weapon from the dual blaster up -- even if a charge pack
+// had raised it -- and charge then regenerates to it; human weapons get 100
+// rounds instead, as ammogive already says. A duplicate is always picked up,
+// since the original never refuses one. Returns whether this was such a
+// weapon. GitHub #34.
+static bool C7AlienWeaponPickup(const AWeapon *weapon, AActor *owner)
+{
+	if(!owner || !weapon->ammotype[AWeapon::PrimaryFire] ||
+		!IWad::CheckGameFilter("Corridor7"))
+		return false;
+	static const ClassDef *const energy = ClassDef::FindClass("C7Energy");
+	if(weapon->ammotype[AWeapon::PrimaryFire] != energy)
+		return false;
+	if(const ClassDef *cls = ClassDef::FindClass("C7EnergyCapacity"))
+	{
+		if(AInventory *capacity = owner->FindInventory(cls))
+		{
+			// The optional rule leaves a capacity above 100 alone (GitHub
+			// #40); DOS always puts it back to 100.
+			if(!gamestate.c7KeepAlienCapacity || capacity->amount < 100)
+				capacity->amount = 100;
+		}
+		else
+			owner->GiveInventory(cls, 100);
+	}
+	return true;
+}
+
 void AWeapon::AttachToOwner(AActor *owner)
 {
 	Super::AttachToOwner(owner);
@@ -653,6 +695,8 @@ void AWeapon::AttachToOwner(AActor *owner)
 				ammo[i]->amount = ammo[i]->maxamount;
 		}
 	}
+
+	C7AlienWeaponPickup(this, owner);
 
 	// Autoswitch
 	owner->player->PendingWeapon = this;
@@ -797,6 +841,8 @@ bool AWeapon::UseForAmmo(AWeapon *owned)
 {
 	if(ShouldStay())
 		return false;
+	if(C7AlienWeaponPickup(this, owned->owner))
+		return true;
 
 	bool used = false;
 	for(unsigned int i = 0;i < 2;++i)
@@ -814,7 +860,10 @@ bool AWeapon::UseForAmmo(AWeapon *owned)
 			break;
 		}
 	}
-	return used;
+	// Corridor 7 takes a duplicate even with its ammunition full: GetBonus
+	// never refuses a weapon, and GiveWeapon just tops the ammunition up
+	// (CORR7CD.EXE 13ec1; GitHub #48).
+	return used || IWad::CheckGameFilter("Corridor7");
 }
 
 bool AWeapon::ShouldStay()

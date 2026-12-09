@@ -16,6 +16,7 @@
 #include "thingdef/thingdef.h"
 #include "lnspec.h"
 #include "wl_agent.h"
+#include "g_bot.h"
 #include "a_inventory.h"
 #include "a_keys.h"
 #include "m_random.h"
@@ -1627,14 +1628,26 @@ void C7NativeFloorSetup(player_t &player)
 	// CORR7CD.EXE 216b4, run on every floor: health is lowered to 100 but not
 	// raised (wounds are not healed), the maximum-health boost (8106) and the
 	// alien weapons' energy capacity (80f0) go back to 100, and an
-	// invulnerability sphere still running (80e8) ends. ECWolf's travel kept
+	// invulnerability sphere still running (80e8) ends. The charge itself
+	// (80de) is left as it is, above the new capacity or not (GitHub #55). ECWolf's travel kept
 	// the last two, so a sphere picked up on a bonus floor -- or anywhere --
 	// went on protecting the player on the next floor.
 	APlayerPawn *pawn = player.mo;
 	if(!pawn)
 		return;
-	if(player.health > 100)
-		player.health = pawn->health = 100;
+	// The class's own maximum: 100 for the Marine, as 216ba sets it. An
+	// Adrenaline Boost raised it for the floor it was found on (GitHub #32).
+	// The default block is raw storage with no live vptr, so it is read at the
+	// field's offset rather than cast to APlayerPawn (UBSan's vptr check).
+	{
+		const ptrdiff_t offset = reinterpret_cast<const char *>(&pawn->maxhealth) -
+			reinterpret_cast<const char *>(pawn);
+		memcpy(&pawn->maxhealth,
+			reinterpret_cast<const char *>(pawn->GetClass()->GetDefault()) + offset,
+			sizeof(pawn->maxhealth));
+	}
+	if(player.health > pawn->maxhealth)
+		player.health = pawn->health = pawn->maxhealth;
 	if(const ClassDef *cls = ClassDef::FindClass("C7EnergyCapacity"))
 	{
 		if(AInventory *capacity = pawn->FindInventory(cls))
@@ -2007,35 +2020,187 @@ ACTION_FUNCTION(A_C7AlienAlarm)
 	return true;
 }
 
-// Armed Corridor 7 mines use a square proximity check, matching the tile-based
-// distance convention used throughout the original engine. The mine first
-// waits for its owner to clear the trigger zone, then reacts to either a player
-// or a living monster. It remains shootable, so plasma and other weapon impacts
-// can detonate it early.
+// The Adrenaline Boost raises the player's health *maximum*, not just health
+// (CORR7CD.EXE 13fd9, GetBonus item 5): DS:8106 += 300, capped at 999, then
+// health += 300 through the ordinary heal (13e66), which caps at that new
+// maximum. Everything else that heals -- medic packs, the med-bay dispensers,
+// the health chamber -- caps at 8106 too, so after a boost they all heal past
+// 100 (GitHub #32). C7NativeFloorSetup puts the maximum back at the start of
+// every floor, as 216ba does. The pickup is unconditional in the original.
+ACTION_FUNCTION(A_C7AdrenalineBoost)
+{
+	ACTION_PARAM_INT(raise, 0);
+	ACTION_PARAM_INT(cap, 1);
+
+	player_t *player = self->player;
+	if(!player || !player->mo || player->health <= 0)
+		return false;
+
+	APlayerPawn *pawn = player->mo;
+	pawn->maxhealth = MIN<int32_t>(pawn->maxhealth + raise, cap);
+	player->health = MIN<int32_t>(player->health + raise, pawn->maxhealth);
+	const int oldhealth = pawn->health;
+	pawn->health = player->health;
+	StatusBar->UpdateFace(oldhealth - pawn->health);
+	return true;
+}
+
+// A sound an alien makes only where the player can hear it. The original's
+// Mechanoid steps (17958) and every class's ambient call (18346) first test
+// areabyplayer[ob->areanumber] -- is the alien's sound area joined to the
+// player's through open doors -- and only then place the sample at the alien
+// (8d46). ECWolf's A_PlaySound has no such test, so a Mechanoid was audible
+// all over the floor (GitHub #33).
+//
+//   chance  out of 256; 18346 rolls US_RndT() % 7 == 0, which is 37 of 256.
+//           The roll is made whether or not anyone can hear, so peers that
+//           differ in who is listening stay on the same random stream.
+//   flags   C7AS_FARCUT applies 8d46's far-away cutoff (samples below 12).
+static FRandom pr_c7ambient("Corridor7Ambient");
+ACTION_FUNCTION(A_C7AreaSound)
+{
+	enum { C7AS_FARCUT = 1 };
+	ACTION_PARAM_STRING(sound, 0);
+	ACTION_PARAM_INT(chance, 1);
+	ACTION_PARAM_INT(flags, 2);
+
+	if(chance < 256 && pr_c7ambient() >= chance)
+		return true;
+
+	const AActor *listener = players[ConsolePlayer].camera;
+	if(!listener || !map->CheckLink(self->GetZone(), listener->GetZone(), true))
+		return true;
+	if((flags & C7AS_FARCUT) && C7SoundLocTooFar(self->x, self->y))
+		return true;
+	PlaySoundLocActor(sound, self);
+	return true;
+}
+
+// The Alien Charge Pack (CORR7CD.EXE 140f6, GetBonus item 18) adds capacity,
+// not charge: DS:80f0 += 100 up to 999, and a pack is left lying when capacity
+// is already 999. Charge then regenerates up to the new capacity. See
+// C7EnergyCapacity in player.txt (GitHub #34).
+ACTION_FUNCTION(A_C7ChargePack)
+{
+	ACTION_PARAM_INT(raise, 0);
+	ACTION_PARAM_INT(cap, 1);
+
+	const ClassDef *cls = ClassDef::FindClass("C7EnergyCapacity");
+	if(!cls)
+		return false;
+	AInventory *capacity = self->FindInventory(cls);
+	if(!capacity)
+		return self->GiveInventory(cls, MIN(raise, cap));
+	if(capacity->amount >= static_cast<unsigned>(cap))
+		return false;
+	capacity->amount = MIN<unsigned>(capacity->amount + raise, cap);
+	return true;
+}
+
+// Corridor 7 mines (CORR7CD.EXE 2f28:2177 and 2f28:242e). A dropped mine waits
+// until its owner is more than 0xc350 away along either axis, then arms with
+// sample 33 -- the same beep the menus use (2370e; GitHub #37). An armed mine
+// goes off for the player or any alien that comes within 0x9c40 along both
+// axes, with sample 1 (23985). Square distances, as everywhere in the original
+// engine. The test runs for every object in the original's actor list
+// (0xbfc2), and the Plasma Rifle's bolts are objects there while hitscan shots
+// are not -- so a plasma bolt passing over a mine sets it off, and no other
+// player weapon can (GitHub #49).
 ACTION_FUNCTION(A_C7MineThink)
 {
-	const fixed triggerDistance = 32 * (FRACUNIT / 64);
+	const fixed armDistance = 0xc350;
+	const fixed triggerDistance = 0x9c40;
 	if(self->temp1 == 0)
 	{
 		AActor *owner = self->target;
-		if(owner && MAX(abs(owner->x - self->x), abs(owner->y - self->y)) <= triggerDistance)
+		if(owner && MAX(abs(owner->x - self->x), abs(owner->y - self->y)) <= armDistance)
 			return false;
 		self->temp1 = 1;
+		// Not positional: the original plays it to the player who dropped it.
+		if(owner && owner->player && Session::IsLocalViewSlot(owner->player->GetPlayerNum()))
+			SD_PlaySound("c7/mine/arm");
 		return false;
 	}
 
 	for(AActor::Iterator check = AActor::GetIterator(); check.Next();)
 	{
-		if(check == self || !(check->flags & FL_SHOOTABLE) ||
-			(!check->player && !(check->flags & FL_ISMONSTER)))
+		if(check == self)
 			continue;
-		if(MAX(abs(check->x - self->x), abs(check->y - self->y)) <= triggerDistance)
+		const bool body = (check->flags & FL_SHOOTABLE) &&
+			(check->player || (check->flags & FL_ISMONSTER));
+		if(!body && !(check->flags & FL_MISSILE))
+			continue;
+		if(MAX(abs(check->x - self->x), abs(check->y - self->y)) < triggerDistance)
 		{
+			SD_PlaySound("c7/mine/trigger");
+			self->c7MineTrigger = check;
 			DamageActor(self, self->target, self->health);
 			return true;
 		}
 	}
 	return false;
+}
+
+// The explosion (CORR7CD.EXE 23720, mine state 3). It rolls US_RndT()*2+100,
+// 100..610, and halves it for every tile between the mine and its victim,
+// counted along both axes. Aliens are hit in the tiles from three before the
+// mine's to two after it on each axis (the loop stops short of +3), the
+// player in -3..+3. Then the object that set the mine off takes the full roll
+// once more, unless it is the player -- an alien that walks onto a mine is hit
+// twice at full strength.
+//
+// It runs on every frame while the blast shows its fourth picture, which
+// lasts five tics: so how often depends on the frame rate. At the 35 frames a
+// second the port assumes everywhere else (two tics a frame), three times,
+// each with a new roll; see the mine's Death state. The port used to explode
+// once, for 102..500 with a straight fall-off to nothing at two tiles, and
+// never hit the trigger again (GitHub #56).
+static FRandom pr_c7mine("Corridor7Mine");
+ACTION_FUNCTION(A_C7MineBlast)
+{
+	madenoise = true;
+	const int damage = pr_c7mine() * 2 + 100;
+	const int mx = self->tilex, my = self->tiley;
+	AActor *owner = self->target;
+
+	for(AActor::Iterator iter = AActor::GetIterator(); iter.Next();)
+	{
+		AActor *const victim = iter;
+		if(victim == self || victim->player || !(victim->flags & FL_SHOOTABLE) ||
+			victim->health <= 0)
+			continue;
+		const int tx = victim->tilex, ty = victim->tiley;
+		if(tx < mx - 3 || tx >= mx + 3 || ty < my - 3 || ty >= my + 3)
+			continue;
+		const int shift = abs(tx - mx) + abs(ty - my);
+		if(damage >> shift)
+			DamageActor(victim, owner ? owner : self, damage >> shift);
+	}
+
+	AActor *trigger = self->c7MineTrigger;
+	if(trigger && !trigger->player && (trigger->flags & FL_SHOOTABLE) && trigger->health > 0)
+		DamageActor(trigger, owner ? owner : self, damage);
+
+	for(unsigned int i = 0; i < Session::ActiveSlotCount(); ++i)
+	{
+		if(!players[i].mo || players[i].mo->health <= 0)
+			continue;
+		AActor *const pawn = players[i].mo;
+		const int tx = pawn->tilex, ty = pawn->tiley;
+		if(tx < mx - 3 || tx > mx + 3 || ty < my - 3 || ty > my + 3)
+			continue;
+		const int shift = abs(tx - mx) + abs(ty - my);
+		if(!(damage >> shift))
+			continue;
+		// Your own mine is charged to the mine itself: DamageActor discards
+		// damage a player deals to themselves.
+		DamageActor(pawn, (owner && owner != pawn) ? owner : self, damage >> shift);
+		FString detail;
+		detail.Format("by=%s own=%d", self->GetClass()->GetName().GetChars(),
+			pawn == owner ? 1 : 0);
+		Bot::TraceEvent((Session::PlayerSlot)i, "blast", detail.GetChars());
+	}
+	return true;
 }
 
 ACTION_FUNCTION(A_C7TebazileMorph)

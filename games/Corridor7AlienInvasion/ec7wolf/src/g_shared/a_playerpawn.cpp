@@ -310,6 +310,12 @@ bool APlayerPawn::TryUseC7HealthChamber()
 	// panel is wall 35 at its rear and the four-page aperture (wall 53,
 	// marker 107 while open) is one cell behind the player. Decorative HEALTH
 	// CHAMBER signs use wall 2 and must never activate the unit.
+	//
+	// The aperture is optional. CORR7CD.EXE registers every wall-35 cell as a
+	// chamber when the floor loads (9a35), and its chamber closes a door only
+	// if one is there (2284e). Floor 16's corridor panels have none, and work
+	// in DOS; the port used to require one, and they did nothing (GitHub #53).
+	// A doorless chamber keeps its reservoir on the panel's cell.
 	int dx = 0, dy = 0;
 	if(angle < ANGLE_45 || angle > 7*ANGLE_45)
 		dx = 1;
@@ -322,10 +328,16 @@ bool APlayerPawn::TryUseC7HealthChamber()
 
 	MapSpot panel = map->GetSpot(tilex+dx, tiley+dy, 0);
 	MapSpot door = map->GetSpot(tilex-dx, tiley-dy, 0);
-	if(!panel || !panel->tile || panel->corridor7WallID != 35 ||
-		!door || !door->tile || door->corridor7WallID != 53 ||
-		door->corridor7WallMarker != 107)
+	if(!panel || !panel->tile || panel->corridor7WallID != 35)
 		return false;
+	if(door && door->tile && door->corridor7WallID == 53)
+	{
+		// A door that is already closed belongs to a chamber in use.
+		if(door->corridor7WallMarker != 107)
+			return false;
+	}
+	else
+		door = panel;
 	if(player->health >= maxhealth)
 	{
 		if(Session::IsLocalViewSlot(player->GetPlayerNum()))
@@ -387,9 +399,14 @@ static bool TickC7HealthChamber(APlayerPawn *pawn)
 		return false;
 	}
 
+	// A doorless chamber's reservoir lives on its panel (see
+	// TryUseC7HealthChamber): the player turns away from the panel rather than
+	// toward a door, and is healed as soon as the turn ends.
+	const bool doorless = door->corridor7WallID == 35;
+
 	if(player->c7ChamberState == 1)
 	{
-		const angle_t target = C7ChamberExitAngle(pawn);
+		const angle_t target = C7ChamberExitAngle(pawn) + (doorless ? ANGLE_180 : 0);
 		const angle_t clockwise = target-pawn->angle;
 		const angle_t step = ANGLE_1*2;
 		if(MIN(clockwise, static_cast<angle_t>(0-clockwise)) <= step)
@@ -406,24 +423,29 @@ static bool TickC7HealthChamber(APlayerPawn *pawn)
 	}
 
 	// Close the four-frame aperture in reverse, eight 70 Hz tics per page.
-	if(++player->c7ChamberTics % 8 == 0)
+	if(doorless || ++player->c7ChamberTics % 8 == 0)
 	{
-		const unsigned int phase = player->c7ChamberTics/8;
-		SetC7ChamberDoorFrame(door, 56-MIN(phase, 3U));
+		const unsigned int phase = doorless ? 3 : player->c7ChamberTics/8;
+		if(!doorless)
+			SetC7ChamberDoorFrame(door, 56-MIN(phase, 3U));
 		if(phase >= 3)
 		{
-			for(unsigned int side = 0;side < 4;++side)
+			for(unsigned int side = 0;side < 4 && !doorless;++side)
 				door->sideSolid[side] = true;
-			// The closed door remains movement-solid, but keyed glass pixels must
-			// still trace the room beyond instead of exposing an old framebuffer.
-			door->corridor7SightTransparent = true;
-			door->corridor7WallMarker = 106;
-			for(unsigned int trigger = 0;trigger < door->triggers.Size();++trigger)
+			if(!doorless)
 			{
-				if(door->triggers[trigger].action == Specials::Wall_AnimateRemove)
+				// The closed door remains movement-solid, but keyed glass pixels
+				// must still trace the room beyond instead of exposing an old
+				// framebuffer.
+				door->corridor7SightTransparent = true;
+				door->corridor7WallMarker = 106;
+				for(unsigned int trigger = 0;trigger < door->triggers.Size();++trigger)
 				{
-					door->triggers[trigger].active = true;
-					door->triggers[trigger].repeatable = true;
+					if(door->triggers[trigger].action == Specials::Wall_AnimateRemove)
+					{
+						door->triggers[trigger].active = true;
+						door->triggers[trigger].repeatable = true;
+					}
 				}
 			}
 
@@ -543,26 +565,41 @@ void APlayerPawn::Tick()
 		// original's test is bestweapon > 2 -- any weapon above the M-16 has
 		// been picked up -- not which weapon is in hand, so switching away
 		// does not stop it.
-		AInventory *energy = FindInventory(ClassDef::FindClass("C7Energy"));
+		const ClassDef *energyClass = ClassDef::FindClass("C7Energy");
+		AInventory *energy = FindInventory(energyClass);
 		AInventory *capacity = FindInventory(ClassDef::FindClass("C7EnergyCapacity"));
+		static const char *const aboveM16[] = {
+			"C7M343", "C7DualBlaster", "C7PlasmaRifle",
+			"C7AssaultCannon", "C7Disintegrator"
+		};
+		bool recharges = false;
+		for(const char *name : aboveM16)
+		{
+			const ClassDef *cls = ClassDef::FindClass(name);
+			if(cls && FindInventory(cls))
+			{
+				recharges = true;
+				break;
+			}
+		}
+		// Charge builds up from the M-343 on, before any alien weapon is
+		// held: an alien weapon gives none of its own (GitHub #34), so the
+		// first one picked up after the M-343 arrives charged, as in DOS.
+		if(!energy && capacity && recharges && energyClass)
+		{
+			energy = static_cast<AInventory *>(AActor::Spawn(energyClass, 0, 0, 0, false));
+			energy->amount = 0;
+			AddInventory(energy);
+			energy->RemoveFromWorld();
+		}
+		// Charge is never lowered to capacity: 219a8 only stops adding once
+		// charge reaches it. A new floor (216b4) and an alien weapon (13ec1)
+		// set capacity to 100 and leave the charge alone, so a player with
+		// 600 charge keeps it and recharges again only below 100. The port
+		// cut it to capacity every tic, which emptied it at every elevator
+		// (GitHub #55).
 		if(energy && capacity)
 		{
-			if(energy->amount > capacity->amount)
-				energy->amount = capacity->amount;
-			static const char *const aboveM16[] = {
-				"C7M343", "C7DualBlaster", "C7PlasmaRifle",
-				"C7AssaultCannon", "C7Disintegrator"
-			};
-			bool recharges = false;
-			for(const char *name : aboveM16)
-			{
-				const ClassDef *cls = ClassDef::FindClass(name);
-				if(cls && FindInventory(cls))
-				{
-					recharges = true;
-					break;
-				}
-			}
 			if(recharges && energy->amount < capacity->amount &&
 				(gamestate.TimeCount & ((1u << C7_RAMP_CYCLE_SHIFT) - 1)) == 0)
 				energy->amount = MIN(energy->amount + 2, capacity->amount);
@@ -574,21 +611,12 @@ void APlayerPawn::Tick()
 			const ClassDef *mineClass = ClassDef::FindClass("C7ProximityMine");
 			if(mines && mines->amount > 0 && mineClass)
 			{
-				const unsigned fineangle = angle >> ANGLETOFINESHIFT;
-				// Actor dimensions and DECORATE offsets use 64 world units per
-				// tile. Using 40 * FRACUNIT here placed the mine 40 whole tiles
-				// away, which could send its coordinates outside the map and make
-				// AActor::Spawn index beyond the map plane. Drop it 40/64 of a
-				// tile in front of the player instead.
-				const fixed distance = 40 * (FRACUNIT / 64);
-				fixed mineX = x + FixedMul(distance, finecosine[fineangle]);
-				fixed mineY = y - FixedMul(distance, finesine[fineangle]);
-				if(!map->IsValidTileCoordinate(mineX >> FRACBITS,
-					mineY >> FRACBITS, 0))
-				{
-					mineX = x;
-					mineY = y;
-				}
+				// Under the player, as CORR7CD.EXE's drop routine (2f28:1a28)
+				// copies the dropper's own x and y. The port used to put it
+				// 40/64 of a tile ahead, which could put it inside a wall
+				// (GitHub #42).
+				const fixed mineX = x;
+				const fixed mineY = y;
 				AActor *mine = AActor::Spawn(mineClass, mineX, mineY, 0,
 					SPAWN_AllowReplacement);
 				if(!mine)

@@ -352,6 +352,9 @@ namespace
 	// the press reached the simulation, which a screenshot cannot do on a screen
 	// where the textures animate on their own.
 	bool     g_verbs          = false;
+	// --capture-sounds: print every positioned sound the game starts, with its
+	// game tic and where it came from. Observation only (GitHub #50).
+	bool     g_sounds         = false;
 	bool     g_haveVisorMode  = false;   // --capture-visormode: force the C7 visor
 	int      g_visorMode      = 0;       // 0 off, 1 night vision, 2 infrared, 3 shock
 
@@ -386,6 +389,8 @@ namespace
 		crc = Fold(crc, &gamestate.TimeCount, sizeof(gamestate.TimeCount));
 		crc = Fold(crc, &gamestate.shotgunMinimum, sizeof(gamestate.shotgunMinimum));
 		crc = Fold(crc, &gamestate.c7IntruderAlert, sizeof(gamestate.c7IntruderAlert));
+		crc = Fold(crc, &gamestate.c7KeepAlienCapacity, sizeof(gamestate.c7KeepAlienCapacity));
+		crc = Fold(crc, &gamestate.c7MapFixes, sizeof(gamestate.c7MapFixes));
 
 		const DWORD rng = FRandom::StaticSumSeeds();
 		crc = Fold(crc, &rng, sizeof(rng));
@@ -1190,6 +1195,11 @@ void ParseArgs(int argc, char **argv)
 			g_verbs = true;
 			g_armed = true;
 		}
+		else if(strcmp(arg, "--capture-sounds") == 0)
+		{
+			g_sounds = true;
+			g_armed = true;
+		}
 		else if(strcmp(arg, "--capture-floorplan") == 0)
 		{
 			g_c7FloorPlan = true;
@@ -1323,6 +1333,14 @@ void ParseArgs(int argc, char **argv)
 bool Active()
 {
 	return g_armed;
+}
+
+void NoteSound(const char *sound, int32_t x, int32_t y)
+{
+	if(!g_sounds)
+		return;
+	Printf("Capture: sound %s tic %u at %.2f %.2f\n", sound,
+		(unsigned)gamestate.TimeCount, FIXED2FLOAT(x), FIXED2FLOAT(y));
 }
 
 bool OverrideRNGSeed(DWORD &seed)
@@ -1928,7 +1946,10 @@ void PreTic()
 		loadedgame = false;
 		if(!ok)
 			I_Error("Capture: load failed");
-		Printf("Capture: loaded snapshot %s\n", g_loadPath.GetChars());
+		// The game clock comes back with the save, and every --capture press
+		// window is measured on it, so say where it now stands.
+		Printf("Capture: loaded snapshot %s at game tic %lu\n", g_loadPath.GetChars(),
+			(unsigned long)gamestate.TimeCount);
 	}
 
 	// Once, on the first tic the map exists: the answer is about the map's
@@ -2425,8 +2446,18 @@ static void TraceVerbs()
 	AActor *pawn = player.mo;
 
 	int visor = 0, charge = 0, mines = 0, ammo = 0, health = 0, plan = 0, capacity = 0;
+	// Alien weapon charge and its capacity, and the health maximum an
+	// Adrenaline Boost raises (GitHub #32, #34).
+	int energy = -1, ecap = -1, maxhealth = 0, armor = 0;
 	if(pawn)
 	{
+		if(AInventory *a = pawn->FindInventory(ClassDef::FindClass("C7BodyArmor")))
+			armor = a->amount;
+		if(AInventory *e = pawn->FindInventory(ClassDef::FindClass("C7Energy")))
+			energy = e->amount;
+		if(AInventory *c = pawn->FindInventory(ClassDef::FindClass("C7EnergyCapacity")))
+			ecap = c->amount;
+		maxhealth = static_cast<APlayerPawn *>(pawn)->maxhealth;
 		if(AInventory *mode = pawn->FindInventory(ClassDef::FindClass("C7VisorMode")))
 			visor = mode->amount;
 		if(AInventory *battery = pawn->FindInventory(ClassDef::FindClass("C7VisorCharge")))
@@ -2458,17 +2489,38 @@ static void TraceVerbs()
 				plans += iter->GetClass() == planClass;
 			}
 
+	// The tile of a mine the player dropped, -1 with none (GitHub #42).
+	int minex = -1, miney = -1;
+	static const ClassDef *const mineClass = ClassDef::FindClass("C7ProximityMine");
+	for(AActor::Iterator iter = AActor::GetIterator(); iter.Next();)
+		if(pawn && mineClass && iter->GetClass() == mineClass && iter->target == pawn)
+		{
+			minex = iter->tilex;
+			miney = iter->tiley;
+		}
+
 	static bool first = true;
 	static int lastVisor, lastCharge, lastMines, lastAmmo, lastHealth, lastMap, lastAngle, lastX, lastY, lastPlan;
 	static int lastCapacity;
 	static int lastPacks, lastPlans;
-	if(first || visor != lastVisor || mines != lastMines || ammo != lastAmmo ||
+	static int lastEnergy, lastEcap, lastMaxHealth, lastArmor;
+	static unsigned lastPickups;
+	// The mine's tile is compared too: a mine going off is a change of its
+	// own, and used to be reported only when something else moved with it.
+	static int lastMineX = -1, lastMineY = -1;
+	if(first || minex != lastMineX || miney != lastMineY || visor != lastVisor || mines != lastMines || ammo != lastAmmo ||
 		health != lastHealth || map != lastMap || angle != lastAngle ||
+		energy != lastEnergy || ecap != lastEcap || maxhealth != lastMaxHealth || armor != lastArmor ||
+		Items::PickupsBy(ConsolePlayer) != lastPickups ||
 		x != lastX || y != lastY || charge != lastCharge || plan != lastPlan || capacity != lastCapacity ||
 		packs != lastPacks || plans != lastPlans)
 	{
-		Printf("verbs tic=%lu visor=%d mines=%d map=%d ammo=%d health=%d x=%d y=%d angle=%d charge=%d plan=%d fullmap=%d capacity=%d packs=%d plans=%d\n",
-			(unsigned long)g_ticCount, visor, mines, map, ammo, health, x, y, angle, charge, plan, gamestate.fullmap ? 1 : 0, capacity, packs, plans);
+		Printf("verbs tic=%lu visor=%d mines=%d map=%d ammo=%d health=%d x=%d y=%d angle=%d charge=%d plan=%d fullmap=%d capacity=%d packs=%d plans=%d energy=%d ecap=%d maxhealth=%d armor=%d pickups=%u minex=%d miney=%d\n",
+			(unsigned long)g_ticCount, visor, mines, map, ammo, health, x, y, angle, charge, plan, gamestate.fullmap ? 1 : 0, capacity, packs, plans,
+			energy, ecap, maxhealth, armor, Items::PickupsBy(ConsolePlayer), minex, miney);
+		lastEnergy = energy; lastEcap = ecap; lastMaxHealth = maxhealth; lastArmor = armor;
+		lastPickups = Items::PickupsBy(ConsolePlayer);
+		lastMineX = minex; lastMineY = miney;
 		first = false;
 		lastVisor = visor; lastMines = mines; lastAmmo = ammo; lastHealth = health;
 		lastMap = map; lastAngle = angle; lastX = x; lastY = y;

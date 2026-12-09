@@ -6,7 +6,7 @@ ECWolf (Wolfenstein 3D) core through the menu entry _Other/dnk-Corridor 7.mgl
 folder's danik_hybrid_launch.sh, a copy of the ECWolf set's with the program,
 log, lock and data names changed.
 
-ec7wolf is EC7Wolf (https://github.com/jeddhor/EC7Wolf, 1.0-beta304), the
+ec7wolf is EC7Wolf (https://github.com/jeddhor/EC7Wolf, 1.0-beta322), the
 Corridor 7 source port built on ECWolf, cross-built for the MiSTer against the
 hybrid core's SDL2 drivers (the static SDL2/SDL2_mixer/SDL2_net of
 EDuke32_MiSTer's toolchain) with the software renderer only:
