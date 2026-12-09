@@ -13,10 +13,9 @@ cd "$SRC"
 B=build/mister-pgo
 rm -rf "$B"
 EXTRA_CFLAGS="-fprofile-generate -DDETHRACE_GCOV_DUMP" EXTRA_LDFLAGS=-fprofile-generate BUILD_DIR=$B tools/build_mister_wsl.sh
-# training: Carmageddon and the Splat Pack with the render thread, Carmageddon on one CPU
+# training: Carmageddon and the Splat Pack as they run by default (one CPU)
 SRC=$SRC DATA=$DATA "$HERE/qemu_bench.sh" "$SRC/$B/dethrace" "$SRC/$B/train-carma"
 SRC=$SRC DATA=$DATA/SPLATPAK "$HERE/qemu_bench.sh" "$SRC/$B/dethrace" "$SRC/$B/train-splat"
-SRC=$SRC DATA=$DATA "$HERE/qemu_bench.sh" "$SRC/$B/dethrace" "$SRC/$B/train-carma-1" DETHRACE_MISTER_RENDER_THREAD=0
 # the build with the profile, in the same folder (the .gcda files are next to the objects)
 find "$B" -name "*.gcda" | grep -q . || { echo "no profile (.gcda) written"; exit 1; }
 EXTRA_CFLAGS="-fprofile-use -fprofile-correction -Wno-missing-profile -Wno-error=coverage-mismatch" BUILD_DIR=$B tools/build_mister_wsl.sh

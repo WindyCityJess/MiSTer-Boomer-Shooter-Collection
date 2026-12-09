@@ -76,18 +76,20 @@ qemu-arm (below).
      divisions per pixel (a library call on the Cortex-A9), spans specialized by direction, lighting and blend, the
      fog pass 8 pixels at a time, fills by halfwords, the depth clear in the command stream.
    - ZPTB is drawn by the thread as well (one more flag in the command, `FR_PTRI_BL`; not in the hardware).
-   - On for the Optimized renderer when the process may use CPU1 (the launcher's `taskset 0x03`); off for the Fast
-     and Original renderers (the OSD switches it between frames). `DETHRACE_MISTER_RENDER_THREAD=0` turns it off,
-     `=1` on without CPU1. The thread runs at nice 0 next to Main_MiSTer (`DETHRACE_MISTER_RENDER_NICE`), not the
-     game's -20: Main_MiSTer passes the controllers to the core.
+   - **Off by default since the SS1 measurement below (it made races slower there)**: opt-in with
+     `DETHRACE_MISTER_RENDER_THREAD=1`, then on for the Optimized renderer (on CPU1 when the process may use it, the
+     launcher's `taskset 0x03`), off for the Fast and Original renderers (the OSD switches it between frames). The
+     thread runs at nice 0 next to Main_MiSTer (`DETHRACE_MISTER_RENDER_NICE`), not the game's -20: Main_MiSTer
+     passes the controllers to the core.
 3. **The build**: the same CMake options as Danik's `build.sh` (RelWithDebInfo `-O2 -g`, `-mcpu=cortex-a9 -mfpu=neon
    -mfloat-abi=hard`, sound on, network off), in WSL without Docker with the collection's toolchain (gcc 14, glibc
    2.27 sysroot: the binary needs GLIBC_2.27 at most; Danik's needs 2.29), `-static-libgcc`, and profile guided like
-   Danik's releases, trained under qemu-arm with the benchmark race (`build-tools/build_arm_pgo.sh`; the game ends
+   Danik's releases, trained under qemu-arm with the benchmark race of both games on one CPU (`build-tools/build_arm_pgo.sh`; the game ends
    with `_exit()`, so the training build dumps its counts itself, `-DDETHRACE_GCOV_DUMP` in `mister_at_exit()`).
    `dethrace/tools/build_mister_wsl.sh` is the plain build.
 
-The build of 2026-12-08: `~/dethrace-mister/build/mister-pgo/Dethrace` in WSL, MD5 264e97ea48a989f9de9c57650ba6e155
+The build to install (2026-12-08, render thread off by default, trained with it off): `~/dethrace-mister/build/mister-pgo/Dethrace`
+in WSL, MD5 e9191640d7f28869e156dc712924353e (the one measured on the SS1 below was 264e97ea, thread on by default)
 (stripped; NEEDED librt, libdl, libm, libpthread, libc; GLIBC_2.27). It replaces `Dethrace` in
 `/media/fat/games/dnk/Dethrace/` and nothing else: the launcher, `mh_message` and the core stay Danik's (the launch
 contract is unchanged: same name, same arguments, same exit codes, same environment).
@@ -108,9 +110,38 @@ the two CPUs would share the work, independent of what else runs.
 | Carmageddon | 8,450 M | 8,450 M | 6,690 M (x1.26) | 4,260 M |
 | Splat Pack | 18,940 M | 14,990 M (x1.26) | 11,460 M (x1.65) | 7,440 M |
 
-What that means on the SS1 is an estimate: x86 instructions are not Cortex-A9 cycles, and the second CPU shares the
-L2 cache and the memory with the first. If it holds, Carmageddon's races (18-20 ms) get to about 15 ms, at the 60 fps
-limit, and the Splat Pack's (25-26 ms) to about 16-17 ms.
+That estimate did not hold on the SS1 for the two threads (below): x86 instructions are not Cortex-A9 cycles, and the
+second CPU shares the L2 cache and the DDR3 with the first, and CPU1 with Main_MiSTer.
+
+## Numbers on the SS1
+
+`build-tools/ss1_race_bench.sh`, the fixed-step benchmark race (ms per frame, full detail, 33 ms of game time per
+frame, so heavier than a race at the player's settings), build 264e97ea (2026-12-08). The picture checksums matched
+Danik's in every run.
+
+| | Carmageddon avg (p95) | Splat Pack avg (p95) |
+|---|---|---|
+| Danik's 20261028 release | 25.65 ms (29.2) | 36.04 ms (46.8) |
+| this build, render thread on | 30.42 ms (40.0) | 39.39 ms (57.0) |
+| this build, `DETHRACE_MISTER_RENDER_THREAD=0` | 24.06 ms (27.6), 6% faster | 32.67 ms (41.5), 9% faster |
+
+So the render thread is off by default now (opt-in, `=1`), and the build that goes to the SS1 is trained with it
+off. The gain that is left is the ZPTB rewrite (the Splat Pack) and the build.
+
+## Next step (not started): the Splat Pack's remaining cost
+
+32.7 ms against 16.7 ms is not closed by one cheap change. On the PC profile of the Splat Pack's race after the ZPTB
+rewrite (15.0 G instructions), the pixel loops are still most of it: ZPT (Danik's rewrite) about 40%, ZPTB (rewritten
+here) about 24%, ZTI 4%, the fog pass 3%; the triangle setup about 8%; the camera's collision ray
+(`ActorRayPick2D` / `ModelPickBox` in `finteray.c`) about 5%. Before choosing, profile the race on the SS1 itself
+(`ss1_race_bench.sh <binary> <label> fixed SPLAT` leaves Danik's sampler's `profile.bin` and `maps.txt` in the output;
+`dethrace/tools/profsym.py`), since x86 shares need not be the A9's. The cheapest candidates, all exact:
+- the ZPT / ZPTB span loops: 32 bit error terms where the values fit (the A9 pays twice for 64 bit), and the
+  texel index kept incrementally instead of rebuilt from u and v every pixel;
+- `ActorRayPick2D` (about 0.8 G of the race on the PC): see whether actors can be rejected before their models are
+  tested (not checked yet), with the same result.
+A big step needs the perspective cheat for blended triangles (`ENABLE_PERSPECTIVE_CHEAT_FOR_BLEND`, affine where the
+original allows it): faster, but not the same pictures, so not without Jess's say.
 
 ## Checking
 
@@ -135,7 +166,7 @@ Nothing is installed (the binary goes to `/tmp`); it refuses unless the SS1 is a
 - `fixed`: the benchmark race, 33 ms of game time per frame (ms per frame, comparable run to run, the picture
   checksum of the run should be the ARM one above); `live`: a real-time race with sound and the 60 fps limit, fps every
   2 s and the pacing report.
-- A/B: the same with `DETHRACE_MISTER_RENDER_THREAD=0` (and `installed` for Danik's binary).
+- A/B: the same with `DETHRACE_MISTER_RENDER_THREAD=1` (the render thread) and `installed` (Danik's binary).
 
 By hand, as the launcher starts it (core loaded, `touch /tmp/dethrace_nolaunch` first):
 `cd /media/fat/games/dnk/Dethrace && MISTER_HYBRID_CORE=Dethrace MISTER_HYBRID_SET=Dethrace_CARMA DETHRACE_MISTER_SCRIPT=<copy of bench/drive.txt> nice -n -20 taskset 0x03 ./Dethrace --dir .`
@@ -144,14 +175,13 @@ milliseconds of game time from the start; `stats` resets the frame statistics, `
 
 ## Risks
 
-- Not run on the SS1 yet. Two CPUs drawing could be slower than the estimate if the memory is the limit.
+- The render thread was slower on the SS1 (above); it stays in the code, off, for later work.
 - CPU1 is shared with Main_MiSTer, the audio mixer and the frame copy. The thread sleeps when it has nothing to draw,
   runs at nice 0, and the game thread waits for it at the end of a scene; a busy CPU1 makes frames slower, never
   wrong.
 - Exactness: the checksums cover the benchmark race of both games (and 320x240), Danik's verifier the ZPTB rewrite.
   Places that touch the buffers outside those covered by the FPGA work's sync points would show only in other scenes.
-- PGO trained on the PC under qemu, not on the MiSTer: the same branch counts, so the same gain is expected, but not
-  measured.
+- PGO trained on the PC under qemu, not on the MiSTer (the same branch counts); the SS1 numbers above include it.
 - Danik's `test_on_mister.sh` / `hwbench.sh` / `bench.sh` assume his MiSTer's paths and address; use
   `build-tools/ss1_race_bench.sh` for the SS1.
 
