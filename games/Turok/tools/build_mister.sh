@@ -23,6 +23,9 @@ export PATH=$HOME/ionfury/bin:$PATH
 python3 "$HERE/../mister/patch_turok_mister.py" "$SRC"
 python3 "$HERE/../mister/patch_turok_rumble.py" "$SRC"   # gamepad rumble (2026-12-02)
 python3 "$HERE/../mister/patch_turok_cheats.py" "$SRC"   # the OSD Cheats page (2026-12-04)
+# L4 / R4 quick save and load (8BitDo back paddles; tools/patch_paddle_quicksave.py, 2026-12-08). Last: it edits
+# port/fast3d/gfx_mister.cpp, which patch_turok_mister.py copies in fresh at every build, so it never stacks up
+python3 "$HERE/../../../tools/patch_paddle_quicksave.py" turok "$SRC" || exit 1
 
 OBJ=$OUT/obj
 rm -rf "$OBJ"; mkdir -p "$OBJ"

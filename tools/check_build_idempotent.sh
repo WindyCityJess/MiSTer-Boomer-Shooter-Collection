@@ -20,6 +20,13 @@ GAMES=(
   "corr8|$G/Corridor8GalacticWars/build-tools/q_c8full.sh|$W/tier2/jfcorr8"
   "skilander|$G/Skilander/build-tools/q_skilander.sh|$W/tier2/jfskilander"
   "fate|$G/Fate/build-tools/q_fate.sh|$W/tier2/jffate"
+  # added 2026-12-08: the builds that apply patch scripts (EDuke32's wsl_duke.sh, Unreal Tournament, Carmageddon,
+  # Half-Life and Terminator's own engine patch nothing at build time)
+  "rott|$G/RiseoftheTriad/build-tools/rott_build.sh|$W/third/rottexpr"
+  "taradino|$G/RiseoftheTriad/build-tools/taradino_build.sh|$W/third/taradino"
+  "dune2|$G/Dune2/build-tools/opendune_build.sh|$W/third/opendune"
+  "outrun|$G/OutRun/build-tools/cannonball_build.sh|$W/third/cannonball"
+  "turok|$G/Turok/tools/build_mister.sh $W/third/turok-port|$W/third/turok-port"
 )
 L=${SCRATCH:-/tmp}/idem; mkdir -p "$L"
 snap() {  # md5 of every source file under $1, build output left out
