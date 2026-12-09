@@ -91,6 +91,9 @@ games/Turok/*.bundle
 **/build-tools/eduke32.lto
 **/build-tools/eduke32.release
 games/Skilander/build-tools/jfskilander
+# the jfSW / jfwhaven builds copy their program here too (build_sw.sh; installed copies are under games/) (2026-12-09)
+games/ShadowWarrior/build-tools/jfSW
+games/Witchaven/build-tools/jfwhaven
 **/*.tgz
 **/*.tar.gz
 **/*.art.*.bak
