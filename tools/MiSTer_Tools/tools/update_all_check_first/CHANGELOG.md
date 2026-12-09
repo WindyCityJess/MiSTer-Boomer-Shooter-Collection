@@ -1,5 +1,12 @@
 # update_all_check_first changes
 
+## 1.2.5 (2026-12-09)
+- Only one copy runs at a time. Started again while a copy is still open (its menus waiting), it says so and stops
+  without changing anything. Two copies drew on the same screen and read the same keys, so their menus mixed into
+  each other (the real cause of "menus not drawn correctly"; 1.2.1's screen clearing could not help), and each
+  would have gone on to run Update All. The running copy's process is kept in `/tmp/update_all_check_first.pid`; a
+  copy that crashed or a reboot does not block the next start.
+
 ## 1.2.4 (2026-12-08)
 - After Update All, older dated cores (`dnk-EDuke32_20261028.rbf` next to `dnk-EDuke32_20261208.rbf`) in `_Other` and
   `_Other/dnk` are moved to `/media/fat/cores_superseded`, so the menu folder shows one core of each. The newest one
