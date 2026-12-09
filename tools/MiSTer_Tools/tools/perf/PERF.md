@@ -259,3 +259,8 @@ double drawing in Platoon Leader, NAM and WWII GI. On the SS1, WWII GI Platoon L
 two A/B pairs, same tree with and without the patch): late frames per 300 **base 115-185 (avg 150 / 149), new
 113-151 (avg 136 / 129)**, about 12% fewer. Installed in all 13 EDuke32 sets as 2cdcc67b (eduke32.prev =
 f1621dfc, the paddle quick-save build).
+
+**Half-Life menus on the SS1, 2026-12-08** (games/HalfLife/xash3d, the picture caches in ref/soft; launcher switched
+to MISTER_HYBRID_PACE=1 for the run only): Half-Life's main menu **82-88 late frames of 300 with Danik's a51e0cb7, 0
+with 68cc014f**; Blue Shift's menu 0 with both; in play (c1a0 tram, `+map c1a0`) 0 with both. Installed 68cc014f
+(Xash3D.prev = a51e0cb7).
