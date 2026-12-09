@@ -21,7 +21,7 @@ if (-not $env:SSH_ASKPASS -and (Test-Path $askpass)) {
 }
 $h = if ($env:SS1_HOST -match '@') { $env:SS1_HOST } else { "root@$($env:SS1_HOST)" }
 # repository folder names that differ from the SS1's
-$rename = @{ '/dnk-IonFury/' = '/EDuke32_FURY/' }
+$rename = @{}   # Ion Fury's set folder is EDuke32_FURY in the repo too since 2026-12-09
 
 Push-Location $repo
 try {

@@ -141,7 +141,7 @@ library and the engines read:
   Shaolin, Skilander and Turok too.
   Hexen and Strife keep jumping on Prev Weapon.
 - **Save Diagnostic Report** (the OSD's last line) writes the last 60 seconds of frame pacing and CPU to
-  `games/dnk/diagnostics/`. `games/IonFury/games/dnk/dnk-IonFury/build-tools/perf_report.py` turns those into the
+  `games/dnk/diagnostics/`. `games/IonFury/games/dnk/EDuke32_FURY/build-tools/perf_report.py` turns those into the
   rows of `tools/MiSTer_Tools/tools/perf/PERF.md`.
 
 ## Controller

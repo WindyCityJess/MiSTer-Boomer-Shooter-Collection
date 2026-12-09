@@ -5,7 +5,7 @@ Report* (the last line); the core writes `games/dnk/diagnostics/<Engine>_<date>_
 seconds, one row a second (`pacing.csv`: frames, frames shown twice = a frame that missed its field, so the
 picture stutters, frames never shown, the game thread's CPU, CPU0/CPU1, audio underruns, music, mode, OSD open).
 The record is always on, nothing to switch on first. Summaries:
-`python "IonFury\games\dnk\dnk-IonFury\build-tools\perf_report.py" --perf MiSTer_Tools	oolsperfPERF.md <zip>...`
+`python "IonFury\games\dnk\EDuke32_FURY\build-tools\perf_report.py" --perf MiSTer_Tools	oolsperfPERF.md <zip>...`
 (the rows below). The target is 59.6 frames a second with 0% shown twice at the OSD's video mode (640x200 or
 640x240 at 15 kHz); video quality is not traded for speed: no lower resolution, no fewer details.
 
@@ -39,7 +39,7 @@ later N; at most X ms into a field` (later = late frames).
 
 ## Candidates prepared, not installed
 
-- 2026-11-24 `IonFury\games\dnk\dnk-IonFury\build-tools\eduke32.lto` (md5 442d08b3, 4.26 MB against the shipped 5.20 MB): the Duke-family engine built with LTO=1 (whole-program
+- 2026-11-24 `IonFury\games\dnk\EDuke32_FURY\build-tools\eduke32.lto` (md5 442d08b3, 4.26 MB against the shipped 5.20 MB): the Duke-family engine built with LTO=1 (whole-program
   optimization; the shipped builds use LTO=0). Same source as the installed 205dca33/fa030627 line, same picture. A/B: copy it
   over one set's `eduke32` (keep `.prev`), play the same spot, save a diagnostic report in each, compare `fps avg` and
   `shown twice` in the table above. Install everywhere only if it measures better and plays clean.

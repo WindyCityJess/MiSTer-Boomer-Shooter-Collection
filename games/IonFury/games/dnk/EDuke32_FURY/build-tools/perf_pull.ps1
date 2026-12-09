@@ -7,7 +7,7 @@ $ssh = 'C:\Windows\System32\OpenSSH\ssh.exe'; $scp = 'C:\Windows\System32\OpenSS
 $env:SSH_ASKPASS = "$env:USERPROFILE\.ssh\ss1_askpass.cmd"; $env:SSH_ASKPASS_REQUIRE = 'force'; $env:DISPLAY = 'x'
 $root = $env:EDUKE32; $dir = Join-Path $root 'tools\MiSTer_Tools\tools\perf\perf-reports'; $perf = Join-Path $root 'tools\MiSTer_Tools\tools\perf\PERF.md'
 $py = "$env:LOCALAPPDATA\Python\pythoncore-3.14-64\python.exe"
-$tool = Join-Path $root 'games\IonFury\games\dnk\dnk-IonFury\build-tools\perf_report.py'
+$tool = Join-Path $root 'games\IonFury\games\dnk\EDuke32_FURY\build-tools\perf_report.py'
 $log = Join-Path $dir 'perf_pull.log'
 New-Item -ItemType Directory -Force $dir | Out-Null
 function Log($m) { "$(Get-Date -Format 'yyyy-MM-dd HH:mm') $m" | Add-Content $log }

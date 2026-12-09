@@ -53,7 +53,7 @@ rows = [
  ('Duke Nukem 3D; Duke It Out in D.C.; Life\'s a Beach; Nuclear Winter; Duke!ZONE II; Penthouse Paradise', 'EDuke32', build_ls, build_rs, build_dp,
   'Jump', 'Open, use', 'Use inventory item (held + d-pad left/right: previous/next item)', 'Next weapon', 'Crouch', 'Fire',
   'Quick kick', 'Fire', 'Run on/off', 'Aim down the barrel (toggle, 2026-12-04)', 'Map', 'Menu', 'Danik. eduke32 config.cpp misterButtons/misterAxes; EDuke32_MiSTer README'),
- ('Ion Fury', 'EDuke32 (dnk-IonFury)', build_ls, build_rs, build_dp,
+ ('Ion Fury', 'EDuke32 (EDuke32_FURY)', build_ls, build_rs, build_dp,
   'Jump', 'Open, use', 'Use inventory item (held + d-pad: previous/next)', 'Next weapon', 'Crouch', 'Fire',
   'Quick Swap Baton / Vehicle Turbo', 'Fire', 'nothing (the Run toggle: Ion Fury always runs)', 'Aim down the barrel (toggle, 2026-12-04)', 'Map', 'Menu',
   'OURS. VERIFIED LIVE 2026-11-18 23:55 (pad log): X = Activate Pocket Item (held + d-pad does nothing here), B = Use/Open, L3 = no function. Alt fire has no pad button.'),
