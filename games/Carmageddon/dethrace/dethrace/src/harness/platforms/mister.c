@@ -20,12 +20,11 @@
 //                             development; also works headless, the core must be loaded)
 //   DETHRACE_MISTER_240       races in 320x240 whatever the OSD option says (also
 //                             headless, for screenshots)
-//   DETHRACE_MISTER_RENDER_THREAD  0: draw on CPU0 only (as up to 20261028);
-//                             1: draw the Optimized renderer's triangles in a
-//                             second thread even without CPU1 (PC, tests).
-//                             Unset: the second thread when the process may
-//                             use CPU1 (the launcher's taskset 0x03) and the
-//                             renderer is Optimized
+//   DETHRACE_MISTER_RENDER_THREAD  1: draw the Optimized renderer's triangles
+//                             on both CPUs (a second thread, on CPU1 when the
+//                             process may use it). Unset or 0: CPU0 only, the
+//                             default: on the SS1 the second CPU made races
+//                             slower (2026-12-08, games/Carmageddon/NOTES.md)
 //   DETHRACE_MISTER_FRAMECRC  write a checksum of every frame presented to
 //                             framecrc.txt, to compare the picture of two
 //                             renderers over a whole fixed step run
@@ -554,10 +553,8 @@ static int render_thread_wanted;
 static int render_thread_allowed(void) {
     const char* env = getenv("DETHRACE_MISTER_RENDER_THREAD");
 
-    if (env != NULL) {
-        return env[0] == '1';
-    }
-    return gMiSTer_cpu1_allowed;
+    // opt-in: measured slower on the MiSTer than drawing on CPU0 alone
+    return env != NULL && env[0] == '1';
 }
 
 // first thing in the render thread: CPU1, where only the audio, the frame
