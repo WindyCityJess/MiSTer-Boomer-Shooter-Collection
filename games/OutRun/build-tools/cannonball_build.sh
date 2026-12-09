@@ -8,6 +8,7 @@ W=~/ionfury; R=$W/third/cannonball; T=$EDUKE32/games/OutRun
 export PATH=$W/bin:$PATH
 [ -d $R ] || cp -r "$T/source" $R
 python3 $T/build-tools/patch_cannonball_mister.py $R
+python3 $T/build-tools/patch_cannonball_logo.py $R   # the data check and the logo on the purple screen (2026-12-08)
 cmake -S $R/cmake -B $R/build -DTARGET=mister.cmake -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE=$W/ECWolf_MiSTer/hybrid/toolchain/mister.cmake "-DCMAKE_CXX_FLAGS=-O2 -w -include cstdint" > $R/build.log 2>&1
 cmake --build $R/build -j8 >> $R/build.log 2>&1 || { grep -n -i " error\|undefined reference" $R/build.log | head -20; exit 1; }

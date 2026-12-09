@@ -53,6 +53,22 @@ int main(int argc, char **argv) {
     }
     if (!dir) dir = stat("GAMEDATA", &st) == 0 ? "GAMEDATA" : ".";
     if (!MH_Open()) fprintf(stderr, "xn: no hybrid core: running headless\n");
+    if (MH_IsOpen()) {
+        /* the game's data check and its logo on the purple screen (MH_PickGame(), host version 17): logos/SKYNET.mhl
+         * and logos/FSHOCK.mhl next to the program (games/Terminator/package/logos/; WindyCityJess, 2026-12-08) */
+        static const char *const skynet_files[] = { "MDMDIMGS.BSA", "MDMDMAP2.BSA", "MDMDOBJS.BSA", NULL };
+        static const char *const fshock_files[] = { "MDMDIMGS.BSA", "MDMDMAPS.BSA", "MDMDOBJS.BSA", NULL };
+        mh_game g = { "SKYNET", "Terminator: SkyNET", skynet_files, NULL,
+                      "Terminator: SkyNET was not found. Copy the game's GAMEDATA folder (MDMDIMGS.BSA, "
+                      "MDMDMAP2.BSA, MDMDOBJS.BSA and the rest) to %s/GAMEDATA/." };
+        int listed = 0;
+        if (game == GAME_FSHOCK) {
+            g.id = "FSHOCK"; g.name = "Terminator: Future Shock"; g.files = fshock_files;
+            g.missing = "Terminator: Future Shock was not found. Copy the game's GAMEDATA folder (MDMDIMGS.BSA, "
+                        "MDMDMAPS.BSA, MDMDOBJS.BSA and the rest) to %s/GAMEDATA/.";
+        }
+        if (MH_PickGame(&g, 1, dir, g.missing, &listed) < 0) { MH_Close(); return 0; }
+    }
     MH_SetFormat(MH_FORMAT_INDEX8);
     if (!front_init(dir, game, map)) { MH_Close(); return 1; }
     if (MH_IsOpen()) {

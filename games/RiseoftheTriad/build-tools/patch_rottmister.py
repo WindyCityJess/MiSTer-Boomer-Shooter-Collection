@@ -218,3 +218,6 @@ edit('rt_main.c', [('        else if ( NoWait == false )\n        {\n           
     '        else if ( NoWait == false )\n        {\n            /* MiSTer: the Apogee logo is skipped (Jess, 2026-11-24): straight to the title */\n        }\n#else')])
 edit('Makefile', [('OBJS += dukemusc.o', 'OBJS += mister_music.o')])
 shutil.copyfile(os.path.join(tools, 'mister_music.c'), os.path.join(src, 'mister_music.c')); print('mister_music.c copied')
+# the game's data check and logo on the purple screen (2026-12-08): patch_rottlogo.py, id ROTT (set jfSW_ROTT)
+import subprocess
+subprocess.check_call([sys.executable, os.path.join(tools, 'patch_rottlogo.py'), root, 'src', 'ROTT'])

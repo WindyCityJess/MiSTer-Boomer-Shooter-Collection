@@ -20,3 +20,6 @@ Playing. The fix for preloading a deflated GRP lives in the shared engine.
 Part of the [MiSTer Boomer Shooter Collection](../../README.md). Game data is never in the repository: bring your own copy. Licenses and origins: [ATTRIBUTION.md](../../ATTRIBUTION.md).
 
 This project was developed with the assistance of AI.
+
+## The start logo (2026-12-08)
+DukePlus runs on Duke Nukem 3D's GRP, so EDuke32 picks the game DN3D (the set name's DUKEPLUS is no game of its list) and asks for `logos/DN3D.mhl` next to the program, with "Loading Duke Nukem 3D...". `games/dnk/EDuke32_DUKEPLUS/logos/DN3D.mhl` is therefore DukePlus's own logo under Duke's id, made from `package/logos/DUKEPLUS.png`, our own typesetting (`tools/logos/make_typeset_logos.py`, Bungee, OFL; ATTRIBUTION.md). A DUKEPLUS entry in EDuke32's game list (`mister_port.cpp`, with its own title and saves) would be the cleaner way, but would move the set's saved games into a DUKEPLUS/ folder.

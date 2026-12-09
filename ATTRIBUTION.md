@@ -204,3 +204,23 @@ The programs on the ARM stay Danik's, unchanged. License as the cores: GPL-3.0 (
 | YQuake2 | https://github.com/ItsDanik/YQuake2_MiSTer | 21a53036db68606341262e91b16cd538539e911b (YQuake2_20261028) | 1498830 |
 | NBloodD (the clone of 2026-12-02 with Blood's Cheats lines, see above) | https://github.com/ItsDanik/NBlood_MiSTer | 05efbfea738585153d72d29b5731934cdf4fd5a6 plus `games/Blood/build-tools/nblood_core_cheats.patch` | 96756c8 |
 | ECWolf (the clone with Dune II's Cheats lines) | https://github.com/ItsDanik/ecwolf_MiSTer | 50bcc8d97d147046c1fb0c2e0c968cf47c12fca9 (WindyCityJess's commit on Danik's tree) | 96756c8 |
+
+## Start logos set in free fonts (2026-12-08)
+The purple-screen logos of Turok, Rise of the Triad (both sets), Terminator: SkyNET and Future Shock, Dune II, OutRun,
+Fate, Rock'n Shaolin and DukePlus are our own typesetting, not the games' art: `tools/logos/make_typeset_logos.py`
+(WindyCityJess, written with AI assistance) sets each title in one of the fonts below and adds the color, outline,
+bevel and shadow; the PNGs are in each game's `package/logos/`. The fonts come from Google Fonts
+(https://github.com/google/fonts, `ofl/<name>/`), unmodified, under the SIL Open Font License 1.1, and are kept in
+`tools/logos/fonts/` with each font's `OFL.txt`.
+
+| Font | Used for | Copyright (from its OFL.txt) |
+|---|---|---|
+| Cinzel Decorative Black | TUROK | Natanael Gama, 2012 (Reserved Font Name "Cinzel") |
+| Cinzel (variable, weight 800-900) | DINOSAUR HUNTER; DUNE II, THE BUILDING OF A DYNASTY | The Cinzel Project Authors, 2020 |
+| Russo One | RISE OF THE | Jovanny Lemonad, 2011-2012 (Reserved Font Name "Russo") |
+| Black Ops One | TRIAD | The Black-Ops Project Authors, 2022 |
+| Orbitron (variable, weight 800-900) | TERMINATOR, SKYNET, FUTURE SHOCK | The Orbitron Project Authors, 2018 (Reserved Font Name "Orbitron") |
+| Racing Sans One | OUT RUN | Pablo Impallari, Rodrigo Fuenzalida, 2012 (Reserved Font Name "Racing Sans") |
+| Metal Mania | FATE | Open Window, 2012 (Reserved Font Name "Metal Mania") |
+| Bangers | ROCK'N SHAOLIN, LEGEND OF THE SEVEN PALADINS | The Bangers Project Authors, 2010 |
+| Bungee | DUKE PLUS | The Bungee Project Authors, 2023 |

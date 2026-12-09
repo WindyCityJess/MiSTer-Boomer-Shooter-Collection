@@ -26,3 +26,6 @@ Running. Direct 320x240 rendering (two early crashes were in the scaled software
 Part of the [MiSTer Boomer Shooter Collection](../../README.md). Game data is never in the repository: bring your own copy. Licenses and origins: [ATTRIBUTION.md](../../ATTRIBUTION.md).
 
 This project was developed with the assistance of AI.
+
+## The start logo (2026-12-08)
+The game's logo on the purple screen while it loads (host version 17): `build-tools/patch_cannonball_logo.py` (run by `cannonball_build.sh`) has `main()` open the core and call `MH_PickGame()` with three of the arcade ROMs in roms/, so the start shows "Checking Game Data...", "Game Data OK", the logo and "Loading OutRun...", or the message naming the ROMs (CannonBall itself only wrote the missing ROM to its log). `logos/OUTRUN.mhl` in `games/dnk/ReNFS_OUTRUN/`, made from `package/logos/OUTRUN.png`: our own typesetting (`tools/logos/make_typeset_logos.py`, Racing Sans One, OFL; ATTRIBUTION.md).

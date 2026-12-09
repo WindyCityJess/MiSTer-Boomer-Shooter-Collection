@@ -48,3 +48,6 @@ ARNOLD all weapons, SLUGS full ammo, SURGERY full health, SUPERUZI, ILLBEBACK ne
 viewscreen.
 
 This project was developed with the assistance of AI.
+
+## The start logo (2026-12-08)
+Both games show their logo on the purple screen while they load (host version 17): `engine/main_mister.c` calls `MH_PickGame()` with the game's GAMEDATA files (MDMDIMGS.BSA, MDMDOBJS.BSA and MDMDMAP2.BSA for SkyNET, MDMDMAPS.BSA for Future Shock), so the start shows "Checking Game Data...", "Game Data OK", the logo and "Loading Terminator: SkyNET..." (or "Future Shock"), or the message naming the missing files. `logos/SKYNET.mhl` in `games/dnk/jfSW_SKYNET/`, `logos/FSHOCK.mhl` in `games/dnk/jfSW_FSHOCK/`, made from `package/logos/`: our own typesetting (`tools/logos/make_typeset_logos.py`, Orbitron, OFL; ATTRIBUTION.md).

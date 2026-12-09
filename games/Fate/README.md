@@ -24,3 +24,6 @@ Runs on the SS1 since 2026-12-02: the four demo maps, doors, crushers, weapons, 
 Part of the [MiSTer Boomer Shooter Collection](../../README.md). Game data is never in the repository: bring your own copy. Licenses and origins: [ATTRIBUTION.md](../../ATTRIBUTION.md).
 
 This project was developed with the assistance of AI.
+
+## The start logo (2026-12-08)
+The program asks for its logo already (`MiSTer_PickGame()`, id FATE). `package/logos/FATE.png` is a logo of our own typesetting (`tools/logos/make_typeset_logos.py`, Metal Mania, OFL; ATTRIBUTION.md), shipped as `games/dnk/jfSW_FATE/logos/FATE.mhl`. The earlier one, `build-tools/logo/FATE.png` (2026-12-04), is cut from the game's own title art (ART tiles 2108/2109): it may be the one on the SD card, but as game data it should not be in the public repository.

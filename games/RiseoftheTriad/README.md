@@ -28,3 +28,6 @@ The pad was fixed twice (the joystick was opened before video; instance ids afte
 Part of the [MiSTer Boomer Shooter Collection](../../README.md). Game data is never in the repository: bring your own copy. Licenses and origins: [ATTRIBUTION.md](../../ATTRIBUTION.md).
 
 This project was developed with the assistance of AI.
+
+## The start logo (2026-12-08)
+Both sets show the game's logo on the purple screen while it loads (host version 17): `build-tools/patch_rottlogo.py` (run by `patch_rottmister.py` and `patch_taradino_mister.py`) has `main()` open the core and call `MH_PickGame()` with DARKWAR.WAD, so the start shows "Checking Game Data...", "Game Data OK", the logo and "Loading Rise of the Triad...", or, without the WAD, the message naming the files. The ids are the sets': `logos/ROTT.mhl` in `games/dnk/jfSW_ROTT/`, `logos/ROTTTARA.mhl` in `games/dnk/jfSW_ROTTTARA/`, both made from `package/logos/ROTT.png`, our own typesetting (`tools/logos/make_typeset_logos.py`, Russo One and Black Ops One, OFL; ATTRIBUTION.md).

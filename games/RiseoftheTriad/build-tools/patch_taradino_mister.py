@@ -149,3 +149,6 @@ edit('CMakeLists.txt', [
      '# hybrid SDL needs; a static link, as the other ports\n'
      'if(MISTER_EXTRA_OBJS)\n\ttarget_sources(taradino PRIVATE ${MISTER_EXTRA_OBJS})\n\ttarget_link_libraries(taradino PRIVATE rt dl pthread)\nendif()\n'),
 ], base=root)
+# the game's data check and logo on the purple screen (2026-12-08): patch_rottlogo.py, id ROTTTARA (set jfSW_ROTTTARA)
+import subprocess
+subprocess.check_call([sys.executable, os.path.join(tools, 'patch_rottlogo.py'), root, 'rott', 'ROTTTARA'])
