@@ -95,9 +95,13 @@ static void BR_CMETHOD_DECL(br_renderer_gl, sceneBegin)(br_renderer* self) {
     StateGLReset(&self->state.cache);
     StateGLUpdateScene(&self->state.cache, self->state.current);
 
+#ifndef BRENDER_GL1
     glUseProgram(hVideo->brenderProgram.program);
     glBindBufferBase(GL_UNIFORM_BUFFER, hVideo->brenderProgram.blockBindingScene, hVideo->brenderProgram.uboScene);
     glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(self->state.cache.scene), &self->state.cache.scene);
+#else
+    (void)hVideo;
+#endif
 
     // OpenGL upside downness
     if (colour_target->pm_base_y != 0) {
@@ -111,12 +115,17 @@ static void BR_CMETHOD_DECL(br_renderer_gl, sceneBegin)(br_renderer* self) {
     DevicePixelmapGLGetViewport(colour_target->screen, &x, &y, &rx, &ry);
     glViewport(colour_target->pm_base_x * rx + x, base_y *ry + y, colour_target->pm_width * rx, colour_target->pm_height * ry);
 
+#ifdef BRENDER_GL1
+    /* matrices, clip planes and the scene's fog distance (gl1rend.c) */
+    GL1_SceneBegin(self);
+#else
     /* Bind the model UBO here, it's faster than doing it for each model group */
     glBindBufferBase(GL_UNIFORM_BUFFER, hVideo->brenderProgram.blockBindingModel, hVideo->brenderProgram.uboModel);
     glUniform1i(hVideo->brenderProgram.uniforms.main_texture, hVideo->brenderProgram.mainTextureBinding);
 
     if (self->pixelmap->msaa_samples)
         glEnable(GL_MULTISAMPLE);
+#endif
 
 
 
@@ -125,6 +134,9 @@ static void BR_CMETHOD_DECL(br_renderer_gl, sceneBegin)(br_renderer* self) {
 }
 
 void BR_CMETHOD_DECL(br_renderer_gl, sceneEnd)(br_renderer* self) {
+#ifdef BRENDER_GL1
+    GL1_SceneEnd(self);
+#else
     glDisable(GL_CULL_FACE);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
@@ -135,6 +147,7 @@ void BR_CMETHOD_DECL(br_renderer_gl, sceneEnd)(br_renderer* self) {
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glUseProgram(0);
+#endif
     self->has_begun = 0;
     GL_CHECK_ERROR();
 }

@@ -69,7 +69,11 @@ static void delete_gl_resources(br_device_pixelmap* self) {
         // FIXME: If we haven't, should I bind the parent and detach?
         glDeleteTextures(1, &self->asDepth.glDepth);
     } else if (self->use_type == BRT_OFFSCREEN) {
+#ifdef BRENDER_GL1
+        GL1_FreeOverlay(self);
+#else
         glDeleteFramebuffers(1, &self->asBack.glFbo);
+#endif
         glDeleteTextures(1, &self->asBack.glTex);
     }
 }
@@ -503,6 +507,18 @@ br_error BR_CMETHOD_DECL(br_device_pixelmap_gl, flush)(br_device_pixelmap* self)
         return BRE_OK;
     }
 
+#ifdef BRENDER_GL1
+    /* the rows the game drew on, over the 3D picture, and the rest purple again (gl1rend.c) */
+    (void)err;
+    (void)gl_internal_format;
+    (void)gl_format;
+    (void)gl_type;
+    (void)gl_elem_bytes;
+    GL1_DrawOverlay(self->screen, self);
+    self->asBack.possiblyDirty = 0;
+    return BRE_OK;
+#endif
+
     err = VIDEOI_BrPixelmapGetTypeDetails(self->pm_type, &gl_internal_format, &gl_format, &gl_type, &gl_elem_bytes, NULL);
     if (err != BRE_OK)
         return err;
@@ -539,6 +555,13 @@ br_error BR_CMETHOD_DECL(br_device_pixelmap_gl, directLock)(br_device_pixelmap* 
     ASSERT(self->pm_pixels == NULL);
     ASSERT(self->use_type == BRT_OFFSCREEN);
 
+#ifdef BRENDER_GL1
+    /* the texture is gl1rend.c's: only the pixels here, purple (nothing drawn) to start with */
+    if (self->asBack.lockedPixels == NULL) {
+        self->asBack.lockedPixels = GL1_AllocLocked(self);
+        _MemFill_A(self->asBack.lockedPixels, 0, self->pm_width * self->pm_height, 2, BR_COLOUR_565(31, 0, 31));
+    }
+#else
     if (self->asBack.overlayTexture == 0) {
         VIDEOI_BrPixelmapGetTypeDetails(self->pm_type, &gl_internal_format, &gl_format, &gl_type, &gl_elem_bytes, NULL);
         glGenTextures(1, &self->asBack.overlayTexture);
@@ -548,6 +571,7 @@ br_error BR_CMETHOD_DECL(br_device_pixelmap_gl, directLock)(br_device_pixelmap* 
         glTexImage2D(GL_TEXTURE_2D, 0, gl_internal_format, self->pm_width, self->pm_height, 0, gl_format, gl_type, NULL);
         self->asBack.lockedPixels = BrMemAllocate(self->pm_height * self->pm_row_bytes, BR_MEMORY_PIXELS);
     }
+#endif
 
     self->pm_pixels = self->asBack.lockedPixels;
 

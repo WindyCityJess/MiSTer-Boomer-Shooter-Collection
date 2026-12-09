@@ -54,9 +54,16 @@ br_error DevicePixelmapGLBindFramebuffer(GLenum target, br_device_pixelmap *pm)
             return BRE_FAIL;
     }
 
+#ifdef BRENDER_GL1
+    /* no framebuffer objects in the fixed-function build: the window's only */
+    (void)target;
+    (void)fbo;
+    return BRE_FAIL;
+#else
     glBindFramebuffer(target, fbo);
     GL_CHECK_ERROR();
     return BRE_OK;
+#endif
 }
 
 br_uint_8 DeviceGLTypeOrBits(br_uint_8 pixel_type, br_int_32 pixel_bits)

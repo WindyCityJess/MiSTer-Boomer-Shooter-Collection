@@ -165,6 +165,25 @@ static br_error updateMemory(br_buffer_stored* self, br_pixelmap* pm) {
         return BRE_FAIL;
     }
 
+#ifdef BRENDER_GL1
+    /*
+     * The fixed-function build: the image goes up whole when the texture is first
+     * drawn (gl1rend.c, the paletted ones in RGBA with black as the colour key's
+     * alpha 0), in one glTexImage2D: Pinedra's one-pass upload (its 09-emulators.md).
+     */
+    if (self->gl_tex == 0) {
+        glGenTextures(1, &self->gl_tex);
+    }
+    self->paletted_source_dirty = BR_TRUE;
+    self->gl1_min_filter = 0;
+    self->gl1_mag_filter = 0;
+    self->palette_pointer = pm->type == BR_PMT_INDEX_8 ? ObjectDevice(self)->clut : NULL;
+    self->source = pm;
+    self->source_flags = pm->flags;
+    (void)err;
+    return BRE_OK;
+#endif
+
     if (self->gl_tex == 0) {
         glGenTextures(1, &self->gl_tex);
         glBindTexture(GL_TEXTURE_2D, self->gl_tex);

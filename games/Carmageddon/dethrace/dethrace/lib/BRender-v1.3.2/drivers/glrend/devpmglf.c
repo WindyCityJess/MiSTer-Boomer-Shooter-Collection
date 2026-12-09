@@ -84,6 +84,7 @@ static struct br_tv_template_entry pixelmapNewTemplateEntries[] = {
 };
 #undef F
 
+#ifndef BRENDER_GL1
 static void SetupFullScreenRectGeometry(br_device_pixelmap* self) {
     float vertices[] = {
         // positions          // colors           // texture coords
@@ -144,6 +145,7 @@ void RenderFullScreenTextureToFrameBuffer(br_device_pixelmap* self, GLuint textu
     glEnable(GL_DEPTH_TEST);
     GL_CHECK_ERROR();
 }
+#endif /* !BRENDER_GL1 */
 
 br_device_pixelmap* DevicePixelmapGLAllocateFront(br_device* dev, br_output_facility* outfcty, br_token_value* tv) {
     br_device_pixelmap* self;
@@ -209,6 +211,16 @@ br_device_pixelmap* DevicePixelmapGLAllocateFront(br_device* dev, br_output_faci
     BrLogPrintf("GLREND: OpenGL Vendor   = %s\n", self->asFront.gl_vendor);
     BrLogPrintf("GLREND: OpenGL Renderer = %s\n", self->asFront.gl_renderer);
 
+#ifdef BRENDER_GL1
+    /* the fixed-function build: GL 1.3 (combiners, GL_CLAMP_TO_EDGE); Pinedra's driver is 1.4 */
+    if (GLVersion.major < 1 || (GLVersion.major == 1 && GLVersion.minor < 3)) {
+        BR_FATAL2("GLREND: Got OpenGL %d.%d context, expected 1.3", GLVersion.major, GLVersion.minor);
+        goto cleanup_context;
+    }
+    self->asFront.gl_num_extensions = 0;
+    self->asFront.gl_extensions = BrResAllocate(self, sizeof(char*), BR_MEMORY_DRIVER);
+    self->asFront.gl_extensions[0] = NULL;
+#else
     if (GLVersion.major < 3 || (GLVersion.major == 3 && GLVersion.minor < 1)) {
         BR_FATAL2("GLREND: Got OpenGL %d.%d context, expected 3.1", GLVersion.major, GLVersion.minor);
         goto cleanup_context;
@@ -228,6 +240,7 @@ br_device_pixelmap* DevicePixelmapGLAllocateFront(br_device* dev, br_output_faci
     self->asFront.gl_extensions[self->asFront.gl_num_extensions] = NULL;
 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+#endif /* BRENDER_GL1 */
 
     if (VIDEO_Open(&self->asFront.video, pt.vertex_shader, pt.fragment_shader) == NULL) {
         /*
@@ -241,7 +254,11 @@ br_device_pixelmap* DevicePixelmapGLAllocateFront(br_device* dev, br_output_faci
 
     self->asFront.num_refs = 0;
 
+#ifdef BRENDER_GL1
+    GL1_Begin(self);
+#else
     SetupFullScreenRectGeometry(self);
+#endif
 
     ObjectContainerAddFront(self->output_facility, (br_object*)self);
     GL_CHECK_ERROR();

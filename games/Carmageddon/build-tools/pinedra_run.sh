@@ -1,0 +1,21 @@
+#!/bin/sh
+# Carmageddon on the Pinedra GPU core (BRender's glrend with its fixed-function OpenGL path,
+# games/Carmageddon/PINEDRA.md), started by Pinedra Collection's daemon through
+# pinedra/cores.d/boomer_shooter_collection.txt. Installed as games/dnk/Dethrace/pinedra/run.sh next to the
+# binary. The game data, settings and saved games are the hybrid set's (games/dnk/Dethrace, or a USB drive's
+# copy), as its launcher has them. DETHRACE_PND_GAME=SPLAT for the Splat Pack. WindyCityJess, 2026-12-09.
+G=/media/fat/games/dnk/Dethrace
+D=$(for d in /media/usb[0-7]/games/dnk/Dethrace "$G"; do [ -d "$d" ] && { echo "$d"; break; }; done)
+cd "$D" || exit 1
+mkdir -p config saves
+export LD_LIBRARY_PATH=/media/fat/pinedra/lib
+export XDG_CONFIG_HOME="$D/config"
+# the Dethrace core's default buttons, by name (the program moves Pinedra's A, B, X, Y... onto them)
+export MISTER_HYBRID_JN="B,Y,A,X,L,Select,R,Start"
+export DETHRACE_PND_GAME=${DETHRACE_PND_GAME:-CARMA}
+# the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
+export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# switches for a test (PINEDRA.md): PND_HUD=1, PND_STATS=60, DETHRACE_GL1_STATS=300, DETHRACE_PND_VSYNC=0
+[ -f "$G/pinedra/env.sh" ] && . "$G/pinedra/env.sh"
+exec nice -n -20 taskset 0x03 env -u HOME -u XDG_DATA_HOME "$G/pinedra/Dethrace" --dir "$D" --opengl \
+    > /tmp/dethrace_pinedra.log 2>&1
