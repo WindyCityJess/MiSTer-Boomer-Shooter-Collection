@@ -68,3 +68,12 @@ to the log (mister_crash.c, shared by the jfbuild ports).
 D-pad (2026-11-19): walks and strafes (left/right sidestep), the right stick turns
 and looks; the engine layer holds the game's strafe modifier key with d-pad
 left/right (Witchaven/build-tools/patch_dpadstrafe.py, patch_dpadstrafe_game.py).
+
+Help pages from RTCM (2026-12-04)
+  The main menu's Help (Esc / Start) shows the game's ten screens, then a 19-page field guide in
+  help/rtcm_NN.pg: story, weapons, spells, potions, items, enemies, tips, cheats, credits and
+  screenshots. The same keys turn the pages (down / right next, up / left back; Esc closes).
+  Facts (in our own words) and pictures come from the RTCM Knowledge Base, Witchaven II page by
+  Corvin, Hank and ETTiNGRiNDER: https://rtcmsite.neocities.org/knowledge-base/build-games/witchaven2
+  Made by MiSTer_Tools/tools/rtcm_help/make_help_pages.py; the game side is
+  Witchaven/build-tools/patch_whhelp.py.

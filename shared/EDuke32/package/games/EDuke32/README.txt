@@ -35,6 +35,12 @@ Playing
   Buttons are changed in the OSD under "Define EDuke32 buttons". A button
   left without a name there does not reach the game at all: name every
   button, or leave the definition as it is.
+  Help (main menu, or F1) shows the game's own two pages, then a field
+  guide to Duke Nukem 3D from the help/ folder: story, weapons, items,
+  enemies, bosses, cheats, add-ons and screenshots. Left / right turn
+  the pages. Facts (in our own words) and pictures come from the RTCM
+  Knowledge Base, Duke Nukem 3D page by Corvin:
+  https://rtcmsite.neocities.org/knowledge-base/build-games/duke-nukem3d
 
 If something is wrong
   Open the OSD while it happens and pick Save Diagnostic Report, the last

@@ -27,3 +27,9 @@ Knife (2026-11-19): the quick kick on L2 is the knife; while it plays the gun is
 not drawn (IonFury build-tools/patch_ww2knife.py), as WindyCityJess asked for Platoon
 Leader. D-pad: walks and strafes (ControllerButton13/14 = Strafe_Left/Right in
 eduke32.cfg; the engine default too, patch_dpadstrafe.py).
+
+Help pages from RTCM (2026-12-04)
+  The main menu's Help (or F1) shows the game's own pages, then 18 pages of RTCM's field guide; left / right turn them.
+  Facts (in our own words) and pictures come from the RTCM Knowledge Base, WWII GI page by Corvin:
+  https://rtcmsite.neocities.org/knowledge-base/build-games/wwii-gi
+  The pages are help/rtcm_NN.pg, made by MiSTer_Tools/tools/rtcm_help/make_help_pages.py.

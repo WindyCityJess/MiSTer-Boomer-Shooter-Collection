@@ -21,3 +21,9 @@ settings.cfg, NAM/ for the saves). Logs: logs/dnk/EDuke32_NAM/nam.log.
 
 Build: ../../../../Ion Fury/games/dnk/dnk-IonFury/build-tools/wsl_duke.sh release
 Test:  build-tools/gametest.ps1 -Set NAM [-Binary <eduke32>]
+
+Help pages from RTCM (2026-12-04)
+  The main menu's Help (or F1) shows the game's own pages, then 18 pages of RTCM's field guide; left / right turn them.
+  Facts (in our own words) and pictures come from the RTCM Knowledge Base, NAM page by Corvin:
+  https://rtcmsite.neocities.org/knowledge-base/build-games/nam
+  The pages are help/rtcm_NN.pg, made by MiSTer_Tools/tools/rtcm_help/make_help_pages.py.
