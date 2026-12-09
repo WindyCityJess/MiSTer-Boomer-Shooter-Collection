@@ -264,3 +264,5 @@ f1621dfc, the paddle quick-save build).
 to MISTER_HYBRID_PACE=1 for the run only): Half-Life's main menu **82-88 late frames of 300 with Danik's a51e0cb7, 0
 with 68cc014f**; Blue Shift's menu 0 with both; in play (c1a0 tram, `+map c1a0`) 0 with both. Installed 68cc014f
 (Xash3D.prev = a51e0cb7).
+Half-Life's quit prompt ("Do you wish to stop playing now?", Esc at the main menu through a uinput keyboard), 70 s:
+**Danik's a51e0cb7: 218-220 late frames of 300; 68cc014f: 0.**
