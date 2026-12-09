@@ -99,6 +99,7 @@ unchanged ([shared/DanikDistribution](shared/DanikDistribution/)).
 | [Dune II](games/Dune2/) | ECWolf · `ECWolf_DUNE2` | running; unverified in play |
 | [Wolfenstein 3D, Spear of Destiny](games/Wolf3D/) | ECWolf · Danik's `ECWolf` set | playing, with pad and menu changes |
 | [Doom, Doom II, Final Doom, Heretic, Hexen, Strife](games/Doom/) | CrispyDoom · Danik's set; the core is here | playing |
+| [Freedoom: Phase 1, Phase 2](games/Freedoom/) | CrispyDoom · Danik's set (`freedoom1.wad`, `freedoom2.wad`, the Doom house pad layout) | runs on the SS1 since 2026-12-08 |
 | [OutRun (CannonBall)](games/OutRun/) | ReNFS · `ReNFS_OUTRUN` | running; unverified in play |
 | [Dark Forces](games/DarkForces/) | TheForceEngine · Danik's set | Danik's release with a rebuilt engine (quick detonator) |
 | [Blood, Cryptic Passage](games/Blood/) | NBloodD · Danik's set | playing; core rebuilt with cheats |
