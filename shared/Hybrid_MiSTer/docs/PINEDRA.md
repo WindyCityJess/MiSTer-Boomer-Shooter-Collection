@@ -366,3 +366,19 @@ loaded under a set name its daemon does not know (a `.mgl` with `<rbf>pinedra/co
   counter at 58-62 a second over 30 s. Pad input was not exercised (nobody at the pad).
 - MiSTer's own screenshot command saves noise on Pinedra's core (its scaler keeps no buffer); use
   `/media/fat/pinedra/pinedra_shot.py - out.png` instead.
+
+## Pinedra Collection on the SS1 (2026-12-09)
+
+- **Game data:** `tools/pinedra_link_data.sh` links the hybrid sets' data files into `/media/fat/games/pinedra/`
+  (symbolic links: MiSTer's exFAT driver takes them; the game folders stay real, so each Pinedra game keeps its own
+  settings and saves). Quake III Arena + Team Arena (Jess's copy) and the freeware Cave Story (cavestory.org's
+  `cavestoryen.zip`, Pinedra's own address) were copied in. 17 of 22 games ready; each started from
+  `_Other/_Pinedra Collection` and was seen running (attract demos, Cave Story's New game, Quake III's intro).
+  Not installed: Tomb Raider (needs the PC data), Marvel vs. Capcom 2 and Capcom vs. SNK 2 (NAOMI/Dreamcast images),
+  GLExcess and Super Geometry Dust (skipped by Jess).
+- **MIDI music:** Pinedra's Doom, Heretic, Hexen and Duke Nukem 3D play MIDI through SDL2_mixer's Timidity with
+  FreePats (72 of 128 instruments) until EAWPats is there; `pinedra_engine.py instruments` fetched EAWPats 12
+  (32 MB, Gentoo mirror) and settings.sh now picks `timidity/eawpats.cfg`.
+- **Clock:** Collection's Processor clock (all.cfg `cpu_mhz`) applies to its own games only; ours ask with
+  `PND_CPU_MHZ`. 1200 MHz crashed a game and Main_MiSTer on this board; 1000 MHz is stable (Jess set Collection to
+  1000 too).
