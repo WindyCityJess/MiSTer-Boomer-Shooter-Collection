@@ -364,3 +364,10 @@ ARM binary: `~/ut-cpu-arm/out/surrealengine` (WSL), md5 7c6fa3b8e182aa8b6a5ced94
 -shared-libgcc` (PINEDRA.md, "The d8 crash"; no static `_Unwind_VRS_Pop` in it, `libgcc_s.so.1` needed, at most
 GCC_4.0.0 / GLIBC_2.27). Built from 7147357fec plus all of this day's CPU changes (as committed in 02fc9095d7) and
 these, not the other sessions' uncommitted work.
+
+### Installed with the bot spread (2026-12-08)
+
+59bf7a98 (HEAD's full tree: the CPU work, SURREAL_BOTSPREAD=96, the gamepad work, -shared-libgcc; surrealengine.prev =
+7b9c6dea). DM-Deck16][ with four bots on the SS1, SURREAL_PROF=120: 7.1-8.6 fps, outside 18-26 ms, the longest single
+tick 65-103 ms (7b9c6dea: 91-211 ms; the spread build with SURREAL_BOTSPREAD=0: 135-198 ms). Jess approved the
+later decisions (0.3-0.7 s of game time on the SS1) for the smoother frames.
