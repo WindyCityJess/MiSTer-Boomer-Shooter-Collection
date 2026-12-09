@@ -18,7 +18,7 @@ cursor, status bar, crosshair, the pistol in hand. So, next to PAINTB.GRP in the
               tile 631 (the PGP marker), HUD icons from the hearts and the paintball, splats
   logos/PAINTBRAWL.png  the loader logo (lettering of back24.bmp) -> make_logo.py
 
-usage: make_pbmister.py <game folder> <set folder>   (game folder: engine/PAINTB.GRP, back24.bmp)"""
+usage: make_pbmister.py <game folder> <set folder>   (game folder: ExtremePaintbrawl/data, with engine/PAINTB.GRP, back24.bmp)"""
 import os, struct, sys
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
@@ -31,7 +31,22 @@ n = struct.unpack_from('<I', g, 12)[0]; off = 16 + 16 * n; files = {}
 for i in range(n):
     nm, sz = struct.unpack_from('<12sI', g, 16 + 16 * i); nm = nm.rstrip(b'\0').decode('latin1')
     files[nm.upper()] = g[off:off + sz]; off += sz
-PAL = [v * 4 for v in files['PALETTE.DAT'][:768]]
+# Head Games' v1.01/v1.91 patch (patches/pbfix/engine, the RTCM archive's PBPatch; WindyCityJess, 2026-12-04: "Apply these
+# patches to paintbrawl", "Maps + v1.91 tuning"): its arenas replace the GRP's. Castle, Desert and Forest differ
+# by a few sprites, Space is reworked (603 sectors, the GRP's 501); Urban is the same. They go next to the GRP in
+# the set folder (loose files win), and the spawn points below are read from them. The patch's PAINT.CON is not
+# taken whole (its AI is what make_pbgame.py replaced): only its numbers, below (V191).
+PATCH = os.path.join(GAME, 'patches', 'pbfix', 'engine')
+if not os.path.isdir(PATCH):   # the patches next to data/ (2026-12-05 layout: GAME is ExtremePaintbrawl/data)
+    PATCH = os.path.join(GAME, '..', 'patches', 'pbfix', 'engine')
+LOOSE_MAPS = set()   # the maps written next to the GRP (below, after the animated-tile remap)
+if os.path.isdir(PATCH):
+    for nm in sorted(os.listdir(PATCH)):
+        if nm.lower() in ('castle.map', 'desert.map', 'forest.map', 'space.map'):
+            files[nm.upper()] = open(os.path.join(PATCH, nm), 'rb').read()
+            LOOSE_MAPS.add(nm.upper())
+            print('v1.91 map', nm.lower())
+PAL =[v * 4 for v in files['PALETTE.DAT'][:768]]
 tiles = {}
 for nm in sorted(files):
     if not nm.endswith('.ART'): continue
@@ -205,7 +220,7 @@ _d.line([1, 16, 26, 16], fill=(60, 40, 16, 255))
 for _i, _c in enumerate([(40, 70, 220), (230, 200, 40), (210, 30, 30), (40, 170, 60)]):
     _d.ellipse([2 + _i * 6, 2, 8 + _i * 6, 8], fill=_c + (255,))
 put(PAINTBOX, _pb)
-# the red team's marker over each red's head (make_pbgame.py pb_redmark / PB_REDMARK; Jess 2026-11-25: "a red
+# the red team's marker over each red's head (make_pbgame.py pb_redmark / PB_REDMARK; WindyCityJess 2026-11-25: "a red
 # triangle shape with grey shadow"): a triangle pointing down at the head, its shadow 2 px right and down
 REDMARK = 4210   # free between the gun frames (..4208) and MINIFONT (4240); 4187 is BIGORBIT1_'s blank
 assert REDMARK not in new
@@ -229,19 +244,6 @@ for _nm in re.findall(r'^define (\w+) ', files['DEFS.CON'].decode('latin1'), re.
         while _t in new: _t += 1
         blank(_t); ANIMWALL_NAMES[_nm] = _t; _t += 1
 print('animated-wall names moved to blank tiles: %d' % len(ANIMWALL_NAMES))
-
-# ---- TILES015.ART
-LO, HI = 3840, 4349
-assert all(LO <= t <= HI for t in new), sorted(t for t in new if not LO <= t <= HI)
-cnt = HI - LO + 1
-hdr = struct.pack('<iiii', 1, cnt, LO, HI)
-sx = struct.pack('<%dh' % cnt, *[new[t][0] if t in new else 0 for t in range(LO, HI + 1)])
-sy = struct.pack('<%dh' % cnt, *[new[t][1] if t in new else 0 for t in range(LO, HI + 1)])
-pa = b'\0' * (4 * cnt)
-body = b''.join(new[t][2] for t in range(LO, HI + 1) if t in new)
-os.makedirs(SET, exist_ok=True)
-open(os.path.join(SET, 'TILES015.ART'), 'wb').write(hdr + sx + sy + pa + body)
-print('TILES015.ART: %d tiles, %d bytes' % (len(new), len(hdr + sx + sy + pa + body)))
 
 # ---- DEFS.CON: the engine-drawn names to the new tiles (dynamicremap follows the defines)
 defs = files['DEFS.CON'].decode('latin1')
@@ -273,6 +275,65 @@ defs2 = defs2.rstrip('\r\n') + '\n\n// MiSTer: names the script did not define\n
 open(os.path.join(SET, 'DEFS.CON'), 'w', newline='\r\n').write(defs2)
 print('DEFS.CON: %d values changed, %d added' % (len(done), len(values) - len(done)))
 
+# ---- the maps' tiles that ARE Duke's animated-wall numbers (2026-12-04; WindyCityJess: "stop some of Forest's walls
+# counting as animated"). Moving the names (above) was not enough: tileGetMapping() returns a tile's own number
+# when no define maps it, so a map tile that is not named in DEFS.CON but equals a Duke constant still reads as
+# that Duke tile. FOREST.MAP's 1072 walls of tile 305 were Duke's W_TECHWALL4 (and its 268/269/271/275 the
+# SCREENBREAKs, Urban's and Castle's 412 Duke's FANSHADOW): past 512 "Too many 'anim' walls" ended the game on
+# loading Forest, and the rest would have flickered as Duke's tech walls / broken screens. Each such tile gets a
+# copy in TILES015.ART and the maps' walls, floors, ceilings and sprites use the copy; the maps go next to the GRP.
+DYN = {nm: int(v) for nm, v in re.findall(r'^(\w+) (\d+)$', open(os.path.join(HERE, 'duke_dynnames.txt')).read(), re.M)}
+ANIMRE = r'(W_FORCEFIELD|BIGFORCE|FANSHADOW|FANSPRITE|W_TECHWALL\d+|SCREENBREAK\d+|W_SCREENBREAK|FEMPIC\d+)$'
+DUKE_ANIM = {v: nm for nm, v in DYN.items() if re.match(ANIMRE, nm)}
+# a tile that a Duke name maps (a define of one of DYN's names in the final DEFS.CON) reads as that name instead
+_named = {int(v) for nm, v in re.findall(r'^\s*define\s+(\w+)\s+(-?\d+)', defs2, re.M) if nm in DYN}
+
+def map_tiles(m):
+    """(kind, byte offset) of every picnum in a v7 map: walls (picnum, overpicnum), sectors, sprites"""
+    out = []; p = 20; nsec = struct.unpack_from('<H', m, p)[0]; p += 2
+    for i in range(nsec): out += [('sector', p + 16), ('sector', p + 24)]; p += 40   # ceilingpicnum, floorpicnum
+    nw = struct.unpack_from('<H', m, p)[0]; p += 2
+    for i in range(nw): out += [('wall', p + 16), ('wall', p + 18)]; p += 32   # picnum, overpicnum
+    ns = struct.unpack_from('<H', m, p)[0]; p += 2
+    for i in range(ns): out.append(('sprite', p + 14)); p += 44
+    return out
+MAPNAMES = [fn.upper() for fn in re.findall(r'^definelevelname\s+0\s+\d+\s+(\S+)', files['USER.CON'].decode('latin1'), re.M)]
+used = {}
+for nm in MAPNAMES:
+    for kind, o in map_tiles(files[nm]):
+        t = struct.unpack_from('<h', files[nm], o)[0]
+        if t in DUKE_ANIM and t not in _named and t in tiles: used.setdefault(t, set()).add(nm)
+ANIMCOPY = {}
+_t = LO
+for t in sorted(used):
+    while _t in new: _t += 1
+    new[_t] = tiles[t]; ANIMCOPY[t] = _t; _t += 1
+for nm in MAPNAMES:
+    m = bytearray(files[nm]); k = 0
+    for kind, o in map_tiles(m):
+        t = struct.unpack_from('<h', m, o)[0]
+        if t in ANIMCOPY: struct.pack_into('<h', m, o, ANIMCOPY[t]); k += 1
+    if k:
+        files[nm] = bytes(m); LOOSE_MAPS.add(nm)
+        print('%s: %d animated-number tiles to their copies' % (nm.lower(), k))
+print('tiles copied off Duke\'s animated numbers: %s' % ', '.join('%d (%s) -> %d' % (t, DUKE_ANIM[t], ANIMCOPY[t])
+                                                                    for t in sorted(ANIMCOPY)))
+for nm in sorted(LOOSE_MAPS):
+    open(os.path.join(SET, nm.lower()), 'wb').write(files[nm])   # the name USER.CON uses
+
+# ---- TILES015.ART
+LO, HI = 3840, 4349
+assert all(LO <= t <= HI for t in new), sorted(t for t in new if not LO <= t <= HI)
+cnt = HI - LO + 1
+hdr = struct.pack('<iiii', 1, cnt, LO, HI)
+sx = struct.pack('<%dh' % cnt, *[new[t][0] if t in new else 0 for t in range(LO, HI + 1)])
+sy = struct.pack('<%dh' % cnt, *[new[t][1] if t in new else 0 for t in range(LO, HI + 1)])
+pa = b'\0' * (4 * cnt)
+body = b''.join(new[t][2] for t in range(LO, HI + 1) if t in new)
+os.makedirs(SET, exist_ok=True)
+open(os.path.join(SET, 'TILES015.ART'), 'wb').write(hdr + sx + sy + pa + body)
+print('TILES015.ART: %d tiles, %d bytes' % (len(new), len(hdr + sx + sy + pa + body)))
+
 # ---- duke3d.def (EDuke32 loads it by that name from the set folder): tile 80 keeps Duke's four-panel MOONSKY1
 # sky layout (earth, mountains, sun: GRP tiles 80..83) now that the MOONSKY1 name sits on a blank tile; 84 likewise
 open(os.path.join(SET, 'duke3d.def'), 'w', newline='\r\n').write('''// MiSTer (make_pbmister.py): the arenas' sky, tile 80, is Duke's MOONSKY1, the outer-space sky that
@@ -289,6 +350,24 @@ print('duke3d.def written')
 
 # ---- PAINT.CON: dynamicremap first, the MiSTer block last
 paint = files['PAINT.CON'].decode('latin1').replace('\r\n', '\n')
+# v1.91's numbers (patches/pbfix/engine/PAINT.CON, Head Games, 1998-11-07) on the GRP's script: the bots' actions
+# animate at 25 tics a frame instead of 10 (the hit-the-deck one, which v1.91 dropped, keeps its 50), they walk
+# at 104 / 112 / 140 instead of 124 / 142 / 180, and the player actor's actions at 34 / 24 instead of 14 / 14. The
+# three speeds v1.91 no longer has (the slow walker, the "chick" team's two) are scaled the same way. v1.91's AI
+# flow itself is not taken: make_pbgame.py replaced that (path, ambushes, the red hunt, rounds).
+V191 = [(r'^(action PB_(?!PLAYERHITDECK)\w+\s+-?\d+\s+4 5 1) 10\b', r'\g<1> 25', 9),
+        (r'^(move PB_PLAYERSLOWVEL\s+)98\b', r'\g<1>82', 1),
+        (r'^(move PB_PLAYERVELS\s+)124\b', r'\g<1>104', 1),
+        (r'^(move PB_PLAYERFASTVELS\s+)142\b', r'\g<1>112', 1),
+        (r'^(move PB_PLAYERFLEEVELS\s+)180\b', r'\g<1>140', 1),
+        (r'^(move PB_CHICKSPEED\s+)180\b', r'\g<1>140', 1),
+        (r'^(move PB_CHICKFASTSPEED\s+)210\b', r'\g<1>163', 1),
+        (r'^(action PCRUZING\s+35 4 5 1) 14\b', r'\g<1> 34', 1),
+        (r'^(action PRETREAT\s+0\s+4 5 1) 14\b', r'\g<1> 24', 1)]
+import re
+for pat, rep, cnt in V191:
+    paint, k = re.subn(pat, rep, paint, flags=re.M)
+    assert k == cnt, (pat, k)
 # the bots' "shoot" runs every tic their attack action is on (the DOS exe's shots were its own
 # code; as hitscan projectiles here that is 30 hits a second): about one paintball a second each
 paint = re.sub(r'(?<![\w])shoot (REDSHOT|BLUESHOT)', r'ifrnd 8 shoot \1', paint)
@@ -399,14 +478,16 @@ defineprojectile 639 PROJ_YREPEAT 8
        spawn_con, PLAYERSHOT, PLAYERSHOT, PLAYERSHOT, PLAYERSHOT, SPLATBLUE, PLAYERSHOT, PLAYERSHOT, PLAYERSHOT, PLAYERSHOT, SPLATBLUE, SPLATRED)
 # the impact sprite (SHOTSPARK1) stays in the world until actor code kills it (G_MoveWeapons runs the tile's
 # actor, nothing else deletes it): a 3-tic splash, then gone. The decal on the wall is the lasting mark.
-# the main menu's Help and Credits showed nothing (the GRP has none of Duke's pages): hidden with the
-# LOGO_FLAGS bits LOGO_NOHELP 0x02000000 and LOGO_NOCREDITS 0x04000000 on top of the default 255
+# the main menu's Help and Credits showed nothing (the GRP has none of Duke's pages): Credits hidden with the
+# LOGO_FLAGS bit LOGO_NOCREDITS 0x04000000 on top of the default 255. Help was hidden too (LOGO_NOHELP 0x02000000)
+# until 2026-12-04: it now opens the RTCM help pages of help/ (EDuke32/build-tools/patch_rtcmhelp.py)
 block += '''
-// no Help and Credits entries in the main menu (LOGO_NOHELP | LOGO_NOCREDITS | the default 255)
-gamevar LOGO_FLAGS 100663551 0
+// no Credits entry in the main menu (LOGO_NOCREDITS | the default 255); Help is back since 2026-12-04: it opens the
+// RTCM help pages of help/ (the GRP has no Help pictures of its own; EDuke32/build-tools/patch_rtcmhelp.py)
+gamevar LOGO_FLAGS 67109119 0
 '''
 # the engine plays Duke's own sounds by number at a few fixed points; the GRP's USER.CON defines six sounds
-# (396..401), so the log said "Invalid sound #N" for each. Guesses from the GRP's 15 VOCs (Jess, 11/23):
+# (396..401), so the log said "Invalid sound #N" for each. Guesses from the GRP's 15 VOCs (WindyCityJess, 11/23):
 #   0  KICK_HIT          menu accept + the kick landing     RELOAD   (a click)
 #   14 PIPEBOMB_EXPLODE  the title lettering slams (x3)     SPLAT    (paint hits the lettering)
 #   244 FLY_BY           the title's fly-by whoosh          AIR      (the compressed-air hiss)

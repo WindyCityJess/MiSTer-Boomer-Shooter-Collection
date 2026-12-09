@@ -19,7 +19,7 @@ What this adds (idempotent: the marker below):
                                          top of the opposing actors: gravity plus the path
   pb_ambush                              "pstomp": go to the nearest lotag-0 locator, then hit
                                          the deck (the game's own PB_PLAYERHITDECK action)
-  the teams (Jess, 2026-11-24)           red hunts the human: the tour toward his place on it (pb_human/
+  the teams (WindyCityJess, 2026-11-24)           red hunts the human: the tour toward his place on it (pb_human/
                                          pb_humanspot: the lotag nearest him), the attack on sight (no 48-tic
                                          wait), a shot every 20 tics at 5 in 16, speed 84; back to the tour
                                          after 90 tics without a sight or 40 stuck (pb_redchase, PB_COOL)
@@ -312,7 +312,7 @@ state pb_steer // walk the path: face the target point, advance when there or wh
   }
 ends
 
-state pb_guard // PB_ROLE 1 (Jess, 2026-11-24): the two of each team nearest their own flag at the start stay at it
+state pb_guard // PB_ROLE 1 (WindyCityJess, 2026-11-24): the two of each team nearest their own flag at the start stay at it
                // (within 1536), looking around now and then; PB_HOLD 1 once there. A red guard still attacks the
                // human on sight (the actor's own test) and comes back when the chase ends; a blue one still tags
                // what it sees (pb_botfire)
@@ -568,7 +568,7 @@ state pb_hitfix // the engine records every hitscan hit as SHOTSPARK1 (its impac
   }
 ends
 
-state pb_zoomstart // the human tagged (APLAYER, Jess 2026-11-24): a second and a half on the red that did it. The
+state pb_zoomstart // the human tagged (APLAYER, WindyCityJess 2026-11-24): a second and a half on the red that did it. The
                    // camera stands 1024 in front of the bot on the human's side, mid-body height, facing it; where
                    // that spot is outside the map or walled off, it looks from the human's own eye instead
                    // (EVENT_DISPLAYROOMS in make_pbseason.py takes PB_ZX/ZY/ZZ/ZS/ZA while PB_ZOOM runs)
@@ -641,7 +641,7 @@ state pb_zoomtick // APLAYER, every tic: the close-up counts down and keeps faci
   }
 ends
 
-state pb_redmark // the red team's marker (Jess, 2026-11-25): a PB_REDMARK sprite spawned once per red, that
+state pb_redmark // the red team's marker (WindyCityJess, 2026-11-25): a PB_REDMARK sprite spawned once per red, that
                  // follows its head (the marker's own code, below the actors)
   ifvare PB_MARK 0
   {
@@ -657,7 +657,7 @@ state pb_redmark // the red team's marker (Jess, 2026-11-25): a PB_REDMARK sprit
   }
 ends
 
-state pb_spawnwave // APLAYER, every two minutes (Jess, 2026-11-24): four paint pickups (PB_PAINTBOX) on random
+state pb_spawnwave // APLAYER, every two minutes (WindyCityJess, 2026-11-24): four paint pickups (PB_PAINTBOX) on random
                    // tour points, while fewer than eight lie about
   setvar PB_T6 0
   for PB_T1 spritesofstatus 1 { getactor[PB_T1].picnum PB_T3 ifvare PB_T3 PB_PAINTBOX addvar PB_T6 1 }
@@ -834,7 +834,7 @@ onevent EVENT_ENTERLEVEL
     ifvare PB_T3 3744 { getactor[PB_T1].x PB_RBX getactor[PB_T1].y PB_RBY }
     ifvare PB_T3 3747 { getactor[PB_T1].x PB_BBX getactor[PB_T1].y PB_BBY }
   }
-  // the guards (pb_guard, Jess 2026-11-24): the two of each team nearest their own flag; the rest play the field
+  // the guards (pb_guard, WindyCityJess 2026-11-24): the two of each team nearest their own flag; the rest play the field
   for PB_T1 spritesofstatus 1 setactorvar[PB_T1].PB_ROLE 0
   setvar PB_T6 0
   whilevarn PB_T6 4
@@ -896,7 +896,7 @@ onevent EVENT_DISPLAYREST
   digitalnumber DIGITALNUM 300 24 PB_BLUELEFT 0 0 0 0 0 319 199
 endevent
 
-// a paint pickup (pb_spawnwave, Jess 2026-11-24): 25 paintballs to the human who walks over it
+// a paint pickup (pb_spawnwave, WindyCityJess 2026-11-24): 25 paintballs to the human who walks over it
 actor PB_PAINTBOX 0
   fall
   ifvare PB_SHOP 1 break
@@ -938,7 +938,11 @@ actor PB_REDMARK 0 // the red team's marker: over the owner's head every tic; go
   getactor[PB_T1].y PB_T3
   getactor[PB_T1].z PB_T4
   getactor[PB_T1].yrepeat PB_T5
-  mulvar PB_T5 240            // the bot's height (yrepeat * 4 * about 60 rows of tile)
+  getactor[PB_T1].picnum PB_T3
+  gettiledata[PB_T3].ysize PB_T6
+  mulvarvar PB_T5 PB_T6
+  shiftvarl PB_T5 2           // the bot's height: the tile's rows * yrepeat * 4 (WindyCityJess, 2026-12-04: the guessed
+                              // 60 rows put the marker at the waist; the team tiles are about twice that)
   subvarvar PB_T4 PB_T5
   subvar PB_T4 1024           // a gap over the head (a sprite's z is its bottom)
   getactor[PB_T1].sectnum PB_T5
