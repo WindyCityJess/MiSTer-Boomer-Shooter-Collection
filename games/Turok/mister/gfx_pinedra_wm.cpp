@@ -600,6 +600,85 @@ extern "C" unsigned turok_osd_cheats(int *triggers) {
 #endif
 }
 
+/* A sampling profiler of the game's thread (TUROK_PCPROFILE=1; 2026-12-08, as gfx_mister.cpp's): SIGPROF every
+ * millisecond of the process's CPU; a sample on the game's thread counts its program counter in 128-byte buckets of
+ * the program's text, or, outside it (libGL, libc, SDL...), by library and symbol (dladdr, after the fact); samples on
+ * other threads (the driver's, the sound's) are only counted. Printed with the stats line every 300 frames:
+ *   [pc] game thread N samples (M in libraries), other threads K: <addr>:<count> ...   (addr2line -f -e turok.sym)
+ *   [pc] libraries: <library>:<symbol>:<count> ... */
+#include <signal.h>
+#include <sys/time.h>
+#include <sys/syscall.h>
+#include <ucontext.h>
+#include <dlfcn.h>
+static uint32_t *pcHist; static uintptr_t pcBase, pcEnd; static int pcOn = -1;
+static volatile uint32_t pcSamples, pcOther; static long pcTid;
+static const int PC_LIBS = 32768;
+static uintptr_t *pcLib; static volatile uint32_t pcLibN;
+extern "C" char __executable_start, etext;
+static void pc_handler(int, siginfo_t *, void *ucv) {
+    if (syscall(SYS_gettid) != pcTid) { pcOther++; return; }
+    const uintptr_t pc = ((ucontext_t *)ucv)->uc_mcontext.arm_pc;
+    if (pc >= pcBase && pc < pcEnd) pcHist[(pc - pcBase) >> 7]++;
+    else if (pcLibN < (uint32_t)PC_LIBS) pcLib[pcLibN++] = pc;
+    pcSamples++;
+}
+static void pc_profile_tick(void) {
+    if (pcOn < 0) {
+        const char *e = getenv("TUROK_PCPROFILE"); pcOn = (e && atoi(e)) ? 1 : 0;
+        if (!pcOn) return;
+        pcTid = syscall(SYS_gettid);
+        pcBase = (uintptr_t)&__executable_start; pcEnd = (uintptr_t)&etext;
+        pcHist = (uint32_t *)calloc(((pcEnd - pcBase) >> 7) + 1, sizeof(uint32_t));
+        pcLib = (uintptr_t *)calloc(PC_LIBS, sizeof(uintptr_t));
+        struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = pc_handler; sa.sa_flags = SA_SIGINFO | SA_RESTART;
+        sigaction(SIGPROF, &sa, nullptr);
+        struct itimerval it; it.it_interval.tv_sec = 0; it.it_interval.tv_usec = 1000; it.it_value = it.it_interval;
+        setitimer(ITIMER_PROF, &it, nullptr);
+        fprintf(stderr, "[pc] sampling the game's thread, text %p..%p\n", (void *)pcBase, (void *)pcEnd);
+        return;
+    }
+    if (!pcOn) return;
+    const size_t n = ((pcEnd - pcBase) >> 7) + 1;
+    const uint32_t nl = pcLibN;
+    fprintf(stderr, "[pc] game thread %u samples (%u in libraries), other threads %u:", pcSamples, nl, pcOther);
+    for (int k = 0; k < 64; k++) {   /* the top 64 buckets */
+        size_t best = 0; uint32_t bv = 0;
+        for (size_t i = 0; i < n; i++) if (pcHist[i] > bv) { bv = pcHist[i]; best = i; }
+        if (!bv) break;
+        fprintf(stderr, " %x:%u", (unsigned)(pcBase + (best << 7)), bv);
+        pcHist[best] = 0;
+    }
+    fprintf(stderr, "\n");
+    /* the library samples by library and symbol */
+    struct Ent { const char *lib, *sym; uintptr_t off; uint32_t n; };
+    static Ent ent[256]; int ne = 0;
+    for (uint32_t i = 0; i < nl && i < (uint32_t)PC_LIBS; i++) {
+        Dl_info di; memset(&di, 0, sizeof di);
+        const char *lib = "?", *sym = "?"; uintptr_t off = pcLib[i];
+        if (dladdr((void *)pcLib[i], &di)) {
+            if (di.dli_fname) { lib = strrchr(di.dli_fname, '/'); lib = lib ? lib + 1 : di.dli_fname; }
+            if (di.dli_sname) { sym = di.dli_sname; off = 0; } else if (di.dli_fbase) off = pcLib[i] - (uintptr_t)di.dli_fbase;
+            if (!di.dli_sname) off &= ~(uintptr_t)0xff;    /* no symbol (a stripped library): 256-byte buckets of its offset */
+        }
+        int k = 0;
+        for (; k < ne; k++) if (ent[k].lib == lib && ent[k].sym == sym && ent[k].off == off) break;
+        if (k == ne) { if (ne == 256) continue; ent[ne++] = Ent{ lib, sym, off, 0 }; }
+        ent[k].n++;
+    }
+    fprintf(stderr, "[pc] libraries:");
+    for (int r = 0; r < 24; r++) {
+        int best = -1;
+        for (int k = 0; k < ne; k++) if (ent[k].n && (best < 0 || ent[k].n > ent[best].n)) best = k;
+        if (best < 0) break;
+        if (ent[best].off) fprintf(stderr, " %s+%lx:%u", ent[best].lib, (unsigned long)ent[best].off, ent[best].n);
+        else fprintf(stderr, " %s:%s:%u", ent[best].lib, ent[best].sym, ent[best].n);
+        ent[best].n = 0;
+    }
+    fprintf(stderr, "\n");
+    memset(pcHist, 0, n * sizeof(uint32_t)); pcSamples = pcOther = 0; pcLibN = 0;
+}
+
 static void gfx_pinedra_wm_swap_buffers_begin(void) {
     const uint64_t t_begin = SDL_GetPerformanceCounter();
     if (ft_events) ft_gfx += (double)(t_begin - ft_events) / (double)qpc_freq;
@@ -619,13 +698,15 @@ static void gfx_pinedra_wm_swap_buffers_begin(void) {
         ft_present += (double)(t_end - t_begin) / (double)qpc_freq;
         ft_present_end = t_end;
     }
+    if (frames_presented == 1) pc_profile_tick();   /* starts the sampler when asked */
     if (pnd_stats && (frames_presented % 300) == 0) {
+        pc_profile_tick();
         struct GfxPinedraStats s;
         gfx_pinedra_stats(&s);
         fprintf(stderr, "[pnd] frame %ld: %u draws from %u batches (%u merged), %u vertices, %u uploads, %u fog-coordinate draws, "
-                "%u approximated batches, repack %.1f ms; per frame: game %.1f ms, gfx %.1f ms (the game's own %.1f, Fast3D + GL calls %.1f), "
+                "%u approximated batches, repack %.1f ms (%u distinct vertices), GL calls of the draws %.1f ms; per frame: game %.1f ms, gfx %.1f ms (the game's own %.1f, Fast3D + GL calls %.1f), "
                 "swap %.1f ms\n",
-                frames_presented, s.draws, s.batches, s.merged, s.vertices, s.uploads, s.fogcoord, s.approx, s.prep_us / 1000.0,
+                frames_presented, s.draws, s.batches, s.merged, s.vertices, s.uploads, s.fogcoord, s.approx, s.prep_us / 1000.0, s.unique, s.gl_us / 1000.0,
                 ft_logic * 1000.0 / 300.0, ft_gfx * 1000.0 / 300.0, ft_game * 1000.0 / 300.0, (ft_gfx - ft_game) * 1000.0 / 300.0,
                 ft_present * 1000.0 / 300.0);
         ft_logic = ft_gfx = ft_present = ft_game = 0;

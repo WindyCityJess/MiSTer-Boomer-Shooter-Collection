@@ -2,7 +2,7 @@
 
 A second build of Turok for MiSTer that draws with the Pinedra GPU core (fixed-function OpenGL 1.4 on the MiSTer, two texture units, `GL_COMBINE`) instead of the software rasterizer. It is a separate build target. The hybrid build (`tools/build_mister.sh`, `mister/gfx_soft.cpp`, `mister/gfx_mister.cpp`) and its tree and binaries are untouched.
 
-Status (2026-12-08): it runs on the SS1 and draws level 1 correctly, but CPU-bound at 8 fps (the first measurement is under "Speed"). The renderer's per-vertex work was rewritten for the ARM on 2026-12-08 (same output to the bit); that build has not run on the SS1 yet.
+Status (2026-12-08): it runs on the SS1 and draws level 1 correctly, but CPU-bound at 8 fps (the first measurement is under "Speed"). The renderer's per-vertex work was rewritten for the ARM on 2026-12-08 (same output to the bit); it ran on the SS1 on 2026-12-08 (round 1, committed f580130aa7). Round 2 (distinct vertices once, fewer GL calls, profiling switches) has not run there yet.
 
 Earlier (2026-12-07): the ARM binary compiled and linked, and the renderer was checked on the PC against the software rasterizer, combiner by combiner (below).
 
@@ -101,7 +101,7 @@ ARM instructions in the renderer for the synthetic frame: 15.4 million before, 7
 - `TUROK_PND_CHECK=1` runs the old scalar coefficients and batch class beside the new ones and logs any difference: none in the synthetic frame (PC, ARM) or in `pndtest`'s frames. It can run on the SS1 too (slower).
 - `pndtest` on Windows' GL (MSVC): the old and new renderer's frames A and B byte for byte the same; against `gfx_soft.cpp` the per-cell figures of the table above, unchanged.
 
-**The build for the SS1** (2026-12-08, as a1837621 was built: `PINEDRA_MH=1 TREE=~/ionfury/third/turok-pinedra-src-mh tools/build_pinedra.sh ~/ionfury/third/turok-port ~/ionfury/third/turok-pinedra-build-mh`): `turok` md5 `19b18342c2ba07f5379f9f641d501575` (also in `pkg/Turok_PND/`); the previous one is kept in `old_a1837621/`. Same libraries and glibc (2.27) as before. Not yet run on the SS1.
+**The build for the SS1** (2026-12-08, as a1837621 was built: `PINEDRA_MH=1 TREE=~/ionfury/third/turok-pinedra-src-mh tools/build_pinedra.sh ~/ionfury/third/turok-port ~/ionfury/third/turok-pinedra-build-mh`): `turok` md5 `19b18342c2ba07f5379f9f641d501575` (also in `pkg/Turok_PND/`); the previous one is kept in `old_a1837621/`. Same libraries and glibc (2.27) as before. Ran on the SS1 2026-12-08 (round 2 below).
 
 **Not done:** sorting opaque batches by texture. Fast3D's order decides which of two equal depths wins (`GL_LESS`), decals need their base drawn first, and Turok clears depth between display lists, so reordering cannot promise an identical picture. At ~4 us a draw on the game's thread, 268 draws are ~1 ms anyway.
 
@@ -113,6 +113,36 @@ tools/pndbench.sh [out] [backend.cpp]                       # PC + ARM (static) 
 <out>/pndbench time 200                                     # ms a frame, us a vertex (the PC)
 TUROK_PND_CHECK=1 <out>/pndbench hash 2>&1 | grep -c CHECK  # 0
 ```
+
+### Round 2 (2026-12-08, after the SS1 run of f580130aa7)
+
+**Measured on the SS1** (level 1, the round-1 build 19b18342): Pinedra 56-65 ms a frame (was 92-128); `[pnd] frame` lines: repack 24.3 / 26.9 / 20.0 / 31.7 ms (was 78.4), "Fast3D + GL calls" 74.7 / 34.8 / 61.5 / 45.0 ms; the driver thread 14-16 ms, the GPU 8-10 ms, 210-280 draws a frame, up to 280-326 state snapshots a frame, 41 MB resident. The picture is right.
+
+**Changed:**
+- **Each distinct vertex of a batch computed once.** Fast3D writes a vertex once for every triangle that uses it. The renderer now finds the batch's distinct float records (a hash of the position, then the whole record compared). It computes the combiner, the properties and the PV of each distinct record once, then copies the PVs in the batch's order. Records equal to the bit give equal output, so GL gets the same vertices as before. The batch's sums are still taken over all vertices, in their order. A batch where a quotient is 0 / 0 still gets its per-triangle fix-up. The `[pnd] frame` line now shows `(N distinct vertices)`.
+- **Fewer GL calls.** The active texture unit was switched every draw, even when nothing on the unit changed. Now it is switched only for a call that needs it, and the texture environment is skipped as a whole when it is unchanged. The synthetic frame went from 1,170 to 986 GL calls (256 draws).
+- **The GL calls' time** of the draws (state + `glDrawArrays`) on the game's thread is now in the `[pnd] frame` line (`GL calls of the draws N ms`; `TUROK_PND_STATS=1`). Fast3D's own time is "Fast3D + GL calls" minus that.
+- **`TUROK_PCPROFILE=1`** samples the game's thread every millisecond of CPU and prints with the stats line. The `[pc] game thread` line lists 128-byte buckets of `turok`'s text (`arm-linux-gnueabihf-addr2line -f -e turok.sym <addr>`). The `[pc] libraries` line lists samples inside libGL, libc and SDL by library and symbol (that is the GL calls' cost on the game's thread). Samples on other threads are only counted.
+- **`TUROK_PND_INDEXED=1`** (a test, off by default): `glDrawElements` with 16-bit indices, each distinct vertex sent once. It is for the driver thread, whose ~14 ms is probably per vertex (transform and clipping). The triangles and every vertex value are the same; the stub's fingerprint is the same; Windows' GL driver draws pndtest's frames byte for byte the same. Pinedra's driver could not be checked here: compare a screenshot with it on and off at the same spot.
+- **`TUROK_PND_DUMP=<base>:<n1>,<n2>,...`** captures several frames in one run (`<base>_<n>.bin`).
+
+**Checked identical:** the fingerprint `95938dea89d382d5` on the PC and ARM, in array and indexed mode; `TUROK_PND_CHECK=1` 0 differences; pndtest on Windows' GL byte for byte the same as round 0 in both modes.
+
+**Synthetic frame:** the renderer is ~5.6 million ARM instructions (was 7.8 after round 1, 15.4 before), and callgrind counts 46.3 million x86 instructions (was 69.1, 174.8). The strip meshes of the synthetic frame repeat each vertex about 3 times. Turok's real ratio will be in the `distinct vertices` count.
+
+**Not changed:** the Fast3D interpreter (`gfx_pc.cpp`, shared with the hybrid build: untouched, so the hybrid build's output is unchanged). Without the ROM it cannot be run here, so it waits for `TUROK_PCPROFILE` data from the SS1. The state snapshots: consecutive batches differ in texture or combiner, and only reordering would join them (see above).
+
+**The round-2 build** (built the same way): `turok` md5 `390e716c0ef96df30f06480973a527eb` (`~/ionfury/third/turok-pinedra-build-mh/`, also `pkg/Turok_PND/`; round 1 kept in `old_19b18342/`, a1837621 in `old_a1837621/`). `pndbench_arm` (static, the same renderer, stub GL): `~/ionfury/third/turok-pndbench-new/pndbench_arm`, md5 `af0f64f9765baf561e41c34cdd2765b9`.
+
+**Capturing on the SS1** (in `Turok_PND/env.sh`, level 1, standing still as in the earlier tests):
+
+```sh
+export TUROK_WARP=0 TUROK_PND_STATS=1 PND_STATS=300
+export TUROK_PND_DUMP=/tmp/pnd:600,900,1200     # -> /tmp/pnd_600.bin, pnd_900.bin, pnd_1200.bin (1-2 MB each)
+export TUROK_PCPROFILE=1                         # [pc] lines every 300 frames
+```
+
+Then, with the game stopped, on the SS1: `/media/fat/Turok_PND/pndbench_arm time 50 /tmp/pnd_600.bin` (and for 900, 1200), plus `pndbench_arm hash /tmp/pnd_600.bin`. Send back the `.bin` files, the log (`[pnd] frame`, `[pc]`, `pinedra:` lines) and the pndbench lines. A second run with `TUROK_PND_INDEXED=1` added (and without the dump and profile) gives the indexed draws' frame time and driver-thread time.
 
 ## On the MiSTer (Jess runs these)
 
@@ -137,7 +167,9 @@ export TUROK_WARP=0         # boot level 1 directly (compare with PERF.md: 111 m
 # export PND_MSAA=0         # no multisampling (more fill rate)
 # export PND_WAKE_KB=16     # cheaper draw calls for programs that work between draws (09-emulators.md)
 # export TUROK_PND_EXACT=1  # fog by fog coordinate instead of per-vertex products
-# export TUROK_PND_DUMP=/tmp/pnd.bin:600   # capture frame 600's batches for tools/pndbench.sh ("Speed")
+# export TUROK_PND_DUMP=/tmp/pnd:600,900   # capture frames 600 and 900 for tools/pndbench.sh ("Speed")
+# export TUROK_PCPROFILE=1  # sample the game's thread: [pc] lines every 300 frames
+# export TUROK_PND_INDEXED=1  # a test: indexed draws, each distinct vertex sent once
 # export TUROK_PND_CHECK=1  # the old scalar combiner beside the new one, differences logged (slower)
 # export TUROK_PND_MODE=640x480 TUROK_PND_VSYNC=1 TUROK_CROSSHAIR=1 TUROK_PND_LOG=1 TUROK_PND_MERGE=1 TUROK_PND_FOGCOORD=1
 ```
