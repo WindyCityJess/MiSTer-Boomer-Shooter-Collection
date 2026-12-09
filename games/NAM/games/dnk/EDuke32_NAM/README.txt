@@ -19,7 +19,7 @@ Game data (not staged here): NAM.GRP, NAM.CON, NAM.RTS from the game's folder.
 Settings and saved games are written next to them on the SS1 (eduke32.cfg,
 settings.cfg, NAM/ for the saves). Logs: logs/dnk/EDuke32_NAM/nam.log.
 
-Build: ../../../../Ion Fury/games/dnk/dnk-IonFury/build-tools/wsl_duke.sh release
+Build: ../../../../Ion Fury/games/dnk/EDuke32_FURY/build-tools/wsl_duke.sh release
 Test:  build-tools/gametest.ps1 -Set NAM [-Binary <eduke32>]
 
 Help pages from RTCM (2026-12-04)

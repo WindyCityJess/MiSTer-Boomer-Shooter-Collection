@@ -5,7 +5,7 @@ param([string]$MaxTics = 'auto', [switch]$NoRestart, [string]$PostExit = '')
 $__r = $PSScriptRoot; while ($__r -and -not (Test-Path (Join-Path $__r 'tools\env.ps1'))) { $__r = Split-Path $__r -Parent }; if (-not $__r) { $__r = $env:EDUKE32 }; . (Join-Path $__r 'tools\env.ps1')   # EDUKE32, SS1_HOST, SCRATCH
 $ErrorActionPreference = 'Stop'
 $sp = $env:SCRATCH
-$st = Join-Path $env:EDUKE32 'games\IonFury\games\dnk\dnk-IonFury'
+$st = Join-Path $env:EDUKE32 'games\IonFury\games\dnk\EDuke32_FURY'
 $env:SSH_ASKPASS = "$env:USERPROFILE\.ssh\ss1_askpass.cmd"; $env:SSH_ASKPASS_REQUIRE = 'force'; $env:DISPLAY = 'x'
 $ssh = 'C:\Windows\System32\OpenSSH\ssh.exe'; $scp = 'C:\Windows\System32\OpenSSH\scp.exe'; $h = "root@$env:SS1_HOST"
 $G = '/media/fat/games/dnk/EDuke32_FURY'
