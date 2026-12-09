@@ -171,3 +171,9 @@ games/*/manual/**/*.docx
 !games/Doom/games/dnk/CrispyDoom/logos/freedoom1.mhl
 !games/Doom/games/dnk/CrispyDoom/logos/freedoom2.mhl
 !games/UnrealTournament/games/dnk/jfSW_UT/logos/UT.mhl
+
+# Carmageddon: Danik's Dethrace_MiSTer tree with the dethrace, BRender and hybrid submodules expanded, changed for
+# speed (Carmageddon/NOTES.md); upstream BRender's old DOS/Windows driver binaries stay out
+!games/Carmageddon/dethrace/**
+games/Carmageddon/dethrace/**/*.dll
+games/Carmageddon/dethrace/**/*.exe

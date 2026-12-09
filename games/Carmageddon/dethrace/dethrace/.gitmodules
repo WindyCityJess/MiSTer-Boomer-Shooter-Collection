@@ -1,0 +1,4 @@
+[submodule "lib/BRender-v1.3.2"]
+	path = lib/BRender-v1.3.2
+	url = https://github.com/ItsDanik/BRender-v1.3.2.git
+	branch = mister
