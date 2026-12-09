@@ -150,3 +150,24 @@ games/*/manual/**/*.docx
 
 # Freedoom: free to share (BSD license, games/Freedoom/COPYING.txt), so its WADs, manual and credits go to GitHub
 !games/Freedoom/**
+
+# the games' start logos that are our own typesetting (2026-12-08, tools/logos/make_typeset_logos.py): the PNGs in
+# each game's package/logos/, the freely licensed fonts they are set in with each font's license (SIL OFL 1.1), and
+# the .mhl files made from them (and from Danik's Freedoom and Unreal Tournament PNGs). The add-on sets' logos cut
+# from the games' own art stay out.
+!tools/logos/fonts/*.ttf
+!tools/logos/fonts/*_OFL.txt
+!games/*/package/logos/*.png
+!games/Turok/games/dnk/jfSW_TUROK/logos/TurokDinosaurHunter.mhl
+!games/RiseoftheTriad/games/dnk/jfSW_ROTT/logos/ROTT.mhl
+!games/RiseoftheTriad/games/dnk/jfSW_ROTTTARA/logos/ROTTTARA.mhl
+!games/Terminator/games/dnk/jfSW_SKYNET/logos/SKYNET.mhl
+!games/Terminator/games/dnk/jfSW_FSHOCK/logos/FSHOCK.mhl
+!games/Dune2/games/dnk/ECWolf_DUNE2/logos/DUNE2.mhl
+!games/OutRun/games/dnk/ReNFS_OUTRUN/logos/OUTRUN.mhl
+!games/Fate/games/dnk/jfSW_FATE/logos/FATE.mhl
+!games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/logos/SHAOLIN.mhl
+!games/DukePlus/games/dnk/EDuke32_DUKEPLUS/logos/DN3D.mhl
+!games/Doom/games/dnk/CrispyDoom/logos/freedoom1.mhl
+!games/Doom/games/dnk/CrispyDoom/logos/freedoom2.mhl
+!games/UnrealTournament/games/dnk/jfSW_UT/logos/UT.mhl

@@ -77,6 +77,8 @@ static void close_joystick(void) {
 /* ---- the window --------------------------------------------------------------------------------- */
 
 static void map_jn(void);   /* below, with the input code */
+extern "C" int MH_IsOpen(void);                                   /* the hybrid library (in the hybrid SDL) */
+extern "C" int MH_GameLogo(const char *id, const char *title);
 
 static void gfx_mister_init(const struct GfxWindowInitSettings *set) {
     window_width = (int)set->width > 0 ? (int)set->width : 320;
@@ -92,6 +94,11 @@ static void gfx_mister_init(const struct GfxWindowInitSettings *set) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) != 0) {
         sysFatalError("Could not init SDL:\n%s", SDL_GetError());
     }
+    /* The game's logo on the purple screen (host version 17, Hybrid_MiSTer docs/game_logo.md): "Checking Game
+     * Data...", "Game Data OK", then the logo, logos/TurokDinosaurHunter.mhl next to the program (package/logos/),
+     * with "Loading Turok - Dinosaur Hunter..." under it. The launch script has checked the ROM already. The hybrid
+     * SDL opened the core with the video (SDL_Init); without it (no core) this does nothing. 2026-12-08. */
+    if (MH_IsOpen()) MH_GameLogo("TurokDinosaurHunter", "Turok - Dinosaur Hunter");
     SDL_JoystickEventState(SDL_ENABLE);
 
     wnd = SDL_CreateWindow(set->title ? set->title : "turok", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,

@@ -26,3 +26,6 @@ Running. The audio click is fixed (8-bit silence was going into a 16-bit device)
 Part of the [MiSTer Boomer Shooter Collection](../../README.md). Game data is never in the repository: bring your own copy. Licenses and origins: [ATTRIBUTION.md](../../ATTRIBUTION.md).
 
 This project was developed with the assistance of AI.
+
+## The start logo (2026-12-08)
+The game's logo on the purple screen while it loads (host version 17): `build-tools/patch_opendune_logo.py` (run by `opendune_build.sh`) has `main()` open the core and call `MH_PickGame()` with data/DUNE.PAK, ENGLISH.PAK and SCENARIO.PAK, so the start shows "Checking Game Data...", "Game Data OK", the logo and "Loading Dune II...", or the message naming the PAKs. `logos/DUNE2.mhl` in `games/dnk/ECWolf_DUNE2/`, made from `package/logos/DUNE2.png`: our own typesetting (`tools/logos/make_typeset_logos.py`, Cinzel, OFL; ATTRIBUTION.md).
