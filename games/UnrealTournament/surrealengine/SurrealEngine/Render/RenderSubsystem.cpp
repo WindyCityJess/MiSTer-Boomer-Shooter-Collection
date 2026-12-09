@@ -18,6 +18,7 @@
 #include "Packages/Engine/Resources/Mesh/UMesh.h"
 #include "Packages/Core/UClass.h"
 #include "Packages/Engine/Actors/Info/UGameInfo.h"
+#include "Packages/Engine/Actors/Info/UPlayerReplicationInfo.h"
 #include <cstdio>
 #include <cstdlib>
 #ifdef SURREAL_CALLGRIND
@@ -89,9 +90,10 @@ static void RunTestHooks()
 		for (UPawn* p = engine->LevelInfo->PawnList(); p; p = p->nextPawn())
 		{
 			vec3 l = p->Location();
-			fprintf(stderr, "  %s %s state %s health %d at %.0f %.0f %.0f hidden %d drawtype %d mesh %s\n",
+			fprintf(stderr, "  %s %s state %s health %d at %.0f %.0f %.0f hidden %d drawtype %d mesh %s movetarget %s\n",
 				p->Class->Name.ToString().c_str(), p->Name.ToString().c_str(), p->GetStateName().ToString().c_str(), p->Health(),
-				l.x, l.y, l.z, (int)(bool)p->bHidden(), (int)p->DrawType(), p->Mesh() ? p->Mesh()->Name.ToString().c_str() : "none");
+				l.x, l.y, l.z, (int)(bool)p->bHidden(), (int)p->DrawType(), p->Mesh() ? p->Mesh()->Name.ToString().c_str() : "none",
+				p->MoveTarget() ? p->MoveTarget()->Name.ToString().c_str() : "none");
 		}
 		// MiSTer (2026-12-08): a checksum of every actor's place, rotation, velocity and state,
 		// so two runs (SURREAL_SEED, SURREAL_FIXEDSTEP) can be compared exactly
@@ -112,6 +114,25 @@ static void RunTestHooks()
 				fprintf(stderr, "    %s %s %a %a %a v %a %a %a r %d %d %d\n", a->Name.ToString().c_str(), a->GetStateName().ToString().c_str(), loc.x, loc.y, loc.z, vel.x, vel.y, vel.z, rot.Pitch, rot.Yaw, rot.Roll);
 		}
 		fprintf(stderr, "  actors %d checksum %016llx\n", count, (unsigned long long)sum);
+		// the score of each player and bot, and how many pickups are taken (waiting to come back)
+		{
+			static const NameString sleepingName("Sleeping");
+			int taken = 0;
+			for (UActor* a : engine->Level->Actors)
+			{
+				if (a && !a->bDeleteMe() && a->GetStateName() == sleepingName)
+					taken++;
+			}
+			fprintf(stderr, "  score:");
+			for (UPawn* p = engine->LevelInfo->PawnList(); p; p = p->nextPawn())
+			{
+				UObject* pri = p->PlayerReplicationInfo();
+				std::string score, deaths;
+				try { score = pri ? pri->GetPropertyAsString(NameString("Score")) : "?"; deaths = pri ? pri->GetPropertyAsString(NameString("Deaths")) : "?"; } catch (...) { score = deaths = "?"; }
+				fprintf(stderr, " %s %s/%s", p->Name.ToString().c_str(), score.c_str(), deaths.c_str());
+			}
+			fprintf(stderr, " pickups taken %d\n", taken);
+		}
 		// SURREAL_GAMEPROPS="<property>,<property>...": those of the level's GameInfo too
 		static const char* props = getenv("SURREAL_GAMEPROPS");
 		UObject* game = engine->LevelInfo->Game();

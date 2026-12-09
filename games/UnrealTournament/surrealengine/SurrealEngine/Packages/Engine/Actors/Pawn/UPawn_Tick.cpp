@@ -10,6 +10,7 @@
 
 void UPawn::Tick(float elapsed)
 {
+	BotSpreadTick(); // MiSTer (2026-12-08): a Roaming bot's decision spread over frames (UPawn_Path.cpp)
 	MoveTimer() -= elapsed;
 
 	if (StateFrame)
