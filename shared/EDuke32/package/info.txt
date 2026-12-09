@@ -1,7 +1,9 @@
 # The games of package/games.txt for dnkLauncher, the frontend (hybrid/docs/dnklauncher.md),
 # a line each: <id>|<year>|<developer>|<description>. The description is shown on the
 # game's Details page, at most 4 lines there (about 340 characters).
-DN3D|1996|3D Realms|Aliens have landed in Los Angeles, and they picked the wrong city. Duke kicks, shoots and wisecracks his way through cinemas, shops, a space station and the Moon, in levels full of things to break, switch on and climb into, with a jetpack, pipe bombs and a line for everything.
+# DN3D: facts from the RTCM Knowledge Base, Duke Nukem 3D page by Corvin
+# (https://rtcmsite.neocities.org/knowledge-base/build-games/duke-nukem3d), in our own words.
+DN3D|1996|3D Realms|Aliens have overrun a future Los Angeles, and Duke takes it personally. He kicks, shoots and wisecracks from the city streets to an orbiting station and the Moon, with pipe bombs, a shrinker, a freezer and a jetpack, in Build-engine levels that crumble and quake. The Atomic Edition adds a fourth episode and the alien Queen.
 DC|1997|Sunstorm Interactive|Duke It Out in D.C.: the aliens have taken the President hostage and overrun Washington. Duke fights through the White House, the museums and the streets of the capital, in a new episode of levels for Duke Nukem 3D.
 VACA|1997|Sunstorm Interactive|Duke Caribbean: Life's a Beach. Duke's holiday on a Caribbean island is spoilt by aliens who have dressed for the beach. Resorts, ships and island villages, with weapons and enemies reworked for sun, sand and surf.
 NW|1997|Simply Silly Software|Duke: Nuclear Winter. The aliens have taken the North Pole and Santa's workshop with it, and Duke is sent to put Christmas right. Snowed-in villages and toy factories, with festive versions of familiar weapons and enemies.

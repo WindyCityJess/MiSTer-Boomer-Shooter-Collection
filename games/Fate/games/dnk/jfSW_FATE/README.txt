@@ -20,8 +20,21 @@ TILES011.ART, PALETTE.DAT, TABLES.DAT, START.MAP, POWER.MAP, POWER2.MAP,
 BASMENT.MAP, SOUNDS, TEXT.DAT, and the soundtrack in Music/ (Fate - 1 - ... to
 Fate - 6 - ....mp3, played for the demo's CD tracks).
 
-Controls on the pad follow the demo's keys through the jfSW core's mapping:
-d-pad and left stick move, right stick turns and looks, A jumps, B uses,
-X fires, Y crouches, L and R strafe, Start is the menu, Select the map.
+Controls on the pad (2026-12-07): d-pad moves and turns, left stick moves and
+strafes, right stick turns and looks; R (or R2) fires, B uses, A jumps, L ducks,
+Y the next weapon, X smashes or punches; Select tapped opens the inventory panel,
+Select held (or L2) the map once you carry the locator; Start the main menu
+(new game, options, load, save in ten slots, help, back to the game, quit).
+In the inventory panel the d-pad moves the cursor, Menu OK (A on most pads)
+picks a part up and puts it down (onto its other part: the two become one),
+X takes a part off, Menu Back puts a held part back or closes the panel.
+The menus: d-pad or left stick, Menu OK picks, Menu Back or Start goes back.
+Saves (sss.g00..09, svgmnms.sav) and fate.cfg are kept in the game's folder.
+
+Help pages from RTCM (2026-12-04)
+  Main menu > HELP > ABOUT (since 2026-12-07; the pause showed them before): left / right turn through RTCM's 18-page field guide, Menu Back returns.
+  Facts (in our own words) and pictures come from the RTCM Knowledge Base, Fate page by Corvin and Hank:
+  https://rtcmsite.neocities.org/knowledge-base/build-games/fate
+  The pages are help/rtcm_NN.pg, made by MiSTer_Tools/tools/rtcm_help/make_help_pages.py.
 
 Developed with the assistance of AI.

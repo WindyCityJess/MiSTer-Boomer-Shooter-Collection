@@ -46,3 +46,9 @@ Credits and licenses
   GPL-2.0. Source: https://github.com/ItsDanik/jfSW_MiSTer
 
 Support the project: https://www.patreon.com/itsdanik
+
+Help pages from RTCM (2026-12-04)
+  The main menu's Cool Stuff screens (and F1) page on through a 25-page field guide in help/ before the
+  port credits: story, weapons, items, enemies, Master Zilla, cheats, add-ons, levels and screenshots;
+  the same keys turn the pages. Facts (in our own words) and pictures come from the RTCM Knowledge
+  Base, Shadow Warrior page by Corvin: https://rtcmsite.neocities.org/knowledge-base/build-games/shadow-warrior

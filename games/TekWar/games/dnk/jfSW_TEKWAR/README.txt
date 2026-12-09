@@ -54,3 +54,11 @@ Conceal Weapon on L3 (2026-11-24)
   TekWar starts you unarmed; the first Fire draws the gun. Clicking the left stick (L3) lowers it again,
   the game's own "Conceal Weapon" action. The core's button list has no slot for it, so the engine layer
   reads the stick click straight from the pad driver (build-tools/patch_tekconceal.py).
+
+Help pages from RTCM (2026-12-04)
+  Options > HELP (the Esc / Start menu; F1 on a keyboard) shows the game's own help page, then a
+  21-page field guide in help/rtcm_NN.pg: story, weapons, items, people, TekGoons, TekLords, tips,
+  cheats, credits and screenshots. Right / Down / Enter turn to the next page, Left / Up go back,
+  Esc / Start closes it. Facts (in our own words) and pictures come from the RTCM Knowledge Base,
+  TekWar page by Corvin and Hank: https://rtcmsite.neocities.org/knowledge-base/build-games/tekwar
+  Made by MiSTer_Tools/tools/rtcm_help/make_help_pages.py; the game side is build-tools/patch_tekhelp.py.

@@ -3,4 +3,11 @@
 # game's Details page, at most 4 lines there (about 340 characters).
 SW|1997|3D Realms|Lo Wang, a ninja for hire, turns on his employer, Zilla Enterprises, when he learns what it plans for Japan. A sword, shurikens, a riot gun and a rail gun, vehicles to drive, and enemies from street thugs to giant demons, in Build-engine levels as busy as Duke's and twice as cheeky.
 WT|2005|Sunstorm Interactive|Wanton Destruction: Lo Wang visits his family abroad, and Zilla follows him there. A new campaign finished in 1998 and shelved by its publisher; a copy found years later was released by 3D Realms in 2005.
+# TEKWAR: facts from the RTCM Knowledge Base, TekWar page by Corvin and Hank
+# (https://rtcmsite.neocities.org/knowledge-base/build-games/tekwar), in our own words.
+TEKWAR|1995|Capstone Software|Los Angeles, 2045. An ex-cop thawed out of cryo-prison is paroled to Walter Bascom (William Shatner) to bring down the seven TekLords who push Tek, a digital drug, and plan to spread it through the Matrix. A hub city with buses and subways, civilians to spare, and the second Build-engine game ever released.
+# WHAVEN, WHAVEN2: facts from the RTCM Knowledge Base, Witchaven and Witchaven II pages by Corvin, Hank and
+# ETTiNGRiNDER (https://rtcmsite.neocities.org/knowledge-base/build-games/witchaven, .../witchaven2), in our own words.
+WHAVEN|1995|Capstone Software|Isle of Char. The witch Illwhyrin has crossed the Veil from the Nether Reaches and dug her lair into a volcano. Grondoval goes down after her with swords, axes, a bow and a book of spells, gaining levels as he fights. The first Build-engine game ever released.
+WHAVEN2|1996|Capstone Software|Blood Vengeance: Illwhyrin's sister, the witch Cirae-Argoth, has taken Grondoval's whole homeland. Fifteen maze-like levels of her knights, clansmen and Midian warriors, with enchanted weapons, spells and potions, and Capstone's first Build levels with slopes.
 TD|1998|Wylde Productions|Twin Dragon: Lo Wang's evil twin brother, Hung Lo, has raised an army of his own. A new campaign given away free in 1998, with new enemies and the twin to face at the end.
