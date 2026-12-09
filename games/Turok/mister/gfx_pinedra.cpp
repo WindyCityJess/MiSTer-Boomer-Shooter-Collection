@@ -317,6 +317,12 @@ struct PV {                       /* the interleaved array: clip x,y,z,w; color;
 const int VB_CAP = 98304;
 std::vector<PV> vbuf;
 int vb_used = 0;
+/* TUROK_PND_INDEXED=1 (2026-12-08, a test): glDrawElements with 16-bit indices, each distinct vertex of a batch
+ * once; the vertex array then wraps at 65,536 */
+int indexed = 0;
+const int IB_CAP = 3 * 65536;
+std::vector<uint16_t> ibuf;
+int ib_used = 0;
 
 /* the GL state of a draw: what must be equal for two batches to join */
 struct PndDrawState {
@@ -1016,10 +1022,12 @@ void bind_tex(int u, GLuint t) {
     if (sh.bound[u] != t) { set_unit(u); glBindTexture(GL_TEXTURE_2D, t); sh.bound[u] = t; }
 }
 
-void apply_tex_params(GLuint t, GLint minf, GLint ws, GLint wt) {
+/* the texture's sampler state (u: the unit it is bound to, made active only when a call is needed) */
+void apply_tex_params(GLuint t, GLint minf, GLint ws, GLint wt, int u = 0) {
     auto it = textures.find(t);
     if (it == textures.end()) return;
     Texture &x = it->second;
+    if (x.app_min != minf || x.app_ws != ws || x.app_wt != wt) set_unit(u);
     if (x.app_min != minf) { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minf); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, minf); x.app_min = minf; }
     if (x.app_ws != ws) { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, ws); x.app_ws = ws; }
     if (x.app_wt != wt) { glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wt); x.app_wt = wt; }
@@ -1028,6 +1036,7 @@ void apply_tex_params(GLuint t, GLint minf, GLint ws, GLint wt) {
 void set_env(int u, const StageEnv &e) {
     StageEnv &o = sh.env[u];
     const bool all = !sh.env_valid[u];
+    if (!all && !memcmp(&o, &e, sizeof e)) return;   /* nothing to change: the unit not made active */
     set_unit(u);
     if (all) glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
     if (all || o.fn_rgb != e.fn_rgb) glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, e.fn_rgb);
@@ -1054,11 +1063,12 @@ void apply_state(const PndDrawState &d) {
     for (int u = 0; u < 2; u++) {
         const int on = !p.notex && p.unit_on[u];
         if (on) {
+            /* the active unit switched only for a call that needs it (it was switched every draw) */
             bind_tex(u, d.tex[u]);
-            set_unit(u);
-            apply_tex_params(d.tex[u], d.min_filt[u], d.wrap_s[u], d.wrap_t[u]);
+            apply_tex_params(d.tex[u], d.min_filt[u], d.wrap_s[u], d.wrap_t[u], u);
             set_env(u, p.env[u]);
             if (!sh.k_valid[u] || memcmp(sh.k[u], d.k[u], sizeof d.k[u])) {
+                set_unit(u);
                 glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, d.k[u]);
                 memcpy(sh.k[u], d.k[u], sizeof d.k[u]); sh.k_valid[u] = true;
             }
@@ -1092,7 +1102,8 @@ void flush_pending(void) {
     if (!pend_count) return;
     const long long t0 = stats_on ? now_ns() : 0;
     apply_state(pend);
-    glDrawArrays(GL_TRIANGLES, pend_first, pend_count);
+    if (indexed) glDrawElements(GL_TRIANGLES, pend_count, GL_UNSIGNED_SHORT, &ibuf[pend_first]);
+    else glDrawArrays(GL_TRIANGLES, pend_first, pend_count);
     st_cur.draws++;
     if (pend.fog) st_cur.fogcoord++;
     pend_count = 0;
@@ -1116,9 +1127,16 @@ void set_arrays(void) {
 
 /* room for n vertices in the frame's array */
 PV *reserve(int n) {
-    if (vb_used + n > VB_CAP) { flush_pending(); vb_used = 0; }
+    if (vb_used + n > (indexed ? 65536 : VB_CAP)) { flush_pending(); vb_used = 0; }
     PV *v = &vbuf[vb_used];
     return v;
+}
+
+/* room for n indices (indexed mode); a wrap flushes what waits. vfirst: the batch's vertices (already reserved) */
+uint16_t *reserve_idx(int n, int vfirst) {
+    (void)vfirst;
+    if (ib_used + n > IB_CAP) { flush_pending(); ib_used = 0; }
+    return &ibuf[ib_used];
 }
 
 void submit(const PndDrawState &d, int first, int count) {
@@ -1375,7 +1393,7 @@ inline v4 load_input(const ShaderProgram &prg, const float *v, int j) {
  * the channel does not read a texture at is the same number as (0,0) to the bit (the same operations on the same
  * operands), which is what the scalar code copies there. */
 template <int NC>
-void coefs_vec_t(const ShaderProgram &prg, const float *base, int stride, int nv, V4F *out) {
+void coefs_vec_t(const ShaderProgram &prg, const float *base, int stride, const int *vx, int nv, V4F *out) {
     v4 T[T_COUNT];
     T[T_ZERO] = v_dup(0.f); T[T_ONE] = v_dup(1.f); T[T_NOISE] = v_dup(0.5f); T[T_LOD] = v_dup(1.f);
     for (int j = 0; j < 7; j++) T[T_IN + j] = v_dup(0.f);
@@ -1394,7 +1412,7 @@ void coefs_vec_t(const ShaderProgram &prg, const float *base, int stride, int nv
     const m4 lane3 = m_lanes(false, false, false, true);
     const v4 zero = v_dup(0.f), one = v_dup(1.f);
     for (int i = 0; i < nv; i++) {
-        const float *v = base + (size_t)i * stride;
+        const float *v = base + (size_t)vx[i] * stride;
         v4 f[4];                  /* the corners of each component (lanes (0,0), (1,0), (0,1), (1,1)) */
         f[3] = zero;
         for (int k = 0; k < ncomp; k++) {
@@ -1421,17 +1439,17 @@ void coefs_vec_t(const ShaderProgram &prg, const float *base, int stride, int nv
     }
 }
 
-void coefs_vec(const ShaderProgram &prg, const float *base, int stride, int nv, V4F *out) {
-    if (prg.ncycles == 2) coefs_vec_t<2>(prg, base, stride, nv, out);
-    else coefs_vec_t<1>(prg, base, stride, nv, out);
+void coefs_vec(const ShaderProgram &prg, const float *base, int stride, const int *vx, int nv, V4F *out) {
+    if (prg.ncycles == 2) coefs_vec_t<2>(prg, base, stride, vx, nv, out);
+    else coefs_vec_t<1>(prg, base, stride, vx, nv, out);
 }
 
 /* the fog's range over the batch (lanes: fog color R, G, B, the factor) and its gray deviation (lane 1) */
 struct FogRange { V4F mn, mx, gdev; };
-inline void fog_range(const ShaderProgram &prg, const float *base, int stride, int nv, FogRange &fr) {
+inline void fog_range(const ShaderProgram &prg, const float *base, int stride, const int *vx, int nv, FogRange &fr) {
     v4 mn = v_dup(1e30f), mx = v_dup(-1e30f), gd = v_dup(0.f);
     for (int i = 0; i < nv; i++) {
-        const v4 f = v_ld(base + (size_t)i * stride + prg.off_fog);
+        const v4 f = v_ld(base + (size_t)vx[i] * stride + prg.off_fog);
         mn = v_min(f, mn); mx = v_max(f, mx);
         const v4 d = v_abd(f, v_dup0(f));                              /* lane 1 |r - g|, lane 2 |r - b| */
         gd = v_max(v_add(d, v_rot1(d)), gd);
@@ -1445,7 +1463,10 @@ inline void fog_props(const FogRange &fr, BatchProps &bp) {
 }
 
 /* batch_props from the four-lane coefficients: the same minimums, maximums and sums, so the same class */
-void batch_props_vec(const ShaderProgram &prg, const V4F *co, const float *base, int stride, int nv, BatchProps &bp) {
+/* co: the nu distinct vertices' coefficients; uidx: each of the nv vertices' row (the minimums, maximums and largest
+ * deviations are the same over the distinct ones; the sums go over all, in their order, as before) */
+void batch_props_vec(const ShaderProgram &prg, const V4F *co, int nu, const int *uidx, int nv, const float *base, int stride,
+                     const int *urep, BatchProps &bp) {
     bool live[2][4];
     for (int ch = 0; ch < 2; ch++) {
         const bool u0 = prg.ch_uses[ch][0], u1 = prg.ch_uses[ch][1];
@@ -1458,7 +1479,7 @@ void batch_props_vec(const ShaderProgram &prg, const V4F *co, const float *base,
     for (int c = 0; c < 4; c++) { mn[c] = v_dup(1e30f); mx[c] = v_dup(-1e30f); }
     const v4 one = v_dup(1.f);
     float s0 = 0.f, s1 = 0.f;
-    for (int i = 0; i < nv; i++) {
+    for (int i = 0; i < nu; i++) {
         const V4F *o = co + (size_t)i * 4;
         const v4 x0 = v_ldf(o[0]), x1 = v_ldf(o[1]), x2 = v_ldf(o[2]), x3 = v_ldf(o[3]);
         mn[0] = v_min(x0, mn[0]); mx[0] = v_max(x0, mx[0]);
@@ -1470,7 +1491,10 @@ void batch_props_vec(const ShaderProgram &prg, const V4F *co, const float *base,
         v_rgb_of4(x0, x1, x2, x3, r, g, b);
         gd = v_max(v_add(v_abd(r, g), v_abd(r, b)), gd);
         if (sd) sdev = v_max(v_abd(v_add(x1, x2), one), sdev);
-        if (lsum) for (int k = 0; k < 3; k++) { s0 += fabsf(o[1].f[k]); s1 += fabsf(o[2].f[k]); }
+    }
+    if (lsum) for (int i = 0; i < nv; i++) {
+        const V4F *o = co + (size_t)uidx[i] * 4;
+        for (int k = 0; k < 3; k++) { s0 += fabsf(o[1].f[k]); s1 += fabsf(o[2].f[k]); }
     }
     V4F MN[4], MX[4], GD, SD;
     for (int c = 0; c < 4; c++) { v_stf(MN[c], mn[c]); v_stf(MX[c], mx[c]); }
@@ -1504,13 +1528,13 @@ void batch_props_vec(const ShaderProgram &prg, const V4F *co, const float *base,
         for (int k = k0; k < k1; k++) sdv = SD.f[k] > sdv ? SD.f[k] : sdv;
         bp.sumone[ch] = live[ch][1] && live[ch][2] && sdv < EPS;
     }
-    if (prg.off_fog >= 0) { FogRange fr; fog_range(prg, base, stride, nv, fr); fog_props(fr, bp); }
+    if (prg.off_fog >= 0) { FogRange fr; fog_range(prg, base, stride, urep, nu, fr); fog_props(fr, bp); }
     else bp.fogc_const = bp.fogc_gray = bp.fogf_const = true;
     bp.t1_dominant = s1 > s0;
 }
 
 /* batch_props_forms from the inputs where they lie: each input a coefficient copies, once */
-void batch_props_forms_vec(const ShaderProgram &prg, const float *base, int stride, int nv, BatchProps &bp) {
+void batch_props_forms_vec(const ShaderProgram &prg, const float *base, int stride, const int *vx, int nv, BatchProps &bp) {
     V4F MN[7], MX[7], GD[7];
     bool need[7] = {}, need_g[7] = {};
     for (int ch = 0; ch < 2; ch++) for (int c = 0; c < 4; c++) {
@@ -1522,7 +1546,7 @@ void batch_props_forms_vec(const ShaderProgram &prg, const float *base, int stri
         if (!need[j]) continue;
         v4 mn = v_dup(1e30f), mx = v_dup(-1e30f), gd = v_dup(0.f);
         for (int i = 0; i < nv; i++) {
-            const v4 x = load_input(prg, base + (size_t)i * stride, j);
+            const v4 x = load_input(prg, base + (size_t)vx[i] * stride, j);
             mn = v_min(x, mn); mx = v_max(x, mx);
             if (need_g[j]) { const v4 d = v_abd(x, v_dup0(x)); gd = v_max(v_add(d, v_rot1(d)), gd); }
         }
@@ -1550,7 +1574,7 @@ void batch_props_forms_vec(const ShaderProgram &prg, const float *base, int stri
         }
         bp.sumone[ch] = false;
     }
-    if (prg.off_fog >= 0) { FogRange fr; fog_range(prg, base, stride, nv, fr); fog_props(fr, bp); }
+    if (prg.off_fog >= 0) { FogRange fr; fog_range(prg, base, stride, vx, nv, fr); fog_props(fr, bp); }
     else bp.fogc_const = bp.fogc_gray = bp.fogf_const = true;
     bp.t1_dominant = false;
 }
@@ -1574,14 +1598,14 @@ void load_work(const ShaderProgram &prg, const float *v, const V4F *co, VtxWork 
 }
 
 /* TUROK_PND_CHECK: the scalar code's coefficients and properties against the four-lane ones */
-void check_batch(const ShaderProgram &prg, const float *base, int stride, int nv, bool have_coefs, const BatchProps &bp) {
+void check_batch(const ShaderProgram &prg, const float *base, int stride, int nv, const int *uidx, bool have_coefs, const BatchProps &bp) {
     static std::vector<VtxWork> w;
     if ((int)w.size() < nv) w.resize(nv);
     for (int i = 0; i < nv; i++) {
         load_work(prg, base + (size_t)i * stride, nullptr, w[i]);
         if (prg.need_coefs || have_coefs) compute_vertex_coefs(prg, w[i]);
         if (have_coefs) {
-            const V4F *o = &vco[(size_t)i * 4];
+            const V4F *o = &vco[(size_t)uidx[i] * 4];
             for (int c = 0; c < 4; c++) {
                 bool same = memcmp(&w[i].co[CH_A][c][0], &o[c].f[3], 4) == 0;
                 for (int k = 0; k < 3; k++) same = same && memcmp(&w[i].co[CH_RGB][c][k], &o[c].f[k], 4) == 0;
@@ -1597,6 +1621,37 @@ void check_batch(const ShaderProgram &prg, const float *base, int stride, int nv
     if (props_key(ref) != props_key(bp) && check_diffs++ < 16)
         fprintf(stderr, "[pnd] CHECK shader %016llx:%08x: batch class scalar %llx, vector %llx\n",
                 (unsigned long long)prg.id0, prg.id1, (unsigned long long)props_key(ref), (unsigned long long)props_key(bp));
+}
+
+/* the batch's distinct vertices (2026-12-08): Fast3D writes a vertex once for each triangle that uses it, so a
+ * batch repeats most of them. Each distinct float record is computed once (uidx: each vertex's row, urep: each row's
+ * first vertex); two records equal to the bit give the same output, so the vertices handed to GL are the same. */
+std::vector<int> uidx_buf, urep_buf;
+std::vector<PV> upv;
+std::vector<V4F> ucol;
+std::vector<uint8_t> ubad;
+int dedup_vertices(const float *base, int stride, int nv, int *uidx, int *urep) {
+    const int TAB = 4096;
+    static uint32_t tab[TAB];     /* generation << 12 | row */
+    static uint32_t gen = 0;
+    if (nv > 2048) { for (int i = 0; i < nv; i++) uidx[i] = urep[i] = i; return nv; }
+    if (++gen >= (1u << 20)) { memset(tab, 0, sizeof tab); gen = 1; }
+    const size_t bytes = (size_t)stride * sizeof(float);
+    int nu = 0;
+    for (int i = 0; i < nv; i++) {
+        const float *v = base + (size_t)i * stride;
+        uint32_t a, b, c, d;
+        memcpy(&a, v, 4); memcpy(&b, v + 1, 4); memcpy(&c, v + 2, 4); memcpy(&d, v + 3, 4);
+        uint32_t h = ((a * 0x9E3779B1u) ^ (b * 0x85EBCA77u) ^ (c * 0xC2B2AE3Du) ^ (d * 0x27D4EB2Fu)) >> 20;
+        for (;;) {
+            const uint32_t e = tab[h];
+            if ((e >> 12) != gen) { tab[h] = gen << 12 | (uint32_t)nu; urep[nu] = i; uidx[i] = nu++; break; }
+            const int r = (int)(e & 0xfff);
+            if (!memcmp(v, base + (size_t)urep[r] * stride, bytes)) { uidx[i] = r; break; }
+            h = (h + 1) & (TAB - 1);
+        }
+    }
+    return nu;
 }
 
 /* the primary color's sources for a plan whose slots are all copies (fast_emit): per lane a float of the vertex
@@ -1686,16 +1741,19 @@ void draw_range(ShaderProgram &prg, const float *buf, int stride, int tri0, int 
     const int nv = ntri * 3;
     const float *base = buf + (size_t)tri0 * 3 * stride;
     /* 1. the polynomial's coefficients (when the batch's class needs them) and the class -> the plan */
+    if ((int)uidx_buf.size() < nv) { uidx_buf.resize(nv); urep_buf.resize(nv); }
+    int *uidx = uidx_buf.data(), *urep = urep_buf.data();
+    const int nu = dedup_vertices(base, stride, nv, uidx, urep);
     bool have_coefs = false;
     auto compute_coefs = [&]() {
-        if (vco.size() < (size_t)nv * 4) vco.resize((size_t)nv * 4);
-        coefs_vec(prg, base, stride, nv, vco.data());
+        if (vco.size() < (size_t)nu * 4) vco.resize((size_t)nu * 4);
+        coefs_vec(prg, base, stride, urep, nu, vco.data());
         have_coefs = true;
     };
     BatchProps bp;
-    if (prg.need_coefs) { compute_coefs(); batch_props_vec(prg, vco.data(), base, stride, nv, bp); }
-    else batch_props_forms_vec(prg, base, stride, nv, bp);
-    if (check_mode) check_batch(prg, base, stride, nv, have_coefs, bp);
+    if (prg.need_coefs) { compute_coefs(); batch_props_vec(prg, vco.data(), nu, uidx, nv, base, stride, urep, bp); }
+    else batch_props_forms_vec(prg, base, stride, urep, nu, bp);
+    if (check_mode) check_batch(prg, base, stride, nv, uidx, have_coefs, bp);
     const uint64_t key = props_key(bp);
     const Plan *plan = nullptr;
     for (auto &e : prg.plans) if (e.first == key) { plan = &e.second; break; }
@@ -1731,7 +1789,7 @@ void draw_range(ShaderProgram &prg, const float *buf, int stride, int tri0, int 
             int n = 0;
             VtxWork w;
             for (int i = 0; i < nv; i++) {
-                load_work(prg, base + (size_t)i * stride, have_coefs ? &vco[(size_t)i * 4] : nullptr, w);
+                load_work(prg, base + (size_t)i * stride, have_coefs ? &vco[(size_t)uidx[i] * 4] : nullptr, w);
                 div_degenerate = false;
                 if (p.fast_emit) form_value(p.slot_form[sl], w, slot_is_alpha(sl), v);
                 else slot_value(p, sl, w, v);
@@ -1746,13 +1804,17 @@ void draw_range(ShaderProgram &prg, const float *buf, int stride, int tri0, int 
         }
     }
 
-    /* 3. the vertices for GL, a triangle at a time */
-    PV *out = reserve(nv);
-    const int first = vb_used;
+    /* 3. the vertices for GL: each distinct one computed once (upv, its color unrounded in ucol), then handed over
+     * in the batch's order (or, TUROK_PND_INDEXED, once each with indices) */
+    if ((int)upv.size() < nu) { upv.resize(nu); ucol.resize(nu); ubad.resize(nu); }
+    PV *pv = upv.data();
+    V4F *ucl = ucol.data();
+    uint8_t *ub = ubad.data();     /* bit 0: P.rgb's quotient 0 / 0, bit 1: P.a's */
+    bool any_bad = false;
     const int u0 = p.unit_tex[0] >= 0 ? p.unit_tex[0] : 0, u1 = p.unit_tex[1] >= 0 ? p.unit_tex[1] : 0;
     const int otc0 = prg.off_tc[u0], otc1 = prg.off_tc[u1], ofog = prg.off_fog;
-    auto emit = [&](int i, const float *v, v4 col) {
-        PV &o = out[i];
+    auto emit = [&](int u, const float *v, v4 col) {
+        PV &o = pv[u];
         v_st(&o.x, v_ld(v));
         v_rgba8(o.c, col);
         if (otc0 >= 0) { o.s0 = v[otc0]; o.t0 = v[otc0 + 1]; } else { o.s0 = o.t0 = 0.f; }
@@ -1767,20 +1829,20 @@ void draw_range(ShaderProgram &prg, const float *buf, int stride, int tri0, int 
         const bool rgb_one = o0 >= 0 && cs.off[1] == o0 && cs.off[2] == o0;                                 /* one float in all three */
         const bool rgb_cst = cs.off[0] < 0 && cs.off[1] < 0 && cs.off[2] < 0;
         if (cs.direct) {
-            for (int i = 0; i < nv; i++) { const float *v = base + (size_t)i * stride; emit(i, v, v_ld(v + o0)); }
+            for (int u = 0; u < nu; u++) { const float *v = base + (size_t)urep[u] * stride; emit(u, v, v_ld(v + o0)); }
         } else if (rgb_run || rgb_one || rgb_cst) {
             const v4 kc = v_ld(cs.cst);
-            for (int i = 0; i < nv; i++) {
-                const float *v = base + (size_t)i * stride;
+            for (int u = 0; u < nu; u++) {
+                const float *v = base + (size_t)urep[u] * stride;
                 const v4 c = rgb_run ? v_ld(v + o0) : (rgb_one ? v_dup(v[o0]) : kc);
-                emit(i, v, v_lane3(c, o3 >= 0 ? v[o3] : cs.cst[3]));
+                emit(u, v, v_lane3(c, o3 >= 0 ? v[o3] : cs.cst[3]));
             }
         } else {
-            for (int i = 0; i < nv; i++) {
-                const float *v = base + (size_t)i * stride;
+            for (int u = 0; u < nu; u++) {
+                const float *v = base + (size_t)urep[u] * stride;
                 V4F c;
                 for (int l = 0; l < 4; l++) c.f[l] = cs.off[l] >= 0 ? v[cs.off[l]] : cs.cst[l];
-                emit(i, v, v_ldf(c));
+                emit(u, v, v_ldf(c));
             }
         }
     } else {
@@ -1793,75 +1855,117 @@ void draw_range(ShaderProgram &prg, const float *buf, int stride, int tri0, int 
         const m4 mask_a = m_lanes((lanes_a & 1) != 0, (lanes_a & 2) != 0, (lanes_a & 4) != 0, (lanes_a & 8) != 0);
         const m4 lane3 = m_lanes(false, false, false, true), none = m_lanes(false, false, false, false);
         const v4 one = v_dup(1.f), zero = v_dup(0.f);
+        m4 anym = none;
+        for (int u = 0; u < nu; u++) {
+            const float *v = base + (size_t)urep[u] * stride;
+            const V4F *o = &vco[(size_t)u * 4];
+            const v4 C1 = v_ldf(o[1]), C2 = v_ldf(o[2]), C3 = v_ldf(o[3]);
+            v4 c00 = v_ldf(o[0]), x = p.mapping ? C2 : C1, y = p.mapping ? C1 : C2, xy = C3;
+            if (p.variant) { x = v_add(v_add(C1, C2), C3); y = zero; xy = zero; }
+            const v4 fogv = ofog >= 0 ? v_ld(v + ofog) : zero;
+            if (fold) {
+                /* RGB: c00 = (1 - f) c00 + f F, the others * (1 - f); alpha as it is (* 1, + 0 * 0) */
+                const float f = v[ofog + 3], g = 1.f - f;
+                const v4 gv = v_lane3(v_dup(g), 1.f);
+                c00 = v_add(v_mul(gv, c00), v_mul(v_lane3(v_dup(f), 0.f), v_lane3(fogv, 0.f)));
+                x = v_mul(x, gv); y = v_mul(y, gv); xy = v_mul(xy, gv);
+            }
+            m4 dr = none, da = none;
+            v4 c = one;
+            if (prgb) {
+                if (sr.recipe == R_FOGC) c = fogv;
+                else {
+                    c = recipe_vec(sr.recipe, c00, x, y, xy, fogv, lanes_r, mask_r, dr);
+                    if (sr.ch == CH_A) c = v_dup3(c);
+                }
+            }
+            v4 av = one;           /* P.a, in lane 3 */
+            if (pa) {
+                if (sa.recipe == R_FOGC) av = v_dup0(fogv);
+                else {
+                    const v4 r = recipe_vec(sa.recipe, c00, x, y, xy, fogv, lanes_a, mask_a, da);
+                    av = sa.ch == CH_A ? r : v_dup0(r);
+                }
+            }
+            const v4 col = v_sel(lane3, av, c);
+            v_stf(ucl[u], col);
+            emit(u, v, col);
+            anym = m_or(anym, m_or(dr, da));
+            ub[u] = 0;
+            if (m_any(m_or(dr, da))) ub[u] = (uint8_t)((m_any(dr) ? 1 : 0) | (m_any(da) ? 2 : 0));
+        }
+        any_bad = m_any(anym);
+    }
+    st_cur.unique += nu;
+    st_cur.vertices += nv;
+    if (!any_bad && indexed) {
+        /* each distinct vertex once, and the batch's triangles as indices into them */
+        PV *out = reserve(nu);
+        const int vfirst = vb_used;
+        memcpy(out, pv, (size_t)nu * sizeof(PV));
+        vb_used += nu;
+        uint16_t *ix = reserve_idx(nv, vfirst);
+        const int ifirst = ib_used;
+        for (int i = 0; i < nv; i++) ix[i] = (uint16_t)(vfirst + uidx[i]);
+        ib_used += nv;
+        submit(d, ifirst, nv);
+        return;
+    }
+    PV *out = reserve(nv);
+    const int first = vb_used;
+    if (!any_bad) {
+        for (int i = 0; i < nv; i++) out[i] = pv[uidx[i]];
+    } else {
+        /* a vertex where a quotient is 0 / 0 takes its triangle's other vertices' value (per triangle, so a vertex
+         * shared by two triangles may get two values: these batches are handed over vertex by vertex) */
         for (int t = 0; t < nv; t += 3) {
             V4F col[3];
-            m4 bc[3], ba[3], any = none;
+            bool bad_c[3], bad_a[3];
             for (int i = 0; i < 3; i++) {
-                const float *v = base + (size_t)(t + i) * stride;
-                const V4F *o = &vco[(size_t)(t + i) * 4];
-                const v4 C1 = v_ldf(o[1]), C2 = v_ldf(o[2]), C3 = v_ldf(o[3]);
-                v4 c00 = v_ldf(o[0]), x = p.mapping ? C2 : C1, y = p.mapping ? C1 : C2, xy = C3;
-                if (p.variant) { x = v_add(v_add(C1, C2), C3); y = zero; xy = zero; }
-                const v4 fogv = ofog >= 0 ? v_ld(v + ofog) : zero;
-                if (fold) {
-                    /* RGB: c00 = (1 - f) c00 + f F, the others * (1 - f); alpha as it is (* 1, + 0 * 0) */
-                    const float f = v[ofog + 3], g = 1.f - f;
-                    const v4 gv = v_lane3(v_dup(g), 1.f);
-                    c00 = v_add(v_mul(gv, c00), v_mul(v_lane3(v_dup(f), 0.f), v_lane3(fogv, 0.f)));
-                    x = v_mul(x, gv); y = v_mul(y, gv); xy = v_mul(xy, gv);
-                }
-                m4 dr = none, da = none;
-                v4 c = one;
-                if (prgb) {
-                    if (sr.recipe == R_FOGC) c = fogv;
-                    else {
-                        c = recipe_vec(sr.recipe, c00, x, y, xy, fogv, lanes_r, mask_r, dr);
-                        if (sr.ch == CH_A) c = v_dup3(c);
-                    }
-                }
-                v4 av = one;           /* P.a, in lane 3 */
-                if (pa) {
-                    if (sa.recipe == R_FOGC) av = v_dup0(fogv);
-                    else {
-                        const v4 r = recipe_vec(sa.recipe, c00, x, y, xy, fogv, lanes_a, mask_a, da);
-                        av = sa.ch == CH_A ? r : v_dup0(r);
-                    }
-                }
-                v_stf(col[i], v_sel(lane3, av, c));
-                bc[i] = dr; ba[i] = da; any = m_or(any, m_or(dr, da));
+                const int u = uidx[t + i];
+                col[i] = ucl[u]; bad_c[i] = (ub[u] & 1) != 0; bad_a[i] = (ub[u] & 2) != 0;
             }
-            if (m_any(any)) {
-                /* a vertex where a quotient is 0 / 0 takes its triangle's other vertices' value */
-                bool bad_c[3], bad_a[3];
-                for (int i = 0; i < 3; i++) { bad_c[i] = m_any(bc[i]); bad_a[i] = m_any(ba[i]); }
-                for (int i = 0; i < 3; i++) {
-                    if (bad_c[i]) {
-                        float acc[3] = { 0, 0, 0 }; int n = 0;
-                        for (int j = 0; j < 3; j++) if (!bad_c[j]) { for (int c = 0; c < 3; c++) acc[c] += col[j].f[c]; n++; }
-                        if (n) for (int c = 0; c < 3; c++) col[i].f[c] = acc[c] / n;
-                    }
-                    if (bad_a[i]) {
-                        float acc = 0; int n = 0;
-                        for (int j = 0; j < 3; j++) if (!bad_a[j]) { acc += col[j].f[3]; n++; }
-                        if (n) col[i].f[3] = acc / n;
-                    }
+            for (int i = 0; i < 3; i++) {
+                if (bad_c[i]) {
+                    float acc[3] = { 0, 0, 0 }; int n = 0;
+                    for (int j = 0; j < 3; j++) if (!bad_c[j]) { for (int c = 0; c < 3; c++) acc[c] += col[j].f[c]; n++; }
+                    if (n) for (int c = 0; c < 3; c++) col[i].f[c] = acc[c] / n;
+                }
+                if (bad_a[i]) {
+                    float acc = 0; int n = 0;
+                    for (int j = 0; j < 3; j++) if (!bad_a[j]) { acc += col[j].f[3]; n++; }
+                    if (n) col[i].f[3] = acc / n;
                 }
             }
-            for (int i = 0; i < 3; i++) emit(t + i, base + (size_t)(t + i) * stride, v_ldf(col[i]));
+            for (int i = 0; i < 3; i++) {
+                out[t + i] = pv[uidx[t + i]];
+                if (bad_c[0] || bad_c[1] || bad_c[2] || bad_a[0] || bad_a[1] || bad_a[2]) v_rgba8(out[t + i].c, v_ldf(col[i]));
+            }
         }
     }
     vb_used += nv;
-    st_cur.vertices += nv;
+    if (indexed) {
+        uint16_t *ix = reserve_idx(nv, first);
+        const int ifirst = ib_used;
+        for (int i = 0; i < nv; i++) ix[i] = (uint16_t)(first + i);
+        ib_used += nv;
+        submit(d, ifirst, nv);
+        return;
+    }
     submit(d, first, nv);
 }
 
-/* ------------------------------------------------------------------ a frame captured (TUROK_PND_DUMP=<file>[:<frame>])
- * Everything the backend is handed in one frame (default the 600th), for mister/pndbench.cpp to replay on the PC or
+/* ------------------------------------------------------------------ frames captured (TUROK_PND_DUMP)
+ * TUROK_PND_DUMP=<file> captures frame 600 into <file>; <file>:<n> frame n; <base>:<n1>,<n2>,... each of those frames
+ * into <base>_<n>.bin. Everything the backend is handed in the frame, for mister/pndbench.cpp to replay on the PC or
  * the ARM: each batch's floats, its shader, depth / blend modes, viewport, scissor, the two tiles' textures and
- * sampler settings; the clears. Not the texture images (the replay draws with its own). Written once, then off. */
+ * sampler settings; the clears. Not the texture images (the replay draws with its own). */
 FILE *dump_f = nullptr;
-long dump_frame = -1, frame_no = 0;
+long frame_no = 0;
+long dump_frames[16]; int dump_nframes = 0;
+bool dump_multi = false;
 const char *dump_path = nullptr;
+char dump_cur[600];
 struct DumpTex { uint8_t linear; uint32_t cms, cmt; };
 
 void dump_put(const void *p, size_t n) { if (dump_f && fwrite(p, 1, n, dump_f) != n) { fclose(dump_f); dump_f = nullptr; } }
@@ -2123,11 +2227,21 @@ void pnd_init(void) {
     { const char *e = getenv("TUROK_PND_EXACT"); if (e && *e) prefer_exact = atoi(e); }
     { const char *e = getenv("TUROK_PND_STATS"); if (e && *e) stats_on = atoi(e) != 0; }
     { const char *e = getenv("TUROK_PND_CHECK"); if (e && *e) check_mode = atoi(e); }
+    { const char *e = getenv("TUROK_PND_INDEXED"); if (e && *e) indexed = atoi(e) != 0; }
+    ibuf.resize(IB_CAP);
     if (const char *e = getenv("TUROK_PND_DUMP")) if (*e) {
         static char path[512];
         snprintf(path, sizeof path, "%s", e);
-        dump_frame = 600;
-        if (char *c = strrchr(path, ':')) if (c[1] >= '0' && c[1] <= '9') { dump_frame = atol(c + 1); *c = 0; }
+        dump_frames[0] = 600; dump_nframes = 1;
+        if (char *c = strrchr(path, ':')) if (c[1] >= '0' && c[1] <= '9') {
+            dump_multi = strchr(c, ',') != nullptr;
+            dump_nframes = 0;
+            for (char *q = c + 1; *q && dump_nframes < 16; ) {
+                dump_frames[dump_nframes++] = strtol(q, &q, 10);
+                if (*q == ',') q++; else break;
+            }
+            *c = 0;
+        }
         dump_path = path;
     }
     if (!p_glFogCoordPointer) allow_fogcoord = 0;
@@ -2157,8 +2271,9 @@ void pnd_init(void) {
     apply_tex_params(white_tex, GL_NEAREST, GL_REPEAT, GL_REPEAT);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 2, 2, 0, GL_RGBA, GL_UNSIGNED_BYTE, white);
     set_arrays();
-    fprintf(stderr, "[pnd] %s: %s, %s (fog coordinate %s, merging %s)\n", pnd_get_name(), (const char *)glGetString(GL_RENDERER),
-            (const char *)glGetString(GL_VERSION), allow_fogcoord ? "on" : "off", allow_merge ? "on" : "off");
+    fprintf(stderr, "[pnd] %s: %s, %s (fog coordinate %s, merging %s, %s)\n", pnd_get_name(), (const char *)glGetString(GL_RENDERER),
+            (const char *)glGetString(GL_VERSION), allow_fogcoord ? "on" : "off", allow_merge ? "on" : "off",
+            indexed ? "indexed draws" : "array draws");
 }
 
 void pnd_on_resize(void) {}
@@ -2168,19 +2283,21 @@ void pnd_start_frame(void) {
     frame_no++;
     if (dump_f) {
         dump_u32(3); fclose(dump_f); dump_f = nullptr;
-        fprintf(stderr, "[pnd] frame %ld captured in %s\n", frame_no - 1, dump_path);
+        fprintf(stderr, "[pnd] frame %ld captured in %s\n", frame_no - 1, dump_cur);
     }
-    if (dump_path && frame_no == dump_frame) {
-        dump_f = fopen(dump_path, "wb");
+    for (int i = 0; dump_path && i < dump_nframes; i++) if (dump_frames[i] == frame_no) {
+        if (dump_multi) snprintf(dump_cur, sizeof dump_cur, "%s_%ld.bin", dump_path, frame_no);
+        else snprintf(dump_cur, sizeof dump_cur, "%s", dump_path);
+        dump_f = fopen(dump_cur, "wb");
         if (dump_f) dump_put("PNDDUMP1", 8);
-        else fprintf(stderr, "[pnd] cannot write %s\n", dump_path);
-        dump_frame = -1;
+        else fprintf(stderr, "[pnd] cannot write %s\n", dump_cur);
     }
     st_last = st_cur;
     st_last.prep_us = (unsigned)(prep_ns_acc / 1000);
+    st_last.gl_us = (unsigned)(gl_ns_acc / 1000);
     memset(&st_cur, 0, sizeof st_cur);
-    prep_ns_acc = 0;
-    vb_used = 0;
+    prep_ns_acc = 0; gl_ns_acc = 0;
+    vb_used = 0; ib_used = 0;
 }
 
 void pnd_end_frame(void) { flush_pending(); }
@@ -2300,7 +2417,13 @@ extern "C" void gfx_pinedra_draw_crosshair(void) {
         }
     }
     vb_used += 24;
-    submit(d, first, 24);
+    if (indexed) {
+        uint16_t *ix = reserve_idx(24, first);
+        const int ifirst = ib_used;
+        for (int i = 0; i < 24; i++) ix[i] = (uint16_t)(first + i);
+        ib_used += 24;
+        submit(d, ifirst, 24);
+    } else submit(d, first, 24);
     flush_pending();
 }
 

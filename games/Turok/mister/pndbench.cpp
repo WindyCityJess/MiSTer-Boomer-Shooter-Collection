@@ -152,9 +152,19 @@ void glClear(GLbitfield m) {
     if (m & GL_COLOR_BUFFER_BIT) for (int i = 0; i < 4; i++) mixf(clear_col[i]);
     if (m & GL_DEPTH_BUFFER_BIT) { mix(depth_mask); mixf((float)clear_depth); }
 }
+static void draw_hash(GLenum mode, GLsizei count, GLint first, const GLushort *idx);
 void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
     g_calls++; g_draws++; g_draw_verts += count;
-    if (!g_hash) return;
+    if (g_hash) draw_hash(mode, count, first, nullptr);
+}
+/* an indexed draw fingerprinted as the same triangles drawn from an array: the same picture */
+void glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices) {
+    g_calls++; g_draws++; g_draw_verts += count;
+    if (type != GL_UNSIGNED_SHORT) { fprintf(stderr, "pndbench: index type %x\n", type); exit(1); }
+    if (g_hash) draw_hash(mode, count, 0, (const GLushort *)indices);
+}
+}
+static void draw_hash(GLenum mode, GLsizei count, GLint first, const GLushort *idx) {
     mix(0xd7a3 ^ mode); mix(count); mix_fixed();
     mix(depth_test); if (depth_test) { mix(depth_func); mix(depth_mask); }
     mix(blend); if (blend) { mix(bsrc); mix(bdst); }
@@ -169,7 +179,8 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
         mix(x.minf); mix(x.magf); mix(x.ws); mix(x.wt); mix(x.img);
     }
     const bool fog_arr = fog && fog_src == GL_FOG_COORDINATE && fa.on;
-    for (int i = first; i < first + count; i++) {
+    for (int n = 0; n < count; n++) {
+        const int i = idx ? idx[n] : first + n;
         const float *p = (const float *)((const uint8_t *)va.ptr + (size_t)i * va.stride);
         for (int k = 0; k < 4; k++) mixf(p[k]);
         if (ca.on) { const uint8_t *c = (const uint8_t *)ca.ptr + (size_t)i * ca.stride; mix(c[0] | c[1] << 8 | c[2] << 16 | (uint32_t)c[3] << 24); }
@@ -180,7 +191,6 @@ void glDrawArrays(GLenum mode, GLint first, GLsizei count) {
         }
         if (fog_arr) mixf(*(const float *)((const uint8_t *)fa.ptr + (size_t)i * fa.stride));
     }
-}
 }
 
 /* ------------------------------------------------------------------ the synthetic frame */

@@ -29,9 +29,12 @@ void gfx_pinedra_reset_state(void);
  * draws = glDrawArrays calls, batches = draw_triangles calls from Fast3D, merged = batches that joined
  * the draw before them, vertices, uploads = textures defined, fogcoord = draws on the driver's exact
  * path (fog by fog coordinate), approx = batches drawn with an approximated combiner, prep_us = the
- * time the backend spent repacking (the CPU cost on the game's thread besides the GL calls). */
+ * time the backend spent repacking (the CPU cost on the game's thread besides the GL calls), gl_us = the time in
+ * the draws' GL calls, unique = the vertices computed (a vertex repeated in a batch is computed once). */
 struct GfxPinedraStats {
     unsigned draws, batches, merged, vertices, uploads, fogcoord, approx, prep_us;
+    unsigned gl_us;        /* the GL calls of the draws (state and glDrawArrays) on the game's thread (2026-12-08) */
+    unsigned unique;       /* the distinct vertices among them (each computed once; 2026-12-08) */
 };
 void gfx_pinedra_stats(struct GfxPinedraStats *out);
 
