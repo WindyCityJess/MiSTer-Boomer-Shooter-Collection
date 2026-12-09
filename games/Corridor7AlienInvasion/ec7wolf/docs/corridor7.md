@@ -165,9 +165,10 @@ its exit, or by the player's health running out, which the original counts as
 finishing the floor rather than dying. Ammo capacity and mines are not in that
 set: a capacity pack found on a bonus floor is kept, and mines dropped there
 stay spent. Score is the point of the floor and is kept. The next floor's setup
-then caps health at 100, refills alien-weapon capacity and ends an
-invulnerability sphere, as on any floor; the port now does those last two on
-every floor change, where it used to carry them over.
+then puts the health maximum back to 100 and caps health at it, resets
+alien-weapon capacity to 100 (keeping the charge itself, even above it) and
+ends an invulnerability sphere, as on any floor; the port now does those on every floor change, where it used to carry
+some of them over.
 
 The entry state is taken on arrival by whatever route -- elevator, warp, or a
 new game started on the floor -- and travels in saves. A save made on a bonus
@@ -305,6 +306,14 @@ Upscaled assets and xBRZ are mutually exclusive: xBRZ looks for staircases to
 smooth, and there are none left in art a network has already enlarged four
 times. Turning either on turns the other off.
 
+xBRZ enlarges the frame into the window, so it needs the frame to be smaller
+than the window. *Auto* picks the factor that fills the window from whatever
+Render Resolution is set. A fixed factor (2x to 6x) is a ceiling: it never
+enlarges past the window, and choosing one at Native also lowers Render
+Resolution to match (1/2 to 1/6), which is what makes it do anything. Until
+GitHub #30 a fixed factor at Native enlarged every frame past the window and
+shrank it back, which cost enough per frame to look like a frozen picture.
+
 **Choosing a model matters more than anything else here**, and no single choice
 is right for the whole game. Measured on Corridor 7's own art:
 
@@ -437,9 +446,15 @@ Append an output directory and `--all` to load-check every map in the archive.
   the original sprite families.
 - A Corridor 7 player, the released eight-weapon arsenal (including the
   Ithaca shotgun's secondary animation), persistent proximity mines with the
-  executable-selected silver floor sprite, owner-safe arming,
-  player/monster triggering, and
-  self-damaging radial explosions, all weapon pickups,
+  executable-selected silver floor sprite, dropped under the player (GitHub
+  #42), owner-safe arming (beyond 0xc350 of the owner on either axis, with the
+  menus' beep, sample 33), triggering by the player, an alien or a projectile
+  such as a plasma bolt within 0x9c40 (sample 1; GitHub #37, #49) -- hitscan
+  weapons pass a mine by, as in DOS, where mines are not objects -- and
+  the original's explosion (23720): three passes a frame apart, each rolling
+  100 to 610 and halving it for every tile away, out to three tiles; the alien
+  that set the mine off takes each roll in full on top, and the player who laid
+  it is not spared (GitHub #56). All weapon pickups,
   ammunition/charge/health/armor items, non-wasteful health and ammunition
   pickup rules, monster combat, projectile attacks, score, event sounds, and
   native first-person weapon scaling. The original W+A+X equipment cheat and
@@ -505,17 +520,23 @@ Append an output directory and `--all` to load-check every map in the archive.
   mappings for the complete CD bestiary. Unique behavior includes local
   Alioprobe/Eitak alerts, vulnerable Bandor camouflage morphs, retreating
   Rodex/Tenaj, the melee-only Semaj, the Mechanoid's four-round volleys and
-  footsteps, permanently visible C653-C664 Eniram Boss versus cloaking
+  footsteps (sample 2, heard only where the player's sound area is joined to
+  its own, GitHub #33), permanently visible C653-C664 Eniram Boss versus cloaking
   C665-C689 ordinary Eniram, fast-dodging Tymok, Solrac's six-round volleys,
-  and Tebazile's five fully animated forms. Glass remains visually transparent
-  while blocking alien sight, and active alien-world enemies can cross paired
-  transporters. Audible projectiles, alien energy regeneration/capacity,
+  and Tebazile's five fully animated forms. Sight and gunfire follow the
+  original's line check: they pass marker-105 screens -- the electric fences,
+  the girder trusses and some glass -- in both directions, and stop at
+  marker-104 glass and closed force fields (GitHub #31). Active alien-world
+  enemies can cross paired transporters. Audible projectiles, alien energy regeneration/capacity,
   persistent mines, and the level-30/40 exit-vortex behavior are retained.
 - Stateful access/alarm computers, health and ammunition dispensers, the
   single-use visor battery station (wall 93 becomes 94, adding 100 charge),
+  the med bay whose blast shield sounds as it opens and whose medic pack
+  flashes like a pickup (GitHub #35),
   and health chambers that turn the player toward the
   exit, immediately show their green-to-red meter, close the chamber door,
-  heal from a persistent 100-point reservoir, and retain any unused charge.
+  heal from a persistent 100-point reservoir up to the current health
+  maximum, and retain any unused charge.
   The remaining-power gradient fills the complete 42x5 recessed well in the
   original 48x32 panel and shares the panel's virtual-screen scaling.
   Electric contact comes from the released wall IDs 6 and
@@ -564,7 +585,13 @@ port returns them to the chase; its hit/miss page counts a long-range miss as
 a hit; its alien plasma also splashes nearby actors; and its damage flash
 flickers on a large hit, where the port's fades steadily. See
 [github-issue-verification-2026-11-15.md](github-issue-verification-2026-11-15.md).
-Masked screens preserve collision and sight behavior while transparent columns
+Known pickup differences: an Alien Charge Pack in the original also switches
+back to the best alien weapon; and a health chamber drains its reserve a
+little each frame where the port heals in one step. (A duplicate human weapon
+with its ammunition full, refused here until GitHub #48, is now taken as in the
+original.) See
+[github-issue-verification-2026-11-17.md](github-issue-verification-2026-11-17.md).
+Masked screens preserve collision while transparent columns
 are composited with walls and actors at their actual depth. Native 104/105 glass
 retains perpendicular corner faces and selects the first glass cell per view
 ray, including its transparent texels; more distant glass does not show through
@@ -711,9 +738,105 @@ remains unchanged pending original-game testing.
 Options > Gameplay > Intruder Alert selects Classic or Map-wide, under the same
 rules; see "The Intruder Alert" above.
 
+Options > Gameplay > Alien Weapon Capacity selects Classic or Keep Higher, under
+the same rules. Classic is DOS: picking up any alien weapon puts energy
+capacity back to 100, even from above it (GiveWeapon, 13ec1). Keep Higher only
+raises a capacity below 100 (GitHub #40).
+
+Options > Gameplay > Original Map Errors selects Classic or Fixed, under the
+same rules. Classic plays the shipped maps as they are. Fixed corrects known
+errors in them; so far one: on floor 17 a lone wall block stops the secret
+pushwall at (13,2) a tile short, where it plugs the way to the secret, in DOS
+too (GitHub #51).
+
+A health chamber needs only its use panel (wall 35): CORR7CD.EXE registers
+every such panel as a chamber when a floor loads, and closes an aperture door
+only if one is there. Floor 16's corridor panels have none; the port used to
+require one, and they did nothing (GitHub #53). A doorless chamber keeps its
+reservoir on the panel's cell, turns the player away from the panel and heals
+at once.
+
+A force-field door's state is its plane-1 marker, 106 while the barrier is up
+and 107 once the aperture is open, and shots and sight pass only 107. Saves now
+keep it. They used not to, so a reloaded open door came back drawn open and
+walkable but stopping every shot, and using it opened it again rather than
+closing it; older saves are repaired as they load (GitHub #58).
+
+F8 saves to a slot of its own, listed as "Quicksave" (`quicksav.ecs`), without
+asking, as DOS saves without asking; Options > Gameplay > Confirm Quick Save
+brings the question back. F9 loads the quicksave, asking first. Saving and
+loading say so on the message line, in the original's words: "Game Quicksave
+saved." and "Game ... retrieved." (GitHub #54). Saves are
+listed in the order they were made, so savegam10 follows savegam9 (GitHub #43,
+#45). A weapon is always picked up, even a duplicate with its ammunition full,
+as GetBonus never refuses one (GitHub #48).
+
+Graphics > **Lighting** chooses how the world is shaded (GitHub #57).
+**Original**, the default, is the original's own model, read out of
+CORR7CD.EXE rather than tuned to look like it:
+
+- Walls and sprites are darkened by whole palette steps, 0 to 16 of them,
+  chosen from the projected height (`heightnumerator / (nx >> 8)` with the
+  320-wide projection, 223232): the table at DS:c0a2 is 16 at height index 0
+  and one less every five entries to 0 at 76. Walls index it with
+  `height >> 3`, sprites with `height >> 1`, so a wall is unshaded inside
+  about 1.4 tiles and at shade 11 by five, while sprites stay unshaded out to
+  about five tiles -- which is why the original's aliens look fullbright at
+  fighting range. A texel stepped to or past the first entry of its 24-entry
+  ramp becomes black; indices 0-15 and 208-255 (the EGA block and every lamp)
+  are never shaded. The weapon is drawn at shade 0.
+- The muzzle flash adds 8 to the height index, and **Light Level** adds the
+  original's 0-10 brightness (its `=` and `-` keys, kept in CONFIG.DAT; 0 in a
+  fresh game). The visors change only the palette, as the original's do, so
+  infrared shows what the shading leaves in a ramp's upper two thirds.
+- The floor and ceiling are the original's screen-space pattern: two adjacent
+  palette entries alternating in four-pixel groups, swapping every row and
+  stepping one entry every three rows -- the ceiling darkening from the top of
+  the view, the floor holding its darkest pair for 48 rows below the horizon
+  before brightening toward you. The four colors per floor are MAPINFO's
+  `C7Planes` (ceiling start and limit, floor start and limit): 38/18 and
+  184/200 on most floors, red 76/66 and 66/76 or green 122/114 and 114/122 on
+  MAP20-MAP26 and MAP29, as the executable sets them. A map pack that changes
+  its flats without giving `C7Planes` after them keeps the Enhanced plane
+  shading for those flats.
+
+**Enhanced** is the light model the port used before: ECWolf's distance fade
+tuned so MAP01 looked right, with the plane gradient reconstructed from
+captures. Both renderers draw both models identically. The 3D view is the
+original's 160 lines in either: the line ECWolf leaves above Wolfenstein's
+status bar is not left black above Corridor 7's.
+
+**Fullbright Sprites** draws aliens and props unshaded at any distance (GitHub
+#47). **Red Access Card Icon** cycles the red card's status-bar icon in the red
+ramp: in DOS it cycles blue, though the card lying in the world cycles red
+(GitHub #46).
+The status bar's card and floor-plan icons colour-cycle as in DOS (GitHub #44),
+and dying with the visor on no longer tints the death page and menus (#41).
+
 Ammo packs raise bullet capacity by 500, up to 999, without supplying rounds;
 surplus packs are consumed as in DOS. Capacity survives save/load and travel.
-Over-health is capped at 100 on campaign floor entry, while wounded players
-retain their health and same-floor save loads retain adrenaline boosts.
+
+The Adrenaline Boost raises the health *maximum* by 300, up to 999, and then
+adds 300 health up to it (CORR7CD.EXE 13fd9). Medic packs, the med bays and the
+health chambers all heal up to that maximum, so after a boost they work above
+100 (GitHub #32). Each campaign floor puts the maximum back to 100 and caps
+health at it, while wounded players keep their health; a same-floor save keeps
+the boost.
+
+Alien weapons come with no charge. Picking one up, new or a duplicate, sets the
+energy capacity back to 100 (13ec1), and charge regenerates up to capacity two
+points a frame once any weapon above the M-16 is owned. Lowering capacity never
+lowers the charge: regeneration only stops while charge is at or above it, so
+charge built up above 100 survives a new floor (216b4) and a new alien weapon.
+The port used to cut charge to capacity every tic, which emptied it at every
+elevator (GitHub #55). An Alien Charge Pack
+adds 100 capacity, up to 999, and is left lying at 999 (140f6) (GitHub #34).
+Each pack is used up as it is taken. Like every CustomInventory item without a
+Use state, it goes away once its Pickup state succeeds, as in ZDoom; ECWolf
+used to keep it in the inventory, which made every later pack a refused
+duplicate that ran again each tic (GitHub #39).
+
+Body armor adds 200 a suit and stops at 999; a suit found at 999 is still
+picked up (13f7c, GitHub #38).
 President uses its native fifth alien-health row, independently of Major's
 shared population filter. Major's existing health row is unchanged.

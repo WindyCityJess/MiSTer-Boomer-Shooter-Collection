@@ -370,10 +370,12 @@ MENU_LISTENER(EnterGameplayEnhancements)
 		if(!ingame)
 			rule = "New games; host decides in multiplayer";
 		else
-			rule.Format("Current mission: %s shotgun, %s alert",
+			rule.Format("Current mission: %s shotgun, %s alert, %s capacity, %s maps",
 				gamestate.shotgunMinimum == 100 ? "minimum 100" :
 				(gamestate.shotgunMinimum == 50 ? "minimum 50" : "classic"),
-				gamestate.c7IntruderAlert == 1 ? "map-wide" : "classic");
+				gamestate.c7IntruderAlert == 1 ? "map-wide" : "classic",
+				gamestate.c7KeepAlienCapacity == 1 ? "kept" : "classic",
+				gamestate.c7MapFixes == 1 ? "fixed" : "classic");
 		shotgunCurrentRule->setText(rule);
 	}
 	return true;
@@ -388,6 +390,30 @@ MENU_LISTENER(SetC7ShotgunPreset)
 MENU_LISTENER(SetC7IntruderAlert)
 {
 	c7_intruder_alert = which;
+	return true;
+}
+
+MENU_LISTENER(SetC7AlienCapacity)
+{
+	c7_alien_capacity = which;
+	return true;
+}
+
+MENU_LISTENER(SetC7MapFixes)
+{
+	c7_map_fixes = which;
+	return true;
+}
+
+MENU_LISTENER(SetC7Lighting)
+{
+	c7_lighting = which;
+	return true;
+}
+
+MENU_LISTENER(SetC7Brightness)
+{
+	c7_brightness = which;
 	return true;
 }
 
@@ -1007,14 +1033,54 @@ static const int kXBRZValues[] = { 0, 1, 2, 3, 4, 5, 6 };
 // the other's row. Both are NULL outside the Corridor 7 menu, which does not
 // build them.
 static MultipleChoiceMenuItem *xbrzItem = NULL;
+static MultipleChoiceMenuItem *renderScaleItem = NULL;
 static MultipleChoiceMenuItem *upscaleItem = NULL;
 static MultipleChoiceMenuItem *glFilterItem = NULL;
+
+// Kept in the same order as renderScaleOptions below.
+static const int kRenderScaleValues[] = { 1, 2, 3, 4, 5, 6 };
+
+// A different render size is a different framebuffer, so this goes through the
+// same mode set the resolution menu does rather than taking effect at present
+// time the way xBRZ can.
+static void ApplyRenderScale(int scale)
+{
+	vid_renderscale = scale;
+	MenuFadeOut();
+	VL_UpdateRenderSize();
+	VH_Startup();	// fizzlefade tables are sized to the frame
+	VL_SetVGAPlaneMode();
+	MenuFadeIn();
+}
+
+MENU_LISTENER(SetRenderScale)
+{
+	if(vid_renderscale == kRenderScaleValues[which])
+		return true;
+	ApplyRenderScale(kRenderScaleValues[which]);
+	return true;
+}
 
 MENU_LISTENER(SetXBRZ)
 {
 	// Takes effect on the next presented frame; the upscaled texture is
 	// reallocated by the present path when the factor it was built for changes.
 	vid_xbrz = kXBRZValues[which];
+
+	// A fixed factor means "draw small and let xBRZ enlarge it that much". At
+	// Native the frame already fills the window, so there is nothing for the
+	// filter to enlarge into: R_XBRZFactor declines rather than scale a frame
+	// up only to shrink it back, which is what used to freeze the picture
+	// (GitHub #30). So choosing a factor there also lowers the render
+	// resolution to match: 3x draws at a third of the window and enlarges it
+	// three times. A render resolution chosen by hand is left alone.
+	if(vid_xbrz >= 2 && vid_renderscale == 1)
+	{
+		const int scale = MIN(vid_xbrz, VL_MAX_RENDERSCALE);
+		ApplyRenderScale(scale);
+		if(renderScaleItem)
+			renderScaleItem->setCurrentOption(NearestOption(kRenderScaleValues, scale));
+	}
 
 	// Running an edge filter over art a neural network already enlarged four
 	// times has nothing left to find -- the staircases it looks for are gone --
@@ -1052,25 +1118,6 @@ MENU_LISTENER(SetUpscaledAssets)
 	return true;
 }
 
-// Kept in the same order as renderScaleOptions below.
-static const int kRenderScaleValues[] = { 1, 2, 3, 4 };
-
-MENU_LISTENER(SetRenderScale)
-{
-	if(vid_renderscale == kRenderScaleValues[which])
-		return true;
-	vid_renderscale = kRenderScaleValues[which];
-
-	// A different render size is a different framebuffer, so this goes through
-	// the same mode set the resolution menu does rather than taking effect at
-	// present time the way xBRZ can.
-	MenuFadeOut();
-	VL_UpdateRenderSize();
-	VH_Startup();	// fizzlefade tables are sized to the frame
-	VL_SetVGAPlaneMode();
-	MenuFadeIn();
-	return true;
-}
 
 MENU_LISTENER(SetFOV)
 {
@@ -1538,9 +1585,23 @@ void CreateMenus()
 		static const char *alertOptions[] = { "Classic", "Map-wide" };
 		AddLabeled(gameplayEnhancements, new MultipleChoiceMenuItem(SetC7IntruderAlert,
 			alertOptions, 2, c7_intruder_alert), "Intruder Alert");
+		// GitHub #40. Classic is DOS: any alien weapon puts energy capacity
+		// back to 100, even from above it. Keep leaves a higher capacity.
+		static const char *capacityOptions[] = { "Classic", "Keep Higher" };
+		AddLabeled(gameplayEnhancements, new MultipleChoiceMenuItem(SetC7AlienCapacity,
+			capacityOptions, 2, c7_alien_capacity), "Alien Weapon Capacity");
+		// GitHub #51. Classic plays the maps as shipped, errors and all;
+		// Fixed corrects the known ones (see Corridor7FixMapErrors).
+		static const char *mapFixOptions[] = { "Classic", "Fixed" };
+		AddLabeled(gameplayEnhancements, new MultipleChoiceMenuItem(SetC7MapFixes,
+			mapFixOptions, 2, c7_map_fixes), "Original Map Errors");
 		gameplayEnhancements.addItem(new LabelMenuItem("Applies to new games"));
 		shotgunCurrentRule = new LabelMenuItem("New games; host decides in multiplayer");
 		gameplayEnhancements.addItem(shotgunCurrentRule);
+		// GitHub #45. F8 writes its own Quicksave entry without asking, as
+		// DOS saves without asking; this brings the question back.
+		gameplayEnhancements.addItem(new LabelMenuItem("Saving"));
+		gameplayEnhancements.addItem(new BooleanMenuItem("Confirm Quick Save", c7_confirm_quicksave));
 
 	}
 	else
@@ -1671,10 +1732,25 @@ void CreateMenus()
 			miniHUDOptions, 2, c7_minihud_style), "Mini HUD Style");
 		displayMenu.addItem(new BooleanMenuItem("Mini HUD Score", c7_minihud_score));
 		displayMenu.addItem(new BooleanMenuItem("Numeric Status Bar", c7_numeric_hud));
+		// GitHub #46: the red card's HUD icon cycles blue in DOS, though the
+		// card itself cycles red. GitHub #47: DOS draws aliens and props
+		// fullbright; shading them with distance is the port's default.
+		displayMenu.addItem(new BooleanMenuItem("Red Access Card Icon", c7_red_card_icon));
+		displayMenu.addItem(new BooleanMenuItem("Fullbright Sprites", c7_fullbright_sprites));
+		// GitHub #57: Original is the original's own shading -- whole palette
+		// steps by distance for walls and sprites, its screen-space floor and
+		// ceiling. Enhanced is ECWolf's light model as the port had it. Light
+		// Level is the original's = and - brightness, which only Original uses.
+		static const char *lightingOptions[] = { "Enhanced", "Original" };
+		AddLabeled(displayMenu, new MultipleChoiceMenuItem(SetC7Lighting,
+			lightingOptions, 2, c7_lighting), "Lighting");
+		static const char *lightLevelOptions[] = { "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10" };
+		AddLabeled(displayMenu, new MultipleChoiceMenuItem(SetC7Brightness,
+			lightLevelOptions, 11, c7_brightness), "Light Level");
 		displayMenu.addItem(new MenuSwitcherMenuItem("Advanced Graphics", advancedGraphics));
 
 		static const char *xbrzOptions[] = { "Off", "Auto", "2x", "3x", "4x", "5x", "6x" };
-		static const char *renderScaleOptions[] = { "Native", "1/2", "1/3", "1/4" };
+		static const char *renderScaleOptions[] = { "Native", "1/2", "1/3", "1/4", "1/5", "1/6" };
 		// "Sharp" rather than "Off" because nearest is a deliberate look here,
 		// not the absence of a feature -- it is what the game shipped as.
 		static const char *glFilterOptions[] = { "Sharp", "Bilinear", "Smooth" };
@@ -1712,9 +1788,10 @@ void CreateMenus()
 		// filter enlarges the frame to fit the window, so at Native -- where the
 		// frame already is the window -- there is nothing to enlarge into and it
 		// costs a frame of work to hand back the picture unchanged.
-		AddLabeled(advancedGraphics, new MultipleChoiceMenuItem(SetRenderScale,
-			renderScaleOptions, 4,
-			NearestOption(kRenderScaleValues, vid_renderscale)), "Render Resolution");
+		renderScaleItem = new MultipleChoiceMenuItem(SetRenderScale,
+			renderScaleOptions, 6,
+			NearestOption(kRenderScaleValues, vid_renderscale));
+		AddLabeled(advancedGraphics, renderScaleItem, "Render Resolution");
 		// Both renderers filter now: the software path on the CPU at scanout, the
 		// OpenGL path as a shader over the composited frame (render/opengl/
 		// r_glxbrz.cpp). The setting means the same thing to each and picks the

@@ -89,6 +89,39 @@ struct SaveFile
 };
 TArray<SaveFile> SaveFile::files;
 
+// Saves are numbered savegam0.ecs, savegam1.ecs and so on, and the directory
+// lists them in whatever order the file system keeps: alphabetical on Windows,
+// which put savegam10 between savegam1 and savegam2 (GitHub #43), and arbitrary
+// elsewhere. Runs of digits compare as numbers, so the menu shows the saves in
+// the order they were made.
+static int CompareSaveFilenames(const char *a, const char *b)
+{
+	while(*a && *b)
+	{
+		if(isdigit((unsigned char)*a) && isdigit((unsigned char)*b))
+		{
+			while(*a == '0') ++a;
+			while(*b == '0') ++b;
+			size_t lenA = 0, lenB = 0;
+			while(isdigit((unsigned char)a[lenA])) ++lenA;
+			while(isdigit((unsigned char)b[lenB])) ++lenB;
+			if(lenA != lenB)
+				return lenA < lenB ? -1 : 1;
+			if(int order = strncmp(a, b, lenA))
+				return order;
+			a += lenA;
+			b += lenB;
+			continue;
+		}
+		const int ca = tolower((unsigned char)*a), cb = tolower((unsigned char)*b);
+		if(ca != cb)
+			return ca < cb ? -1 : 1;
+		++a;
+		++b;
+	}
+	return *a ? 1 : (*b ? -1 : 0);
+}
+
 static bool quickSaveLoad = false;
 
 static inline FString GetFullSaveFileName(const FString &filename)
@@ -235,6 +268,21 @@ MENU_LISTENER(BeginEditSave);
 MENU_LISTENER(LoadSaveGame);
 MENU_LISTENER(PerformSaveGame);
 
+// CORR7CD.EXE says so in the play screen's message line when a game has been
+// saved or loaded: "Game %s saved." and "Game %s retrieved." beside "Sound
+// %s." in its string table. The port said nothing, which made F8 look like it
+// had done nothing (GitHub #54). Only for the menus and F8/F9: the capture
+// harness saves and loads through Save and Load too, and its screenshots must
+// not carry a message.
+static void C7SaveLoadNotice(bool saved, const FString &name)
+{
+	if(!IWad::CheckGameFilter("Corridor7") || !StatusBar)
+		return;
+	FString message;
+	message.Format(saved ? "Game %s saved." : "Game %s retrieved.", name.GetChars());
+	StatusBar->SetTopMessage(message);
+}
+
 static LoadSaveMenu loadGame(false), saveGame(true);
 static MenuItem *loadItem, *saveItem;
 
@@ -380,6 +428,17 @@ bool SetupSaveGames()
 		}
 	}
 
+	// Insertion sort, through SaveFile's own assignment (it holds FStrings,
+	// which must not be moved bytewise); there are only ever a few saves.
+	for(unsigned int i = 1;i < SaveFile::files.Size();++i)
+	{
+		SaveFile item = SaveFile::files[i];
+		unsigned int j = i;
+		for(;j > 0 && CompareSaveFilenames(SaveFile::files[j-1].filename, item.filename) > 0;--j)
+			SaveFile::files[j] = SaveFile::files[j-1];
+		SaveFile::files[j] = item;
+	}
+
 	loadGame.clear();
 	saveGame.clear();
 
@@ -471,7 +530,8 @@ MENU_LISTENER(PerformSaveGame)
 		loadGame.getIndex(which-1)->setHighlighted(0);
 	}
 
-	Save(file.filename, file.name);
+	if(Save(file.filename, file.name))
+		C7SaveLoadNotice(true, file.name);
 
 	if(!quickSaveLoad)
 		Menu::closeMenus(true);
@@ -487,7 +547,8 @@ MENU_LISTENER(LoadSaveGame)
 		return false;
 
 	loadedgame = true;
-	Load(SaveFile::files[menuItem->slotIndex].filename);
+	if(Load(SaveFile::files[menuItem->slotIndex].filename))
+		C7SaveLoadNotice(false, SaveFile::files[menuItem->slotIndex].name);
 
 	if(!quickSaveLoad)
 		Menu::closeMenus(true);
@@ -511,8 +572,83 @@ void InitMenus()
 	saveItem->setEnabled(false);
 }
 
+// Corridor 7's quicksave has a slot of its own (GitHub #45). DOS's F8 saves
+// without asking; ECWolf's asked before saving over whichever save was last
+// used, which was slow and put a named save one keypress from being lost. F8
+// now writes quicksav.ecs, listed as "Quicksave", without asking unless
+// C7ConfirmQuickSave is set, and F9 loads it -- still asking first, since
+// loading throws away the game in progress.
+static const char *const QUICKSAVE_FILE = "quicksav.ecs";
+static const char *const QUICKSAVE_TITLE = "Quicksave";
+
+static void Corridor7QuickLoadOrSave(bool load)
+{
+	int index = -1;
+	for(unsigned int i = 0;i < SaveFile::files.Size();++i)
+	{
+		if(stricmp(SaveFile::files[i].filename, QUICKSAVE_FILE) == 0)
+		{
+			index = (int)i;
+			break;
+		}
+	}
+
+	FString question;
+	if(load)
+	{
+		// Nothing quicksaved yet, or a quicksave this build cannot read: the
+		// load menu, as before there was a slot to go to.
+		if(index < 0 || SaveFile::files[index].oldVersion || !SaveFile::files[index].hasFiles)
+		{
+			ShowMenu(loadGame);
+			return;
+		}
+		question.Format("%s\"%s\"?", language["STR_LGC"], QUICKSAVE_TITLE);
+		quickSaveLoad = true;
+		if(Confirm(question))
+			LoadSaveGame(index);
+		quickSaveLoad = false;
+		return;
+	}
+
+	if(index >= 0 && c7_confirm_quicksave)
+	{
+		question.Format("%s\"%s\"?", language["STR_SGC"], QUICKSAVE_TITLE);
+		if(!Confirm(question))
+			return;
+	}
+
+	SaveFile file;
+	file.name = QUICKSAVE_TITLE;
+	file.filename = QUICKSAVE_FILE;
+	file.oldVersion = false;
+	file.hasFiles = true;
+	file.hide = false;
+	if(index < 0)
+	{
+		SaveFile::files.Push(file);
+		const unsigned int slotIndex = loadGame.getNumItems();
+		loadGame.addItem(new SaveSlotMenuItem(slotIndex, file.name, 31, LoadSaveGame));
+		saveGame.addItem(new SaveSlotMenuItem(slotIndex, file.name, 31, BeginEditSave, PerformSaveGame));
+		mainMenu[2]->setEnabled(Session::AllowsSaving());
+	}
+	else
+		SaveFile::files[index] = file;
+
+	quickSaveLoad = true;
+	if(Save(file.filename, file.name))
+		C7SaveLoadNotice(true, file.name);
+	quickSaveLoad = false;
+}
+
 void QuickLoadOrSave(bool load)
 {
+	if(IWad::CheckGameFilter("Corridor7"))
+	{
+		Corridor7QuickLoadOrSave(load);
+		return;
+	}
+
 	if(saveGame.getCurrentPosition() != 0)
 	{
 		const SaveSlotMenuItem *menuItem = static_cast<SaveSlotMenuItem *> (saveGame.getIndex(saveGame.getCurrentPosition()));
@@ -661,6 +797,14 @@ bool Load(const FString &filename)
 	char *alert = M_GetPNGText(png, "EC7Wolf Intruder Alert");
 	gamestate.c7IntruderAlert = alert && strcmp(alert, "mapwide") == 0 ? 1 : 0;
 	delete[] alert;
+	// Likewise the classic alien weapon pickup (GitHub #40).
+	char *capacityRule = M_GetPNGText(png, "EC7Wolf Alien Weapon Capacity");
+	gamestate.c7KeepAlienCapacity = capacityRule && strcmp(capacityRule, "keep") == 0 ? 1 : 0;
+	delete[] capacityRule;
+	// And the original map data (GitHub #51).
+	char *mapRule = M_GetPNGText(png, "EC7Wolf Map Fixes");
+	gamestate.c7MapFixes = mapRule && strcmp(mapRule, "fixed") == 0 ? 1 : 0;
+	delete[] mapRule;
 	M_GetPNGText(png, "Current Map", gamestate.mapname, 8);
 	SetupGameLevel();
 
@@ -699,6 +843,36 @@ bool Load(const FString &filename)
 		AActor::FinishSpawningActors();
 	}
 	RepairCorridor7KillCount();
+	// An item's maxamount is saved with it, so a save keeps the caps of the
+	// build that wrote it: armor at 65535 from before 1.0-beta308 (GitHub #38),
+	// energy capacity at 100 from before beta306 (#34). Neither cap is ever
+	// raised in play, so both take the definition's, and armor already past
+	// it comes down to it.
+	if(IWad::CheckGameFilter("Corridor7"))
+	{
+		const char *capped[] = { "C7BodyArmor", "C7EnergyCapacity" };
+		for(unsigned int c = 0;c < countof(capped);++c)
+		{
+			const ClassDef *cls = ClassDef::FindClass(capped[c]);
+			if(!cls)
+				continue;
+			for(unsigned int i = 0;i < Session::ActiveSlotCount();++i)
+			{
+				AInventory *item = players[i].mo ? players[i].mo->FindInventory(cls) : NULL;
+				if(!item)
+					continue;
+				// Read at the field's offset: the default block has no live
+				// vptr to cast through.
+				unsigned int cap;
+				memcpy(&cap, reinterpret_cast<const char *>(cls->GetDefault()) +
+					(reinterpret_cast<const char *>(&item->maxamount) -
+					 reinterpret_cast<const char *>(item)), sizeof(cap));
+				item->maxamount = cap;
+				if(item->amount > cap)
+					item->amount = cap;
+			}
+		}
+	}
 	// A save made on a bonus floor by a build that did not keep the entry
 	// state cannot say what the player carried in. Do not guess an earlier
 	// inventory: what was loaded becomes this run's baseline, and the log says
@@ -804,6 +978,9 @@ bool Save(const FString &filename, const FString &title)
 		(gamestate.shotgunMinimum == 50 ? "50" : "0"));
 	M_AppendPNGText(fileh, "EC7Wolf Intruder Alert",
 		gamestate.c7IntruderAlert == 1 ? "mapwide" : "classic");
+	M_AppendPNGText(fileh, "EC7Wolf Alien Weapon Capacity",
+		gamestate.c7KeepAlienCapacity == 1 ? "keep" : "classic");
+	M_AppendPNGText(fileh, "EC7Wolf Map Fixes", gamestate.c7MapFixes == 1 ? "fixed" : "classic");
 
 	FString comment;
 	// Creation Time

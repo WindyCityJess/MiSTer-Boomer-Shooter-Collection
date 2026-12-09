@@ -119,7 +119,44 @@ require(r'player\.startitem\s+"C7M16".*?player\.startitem\s+"C7Bayonet"', PLAYER
 require(r'player\.startitem\s+"C7Bullets",\s*100', PLAYER, "100 starting bullets")
 require(r"actor\s+C7Bullets\s*:\s*Ammo.*?inventory\.maxamount\s+200", PLAYER, "200 bullet maximum")
 require(r"actor\s+C7EnergyCapacity\s*:\s*Ammo.*?inventory\.amount\s+100", PLAYER, "alien energy capacity")
-require(r'actor\s+C7ChargePack\s*:\s*CustomInventory.*?A_GiveInventory\("C7Energy",\s*100\).*?A_GiveInventory\("C7EnergyCapacity",\s*100\)', PLAYER, "charge packs restore charge and capacity")
+# GitHub #33. The Mechanoid's chase (2d352): footstep sample 2 as 690 and 692
+# end (17958), class 23's 1-in-7 ambient sample 40 as the short 690 ends
+# (18346), both only where the player's area is joined to the alien's.
+require(r'c7/monster/step/class23\s*\{\s*C7DS0002', SNDINFO, "the Mechanoid footstep is sample 2")
+require(r'c7/monster/active/class23\s*\{\s*C7DS0040', SNDINFO, "the Mechanoid ambient is sample 40")
+require(r'actor C7Mechanoid.*?See:.*?C690 A 10 NOP A_Chase[^\n]*\n\s*C690 A 3 A_C7AreaSound\("c7/monster/step/class23", 256, 1\)\s*'
+        r'C691 A 4 A_C7AreaSound\("c7/monster/active/class23", 37\) A_Chase[^\n]*\n\s*C692 A 10 NOP A_Chase[^\n]*\n\s*'
+        r'C692 A 3 A_C7AreaSound\("c7/monster/step/class23", 256, 1\)', MONSTERS,
+        "the Mechanoid steps and mutters on the original's frames, only where it can be heard")
+if re.search(r'actor C7Mechanoid[^}]*?class20', MONSTERS, re.DOTALL):
+    raise SystemExit("Corridor 7 definition check failed: the Mechanoid must not borrow Solrac's (class 20) sounds")
+require(r'ACTION_FUNCTION\(A_C7AreaSound\).*?pr_c7ambient\(\)\s*>=\s*chance.*?CheckLink\(self->GetZone\(\), listener->GetZone\(\), true\)',
+        WL_AGENT, "area sounds roll before testing the listener, then need a joined area")
+# GitHub #35. Wall 85's blast shield plays sample 16 (14c51); the medic pack
+# behind it flashes like any pickup (14b18).
+require(r'c7/dispenser/health/open\s*\{\s*C7DS0016', SNDINFO, "the med bay opens with sample 16")
+require(r'StartBonusFlash\(\);\s*StatusBar->SetTopMessage\("Medic Pack"\)', LNSPEC, "the medic pack flashes")
+require(r'SD_PlaySound\("c7/dispenser/health/open"\);\s*new C7HealthDispenser\(spot\)', LNSPEC, "the blast shield sounds as it opens")
+# GitHub #34. CORR7CD.EXE 140f6: a charge pack adds 100 capacity up to 999 and
+# no charge; 13ec1: an alien weapon resets capacity to 100 and gives no charge.
+require(r'actor\s+C7ChargePack\s*:\s*CustomInventory.*?A_C7ChargePack\(100,\s*999\)', PLAYER, "charge packs add 100 capacity, up to 999")
+if re.search(r'actor\s+C7ChargePack\s*:[^}]*?A_GiveInventory\("C7Energy"', PLAYER, re.DOTALL):
+    raise SystemExit("Corridor 7 definition check failed: a charge pack gives capacity, not charge")
+require(r'actor\s+C7EnergyCapacity\s*:\s*Ammo.*?inventory\.maxamount\s+999', PLAYER, "energy capacity reaches 999")
+for weapon in ("C7DualBlaster", "C7Disintegrator", "C7PlasmaRifle", "C7AssaultCannon"):
+    require(r'actor\s+%s\s*:\s*C7Weapon\s*\{[^}]*?weapon\.ammogive1\s+0\b' % weapon, PLAYER,
+            "%s comes with no charge" % weapon)
+require(r'static bool C7AlienWeaponPickup.*?capacity->amount\s*=\s*100', INVENTORY,
+        "an alien weapon pickup sets energy capacity back to 100")
+require(r'bool AWeapon::UseForAmmo.*?if\(C7AlienWeaponPickup\(this, owned->owner\)\)\s*return true;', INVENTORY,
+        "a duplicate alien weapon is always picked up")
+# GitHub #32. CORR7CD.EXE 13fd9: the Adrenaline raises the health maximum by 300
+# (to 999) and heals 300 up to it; every floor resets the maximum (216ba).
+require(r'actor\s+C7Adrenaline\s*:\s*CustomInventory.*?\+INVENTORY\.ALWAYSPICKUP.*?A_C7AdrenalineBoost\(300,\s*999\)', PLAYER,
+        "the Adrenaline raises the health maximum")
+require(r'ACTION_FUNCTION\(A_C7AdrenalineBoost\).*?pawn->maxhealth\s*=\s*MIN<int32_t>\(pawn->maxhealth \+ raise, cap\).*?'
+        r'player->health\s*=\s*MIN<int32_t>\(player->health \+ raise, pawn->maxhealth\)', WL_AGENT,
+        "the boost raises the maximum first, then heals up to it")
 require(r"ConsumeC7AlienCharge\(self,\s*33,\s*4\)", (ROOT / "src/wl_agent.cpp").read_text(), "plasma 33/4 charge model")
 require(r"clearance\[4\]\s*=\s*\{\s*10,\s*75,\s*100,\s*100\s*\}", LNSPEC, "rank clearance quotas")
 require(r'trigger\s+63\s*\{.*?Exit_Normal.*?arg0\s*=\s*1', XLAT, "normal elevators pass their mode in argument zero")
@@ -325,8 +362,8 @@ require(r'C7G0062.*?meterLeft\s*=\s*3.*?meterRight\s*=\s*3.*?'
 		"health chamber power fills C7G0062's 42x5 recessed well with the green ramp")
 require(r'storedPower.*?corridor7ChamberPower.*?0x80.*?corridor7ChamberPower\s*&=\s*0x7f.*?MIN<unsigned int>\(plane\.map\[i\]\.corridor7ChamberPower,\s*3\)\*100\)/3', GAMEMAP,
 		"health chamber reservoir saves are tagged while legacy three-use saves remain compatible")
-require(r'TryUseC7HealthChamber.*?MapSpot\s+panel.*?MapSpot\s+door.*?panel->corridor7WallID\s*!=\s*35.*?door->corridor7WallID\s*!=\s*53.*?door->corridor7WallMarker\s*!=\s*107',
-        PLAYERPAWN, "health chambers activate at the rear panel with the open door opposite")
+require(r'TryUseC7HealthChamber.*?MapSpot\s+panel.*?MapSpot\s+door.*?panel->corridor7WallID\s*!=\s*35.*?door->corridor7WallID\s*==\s*53.*?door->corridor7WallMarker\s*!=\s*107',
+        PLAYERPAWN, "health chambers activate at the rear panel, refusing only while their door is closed")
 require(r'actor\s+C7FloorPlan\s*:\s*MapRevealer', PLAYER,
         "the floor-plan pickup uses the native full-map inventory path")
 require(r'class\s+AMapRevealer.*?TryPickup.*?gamestate\.fullmap\s*=\s*true.*?CheckGameFilter\("Corridor7"\).*?Super::TryPickup',
@@ -365,8 +402,8 @@ forbid(r'C7BonusCounterClasses\[[^]]*\]\s*=\s*\{[^}]*C7Mines', WL_AGENT,
        "mines are outside the native bonus-entry set")
 require(r'bool\s+C7RestoreBonusEntry.*?player\.health\s*=\s*pawn->health\s*=\s*entry\.health.*?item->amount\s*=\s*amount;.*?NATIVE_CLASS\(Weapon\).*?RemoveInventory',
         WL_AGENT, "leaving a bonus floor restores health, counters and the owned weapons, never capacity")
-require(r'void\s+C7NativeFloorSetup.*?health\s*>\s*100.*?C7EnergyCapacity.*?amount\s*=\s*100.*?C7Invulnerability.*?RemoveInventory',
-        WL_AGENT, "every floor caps health, refills energy capacity and ends invulnerability")
+require(r'void\s+C7NativeFloorSetup.*?memcpy\(&pawn->maxhealth,.*?GetDefault\(\)\)\s*\+\s*offset,.*?health\s*>\s*pawn->maxhealth.*?C7EnergyCapacity.*?amount\s*=\s*100.*?C7Invulnerability.*?RemoveInventory',
+        WL_AGENT, "every floor resets the health maximum, caps health, refills energy capacity and ends invulnerability")
 require(r'C7RestoreBonusEntry\(players\[i\]\)', WL_GAME, "leaving a bonus floor restores the entry state")
 require(r'levelInfo->BonusLevel\)\s*C7CaptureBonusEntry\(players\[i\]\);\s*else\s*C7ClearBonusEntry',
         WL_GAME, "the entry state is taken on arrival at a bonus floor and cleared elsewhere")
@@ -454,14 +491,28 @@ if shotgun is None or "C814" in shotgun.group(1):
 require(r'actor\s+C7ProximityMine.*?Spawn:.*?C067\s+A\s+36.*?Armed:.*?C067\s+A\s+1\s+A_C7MineThink',
         PLAYER, "placed mines use the released floor-mine sprite, not the pickup crate")
 # The three properties the bot's own model of a mine is built on. It prices
-# blast risk at two tiles (128 map units / 64 per tile), keeps clear of a live
-# one because the owner is not spared once it arms, and treats a mine as
-# something gunfire can set off. A DECORATE edit that changed any of these
+# blast risk at three tiles (A_C7MineBlast, GitHub #56), keeps clear of a live
+# one because the owner is not spared once it arms, and knows that only a
+# body or a projectile sets one off -- hitscan passes it by, as in DOS, where
+# mines are not objects (GitHub #49). A DECORATE edit that changed any of these
 # would leave the bot confidently wrong, and nothing else would notice.
-require(r'actor\s+C7ProximityMine.*?health\s+1.*?\+SHOOTABLE',
-        PLAYER, "a mine can be shot, and dies to one point of damage")
-require(r'actor\s+C7ProximityMine.*?Death:.*?A_Explode\(random\(102,\s*500\),\s*128,\s*1,\s*true\)',
-        PLAYER, "a mine's blast reaches two tiles and hurts whoever laid it")
+mine = re.search(r'actor\s+C7ProximityMine\s*\{(.*?)\n\}', PLAYER, re.DOTALL)
+if mine is None or 'SHOOTABLE' in mine.group(1) or not re.search(r'health\s+1\b', mine.group(1)):
+    raise SystemExit("Corridor 7 definition check failed: a mine has one point of health "
+                     "and is not shootable")
+require(r'ACTION_FUNCTION\(A_C7MineThink\).*?FL_MISSILE', WL_AGENT,
+        "a projectile within range sets a mine off")
+# CORR7CD.EXE 23720 (GitHub #56): three passes a frame apart on the fourth
+# picture, US_RndT()*2+100 halved per tile, the trigger hit again in full, and
+# the player within three tiles -- the one who laid it included.
+require(r'actor\s+C7ProximityMine.*?Death:.*?C071\s+A\s+1\s+bright\s+A_C7MineBlast\s*'
+        r'C071\s+A\s+1\s+bright\s+A_C7MineBlast\s*C071\s+A\s+1\s+bright\s+A_C7MineBlast',
+        PLAYER, "a mine's blast lands three times on its fourth picture")
+require(r'ACTION_FUNCTION\(A_C7MineBlast\).*?pr_c7mine\(\)\s*\*\s*2\s*\+\s*100.*?'
+        r'tx\s*>=\s*mx\s*\+\s*3.*?damage\s*>>\s*shift.*?c7MineTrigger.*?DamageActor\(trigger,.*?damage\).*?'
+        r'tx\s*>\s*mx\s*\+\s*3.*?owner\s*!=\s*pawn\)\s*\?\s*owner\s*:\s*self',
+        WL_AGENT, "a mine's blast rolls 100..610, halves per tile, hits its trigger again and spares no player")
+require(r'self->c7MineTrigger\s*=\s*check;', WL_AGENT, "a mine remembers what set it off")
 require(r'actor\s+C7PlasmaBolt.*?speed\s+30.*?deathsound\s+"c7/teleport"'
         r'.*?Spawn:.*?C706\s+A\s+2\s+bright\s+loop.*?Death:.*?'
         r'C707\s+A\s+4\s+bright\s+A_Explode.*?C708\s+A\s+4\s+bright.*?'
@@ -472,8 +523,19 @@ if plasma_bolt is None or re.search(r'C(?:738|739|740|741|742|743|744|745)', pla
     raise SystemExit(
         "Corridor 7 definition check failed: player plasma must not use exit-vortex sprites"
     )
-require(r'ACTION_FUNCTION\(A_C7MineThink\).*?32\s*\*\s*\(FRACUNIT\s*/\s*64\).*?self->temp1\s*==\s*0.*?self->temp1\s*=\s*1.*?check->player.*?FL_ISMONSTER.*?DamageActor\(self,\s*self->target,\s*self->health\)',
-        WL_AGENT, "mines arm persistently and trigger on nearby players or monsters")
+# GitHub #37. CORR7CD.EXE 2f28:2177 arms a mine with sample 33 once its owner
+# is more than 0xc350 off on either axis; 2f28:242e sets it off with sample 1
+# for anything within 0x9c40 on both.
+require(r'ACTION_FUNCTION\(A_C7MineThink\).*?armDistance\s*=\s*0xc350.*?triggerDistance\s*=\s*0x9c40.*?'
+        r'self->temp1\s*==\s*0.*?<=\s*armDistance.*?self->temp1\s*=\s*1.*?SD_PlaySound\("c7/mine/arm"\).*?'
+        r'check->player.*?FL_ISMONSTER.*?<\s*triggerDistance.*?SD_PlaySound\("c7/mine/trigger"\).*?'
+        r'DamageActor\(self,\s*self->target,\s*self->health\)',
+        WL_AGENT, "mines arm with a beep past 0xc350 and go off with a sound inside 0x9c40")
+require(r'c7/mine/arm\s*\{\s*C7DS0033', SNDINFO, "the mine arms with sample 33")
+require(r'c7/mine/trigger\s*\{\s*C7DS0001', SNDINFO, "the mine goes off with sample 1")
+# GitHub #38. 13f7c: armor += 200, capped at 999, the suit always taken.
+require(r'actor\s+C7BodyArmor\s*:\s*Inventory\s*\{[^}]*?\+INVENTORY\.ALWAYSPICKUP[^}]*?inventory\.amount\s+200[^}]*?inventory\.maxamount\s+999\b',
+        PLAYER, "body armor stacks by 200 to 999 and is always taken")
 require(r'ACTION_FUNCTION\(A_Explode\).*?attacker\s*=\s*self->target.*?XF_HURTSOURCE.*?target\s*==\s*self->target.*?attacker\s*=\s*self.*?DamageActor\(target,\s*attacker',
         THINGDEF_CODEPTR, "source-hurting explosions bypass player self-friendly-fire suppression")
 require(r'ACTION_FUNCTION\(A_C7GunAttack\).*?DepleteAmmo.*?if\(!closest\)\s*return\s+true.*?return\s+true', WL_AGENT, "missed Corridor 7 shots consume ammo and finish their weapon state")
@@ -764,9 +826,15 @@ require(r'action\s+native\s+A_C7AlienAlarm', NATIVE_ACTORS,
         "the Ailoprobe alarm action is registered")
 require(r'P_AlertCorridor7MonstersNear.*?12\*TILEGLOBAL', WL_AGENT,
 		"ordinary alien alarms wake a local group instead of the whole floor")
-require(r'TileBlocksSight.*?CheckGameFilter\("Corridor7"\).*?return\s+spot->corridor7WallMarker\s*!=\s*107.*?'
-		r'else if \(TileBlocksSight\(spot\)\)', WL_STATE,
-		"Corridor 7 glass remains opaque to alien line-of-sight")
+# CORR7CD.EXE's CheckLine (Ghidra 1ef0:1b83) passes plane-1 markers 105 and
+# 107 and nothing else solid (GitHub #31): the electric fences and trusses
+# are shot through in both directions, marker-104 glass is not.
+require(r'TileBlocksSight.*?CheckGameFilter\("Corridor7"\).*?return\s+spot->corridor7WallMarker\s*!=\s*105\s*&&\s*'
+		r'spot->corridor7WallMarker\s*!=\s*107.*?else if \(TileBlocksSight\(spot\)\)', WL_STATE,
+		"Corridor 7 sight and shots pass marker 105 and 107 cells only")
+if re.search(r'TileBlocksSight[^}]*?corridor7SightTransparent[^}]*?CheckGameFilter\("Corridor7"\)', WL_STATE, re.DOTALL) is None and \
+		re.search(r'CheckGameFilter\("Corridor7"\)\)\s*return[^;]*corridor7SightTransparent', WL_STATE):
+    raise SystemExit("Corridor 7 definition check failed: C7 sight must key on the marker, not the render flag a closed chamber shutter carries")
 require(r'C7VisorCanSeeActor.*?C7Eniram.*?infrared',
 		R_SPRITES, "infrared reveals cloaked Eniram actors")
 # A controlled DOSBox run shows the decorative statics (C010 posts, C011
@@ -803,7 +871,9 @@ for name in ("C7LaserDissolveLit", "laserColor", "laserBarrier"):
 if "c7LaserLit" in (ROOT / "src/render/opengl/r_glworld.cpp").read_text():
 	raise SystemExit(
 		"Corridor 7 definition check failed: the GL shader must not special-case the laser barrier")
-require(r'luminous\s*=\s*color == GPalette\.Remap\[15\].*?GPalette\.Remap\[208\].*?GPalette\.Remap\[239\].*?C7CycleSpriteColor',
+# Under Original lighting the original's own rows leave 208..255 unshaded, so
+# the expression is skipped there rather than duplicated (GitHub #57).
+require(r'luminous\s*=\s*(?:!C7Shade::Active\(\)\s*&&\s*\(\s*)?color == GPalette\.Remap\[15\].*?GPalette\.Remap\[208\].*?GPalette\.Remap\[239\].*?C7CycleSpriteColor',
 		R_SPRITES, "world sprites cycle and full-bright the four rotating ramps, which is what animates the barrier")
 for cls in ("C7Static005", "C7Static061"):
 	if re.search(r'actor\s+%s\s*\{[^}]*?\+SOLID' % cls, STATICS, re.S):
@@ -883,10 +953,8 @@ for lump in ("C7DS0087", "C7DS0088", "C7DS0089", "C7DS0090"):
 			"cinematic's dialogue and must stay mapped" % lump)
 
 require(r'"Drop Mine".*?"Visor Mode"', WL_PLAY, "configuration-safe Corridor 7 control labels")
-require(r'const fixed distance = 40 \* \(FRACUNIT / 64\);', PLAYERPAWN,
-        "proximity-mine drop distance uses Corridor 7 world-unit scaling")
-require(r'IsValidTileCoordinate\(mineX >> FRACBITS,\s*mineY >> FRACBITS, 0\)',
-        PLAYERPAWN, "proximity-mine spawn coordinates are map-bounds checked")
+forbid(r'const fixed distance = 40 \* \(FRACUNIT / 64\);', PLAYERPAWN,
+       "the proximity mine is no longer dropped 40/64 of a tile ahead (GitHub #42)")
 
 if "Reload / Drop Mine" in WL_PLAY or "Zoom / Visor Mode" in WL_PLAY:
     raise SystemExit("Corridor 7 definition check failed: control name would corrupt the saved config")
@@ -939,9 +1007,63 @@ require(r'actor\s+C7Tebazile.*?TransformEniram:.*?C822.*?C827.*?'
 		r'TransformTymok:.*?C828.*?C833.*?TransformSolrac:.*?C834.*?C839.*?'
 		r'TransformFinal:.*?C840.*?C845.*?Death:.*?C846.*?C857',
 		MONSTERS, "Tebazile plays all native transformation and final-death frames")
-require(r'actor\s+C7Mechanoid.*?C690.*?A_PlaySound.*?C692.*?A_PlaySound.*?'
+require(r'actor\s+C7Mechanoid.*?C690.*?A_C7AreaSound.*?C692.*?A_C7AreaSound.*?'
 		r'Missile:.*?C694.*?C695\s+A\s+5\s+A_WolfAttack.*?C697\s+A\s+5\s+A_WolfAttack.*?'
 		r'C695\s+A\s+5\s+A_WolfAttack.*?C696\s+A\s+0\s+A_WolfAttack',
-		MONSTERS, "Mechanoid has booming steps and its four-round volley")
+		MONSTERS, "Mechanoid has audible steps and its four-round volley")
+
+# GitHub #40-#48.
+require(r'if\(!gamestate\.c7KeepAlienCapacity\s*\|\|\s*capacity->amount\s*<\s*100\)\s*capacity->amount\s*=\s*100;',
+        INVENTORY, "alien weapons reset capacity to 100 unless the optional keep rule is on")
+require(r'return used \|\| IWad::CheckGameFilter\("Corridor7"\);', INVENTORY,
+        "a duplicate weapon is taken even with its ammunition full")
+require(r'const fixed mineX = x;\s*const fixed mineY = y;', PLAYERPAWN,
+        "a mine is dropped under the player, not ahead of them")
+require(r'case ex_died:\s*if\(IWad::CheckGameFilter\("Corridor7"\)\)\s*\{\s*VW_FadeOut\(\);.*?FinishPaletteShifts\(\);\s*Corridor7Death\(\);',
+        WL_GAME, "a Corridor 7 death clears the visor palette before the death page")
+require(r'static inline bool SpriteIsFullbright.*?c7_fullbright_sprites', R_SPRITES,
+        "the Fullbright Sprites option makes every Corridor 7 sprite fullbright")
+require(r'C7DrawHudItem\(icons\[i\],178.*?C7DrawHudItem\(icons\[i\],120.*?C7DrawHudItem\(items\[item\]\.graphic',
+        WOLF_SBAR, "every HUD layout draws its card and plan icons through the ramp cycle")
+LOADSAVE = (ROOT / "src/wl_loadsave.cpp").read_text()
+require(r'static int CompareSaveFilenames.*?isdigit.*?CompareSaveFilenames\(SaveFile::files\[j-1\]\.filename',
+        LOADSAVE, "saves are listed in numeric order, savegam10 after savegam9")
+require(r'QUICKSAVE_FILE = "quicksav\.ecs".*?if\(index >= 0 && c7_confirm_quicksave\)',
+        LOADSAVE, "F8 has its own quicksave slot and asks only when the option says so")
+
+GAMEMAP_PLANES_SRC = (ROOT / "src/gamemap_planes.cpp").read_text()
+require(r'static void Corridor7FixMapErrors.*?!gamestate\.c7MapFixes.*?"MAP17".*?tiles\[4\*64\+13\] == 34.*?tiles\[4\*64\+13\] = 259;',
+        GAMEMAP_PLANES_SRC, "floor 17's secret is opened only under the optional map-fix rule")
+require(r'TryUseC7HealthChamber.*?panel->corridor7WallID != 35\)\s*return false;.*?else\s*door = panel;',
+        PLAYERPAWN, "a health chamber without an aperture door still works")
+require(r'Renderer->DrawViewOverlay\(BasicOverhead\);', WL_PLAY,
+        "the automap is drawn through the overlay seam, so GL keeps its status bar opaque")
+
+# GitHub #57: the original's shading (src/c7_shade.cpp). The scaler's
+# subroutine, its tables and the shade lookup are measured, not tuned; the
+# plane bytes are CORR7CD.EXE 18b8:1177..11a3, per floor.
+C7_SHADE = (ROOT / "src/c7_shade.cpp").read_text()
+require(r'NATIVE_HEIGHTNUMERATOR\s*=\s*223232', C7_SHADE,
+        "original shading uses the 320-wide projection's heightnumerator")
+require(r'i >= 16 && i <= 207 \? 255 : 0.*?i >= 16 && i <= 207 \? 16 \+ \(i-16\)/24\*24 : 0', C7_SHADE,
+        "the shade mask and ramp floors are the original's DS:2a1e/2b1e tables")
+require(r'NativeFloor\(texel\) - lowered >= 0 \? 0 : lowered', C7_SHADE,
+        "a texel at or below its ramp's first entry goes black, as the scaler does")
+require(r'return MAX_SHADE;.*?MAX\(0, 15 - \(index-1\)/5\)', C7_SHADE,
+        "the shade table is c0a2: 16, then one less every five entries")
+require(r'NativeHeight\(portHeight\)>>3\) \+ frameBonus.*?NativeHeight\(portHeight\)>>1\) \+ frameBonus', C7_SHADE,
+        "walls index by height>>3 and sprites by height>>1")
+require(r'c7_brightness \+\s*\(viewer && viewer->c7MuzzleFlashTics \? 8 : 0\)', WL_DRAW,
+        "the brightness level and the muzzle flash's eight join the shade index")
+require(r'defaultmap.*?C7Planes = 38, 18, 184, 200', MAPINFO,
+        "gray-over-purple planes are the original's 38/18 and 184/200")
+for level, planes in (("MAP20", "76, 66, 66, 76"), ("MAP21", "76, 66, 66, 76"),
+                      ("MAP22", "122, 114, 114, 122"), ("MAP23", "122, 114, 114, 122"),
+                      ("MAP24", "76, 66, 66, 76"), ("MAP25", "122, 114, 114, 122"),
+                      ("MAP26", "76, 66, 66, 76"), ("MAP29", "76, 66, 66, 76")):
+    require(r'map "%s".*?\{[^}]*?C7Planes = %s' % (level, planes), MAPINFO,
+            "%s has the original's plane colors" % level)
+require(r'STATUSLINES \+ \(!mac && !IWad::CheckGameFilter\("Corridor7"\)\)', WOLF_SBAR,
+        "Corridor 7's view is the original's 160 lines, with no spare line above the bar")
 
 print("Corridor 7 definition checks passed")

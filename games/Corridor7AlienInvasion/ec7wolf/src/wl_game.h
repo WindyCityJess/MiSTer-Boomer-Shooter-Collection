@@ -36,6 +36,13 @@ extern struct gametype
 	// through open doors, as in DOS), 1 map-wide (heard everywhere). Fixed by
 	// the authority for this game, like the shotgun rule.
 	BYTE c7IntruderAlert;
+	// Alien weapon pickups: 0 classic (capacity goes back to 100, even from
+	// above it, as in DOS), 1 keep (a capacity above 100 is left alone; GitHub
+	// #40). Fixed by the authority for this game.
+	BYTE c7KeepAlienCapacity;
+	// Original map errors: 0 classic (the DOS map data as shipped), 1 fixed
+	// (known errors in it corrected; GitHub #51). Fixed by the authority.
+	BYTE c7MapFixes;
 } gamestate;
 
 extern  char            demoname[13];
@@ -67,6 +74,7 @@ extern struct NewMap_t
 #define PlaySoundLocTile(s,tx,ty)       PlaySoundLocGlobal(s,(((int32_t)(tx) << TILESHIFT) + (1L << (TILESHIFT - 1))),(((int32_t)ty << TILESHIFT) + (1L << (TILESHIFT - 1))),SD_GENERIC)
 #define PlaySoundLocActorBoss(s,ob)     PlaySoundLocActor(s,ob,SD_BOSSWEAPONS)
 void PlaySoundLocActor(const char* s, AActor *ob, SoundChannel chan=SD_GENERIC);
+bool C7SoundLocTooFar(fixed gx, fixed gy);
 void PlaySoundLocGlobal(const char* s, fixed gx, fixed gy, SoundChannel chan=SD_GENERIC);
 void UpdateSoundLoc(void);
 

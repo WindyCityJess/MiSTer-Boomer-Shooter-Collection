@@ -82,8 +82,22 @@ int IN_MiSTerQuickSave()
 	}
 '''),
 ])
+# wl_loadsave.h goes in BEFORE wl_menu.h: patch_ec7module.py puts its mister.h block right after wl_menu.h, and with
+# both after it each one's check failed and both were added again at every build (11 copies by 2026-12-08). Here
+# the copies are taken out first, then the one include goes in.
+LOADSAVE = '#include "wl_loadsave.h"   // GameSave::QuickLoadOrSave for Start + L3 / R3\n'
+MISTERH = '#ifdef MISTER_HYBRID\n#include "mister/mister.h"\n#endif\n'
+_p = os.path.join(root, 'src/wl_play.cpp')
+_s = open(_p, encoding='utf-8', errors='surrogateescape', newline='').read()
+_nl = '\r\n' if '\r\n' in _s else '\n'
+_t = _s.replace('\r\n', '\n')
+if _t.count(LOADSAVE) != 1 or LOADSAVE + '#include "wl_menu.h"\n' not in _t:
+    _t = _t.replace(LOADSAVE, '')
+    while '#include "wl_menu.h"\n' + MISTERH + MISTERH in _t:
+        _t = _t.replace('#include "wl_menu.h"\n' + MISTERH + MISTERH, '#include "wl_menu.h"\n' + MISTERH)
+    open(_p, 'w', encoding='utf-8', errors='surrogateescape', newline='').write(_t.replace('\n', _nl))
 edit('src/wl_play.cpp', [
-    ('#include "wl_menu.h"\n', '#include "wl_menu.h"\n#include "wl_loadsave.h"   // GameSave::QuickLoadOrSave for Start + L3 / R3\n'),
+    ('#include "wl_menu.h"\n', LOADSAVE + '#include "wl_menu.h"\n'),
     ('''	if(getenv("EC7_PADLOG") && escAsked) fprintf(stderr, "ec7 pad: menu asked\\n");
 ''', '''	if(getenv("EC7_PADLOG") && escAsked) fprintf(stderr, "ec7 pad: menu asked\\n");
 	{
