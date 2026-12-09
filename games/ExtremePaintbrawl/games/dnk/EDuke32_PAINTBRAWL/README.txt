@@ -56,7 +56,7 @@ verbs the DOS exe redefined, "fall" (follow the map's locators in order) and
 "pstomp" (go to the nearest ambush locator); EDuke32 read them as gravity and
 stomp, so the bots milled around the player. The maps hold the data: tile 6
 locators, lotag 1..N = a tour of the arena in runs, lotag 0 = ambush spots.
-  menu      no Help and Credits entries (LOGO_FLAGS: the GRP has none of the pages)
+  menu      no Credits entry (LOGO_FLAGS: the GRP has none of the pages); Help opens the RTCM help pages (2026-12-04)
   title     the lettering under the normal palette (duke3d.def: TITLEPAL and DREALMSPAL copy
             pal 0; the GRP's were other palettes and the lettering came out in negative)
   bots      awake every tic (the engine puts a map actor to sleep 50 s after it saw you:
@@ -160,3 +160,27 @@ Forest arena crash fixed (2026-11-24)
   FEMPIC, forcefield) and quits past 512 of them; FOREST.MAP has 1072 walls of tile 305, which the game's
   DEFS.CON still named W_TECHWALL4. Those names now sit on blank tiles, so the arenas' textures are plain walls.
   Also the HUD's health icon is the heart again (the bots' paintball had taken its tile).
+
+Help pages from RTCM (2026-12-04)
+  Help is back in the main menu: the GRP has no help pictures, so it opens RTCM's 12-page field guide straight away; left / right turn the pages.
+  Facts (in our own words) and pictures come from the RTCM Knowledge Base, Extreme Paintbrawl page by Corvin and Hank:
+  https://rtcmsite.neocities.org/knowledge-base/build-games/paintbrawl
+  The pages are help/rtcm_NN.pg, made by MiSTer_Tools/tools/rtcm_help/make_help_pages.py.
+
+Head Games' v1.01/v1.91 patch (2026-12-04, patches/pbfix: the RTCM archive's PaintBrawl patch)
+  The arenas are the patch's: Castle, Desert and Forest differ by a few sprites, Space is the reworked
+  map (603 sectors, the GRP's 501); Urban was already the same. They sit next to the GRP as castle.map,
+  desert.map, forest.map and space.map (loose files win), and the start points come from them (Space
+  now has one). From the patch's PAINT.CON only its numbers: the bots animate at 25 tics a frame instead
+  of 10 and walk at 104/112/140 instead of 124/142/180 (the slow walker and the "chick" team scaled the
+  same way: 82, 140, 163); its AI flow is not used, since the MiSTer game (make_pbgame.py) replaces it.
+  The DOS programs, the launcher's menu data and the save files in the patch do not apply here.
+  Made by build-tools/make_pbmister.py (then make_pbgame.py, make_pbseason.py).
+
+Forest loads again (2026-12-04)
+  FOREST.MAP (the GRP's and v1.91's alike) quit the game while loading: "Too many 'anim' walls (512
+  max)". EDuke32 reads a map tile that no define maps as Duke's tile of the same number, and 1072 of
+  Forest's walls use tile 305, Duke's W_TECHWALL4 (others there and in Urban, Castle and Desert are
+  Duke's SCREENBREAK and FANSHADOW numbers): they counted as animated walls and would have flickered
+  like Duke's. Twelve such tiles now have copies in TILES015.ART (4063..4074) and all five arenas use the
+  copies (urban.map is loose too now). Made by build-tools/make_pbmister.py (duke_dynnames.txt).

@@ -54,6 +54,7 @@ gamevar PB_LASTFV 0 0
 gamevar PB_MSG 0 0
 gamevar PB_MSGT 0 0
 gamevar PB_OVER 0 0
+gamevar PB_GRACE 0 0   // red hits the human shrugs off before a tag counts (WindyCityJess, 2026-12-04: 2 or 3)
 gamevar PB_BFX 0 0
 gamevar PB_BFY 0 0
 gamevar PB_RFX 0 0
@@ -91,6 +92,7 @@ definequote 219 REASON: CAPTURED THE FLAG
 definequote 220 YOU WON - MONEY EARNED $
 definequote 221 YOU LOST - MONEY EARNED $
 definequote 228 DOWN - PRESS FIRE OR USE TO RESTART THE MATCH
+definequote 229 CLOSE ONE - KEEP MOVING
 definequote 222 SEASON OVER - A NEW ONE STARTS
 definequote 223 MARKER
 definequote 224 PTS
@@ -105,11 +107,11 @@ definequote 241 -
 definequote 242 -
 
 state pb_gunstats // the marker's rate of fire (the exe's hoppers: 12/40/75/75 balls)
-  setvar WEAPON1_TOTALTIME 24
-  setvar WEAPON1_FIREDELAY 4
-  ifvare PB_GUN 2 setvar WEAPON1_TOTALTIME 14
-  else ifvare PB_GUN 3 setvar WEAPON1_TOTALTIME 9
-  else ifvare PB_GUN 4 { setvar WEAPON1_TOTALTIME 6 setvar WEAPON1_FIREDELAY 2 }
+  setvar WEAPON1_TOTALTIME 14   // WindyCityJess, 2026-12-04: the paint guns fire faster (were 24, 14, 9, 6)
+  setvar WEAPON1_FIREDELAY 3
+  ifvare PB_GUN 2 setvar WEAPON1_TOTALTIME 9
+  else ifvare PB_GUN 3 setvar WEAPON1_TOTALTIME 6
+  else ifvare PB_GUN 4 { setvar WEAPON1_TOTALTIME 4 setvar WEAPON1_FIREDELAY 2 }
 ends
 
 state pb_save
@@ -141,6 +143,7 @@ ends
 
 state pb_play // out of the Paint Keep: the paint is the ammo, the marker its rate
   setvar PB_SHOP 0
+  randvar PB_GRACE 1 addvar PB_GRACE 2   // the reds need 3 or 4 hits on the human: the first 2 or 3 only splat
   setvar PB_MSGT 0
   state pb_gunstats
   setplayer[THISACTOR].max_ammo_amount 1 999   // the HUD flashes the count under a tenth of this
@@ -240,6 +243,7 @@ state pb_tagged // the human tagged: red scores; a teammate still in takes over,
           changespritesect PB_T5 PB_T6
           setactor[PB_T5].extra 100   // the teammate is fresh: paint never knocks the human down
           setplayer[THISACTOR].last_extra 100
+          randvar PB_GRACE 1 addvar PB_GRACE 2   // the teammate gets the same grace
           setvar PB_T1 215
           state pb_say
         }
@@ -270,7 +274,8 @@ APLAYER = '''actor APLAYER 100 PCRUZING // MiSTer game + season: the teams' coun
   addvar PB_WAVE 1
   ifvarg PB_WAVE 3599 { setvar PB_WAVE 0 state pb_spawnwave }   // paint pickups every two minutes (make_pbgame.py)
   state pb_hitfix   // before ifhitweapon, which takes the hit
-  ifhitweapon { ifwasweapon REDSHOT { ifvare PB_OVER 0 { state pb_zoomstart state pb_tagged }   // the close-up first: it reads the shooter and his place
+  ifhitweapon { ifwasweapon REDSHOT { ifvarg PB_GRACE 0 { subvar PB_GRACE 1 getplayer[THISACTOR].i PB_T5 setactor[PB_T5].extra 100 setvar PB_T1 229 state pb_say }   // a near miss: no tag yet
+    else ifvare PB_OVER 0 { state pb_zoomstart state pb_tagged }   // the close-up first: it reads the shooter and his place
     else { getplayer[THISACTOR].i PB_T5 setactor[PB_T5].extra 100 } }   // after the match: no dying while it ends
     else ifwasweapon BLUESHOT { getplayer[THISACTOR].i PB_T5 setactor[PB_T5].extra 100 } }   // a teammate's ball in passing: no harm
   addvar PB_TIC 1
