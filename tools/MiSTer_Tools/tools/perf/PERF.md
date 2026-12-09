@@ -191,3 +191,71 @@ through instead of three scattered loads a wall). A/B, the same spot, two runs e
 fewer). The pictures differ only where the scene moves (rain, sway), as two runs of the old build do. Installed
 4501a9e1 in every set of the shared engine (12; `eduke32.prev_20261207` = 45dfdb7a beside each); Ion Fury's own
 build not. NAM's first level after it: 93-107 late (103-132 on 2026-12-04); Duke Nukem 3D still 0.
+
+## 2026-12-08: the three slow menus (Half-Life, Blue Shift, Electric Highways)
+
+None of the three is a cap: the late frames of the sweep were handed over 8.7 to 10.1 ms into a field (a cap shows
+0.0 ms). Measured on the PC (WSL, host builds against fakecore, callgrind with Cortex-A9-like caches: 32 KB L1,
+512 KB L2, 32-byte lines; the game data copied from the SS1), counts per frame of the game thread.
+
+**Half-Life / Blue Shift (Xash3D, the engine forked: `games/HalfLife/README.md`).** The 640x480 menu takes a frame at
+every field at 480i (`MH_SetFieldRate`); `fps_max` plays no part (`Host_Autosleep()` returns at once while the
+library paces). Steam's 25th anniversary data turns on `hd_background` (105 pictures of 256x256 shrunk to 0.3 every
+frame: 2.8 MB read a frame from 13.7 MB of pictures) and `animated_title` (the moving logo and its blurred glows,
+~190,000 pixels blended a frame through the 1.5 MB `alphamap`); the quit question adds a darkening fill of all
+307,200 pixels. Changed in `ref/soft/r_draw.c` (the same pixels: `MISTER_STRETCH_CHECK=1` counted 0 different over
+hundreds of thousands of copied draws, host and ARM): the stretched pictures' cache (an opaque picture drawn the same
+way again is copied from the rows it drew), the blended pictures' cache (a draw over the same pixels at the same
+place is copied; one that moved is drawn as before), the fill two pixels a word (6 ARM instructions a pixel, was 9).
+
+| Half-Life main menu, a frame (PC, callgrind) | instructions | L2 misses (read + write) | 2D pictures | of them L2 read misses |
+|---|---|---|---|---|
+| Danik's engine | 8.5 M | 150,000 | 6.1 M | 90,000 |
+| fork 2026-12-08 | 6.1 M | 100,000 | 3.4 M + 0.15 M copies | 16,000 + 22,000 (copies, read straight through) |
+| with the quit question, Danik's | 12.8 M | 163,000 | 6.1 M (fill 3.9 M) | 89,000 |
+| with the quit question, fork | 10.1 M | 120,000 | 3.5 M + 0.16 M copies (fill 3.6 M on the PC) | 16,000 + 23,000 |
+
+Under callgrind the title moves at every frame (the frames are slow), so its glows are blended every time; at 60 a
+second it stands still for a few frames now and then and is copied then. What is left is those glows, the
+question's fill and the frame's conversion for the core (`R_BlitRows16`, 1.5 M on the game thread, the same on the
+helper). Expected on the SS1 (not measured yet): the main menus on time or nearly, the quit question still late
+but fewer (its fill is a whole-screen pass that no cache can skip).
+
+The ARM build: `games/HalfLife/build-tools/pgo_train.sh` trained the profile-guided build under qemu-arm (the menus
+of Half-Life and Blue Shift, the benchmark's six scenes, Blue Shift's tram; Danik's counts were taken on his MiSTer
+and are not public), GCC 14 instead of the container's GCC 10, stripped: `games/HalfLife/games/dnk/Xash3D/Xash3D.menucache` (md5 68cc014f, 5.69 MB; Danik's installed `Xash3D` is a51e0cb7, 4.9 MB; glibc symbols up to 2.27, libstdc++/libgcc static; the unstripped copy for `tools/profile.py` is WSL `~/xash3d-mister/build/mister/xash3d.pgouse`). Under qemu-arm it shows the menus (0 pixels different with the check on) and plays c1a0. Check play as well (c1a0 standing, the tram): a
+slower in-play frame would be the compiler/profile, not the menu change.
+
+How to measure on the SS1: the Xash3D launcher reads no env file. Either add one line to
+`/media/fat/games/dnk/Xash3D/danik_hybrid_launch.sh` after `export MISTER_HYBRID_JN=...` (keep a copy, put it back
+after): `export MISTER_HYBRID_PACE=1 MISTER_HYBRID_FPSLOG=1` (the `mister: 300 frames to the core ...` lines, and every
+300 fields the milliseconds per stage: `hud` is the menu's drawing, `blit` the conversion), or start the launch daemon
+with `MISTER_HYBRID_PACE=1` in its environment as on 2026-12-05. The lines are in `/tmp/xash3d.log` while the game
+runs and in `/media/fat/logs/dnk/Xash3D/xash3d.log` after it quits. A/B in one binary: the same line with
+`MISTER_STRETCH_CACHE=0` (both caches off; the fill change stays) against the default; `MISTER_STRETCH_STATS=1` logs
+how many pixels were copied and drawn.
+
+**Electric Highways.** Its main menu (CON, `MENU_SCREEN` 2/3) draws tile 3280 translucent (orientation 1, palette 4:
+`rotatesprite x y zoom ang tile shade pal orientation`) over the whole screen, so the city behind it is seen, darkened,
+and moves: the 3D view is needed every frame (skipping it changed 14,500 pixels of a 640x200 frame). A frame on the PC
+(640x200, render thread on): the game thread 13.8 M instructions, the render thread 4.6 M (tvlineasm2 1.7 M,
+mvlineasm4 / vlineasm4 0.8 M each, hlineasm4 0.6 M). On the game thread: the full-screen translucent overlay
+(`tspritevline`, 128,000 pixels) 3.7 M; the CON VM ~1.7 M; `inside()` 1.3 M with 32,000 L2 misses, almost all from
+`updatesector_tryremaining`'s scans of all 2,503 sectors (a position that is in no sector near where it was; which actor or effector asks was not pinned down);
+the memcpy of the frame 0.8 M. So the menu is bound by the game thread: the overlay and the level's own logic.
+`shared/EDuke32/build-tools/patch_transcols.py` (not built or installed yet): `tspritevline` with its column read
+from one pointer when it does not step in x (every unrotated rotatesprite) and the loop's globals in locals,
+`tvlineasm2` likewise: 3.7 M -> 2.7 M on the PC, the column loop 18 -> 14 ARM instructions a pixel (no spills, no
+multiply); `test_transcols.py` builds the old and new loops side by side, 200,000 random runs each on x86 and on ARM
+(qemu): no byte different. It applies after `patch_colloops.py` (checked). Next levers, in order: the
+`updatesector` full scans (game logic, also in play), the overlay itself (3.05x zoom: each texel is three rows),
+then the render thread's column loops (`patch_colloops.py`).
+
+**EDuke32 column loops, 2026-12-08** (`shared/EDuke32/build-tools/patch_colloops.py`, ARM only): mvlineasm1/4,
+vlineasm4 and hlineasm4 as better-scheduled C (immediate shifts folded into the loads, saturation templates, any
+tile height without the stack reloads; NEON does not help with per-pixel gathers). Identical output: randomized
+unit tests on x86 and ARM (qemu, including the shipped a-c.o), a shadow check of every call in play and frame-exact
+double drawing in Platoon Leader, NAM and WWII GI. On the SS1, WWII GI Platoon Leader at Hill 41 (perftest, 60 s,
+two A/B pairs, same tree with and without the patch): late frames per 300 **base 115-185 (avg 150 / 149), new
+113-151 (avg 136 / 129)**, about 12% fewer. Installed in all 13 EDuke32 sets as 2cdcc67b (eduke32.prev =
+f1621dfc, the paddle quick-save build).
