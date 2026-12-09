@@ -52,7 +52,26 @@ prepare_update_all_tty() {
 }
 
 prepare_update_all_tty
-trap reset_update_all_tty EXIT INT TERM HUP
+
+# CHECK FIRST 1.2.5: one copy at a time. Two copies (the script started again while the first one still showed a
+# menu) both drew on tty2 and read the same keys: menus mixed into each other ("not drawing menus correctly",
+# 2026-12-09), and both would have gone on to run Update All. The first copy's PID is kept in /tmp (gone after a
+# reboot); a copy whose PID is not a running update_all_check_first.sh any more (a crash) is no reason to stop.
+UCF_PIDFILE="/tmp/update_all_check_first.pid"
+if [ -s "${UCF_PIDFILE}" ] ; then
+    UCF_OTHER="$(cat "${UCF_PIDFILE}" 2>/dev/null || true)"
+    if [ -n "${UCF_OTHER}" ] && [ "${UCF_OTHER}" != "$$" ] && \
+       grep -qsa "update_all_check_first" "/proc/${UCF_OTHER}/cmdline" ; then
+        echo
+        echo "Update All - Check First is already running (process ${UCF_OTHER})."
+        echo "Finish or exit that one first. This copy stops here: nothing was changed."
+        sleep 8
+        exit 0
+    fi
+fi
+echo "$$" > "${UCF_PIDFILE}"
+ucf_release() { [ "$(cat "${UCF_PIDFILE}" 2>/dev/null)" = "$$" ] && rm -f "${UCF_PIDFILE}" ; reset_update_all_tty ; }
+trap ucf_release EXIT INT TERM HUP
 
 LOCATION_STR="${LOCATION_STR:-/media/fat}"
 RUN_TOOL_PATH="/tmp/update_all.sh"

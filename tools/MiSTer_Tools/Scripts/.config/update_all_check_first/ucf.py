@@ -49,7 +49,7 @@ CERTS = [os.environ.get('SSL_CERT_FILE', ''), BASE + '/Scripts/.config/downloade
 # Update All rewrites the filter line of these databases on every run, so a block there would not stick.
 UA_OWNED_FILTER_DBS = {'coin-opcollection/distribution-misterfpga', 'ranny-snice/ranny-snice-wallpapers'}
 TERM_RE = re.compile(r'^[a-z0-9]+[-_a-z0-9.]*$')
-VERSION = '1.2.4'
+VERSION = '1.2.5'
 BACKTITLE = 'Update All - Check First %s' % VERSION
 CATEGORY_ORDER = ['Console', 'Computer', 'Arcade', 'Other', 'Utility', 'Scripts']
 CORE_FOLDERS = {'_console': 'Console', '_computer': 'Computer', '_arcade': 'Arcade',
