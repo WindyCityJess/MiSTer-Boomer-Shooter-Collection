@@ -26,6 +26,8 @@ of the DOS sources by build-tools/q_wh2full.sh (WSL ~/ionfury/tier2/jfwhaven2):
 Pad: left stick moves and strafes, right stick turns, d-pad = arrow keys,
 R fire, B jump, A use, L run, Y cast spell, X use potion, Select map,
 Start = Enter in the menus (and Back = Esc through the core).
+L4 = quick save (F10), R4 = quick load (F9): the back buttons of an 8BitDo pad
+in D-input mode (2026-12-09, build-tools/patch_wh2paddles.py).
 
 Game data (not staged in the zip): everything in the game's folder (TILES*.ART,
 PALETTE.DAT, LOOKUP.DAT, TABLES.DAT, the LEVEL*.MAP files, JOESND, W_SONGS,

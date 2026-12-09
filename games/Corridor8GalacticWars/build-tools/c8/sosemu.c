@@ -19,11 +19,16 @@ static struct {
     _SOS_SAMPLE *sample;
 } voices[EMU_VOICES];
 
+// jfaudiolib calls this when a voice ends or is stopped. SOS tells the game through the sample's pfnSampleDone,
+// and the game frees its slot there (corr7snd.c SND_digiDoneCallback): without the call every slot stayed taken
+// after the first MAXSAMPLES sounds and no sound effect played after that (WindyCityJess, 2026-12-09).
 static void voice_done(unsigned int callbackval) {
     int i = (int)callbackval;
     if (i >= 0 && i < EMU_VOICES) {
+        _SOS_SAMPLE *s = voices[i].sample;
         voices[i].voice = 0;
         voices[i].sample = NULL;
+        if (s && s->pfnSampleDone) ((void (*)(_SOS_SAMPLE *))s->pfnSampleDone)(s);
     }
 }
 

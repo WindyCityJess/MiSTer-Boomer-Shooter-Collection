@@ -192,6 +192,18 @@ static int try_fire(int rec, float *cool) {
     }
     muzzle(rec, o); view_dir(d);
     if (T_AMMO[w->ammo].family == AMMO_HITSCAN) { o[0] = g_cam.x; o[1] = g_cam.y; o[2] = g_cam.z; }
+    else if (T_AMMO[w->ammo].family != AMMO_GRAVITY) {
+        /* a straight shot leaves the barrel toward what lies under the crosshair, a robot included, as in DOS: along
+           the view it passed beside a robot in the middle of the screen (skynet-sdl 1.9.16, their #92; 2026-12-09) */
+        float e[3] = { g_cam.x, g_cam.y, g_cam.z }, b[3], t, at, p[3], len; int owner;
+        b[0] = e[0] + d[0] * 8000.f; b[1] = e[1] + d[1] * 8000.f; b[2] = e[2] + d[2] * 8000.f;
+        t = world_ray(e, b, &owner, NULL);
+        if (actors_ray(e, b, &at) >= 0 && (t < 0 || at < t)) t = at;
+        if (t < 0) t = 1.f;
+        p[0] = e[0] + (b[0] - e[0]) * t - o[0]; p[1] = e[1] + (b[1] - e[1]) * t - o[1]; p[2] = e[2] + (b[2] - e[2]) * t - o[2];
+        len = sqrtf(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+        if (len > 40.f) { d[0] = p[0] / len; d[1] = p[1] / len; d[2] = p[2] / len; }   /* not into a wall at the gun */
+    }
     shoot(rec, o, d, 0);
     return 1;
 }

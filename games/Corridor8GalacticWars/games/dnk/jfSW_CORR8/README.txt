@@ -34,6 +34,8 @@ DOS sources by build-tools/q_c8full.sh (WSL ~/ionfury/tier2/jfcorr8):
 Pad: left stick moves and strafes, right stick turns and looks, d-pad = arrow
 keys, R fire, B jump, A use (and Menu OK), L run, Y crouch, X strafe,
 Select map, Start = Esc (the game's menu). Rumble on every shot and on damage.
+L4 = quick save (F6), R4 = quick load (F9): the back buttons of an 8BitDo pad in
+D-input mode (2026-12-09).
 
 Game data (in this folder, lower-case): tiles000-015.art, palette.dat,
 lookup.dat, tables.dat, names.h, the ablev*.map files, corr7.ini, capfil.txt,

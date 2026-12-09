@@ -207,7 +207,10 @@ static int perceive(actor_t *a) {
     if (g_pl.health <= 0) return a->perceived = 0;
     if (dos_dist(px - a->wx, py - a->wy, pz - a->wz) > 2000.f) return a->perceived = 0;
     {
-        float from[3] = { a->wx, a->wy + 40.f, a->wz }, to[3] = { px, py + 20.f, pz };
+        /* a turret (states 2, 8) looks from DOS's eye height, 0xF above its record: from 40 the hidden cannons of
+           MAP.283 saw only the inside of their covers (skynet-sdl 1.9.12, their #89; 2026-12-09) */
+        int turret = T_ENEMY[a->type].state == 2 || T_ENEMY[a->type].state == 8;
+        float from[3] = { a->wx, a->wy + (turret ? 15.f : 40.f), a->wz }, to[3] = { px, py + 20.f, pz };
         return a->perceived = line_clear(from, to);
     }
 }
@@ -366,6 +369,7 @@ static void move_root(int i, float dt, const senses_t *s) {
         if (d3 <= t->near_) moving = 0;
     } else if (a->state == 13) moving = fabsf(speed) > 0.5f;
     a->blocked = 0;
+    float ox = a->x, oz = a->z;
     if (moving && fabsf(speed) > 0.5f) {
         float fx = -sinf(a->yaw), fz = -cosf(a->yaw), nx, nz;
         if (a->state == 6 && dist > 1) { fx = dx / dist; fz = dz / dist; }
@@ -379,6 +383,12 @@ static void move_root(int i, float dt, const senses_t *s) {
         int found, walk, own;
         float f = world_floor(a->x, a->z, a->y - 80.f, a->y + 40.f, &found, &walk, &own);
         if (found) a->y = f;
+        else if (a->state == 7 && (a->x != ox || a->z != oz)) {
+            /* no floor in reach there (a raised catwalk's edge): DOS does not step off; stay and turn back as when
+               blocked (skynet-sdl 1.9.16, their #87; 2026-12-09) */
+            a->x = ox; a->z = oz; a->blocked = 1;
+            if (a->node >= 0) a->node = (a->node + TRAIL - 3) % TRAIL;
+        }
     } else if (a->state == 6) {
         float want_y = ty + 40.f, dy, step = 150.f * dt;
         if (g_wld) { float g = wld_height(g_wld, a->x, a->z) + 20.f; if (want_y < g) want_y = g; }
