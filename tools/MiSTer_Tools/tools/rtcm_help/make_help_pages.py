@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """In-game help pages from the RTCM Knowledge Base (WindyCityJess, written with AI assistance, 2026-12-04;
-Jess: "Update TekWar / Duke Nukem 3D menu item help with information from https://rtcmsite.neocities.org/...,
+WindyCityJess: "Update TekWar / Duke Nukem 3D menu item help with information from https://rtcmsite.neocities.org/...,
 give attribution credit" and "Include image files from the supplied URLs in the help").
 
 Every page is a 320x200 picture in the game's own palette: the facts of the RTCM page in our own words,
