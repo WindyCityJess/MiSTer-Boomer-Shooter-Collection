@@ -1,0 +1,151 @@
+diff --git a/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/fastprim.c b/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/fastprim.c
+index 8706b22344..508709eb91 100644
+--- a/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/fastprim.c
++++ b/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/fastprim.c
+@@ -573,10 +573,18 @@ static inline __attribute__((always_inline)) void zpt_scanline(const int predict
+ 
+     out->zdest_set = 0;
+     ST_SPAN(ST_ZPT, (int)(dir == DIR_F ? end - start : start - end) + 1);
++    // Where the round trip of the texel offset through its byte lanes loses
++    // nothing (pre == post1: 32, 64 and 256 texels), the offset stays shifted
++    // for the whole scanline and only the fetch takes it back; the lanes'
++    // spare bits above the texture are masked off there. The same texels.
++    const int keep = sz->pre == sz->post1;
++    if (keep) {
++        source <<= sz->pre;
++    }
+     for (;;) {
+         // depth first: no texture fetch (cache miss) for hidden pixels
+         if ((br_uint_16)z <= *zdest) {
+-            const br_uint_8 texel = texture[source];
++            const br_uint_8 texel = texture[keep ? (source >> sz->post1) & sz->post2 : source];
+             if (texel != 0) {
+                 ST_WRITE(ST_ZPT);
+                 if (blend) {
+@@ -588,7 +596,9 @@ static inline __attribute__((always_inline)) void zpt_scanline(const int predict
+                 }
+             }
+         }
+-        source <<= sz->pre;
++        if (!keep) {
++            source <<= sz->pre;
++        }
+         if (dir == DIR_F ? dest + 1 > end : dest - 1 < end) {
+             break;
+         }
+@@ -717,8 +727,10 @@ static inline __attribute__((always_inline)) void zpt_scanline(const int predict
+             }
+         }
+ 
+-        source >>= sz->post1;
+-        source &= sz->post2;
++        if (!keep) {
++            source >>= sz->post1;
++            source &= sz->post2;
++        }
+     }
+ 
+     out->dest = dest;
+diff --git a/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/fti8pizp.c b/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/fti8pizp.c
+index 63e671fb08..95bc598fb5 100644
+--- a/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/fti8pizp.c
++++ b/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/fti8pizp.c
+@@ -3486,16 +3486,20 @@ void BR_ASM_CALL TriangleRender_ZPTIB_I8_D16_64_FLAT(brp_block *block, brp_verte
+ 
+ static void TriangleRender_ZPTB_I8_D16_64_Body(brp_block *block, brp_vertex *v0, brp_vertex *v1, brp_vertex *v2, int fast) {
+     tSize_specific_params *params = &size_specific_params[eTrapezium_size_64x64];
+-#if ENABLE_PERSPECTIVE_CHEAT_FOR_BLEND==1
+-    TriangleSetup_ZPT(v0, v1, v2);
+-    // jc TriangleRasterise_ZTB_I8_D16_64
+-    if (x86_state.cf) {
+-        TriangleRender_ZTB_I8_D16_POW2(block, 6, 1, v0, v1, v2);
+-        return;
++    // DETHRACE_MISTER_PERSP_CHEAT=1 (gPentprim_blend_cheat): blended triangles
++    // that are nearly affine are drawn affine, as the unblended ones always
++    // are (ENABLE_PERSPECTIVE_CHEAT_FOR_BLEND at runtime). Not the same
++    // pictures as the default.
++    if (ENABLE_PERSPECTIVE_CHEAT_FOR_BLEND == 1 || gPentprim_blend_cheat) {
++        TriangleSetup_ZPT(v0, v1, v2);
++        // jc TriangleRasterise_ZTB_I8_D16_64
++        if (x86_state.cf) {
++            TriangleRender_ZTB_I8_D16_POW2(block, 6, 1, v0, v1, v2);
++            return;
++        }
++    } else {
++        TriangleSetup_ZPT_NOCHEAT(v0, v1, v2);
+     }
+-#else
+-    TriangleSetup_ZPT_NOCHEAT(v0, v1, v2);
+-#endif
+ 
+     // ; Calculate address of first scanline in colour and depth buffers
+ 	// ;
+@@ -3652,16 +3656,20 @@ void BR_ASM_CALL TriangleRender_ZPTIB_I8_D16_256_FLAT(brp_block *block, brp_vert
+ }
+ static void TriangleRender_ZPTB_I8_D16_256_Body(brp_block *block, brp_vertex *v0, brp_vertex *v1, brp_vertex *v2, int fast) {
+     tSize_specific_params *params = &size_specific_params[eTrapezium_size_256x256];
+-#if ENABLE_PERSPECTIVE_CHEAT_FOR_BLEND==1
+-    TriangleSetup_ZPT(v0, v1, v2);
+-    // jc TriangleRasterise_ZTB_I8_D16_256
+-    if (x86_state.cf) {
+-        TriangleRender_ZTB_I8_D16_POW2(block, 8, 1, v0, v1, v2);
+-        return;
++    // DETHRACE_MISTER_PERSP_CHEAT=1 (gPentprim_blend_cheat): blended triangles
++    // that are nearly affine are drawn affine, as the unblended ones always
++    // are (ENABLE_PERSPECTIVE_CHEAT_FOR_BLEND at runtime). Not the same
++    // pictures as the default.
++    if (ENABLE_PERSPECTIVE_CHEAT_FOR_BLEND == 1 || gPentprim_blend_cheat) {
++        TriangleSetup_ZPT(v0, v1, v2);
++        // jc TriangleRasterise_ZTB_I8_D16_256
++        if (x86_state.cf) {
++            TriangleRender_ZTB_I8_D16_POW2(block, 8, 1, v0, v1, v2);
++            return;
++        }
++    } else {
++        TriangleSetup_ZPT_NOCHEAT(v0, v1, v2);
+     }
+-#else
+-    TriangleSetup_ZPT_NOCHEAT(v0, v1, v2);
+-#endif
+ 
+     // ; Calculate address of first scanline in colour and depth buffers
+ 	// ;
+diff --git a/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/verify.c b/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/verify.c
+index 81b47cca9d..2597de57e0 100644
+--- a/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/verify.c
++++ b/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/verify.c
+@@ -16,6 +16,7 @@
+ int gPentprim_verify;
+ int gPentprim_reference;
+ int gPentprim_fast;
++int gPentprim_blend_cheat;
+ int gPentprim_null;
+ int gPentprim_fpga;
+ int gPentprim_timing;
+@@ -138,6 +139,11 @@ __attribute__((constructor)) static void verify_init(void) {
+     if (gPentprim_fast) {
+         fprintf(stderr, "pentprim: using the fast (not bit-identical) perspective texture mapper\n");
+     }
++    env = getenv("DETHRACE_MISTER_PERSP_CHEAT");
++    gPentprim_blend_cheat = env != NULL && env[0] == '1';
++    if (gPentprim_blend_cheat) {
++        fprintf(stderr, "pentprim: blended triangles with the perspective cheat (not the same pictures)\n");
++    }
+     env = getenv("PENTPRIM_NULL");
+     gPentprim_null = env != NULL && env[0] == '1';
+     if (gPentprim_null) {
+diff --git a/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/verify.h b/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/verify.h
+index de95e950e2..ccb0ac7d0e 100644
+--- a/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/verify.h
++++ b/games/Carmageddon/dethrace/dethrace/lib/BRender-v1.3.2/drivers/pentprim/verify.h
+@@ -23,6 +23,10 @@ extern int gPentprim_verify;
+ extern int gPentprim_reference;
+ extern int gPentprim_timing;
+ extern int gPentprim_fast;
++/* DETHRACE_MISTER_PERSP_CHEAT=1: nearly affine blended perspective triangles
++ * (ZPTB) drawn affine (ZTB), as the original does for unblended ones. Faster,
++ * not the same pictures. */
++extern int gPentprim_blend_cheat;
+ /* PENTPRIM_NULL=1 (development): the rewritten pixel loops and the fog pass
+  * draw nothing. The frame time left is what the game costs without the
+  * rasteriser, the ceiling for an FPGA rasteriser. */
