@@ -18,6 +18,7 @@
 # Exit codes: 0 = continue with Update All, 1 = user cancelled, 2 = error (do not update).
 # Usage: ucf.py                    interactive (dialog menus)
 #        ucf.py --report           print the analysis only, change nothing
+#        ucf.py --systems          print the Systems menu (consoles/computers kept or filtered out), change nothing
 #        ucf.py --release-deferred remove this run's deferred terms (the launcher calls it after Update All)
 
 import concurrent.futures
@@ -49,11 +50,211 @@ CERTS = [os.environ.get('SSL_CERT_FILE', ''), BASE + '/Scripts/.config/downloade
 # Update All rewrites the filter line of these databases on every run, so a block there would not stick.
 UA_OWNED_FILTER_DBS = {'coin-opcollection/distribution-misterfpga', 'ranny-snice/ranny-snice-wallpapers'}
 TERM_RE = re.compile(r'^[a-z0-9]+[-_a-z0-9.]*$')
-VERSION = '1.2.5'
+VERSION = '1.3.0'
 BACKTITLE = 'Update All - Check First %s' % VERSION
 CATEGORY_ORDER = ['Console', 'Computer', 'Arcade', 'Other', 'Utility', 'Scripts']
 CORE_FOLDERS = {'_console': 'Console', '_computer': 'Computer', '_arcade': 'Arcade',
                 '_other': 'Other', '_utility': 'Utility'}
+
+# Every game console and computer with a MiSTer core, plus the ones another core plays and the ones only a BIOS
+# database knows (no arcade). Gathered 2026-12-09 from the MiSTer wiki's Cores page, the MkDocs console/computer
+# pages and the tags of the official, unofficial, BIOS, manuals and artwork databases.
+# (category, name, own tags, shared tags): an own tag is filtered when the system is unticked; a shared tag (the
+# core another system also uses) only when every system using it is unticked. Tags a database doesn't carry are
+# never written, so they don't show up as Downloader's "Unused filter terms".
+SYSTEMS = [
+    ('Console', '3DO Interactive Multiplayer', ['3do'], []),
+    ('Console', 'Amiga CD32', ['amigacd32', 'amigacd32artwork'], ['minimig']),
+    ('Console', 'Arduboy', ['arduboy'], []),
+    ('Console', 'Atari 2600', ['atari2600'], ['atari7800']),
+    ('Console', 'Atari 5200', ['atari5200'], []),
+    ('Console', 'Atari 7800', ['atari7800'], []),
+    ('Console', 'Atari Jaguar', ['jaguar', 'jaguarartwork', 'jaguarmanuals', 'jaguarcdmanuals'], []),
+    ('Console', 'Atari Lynx', ['atarilynx', 'atarilynx2p'], []),
+    ('Console', 'Atari XE Game System', [], ['atari800']),
+    ('Console', 'Bally Astrocade', ['astrocade'], []),
+    ('Console', 'Bandai Pippin', ['pippin'], []),
+    ('Console', 'Bandai Super Vision 8000', ['supervision8000'], []),
+    ('Console', 'BBC Bridge Companion', ['bbcbridgecompanion'], []),
+    ('Console', 'Bit Corp Gamate', ['gamate'], []),
+    ('Console', 'Casio Loopy', ['loopy'], []),
+    ('Console', 'Casio PV-1000', ['casiopv1000'], []),
+    ('Console', 'ColecoVision', ['colecovision'], []),
+    ('Console', 'Emerson Arcadia 2001', ['arcadia'], []),
+    ('Console', 'Entex Adventure Vision', ['avision'], []),
+    ('Console', 'Epoch Game Pocket Computer / Galaxy II', ['epochgalaxyii'], []),
+    ('Console', 'Epoch Super Cassette Vision', ['scv'], []),
+    ('Console', 'Fairchild Channel F', ['channelf'], []),
+    ('Console', 'FM Towns Marty', ['marty'], []),
+    ('Console', 'Funtech Super A\'Can', ['superacan'], []),
+    ('Console', 'Game & Watch', ['gameandwatch', 'gnw'], []),
+    ('Console', 'Game Boy', ['gb', 'gameboy2p'], ['handheld2p']),
+    ('Console', 'Game Boy Color', ['gbc'], ['gb']),
+    ('Console', 'Game Boy Advance', ['gba', 'gba2p', 'gbaartwork'], ['handheld2p']),
+    ('Console', 'Interton VC 4000', ['vc4000'], []),
+    ('Console', 'Magnavox Odyssey 2 / Videopac', ['odyssey2'], []),
+    ('Console', 'Mattel Intellivision', ['intellivision'], []),
+    ('Console', 'Mega Duck / Cougar Boy', ['megaduck'], ['gb']),
+    ('Console', 'NEC PC-FX', ['pcfx'], []),
+    ('Console', 'NEC SuperGrafx', ['supergrafx', 'supergrafxartwork'], ['turbografx16']),
+    ('Console', 'NEC TurboGrafx-16 / PC Engine', ['turbografx16', 'tgfx16', 'tgfx16artwork', 'turbografx16manuals'], []),
+    ('Console', 'NEC TurboGrafx-CD / PC Engine CD', ['tgfx16cd', 'tgfx16cdartwork', 'turbografxcd', 'turbografxcdmanuals'],
+     ['turbografx16']),
+    ('Console', 'Nichibutsu My Vision', ['myvision'], []),
+    ('Console', 'Nintendo 64', ['n64', 'n64artwork', 'n6480mhz'], []),
+    ('Console', 'Nintendo Entertainment System / Famicom', ['nintendo', 'nesmanuals'], []),
+    ('Console', 'Nintendo Famicom Disk System', [], ['nintendo']),
+    ('Console', 'Nintendo Pokemon Mini', ['pokemonmini'], []),
+    ('Console', 'Nintendo Satellaview', [], ['supernintendo']),
+    ('Console', 'Nintendo Super Game Boy', ['supergameboy'], []),
+    ('Console', 'Nintendo Virtual Boy', ['virtualboy'], []),
+    ('Console', 'Pong (AY-3-8500)', ['ay38500'], []),
+    ('Console', 'Philips CD-i', ['cdi'], []),
+    ('Console', 'RCA Studio II', ['studioii'], []),
+    ('Console', 'Sega 32X', ['s32x', 's32xartwork'], []),
+    ('Console', 'Sega CD / Mega-CD', ['segacd'], []),
+    ('Console', 'Sega Dreamcast (Dreamster, unofficial)', ['dreamcast', 'dreamster', 'minicast', 'polly2rtl'], []),
+    ('Console', 'Sega Game Gear', ['gamegear', 'gamegear2p'], ['sms']),
+    ('Console', 'Sega Genesis / Mega Drive', ['megadrive', 'megadrivecore', 'genesis', 'genesisartwork', 'genesiscore'],
+     []),
+    ('Console', 'Sega Mark III', [], ['sms']),
+    ('Console', 'Sega Master System', ['sms'], []),
+    ('Console', 'Sega Saturn', ['saturn', 'saturnartwork'], []),
+    ('Console', 'Sega SG-1000', [], ['sms', 'colecovision', 'sc3000']),
+    ('Console', 'SNK Neo Geo (AES/MVS)', ['neogeo', 'neogeoaesmanuals'], []),
+    ('Console', 'SNK Neo Geo CD', ['neogeocd', 'neogeocdmanuals'], ['neogeo']),
+    ('Console', 'SNK Neo Geo Pocket / Color', ['ngpc'], []),
+    ('Console', 'Sony PlayStation', ['psx', 'psxartwork', 'psx2xcpu'], []),
+    ('Console', 'Sony PocketStation', ['pocketstation'], []),
+    ('Console', 'Super Nintendo / Super Famicom', ['supernintendo', 'snes', 'snesartwork', 'snesmsu1'], []),
+    ('Console', 'Sufami Turbo', [], ['supernintendo']),
+    ('Console', 'Tamagotchi', ['tamagotchi'], []),
+    ('Console', 'Tiger Game.com', ['gamecom'], []),
+    ('Console', 'TimeTop GameKing', ['gameking'], []),
+    ('Console', 'TomyTronic Scramble', ['tomyscramble'], []),
+    ('Console', 'Vectrex', ['vectrex', 'vectrexartwork'], []),
+    ('Console', 'VTech CreatiVision', ['creativision'], []),
+    ('Console', 'Watara Supervision', ['supervision'], []),
+    ('Console', 'WonderSwan', ['wonderswan'], []),
+    ('Console', 'WonderSwan Color / SwanCrystal', ['wonderswancolor'], ['wonderswan']),
+    ('Console', 'Benesse Pocket Challenge V2', ['pocketchallengev2'], ['wonderswan']),
+    ('Computer', 'Acorn Archimedes', ['archie'], []),
+    ('Computer', 'Acorn Atom', ['acornatom'], []),
+    ('Computer', 'Acorn Electron', ['acornelectron'], []),
+    ('Computer', 'Alice MC10', ['alicemc10'], []),
+    ('Computer', 'Amstrad CPC', ['amstrad'], []),
+    ('Computer', 'Amstrad PCW', ['amstradpcw'], []),
+    ('Computer', 'Apogee BK-01', ['apogee'], []),
+    ('Computer', 'Apple I', ['applei'], []),
+    ('Computer', 'Apple II', ['appleii'], []),
+    ('Computer', 'Apple IIgs', ['appleiigs'], []),
+    ('Computer', 'Apple III', ['appleiii'], []),
+    ('Computer', 'Apple Lisa', ['applelisa'], []),
+    ('Computer', 'Apple Macintosh II ci', ['maciici'], []),
+    ('Computer', 'Apple Macintosh II cx', ['maciicx'], []),
+    ('Computer', 'Apple Macintosh LC', ['maclc'], []),
+    ('Computer', 'Apple Macintosh Plus', ['macplus'], []),
+    ('Computer', 'Apple Macintosh Quadra 800', ['macquadra800'], []),
+    ('Computer', 'Apple Macintosh SE/30', ['macse30'], []),
+    ('Computer', 'Apple Power Macintosh 7300', ['macppc7300oc', 'macppc7300'], []),
+    ('Computer', 'AT&T UNIX PC (3B1)', ['3b1'], []),
+    ('Computer', 'Atari 400/800/XL/XE', ['atari800'], []),
+    ('Computer', 'Atari ST/STe', ['atarist'], []),
+    ('Computer', 'Bandai RX-78', ['rx78'], []),
+    ('Computer', 'BBC Micro / Master', ['bbcmicro'], []),
+    ('Computer', 'Camputers Lynx', ['lynx48'], []),
+    ('Computer', 'Casio PV-2000', ['casiopv2000'], []),
+    ('Computer', 'Coleco Adam', ['colecoadam'], []),
+    ('Computer', 'Colour Genie EG2000', ['eg2000'], []),
+    ('Computer', 'Commodore 16 / Plus/4', ['c16'], []),
+    ('Computer', 'Commodore 64', ['c64'], []),
+    ('Computer', 'Commodore 128', ['c128'], []),
+    ('Computer', 'Commodore Amiga (Minimig)', ['minimig'], []),
+    ('Computer', 'Commodore CBM-II', ['cbmii'], []),
+    ('Computer', 'Commodore PET', ['pet2001'], []),
+    ('Computer', 'Commodore VIC-20', ['vic20'], []),
+    ('Computer', 'Compukit UK101', ['uk101'], []),
+    ('Computer', 'COSMAC VIP (BIOS only)', ['cosmacvip'], []),
+    ('Computer', 'Cray X-MP', ['crayxmp'], []),
+    ('Computer', 'DEC AlphaStation 200', ['decalphastation200'], []),
+    ('Computer', 'DEC PDP-1', ['pdp1'], []),
+    ('Computer', 'DEC VT52 terminal', ['vt52'], []),
+    ('Computer', 'EDSAC', ['edsac'], []),
+    ('Computer', 'Elan Enterprise', ['enterprise'], []),
+    ('Computer', 'Elektronika BK-0011M', ['bk0011m'], []),
+    ('Computer', 'Elektronika UKNC', ['uknc'], []),
+    ('Computer', 'Exelvision EXL 100', ['exl100'], []),
+    ('Computer', 'Fujitsu FM-7', ['fm7'], []),
+    ('Computer', 'Galaksija', ['galaksija'], []),
+    ('Computer', 'Grant Searle MultiComp', ['multicomp'], []),
+    ('Computer', 'Hitachi Basic Master Jr', ['basicmasterjr'], []),
+    ('Computer', 'Hitachi Basic Master Level 3', ['basicmasterl3'], []),
+    ('Computer', 'Homelab', ['homelab'], []),
+    ('Computer', 'HP 9000 Model 385', ['hp9k385'], []),
+    ('Computer', 'HP 9000 Model 425 (BIOS only)', ['hp9k425'], []),
+    ('Computer', 'HP 9000 Model 715', ['hp9k715'], []),
+    ('Computer', 'Hyperion (BIOS only)', ['hyperion'], []),
+    ('Computer', 'IBM PC (ao486)', ['ao486'], []),
+    ('Computer', 'IBM PC/XT', ['pcxt'], []),
+    ('Computer', 'IBM PC/XT EGA', ['pcxtega'], []),
+    ('Computer', 'IBM PCjr', ['pcjr'], []),
+    ('Computer', 'IBM RS/6000 7248', ['ibmrs6k724890mhz', 'ibmrs6k7248'], []),
+    ('Computer', 'Interact Home Computer', ['interact'], []),
+    ('Computer', 'IQ 151', ['iq151'], []),
+    ('Computer', 'Jupiter Ace', ['jupiter'], []),
+    ('Computer', 'Mattel Aquarius', ['aquarius'], []),
+    ('Computer', 'Memotech MTX512', ['mtx512'], []),
+    ('Computer', 'Micronique Hector (BIOS only)', ['hector'], []),
+    ('Computer', 'MSX / MSX2', ['msx', 'msx1'], []),
+    ('Computer', 'Myarc Geneve 9640 (BIOS only)', ['geneve'], []),
+    ('Computer', 'National JR-100', ['jr100'], []),
+    ('Computer', 'NEC PC-6001', ['pc6001'], []),
+    ('Computer', 'NEC PC-8001', ['pc8001'], []),
+    ('Computer', 'NEC PC-8801', ['pc8801'], []),
+    ('Computer', 'NeXT', ['next'], []),
+    ('Computer', 'NeXT Color', ['nextcolor'], []),
+    ('Computer', 'Ondra SPO 186', ['ondraspo186'], []),
+    ('Computer', 'Orao', ['orao'], []),
+    ('Computer', 'Oric-1 / Atmos', ['oric'], []),
+    ('Computer', 'Osborne 1', ['osborne'], []),
+    ('Computer', 'Philips P2000T', ['p2000t'], []),
+    ('Computer', 'Philips VG5000', ['vg5000'], []),
+    ('Computer', 'PMD 85', ['pmd85'], []),
+    ('Computer', 'SAM Coupe', ['samcoupe'], []),
+    ('Computer', 'Sega SC-3000', ['sc3000'], []),
+    ('Computer', 'SGI Indy', ['sgiindy'], []),
+    ('Computer', 'Sharp MZ', ['sharpmz'], []),
+    ('Computer', 'Sharp MZ-2500', ['sharpmz2500'], []),
+    ('Computer', 'Sharp X1', ['sharpx1'], []),
+    ('Computer', 'Sharp X68000', ['x68000'], []),
+    ('Computer', 'Sinclair QL', ['ql'], []),
+    ('Computer', 'Sinclair ZX81 / ZX80', ['zx81'], []),
+    ('Computer', 'Sinclair ZX Spectrum', ['zxspectrum'], []),
+    ('Computer', 'Sony SMC-777', ['sonysmc777'], []),
+    ('Computer', 'Sord M5', ['sordm5'], []),
+    ('Computer', 'Soyuz-Neon PK-11/16', ['neon'], []),
+    ('Computer', 'Specialist / MX', ['spmx'], []),
+    ('Computer', 'Spectravideo SV-328', ['svi328'], []),
+    ('Computer', 'Sun-2', ['sun2'], []),
+    ('Computer', 'Sun-3', ['sun3'], []),
+    ('Computer', 'Sun SPARCstation 20', ['sunsparcstation2060mhz', 'sunsparcstation'], []),
+    ('Computer', 'Symbolics XL1200', ['xl1200'], []),
+    ('Computer', 'Tandy 1000', ['tandy1000'], []),
+    ('Computer', 'Tandy Color Computer 2 / Dragon', ['coco2'], []),
+    ('Computer', 'Tandy Color Computer 3', ['coco3'], []),
+    ('Computer', 'Tandy TRS-80 Model I', ['trs80'], []),
+    ('Computer', 'Tatung Einstein', ['tatungeinstein'], []),
+    ('Computer', 'TI-99/4A', ['ti994a'], []),
+    ('Computer', 'TK2000', ['tk2000'], []),
+    ('Computer', 'Tomy Tutor / Pyuta', ['tomytutor'], []),
+    ('Computer', 'Toshiba Pasopia 7', ['pasopia7'], []),
+    ('Computer', 'TSConf (ZX Evolution)', ['tsconf'], []),
+    ('Computer', 'Vector-06C', ['vector06c'], []),
+    ('Computer', 'VideoBrain', ['videobrain'], []),
+    ('Computer', 'VTech Laser 310', ['laser310'], []),
+    ('Computer', 'VTech Laser 500', ['laser500'], []),
+    ('Computer', 'ZX Spectrum Next', ['zxnext'], []),
+]
 
 
 def norm(term):
@@ -193,13 +394,18 @@ def ssl_context():
     return ssl.create_default_context()
 
 
+FETCHED = {}  # url -> bytes: a second analysis in the same run (after the Systems menu saves) needs no downloads
+
+
 def fetch_json(url, ctx):
     os.makedirs(CACHE, exist_ok=True)
     cache_file = os.path.join(CACHE, hashlib.sha1(url.encode()).hexdigest())
-    req = urllib.request.Request(url, headers={'User-Agent': 'update_all_check_first'})
-    data = urllib.request.urlopen(req, context=ctx, timeout=60).read()
-    with open(cache_file, 'wb') as f:
-        f.write(data)
+    data = FETCHED.get(url)
+    if data is None:
+        req = urllib.request.Request(url, headers={'User-Agent': 'update_all_check_first'})
+        data = FETCHED[url] = urllib.request.urlopen(req, context=ctx, timeout=60).read()
+        with open(cache_file, 'wb') as f:
+            f.write(data)
     if data[:2] == b'PK':
         z = zipfile.ZipFile(io.BytesIO(data))
         data = z.read(z.namelist()[0])
@@ -364,6 +570,8 @@ def analyze(progress=print):
     new_entries = []          # (scope, db, path, tagnames:set)
     protected = {}            # scope -> set of tag names on installed files
     installed_by_tag = {}     # (scope, tag) -> set of installed paths carrying that tag
+    db_tags = {}              # scope -> every tag name its databases carry (Systems menu, unused terms)
+    aliases = {}              # scope -> {spelling in a tag dictionary: {tag names it stands for}}
     shared_raw = []           # (scope, db, path, tagnames, category) new content whose tags are all shared
     for db in dbs:
         r = results.get(db['id'])
@@ -378,10 +586,14 @@ def analyze(progress=print):
         stored = store.get(db['id'], {}).get('files', {})
         scope = 'global' if uses_global(db, r['default_filter']) else db['id']
         prot = protected.setdefault(scope, set())
+        known = db_tags.setdefault(scope, set())
+        for k, v in td.items():  # every spelling the database accepts in a filter ('gameboy' -> gb)
+            aliases.setdefault(scope, {}).setdefault(k, set()).add(norm(rev.get(v, v)))
         for raw, desc in r['files'].items():
             p = strip_path(raw)
             tags = desc.get('tags', [])
             tagnames = {norm(rev.get(t, t)) for t in tags}
+            known.update(tagnames)
             installed = p in stored or raw in stored
             if installed:
                 prot.update(tagnames)
@@ -471,7 +683,11 @@ def analyze(progress=print):
     return {'global_filter': global_filter, 'dbs': dbs, 'errors': errors, 'updates': updates,
             'auto_new': auto_new, 'unblockable': unblockable, 'core_additions': core_additions,
             'review': review, 'shared': shared_items,
-            'tags_by_path': tags_by_path}
+            'tags_by_path': tags_by_path,
+            'global_tags': db_tags.get('global', set()),
+            'global_aliases': aliases.get('global', {}),
+            'all_terms': set().union(*db_tags.values(), *(set(x) for x in aliases.values())),
+            'global_installed': {t: ps for (s, t), ps in installed_by_tag.items() if s == 'global'}}
 
 
 def all_items(a):
@@ -770,6 +986,187 @@ def summary_text(a):
     return '\n'.join(out) + '\n'
 
 
+def filter_negatives():
+    """{normalized term: spelling} of the !terms in [MiSTer] filter, read from the ini as it is now."""
+    cp = read_ini(MAIN_INI)
+    out = {}
+    for s in cp.sections():
+        if s.lower() == 'mister':
+            for part in (ini_value(cp[s], 'filter') or '').split():
+                if part.startswith('!'):
+                    out.setdefault(norm(part[1:]), part[1:])
+    return out
+
+
+def resolve(a, t):
+    """The tag names a filter term stands for (a tag dictionary alias like 'gameboy' -> {'gb'})."""
+    return a['global_aliases'].get(t) or {t}
+
+
+def blocked_names(a):
+    """{tag name: [filter spellings that filter it out]} for the !terms in [MiSTer] filter now."""
+    out = {}
+    for t, spelling in filter_negatives().items():
+        for name in resolve(a, t):
+            out.setdefault(name, []).append(spelling)
+    return out
+
+
+def system_rows(a):
+    """SYSTEMS with the tags the databases really carry, whether the filter has them out, and installed files.
+    A system counts as filtered out when its first tag (its core) is; 'partly' when some of its others are not."""
+    known, inst, blk = a['global_tags'], a['global_installed'], blocked_names(a)
+    present = lambda t: t in known or t in a['global_aliases']
+    is_out = lambda t: resolve(a, t) <= set(blk)
+    rows = []
+    for cat, name, own, shared in SYSTEMS:
+        own = [t for t in own if present(t)]
+        shared = [t for t in shared if present(t)]
+        basis = own or shared
+        files = sorted({p for t in own for c in resolve(a, t) for p in inst.get(c, ())})
+        out = bool(basis) and all(is_out(t) for t in (basis[:1] if own else shared))
+        rows.append({'category': cat, 'name': name, 'own': own, 'shared': shared, 'kept': not out,
+                     'partly': out and not all(is_out(t) for t in own), 'installed': files})
+    return rows
+
+
+def system_changes(a, rows, kept):
+    """(terms to add, filter spellings to remove) so that the systems whose index is in kept are kept and the rest
+    filtered out. Only systems whose box changed are touched, plus unticked systems that are only partly out."""
+    blk = blocked_names(a)
+    users = {}
+    for n, r in enumerate(rows):
+        for t in r['own'] + r['shared']:
+            for c in resolve(a, t):
+                users.setdefault(c, set()).add(n)
+    add, remove = set(), set()
+    for n, r in enumerate(rows):
+        if (n in kept) == r['kept'] and not (n not in kept and r['partly']):
+            continue
+        for t in r['own'] + r['shared']:
+            names = resolve(a, t)
+            out = not any(users[c] & kept for c in names)
+            if out and not names <= set(blk):
+                add.add(t)
+            elif not out:
+                remove.update(s for c in names for s in blk.get(c, ()))
+    return sorted(add), sorted(remove)
+
+
+def checklist(title, text, items):
+    """items: (tag, label, on). Returns the tags left ticked, or None on Back."""
+    rows, cols = term_size()
+    nlines = text.count('\n') + 1
+    width = min(cols - 2, max([len(l) for l in text.split('\n')] + [len(l) + 14 for _, l, _ in items] + [40]) + 6)
+    listh = max(1, min(len(items), rows - nlines - 8))
+    height = min(rows - 1, listh + nlines + 7)
+    args = ['--title', title, '--ok-label', 'Save', '--cancel-label', 'Back', '--separate-output',
+            '--checklist', text, str(height), str(width), str(listh)]
+    for tag, label, on in items:
+        args += [tag, label, 'on' if on else 'off']
+    rc, out = dlg(args)
+    if rc != 0:
+        return None
+    return {l.strip().strip('"') for l in out.split('\n') if l.strip()}
+
+
+def systems_menu(a):
+    """Every console and computer, ticked = kept. Unticked ones go in [MiSTer] filter (WindyCityJess, 2026-12-09).
+    Returns True when downloader.ini was changed (the caller checks the databases again)."""
+    rows = system_rows(a)
+    kept = {n for n, r in enumerate(rows) if r['kept']}
+    while True:
+        items = []
+        for n, r in enumerate(rows):
+            note = ''
+            if not (r['own'] or r['shared']):
+                note = '  (nothing in your databases)'
+            elif not r['own']:
+                note = '  (on another system\'s core)'
+            if r['partly']:
+                note += '  (partly: some files still downloaded)'
+            if r['installed']:
+                note += '  [installed]'
+            items.append((str(n + 1), '%-8s %s%s' % (r['category'], r['name'], note), n in kept))
+        got = checklist('Systems to keep (%d)' % len(rows),
+                        'Space ticks or unticks a system. Ticked = kept and updated.\n'
+                        'Unticked = added to the downloader.ini filter: its cores, BIOS, manuals and\n'
+                        'artwork are not downloaded, and installed ones are DELETED by Update All.',
+                        items)
+        if got is None:
+            return False
+        kept = {int(t) - 1 for t in got if t.isdigit()}
+        add, remove = system_changes(a, rows, kept)
+        if not add and not remove:
+            msgbox('Systems', 'Nothing changed.')
+            return False
+        out = [r for n, r in enumerate(rows) if r['kept'] and n not in kept and (r['own'] or r['shared'])]
+        back = [r for n, r in enumerate(rows) if not r['kept'] and n in kept and (r['own'] or r['shared'])]
+        doomed = sorted({p for t in add for c in resolve(a, t) for p in a['global_installed'].get(c, ())})
+        text = []
+        if out:
+            text += ['FILTER OUT (%d):' % len(out)] + ['  ' + r['name'] for r in out[:20]]
+            if len(out) > 20:
+                text.append('  ... and %d more' % (len(out) - 20))
+        if back:
+            text += ['', 'KEEP AGAIN - installed by this update (%d):' % len(back)] + ['  ' + r['name'] for r in back[:20]]
+            if len(back) > 20:
+                text.append('  ... and %d more' % (len(back) - 20))
+        kept_core = [t for r in out for t in r['own'] + r['shared'] if t not in add]
+        if kept_core:
+            text += ['', 'Still downloaded because a kept system uses them: ' + ', '.join(sorted(set(kept_core)))]
+        text += ['', 'Filter terms added: %s' % (' '.join('!' + t for t in add) or '-'),
+                 'Filter terms removed: %s' % (' '.join('!' + t for t in remove) or '-')]
+        if doomed:
+            text += ['', 'Update All will DELETE %d installed files:' % len(doomed)] + ['  ' + p for p in doomed[:12]]
+            if len(doomed) > 12:
+                text.append('  ... and %d more' % (len(doomed) - 12))
+        text += ['', 'Save to downloader.ini now? (Saved even if you exit without updating.)']
+        if not yesno('Systems: confirm', '\n'.join(text), default_no=bool(doomed), yes='Save', no='Back'):
+            continue
+        if add:
+            add_filter_terms(MAIN_INI, 'MiSTer', add)
+        if remove:
+            remove_filter_terms(MAIN_INI, 'MiSTer', remove)
+        subprocess.run(['sync'])
+        now = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
+        os.makedirs(CONF_DIR, exist_ok=True)
+        with open(HISTORY, 'a', encoding='utf-8') as f:
+            f.write('%s  systems filtered out: %s\n' % (now, ', '.join('%s' % r['name'] for r in out) or '-'))
+            f.write('%s  systems kept again:   %s\n' % (now, ', '.join('%s' % r['name'] for r in back) or '-'))
+            f.write('%s  filter %s\n' % (now, ' '.join(['+!' + t for t in add] + ['-!' + t for t in remove])))
+        return True
+
+
+def unused_terms(a):
+    """!terms in [MiSTer] filter that no database knows, as a tag or an alias: Downloader's "Unused filter terms"."""
+    return sorted(spelling for t, spelling in filter_negatives().items() if t not in a['all_terms'])
+
+
+def unused_menu(a):
+    terms = unused_terms(a)
+    if a['errors']:  # a database that could not be read may carry them
+        msgbox('Unused filter terms', 'Some databases could not be checked this run, so unused terms\n'
+               'cannot be told apart. Try again next run.')
+        return False
+    if not terms:
+        msgbox('Unused filter terms', 'Every filter term matches something in your databases.')
+        return False
+    if not yesno('Unused filter terms (%d)' % len(terms),
+                 'These filter terms match nothing in any of your databases, so they do\n'
+                 'nothing now (Downloader lists them as "Unused filter terms"):\n\n  ' +
+                 '\n  '.join(terms) + '\n\n'
+                 'To filter a system out, untick it in the Systems menu: it uses the real tags.\n'
+                 'Remove these terms from downloader.ini?', default_no=True, yes='Remove', no='Keep'):
+        return False
+    remove_filter_terms(MAIN_INI, 'MiSTer', terms)
+    subprocess.run(['sync'])
+    with open(HISTORY, 'a', encoding='utf-8') as f:
+        f.write('%s  unused filter terms removed: %s\n' % (datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),
+                                                         ' '.join(terms)))
+    return True
+
+
 def unblock_menu():
     while True:
         state = load_state()
@@ -892,6 +1289,17 @@ def confirm_and_apply(a):
     return True
 
 
+def reanalyze(old):
+    """Check again after the filter changed (the databases come from memory), keeping the choices made so far."""
+    os.write(1, b'\033[H\033[2J')
+    print('%s\n\nThe filter changed: checking again...' % BACKTITLE, flush=True)
+    a = analyze(progress=lambda s: print(s, flush=True))
+    made = {(i['scope'], i['term']): i['action'] for i in all_items(old)}
+    for i in all_items(a):
+        i['action'] = made.get((i['scope'], i['term']), i['action'])
+    return a
+
+
 def run_ui():
     os.system('clear')
     print('%s\n' % BACKTITLE, flush=True)
@@ -940,6 +1348,12 @@ def run_ui():
                         ('/', 'Block ALL new cores + scripts'),
                         ('~', 'Defer ALL new cores + scripts (ask again next run)'),
                         ('F', 'Add to filter: %d will be blocked (review)' % nblk)]
+        rows = system_rows(a)
+        entries.append(('S', 'Systems: consoles and computers to keep (%d of %d kept)' % (
+            sum(1 for r in rows if r['kept']), len(rows))))
+        unused = unused_terms(a)
+        if unused and not a['errors']:
+            entries.append(('T', 'Unused filter terms: %d match nothing (review)' % len(unused)))
         entries += [('A', 'Show automatic changes (%d)' % (len(a['updates']) + len(a['core_additions']) + len(a['auto_new']))),
                     ('U', 'Unblock a previously blocked core'),
                     ('G', 'Continue to Update All'),
@@ -965,6 +1379,9 @@ def run_ui():
                 i['action'] = {'*': 'install', '/': 'block', '~': 'defer'}[choice]
         elif choice == 'F':
             filter_menu(a)
+        elif choice in ('S', 'T'):
+            if (systems_menu if choice == 'S' else unused_menu)(a):
+                a = reanalyze(a)
         elif choice == 'A':
             textbox('Automatic changes', summary_text(a))
         elif choice == 'U':
@@ -1004,9 +1421,28 @@ def report():
     return 0
 
 
+def systems_report():
+    """--systems: the Systems menu as text, read-only."""
+    print(BACKTITLE)
+    a = analyze()
+    for e in a['errors']:
+        print('  ERROR ' + e)
+    rows = system_rows(a)
+    print('%d systems, %d kept, %d filtered out' % (len(rows), sum(1 for r in rows if r['kept']),
+                                                    sum(1 for r in rows if not r['kept'])))
+    for r in rows:
+        print('  %-4s %-8s %-46s own: %-40s shared: %-20s installed files: %d' % (
+            'KEEP' if r['kept'] else 'PART' if r['partly'] else 'OUT', r['category'], r['name'][:46], ' '.join(r['own']) or '-',
+            ' '.join(r['shared']) or '-', len(r['installed'])))
+    print('Unused filter terms: %s' % (' '.join(unused_terms(a)) or '-'))
+    return 0
+
+
 def main():
     if '--report' in sys.argv:
         return report()
+    if '--systems' in sys.argv:
+        return systems_report()
     if '--release-deferred' in sys.argv:
         return 2 if release_deferred() else 0
     if not shutil.which('dialog'):

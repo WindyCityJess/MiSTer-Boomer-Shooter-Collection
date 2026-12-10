@@ -51,6 +51,9 @@ All menus use `dialog` and work with arrows, Enter and Esc, so a controller can 
 - **Main menu `*`, `/`, `~`:** install, block or defer every new core and script at once
 - **W – Shared-tag content:** install (default) or block + delete
 - **F – Add to filter:** review everything that will be blocked; switch any to install or defer
+- **S – Systems:** every game console and computer (no arcade) in one list you can tick; see below
+- **T – Unused filter terms:** filter terms that match nothing in any of your databases (the ones Downloader lists
+  as "Unused filter terms"); review and remove them. Only shown when there are some.
 - **A – Show automatic changes:** updates, new versions, extras, warnings
 - **U – Unblock:** removes a term this script added
 - **G – Continue:** confirm screen, then the filter is written, deletions are made, the run is logged and Update All
@@ -59,6 +62,27 @@ All menus use `dialog` and work with arrows, Enter and Esc, so a controller can 
 
 If the check fails (no network, broken database list, missing helper), Update All is **not** run, so nothing
 installs without being checked.
+
+### Systems menu
+
+One list with every game console and computer that has a MiSTer core: official, unofficial (such as the Dreamster
+Dreamcast core), systems that another core plays (Game Gear and SG-1000 on the Master System core, the Famicom Disk
+System on the NES core, Pocket Challenge V2 on the WonderSwan core...), and systems only the BIOS database knows. The
+list was gathered from the MiSTer wiki's Cores page, the MiSTer docs and the databases' own tags. Arcade is left out.
+
+- **Ticked = kept:** its cores, BIOS, manuals and artwork download as usual.
+- **Unticked = filtered out:** its tags go in the `[MiSTer]` filter. Installed files of a system you untick are
+  **deleted** by the next Update All; the confirm screen lists them first (and defaults to Back).
+- A system is shown unticked when its core is filtered out. "(partly)" means its core is out but some of its other
+  files (a BIOS, manuals) still download; saving with it unticked filters those too.
+- A core shared by several systems stays as long as one of them is ticked: unticking the Master System while Game
+  Gear stays ticked keeps the Master System core (the confirm screen says so).
+- Only tags your databases really carry are written. Terms are matched the way Downloader matches them, aliases
+  included: `!sufami`, for example, is the official database's alias of its Super Nintendo tag, so it filters out
+  the SNES core; ticking Super Nintendo removes it.
+- Saving writes `downloader.ini` at once (even if you then exit without updating) and checks the databases again
+  from memory, so the review menus match the new filter. `--systems` prints the list over SSH without changing
+  anything.
 
 ## Install
 
@@ -75,6 +99,7 @@ changing anything:
 
 ```
 python3 /media/fat/Scripts/.config/update_all_check_first/ucf.py --report
+python3 /media/fat/Scripts/.config/update_all_check_first/ucf.py --systems
 ```
 
 Requires `python3` and `dialog` (both included in MiSTer Linux).
@@ -99,9 +124,10 @@ Requires `python3` and `dialog` (both included in MiSTer Linux).
 
 ## Tests
 
-`tests/` holds three scripted UI tests that fake every `dialog` call and write only to copies under
-`/tmp/ucf_test`. Copy `tests/` to the MiSTer and run `python3 test_ui_block.py`, `python3 test_ui_block_delete.py` and
-`python3 test_ui_defer.py`.
+`tests/` holds four scripted UI tests that fake every `dialog` call and write only to copies under
+`/tmp/ucf_test`. Copy `tests/` to the MiSTer and run `python3 test_ui_block.py`, `python3 test_ui_block_delete.py`,
+`python3 test_ui_defer.py` and `python3 test_ui_systems.py`. The block + delete test needs at least one shared-tag
+item in the current databases; on a day with none it stops at its first menu.
 
 ## Credits and license
 
