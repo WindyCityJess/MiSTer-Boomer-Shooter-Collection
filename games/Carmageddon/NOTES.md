@@ -128,20 +128,48 @@ Danik's in every run.
 So the render thread is off by default now (opt-in, `=1`), and the build that goes to the SS1 is trained with it
 off. The gain that is left is the ZPTB rewrite (the Splat Pack) and the build.
 
-## Next step (not started): the Splat Pack's remaining cost
+## The Splat Pack's remaining cost (2026-12-09)
 
-32.7 ms against 16.7 ms is not closed by one cheap change. On the PC profile of the Splat Pack's race after the ZPTB
-rewrite (15.0 G instructions), the pixel loops are still most of it: ZPT (Danik's rewrite) about 40%, ZPTB (rewritten
-here) about 24%, ZTI 4%, the fog pass 3%; the triangle setup about 8%; the camera's collision ray
-(`ActorRayPick2D` / `ModelPickBox` in `finteray.c`) about 5%. Before choosing, profile the race on the SS1 itself
-(`ss1_race_bench.sh <binary> <label> fixed SPLAT` leaves Danik's sampler's `profile.bin` and `maps.txt` in the output;
-`dethrace/tools/profsym.py`), since x86 shares need not be the A9's. The cheapest candidates, all exact:
-- the ZPT / ZPTB span loops: 32 bit error terms where the values fit (the A9 pays twice for 64 bit), and the
-  texel index kept incrementally instead of rebuilt from u and v every pixel;
-- `ActorRayPick2D` (about 0.8 G of the race on the PC): see whether actors can be rejected before their models are
-  tested (not checked yet), with the same result.
-A big step needs the perspective cheat for blended triangles (`ENABLE_PERSPECTIVE_CHEAT_FOR_BLEND`, affine where the
-original allows it): faster, but not the same pictures, so not without Jess's say.
+Installed on the SS1 since 2026-12-08: e9191640, bench race Carmageddon 24.09 ms, Splat Pack 31.28 ms. Before
+choosing, the PC profile of the Splat Pack race after the ZPTB rewrite (15.0 G instructions): ZPT (Danik's rewrite)
+about 40%, ZPTB about 24%, the triangle setup about 8%, ZTI 4%, the fog pass 3%. Jess approved three steps:
+
+1. **ZPT / ZPTB span loops, exact.** Their error terms were already 32 bit (Danik's loops; the 64 bit ones were in
+   the render thread's model only). What was left: the texel offset went back and forth through its byte lanes on
+   every pixel (`source <<= pre`, then `>>= post1`, `&= post2`). Where that round trip loses nothing (32, 64 and 256
+   texel textures, `pre == post1`) the offset now stays shifted for the whole scanline and only the fetch takes it
+   back (one shifted AND on the Cortex-A9); the lanes' spare bits above the texture are masked there.
+   `fastprim.c`, `zpt_scanline`. Instructions for the race: Splat Pack 14,990 M -> 14,764 M (1.5%), Carmageddon
+   8,450 M -> 8,392 M (0.7%). Small: the rest of the loop is the error terms themselves, which the original's
+   arithmetic fixes.
+2. **`ActorRayPick2D`, not changed.** The 0.8 G of the earlier note was callgrind's inclusive count of a recursive
+   function (it counts the recursion again at every level). Its own cost and its callees' are about 0.1 G of 15 G
+   (0.5%), and it already tests every model's bounding box before its faces. Nothing worth taking there.
+3. **The perspective cheat for blended triangles, an option, off by default.** `DETHRACE_MISTER_PERSP_CHEAT=1`
+   (`gPentprim_blend_cheat`, `ENABLE_PERSPECTIVE_CHEAT_FOR_BLEND` at runtime): a blended perspective triangle that is
+   nearly affine is drawn affine (ZTB, the original's loop), as the original does for unblended ones. Not the same
+   pictures. On the Splat Pack race: 1,005 of the race's 1,093 frames differ, 244 pixels of 64,000 a frame on
+   average (0.38%), at most 1,087 (1.7%); Carmageddon's race has no ZPTB, its pictures do not change. The gain is
+   nothing worth having: 14,990 M -> 14,976 M instructions (0.1%), because few blended triangles qualify and ZTB is
+   the original transliterated loop, about as slow per pixel as the rewritten ZPTB. Recommendation: leave it off.
+
+What would still move the Splat Pack: the ZPT / ZPTB loops are most of the frame and already near what their exact
+arithmetic allows, so a real step needs inexact rendering (Danik's Fast renderer, `PENTPRIM_FAST` / the OSD's Fast:
+subdivided perspective, not the same pictures, and today it leaves ZPTB on the exact path) or lower detail settings.
+
+The build to install (2026-12-09, thread off by default, profile trained with it off):
+`~/dethrace-mister/build/mister-pgo/Dethrace` in WSL, MD5 ae45650fd19b77240a7f67105ffbd6c7.
+Under qemu-arm the fixed race gives Danik's checksums (Carmageddon 373872cc..., 320x240 c48c9098..., Splat Pack
+faabe7c6...; with `DETHRACE_MISTER_RENDER_THREAD=1` Carmageddon 373872cc... too); with
+`DETHRACE_MISTER_PERSP_CHEAT=1` the Splat Pack's is 759f945a..., the picture-changing one. On the PC
+`PENTPRIM_VERIFY=1` over the whole Splat Pack race: no mismatch.
+
+
+**SS1 result (2026-12-09 18:11-18:20, `ss1_race_bench.sh` fixed, two rounds, installed e9191640 vs ae45650f):** the
+kept-shifted texel offset is about 1% SLOWER on the A9 (Carmageddon 23.63/23.73 -> 23.89/23.99 ms, Splat Pack
+31.09/31.02 -> 31.29/31.24 ms), same picture checksums. Not installed; the sources were returned to the committed
+state and the change (with the `DETHRACE_MISTER_PERSP_CHEAT` switch) is kept as
+`build-tools/experiments/zpt_shift_persp_cheat.patch`.
 
 ## Checking
 
