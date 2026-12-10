@@ -2307,7 +2307,10 @@ void RenderAFrame(int pDepth_mask_on) {
             // Added by dethrace
             // Pratcam is drawn on top of the 2d cockpit, so we must ensure that all the 2d pixel
             // writes have been flushed to the framebuffer first
-            BrPixelmapFlush(gBack_screen);
+            // (dethrace, the Pinedra build: only those under the pratcam, the rest with the swap, pd/sys.h)
+            if (gPD_overlay_hook == NULL || !gPD_overlay_hook(kPD_overlay_defer, 0, 0, 0, 0)) {
+                BrPixelmapFlush(gBack_screen);
+            }
             // dethrace (MiSTer, 320x240): the HUD at the top, the top margin down
             if (gTall_render) {
                 ShiftBackScreen(gTall_top_shift);
@@ -3605,7 +3608,18 @@ void ShadowMode(void) {
 // IDA: int __cdecl SwitchToRealResolution()
 // FUNCTION: CARM95 0x004ba581
 int SwitchToRealResolution(void) {
+    // pc-all/allsys.c: the 8-bit screen of the menus
+    extern br_pixelmap* gTemp_screen;
 
+    // dethrace (the Pinedra build's low-resolution 2D, pd/sys.h): the graphics
+    // stay 320x200; the menus' 8-bit screen goes back to the 16-bit one
+    if (gPD_lowres_2d) {
+        if (gBack_screen != gTemp_screen) {
+            return 0;
+        }
+        PDSwitchToRealResolution();
+        return 1;
+    }
     if (gGraf_data_index != gReal_graf_data_index) {
         gGraf_data_index = gReal_graf_data_index;
         gGraf_spec_index = gReal_graf_data_index;
@@ -3620,6 +3634,17 @@ int SwitchToRealResolution(void) {
 // IDA: int __cdecl SwitchToLoresMode()
 // FUNCTION: CARM95 0x004ba5e7
 int SwitchToLoresMode(void) {
+    extern br_pixelmap* gTemp_screen;
+
+    // dethrace (the Pinedra build's low-resolution 2D): the menus draw into the
+    // 8-bit screen as with the 640x480 graphics, converted at the swap (allsys.c)
+    if (gPD_lowres_2d) {
+        if (gBack_screen == gTemp_screen) {
+            return 0;
+        }
+        PDSwitchToLoresMode();
+        return 1;
+    }
     if (!gGraf_data_index || gGraf_data_index != gReal_graf_data_index) {
         return 0;
     }

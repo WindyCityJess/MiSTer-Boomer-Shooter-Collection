@@ -75,11 +75,15 @@ static struct {
     int fog;      /* DETHRACE_GL1_FOG=0: no fog, exp2: the GL 3 path's 3dfx approximation, linear: fog_min..fog_max */
     int stats;    /* DETHRACE_GL1_STATS=n: a line every n frames */
     int debug;    /* DETHRACE_GL1_DEBUG=n: the first n different states drawn with */
+    int scan;     /* DETHRACE_GL1_SCAN=0: the overlay read row by row, tile by tile (the 2026-12-09 scan) */
+    int oneflush; /* DETHRACE_GL1_ONEFLUSH=0: the game's flush before the pratcam reads and draws it all */
+    int batch;    /* DETHRACE_GL1_BATCH=0: one mprotect() for every band written */
 } cfg;
 
 static struct {
     br_uint_32 frames;
     br_uint_32 draws, triangles, uploads, overlay_rows, overlay_defined, env_groups;
+    br_uint_32 bands_read, deferred, fallbacks;
     br_uint_64 overlay_us;
 } stats;
 
@@ -228,11 +232,20 @@ void GL1_Begin(br_device_pixelmap* screen) {
     cfg.stats = env != NULL ? atoi(env) : 0;
     env = getenv("DETHRACE_GL1_DEBUG");
     cfg.debug = env != NULL ? atoi(env) : 0;
+    env = getenv("DETHRACE_GL1_SCAN");
+    cfg.scan = env == NULL || atoi(env) != 0;
+    env = getenv("DETHRACE_GL1_ONEFLUSH");
+    cfg.oneflush = env == NULL || atoi(env) != 0;
+    env = getenv("DETHRACE_GL1_BATCH");
+    cfg.batch = env == NULL || atoi(env) != 0;
 
     ext = (const char*)glGetString(GL_EXTENSIONS);
     have_bgra_arrays = ext != NULL && (strstr(ext, "GL_ARB_vertex_array_bgra") != NULL || strstr(ext, "GL_EXT_vertex_array_bgra") != NULL);
     BrLogPrintf("GLREND: fixed-function path (GL 1.x): mipmaps %s, BGRA colour arrays %s, glGenerateMipmap %s\n",
         cfg.mipmaps ? "on" : "off", have_bgra_arrays ? "yes" : "no", p_glGenerateMipmap ? "yes" : "no (GL_GENERATE_MIPMAP)");
+    BrLogPrintf("GLREND: gl1 overlay: %s scan, %s, re-protect %s\n", cfg.scan ? "tile-wise" : "row-wise",
+        cfg.oneflush ? "one flush a frame (the pratcam's tiles before it)" : "two flushes a frame",
+        cfg.batch ? "in runs of bands" : "band by band");
 
     glDisable(GL_LIGHTING);
     glDisable(GL_CULL_FACE);
@@ -760,6 +773,8 @@ void GL1_RenderGroup(br_geometry_stored* self, br_renderer* renderer, const gl_g
  */
 static int planes_on;
 
+static void overlay_owed_before_3d(void);
+
 void GL1_SceneBegin(br_renderer* self) {
     state_cache* cache = &self->state.cache;
     int i, n = 0;
@@ -767,6 +782,8 @@ void GL1_SceneBegin(br_renderer* self) {
     if (!gs.valid) {
         reset_state();
     }
+    /* 2D still owed from a flush left for later (DETHRACE_GL1_ONEFLUSH): under this */
+    overlay_owed_before_3d();
     scene_yon = cache->scene.yon_z;
     for (i = 0; i < (int)cache->scene.num_clip_planes && i < 6; i++) {
         const br_vector4* c = &cache->scene.clip_planes[i];
@@ -830,8 +847,10 @@ static struct {
     GLfloat tcs[TILES_MAX * 8];
 } ov;
 
+static void overlay_forget_back(br_device_pixelmap* back);
+
 void GL1_FreeOverlay(br_device_pixelmap* back) {
-    (void)back;
+    overlay_forget_back(back);
     if (ov.nx != 0) {
         glDeleteTextures(ov.nx * ov.ny, ov.tex);
         gs.texture = (GLuint)-1;
@@ -907,7 +926,10 @@ static void overlay_stats(void) {
         BrLogPrintf("GLREND: gl1 %u frames: %.1f draws, %.0f triangles, %.1f uploads, %.1f overlay tiles drawn, %.1f defined (%.2f ms), %.1f env groups a flush\n",
             cfg.stats, stats.draws / (double)cfg.stats, stats.triangles / (double)cfg.stats, stats.uploads / (double)cfg.stats,
             stats.overlay_rows / (double)cfg.stats, stats.overlay_defined / (double)cfg.stats, stats.overlay_us / 1000.0 / cfg.stats, stats.env_groups / (double)cfg.stats);
+        BrLogPrintf("GLREND: gl1 overlay: %.2f bands read a flush, %u flushes deferred, %u deferred ones drawn before a 3D draw\n",
+            stats.bands_read / (double)cfg.stats, stats.deferred, stats.fallbacks);
         stats.draws = stats.triangles = stats.uploads = stats.overlay_rows = stats.overlay_defined = stats.env_groups = 0;
+        stats.bands_read = stats.deferred = stats.fallbacks = 0;
         stats.overlay_us = 0;
     }
 }
@@ -970,6 +992,157 @@ static br_uint_32 span_differs(const br_uint_16* a, const br_uint_16* b, int n) 
 #endif
 
 /*
+ * The tile-wise scan (the default; DETHRACE_GL1_SCAN=0: the one above, row by
+ * row). The SS1's profile of the overlay (b0a3ac32): span_not_purple 52 %,
+ * span_differs 38 %, both waiting on memory and on folding a NEON register
+ * into a core register at every 64 pixels (a Cortex-A9 stall). Here a band's
+ * rows are read once with an accumulator for each tile, folded once a band,
+ * the rows two ahead asked for (pld); the tiles with something on them are
+ * compared with their last upload 8 rows at a time, the copy's next rows
+ * asked for ahead. Same answers, fewer stalls.
+ */
+#define SCAN_TILES_MAX 16
+
+static void prefetch_span(const br_uint_16* p, int n) {
+    const char* c = (const char*)p;
+    int b;
+
+    for (b = 0; b < n * 2; b += 32) {
+        __builtin_prefetch(c + b);
+    }
+}
+
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+/* on[tx] != 0: something not purple on tile tx (tx0 <= tx < tx1) of the band at row y0, th rows */
+static void scan_band_on(const br_uint_16* px, int stride, int y0, int th, int w, int tx0, int tx1, br_uint_32* on) {
+    const uint16x8_t k = vdupq_n_u16(PURPLE);
+    uint16x8_t acc[SCAN_TILES_MAX];
+    br_uint_32 tail[SCAN_TILES_MAX];
+    int x0 = tx0 * TILE, x1 = tx1 * TILE < w ? tx1 * TILE : w;
+    int tx, y;
+
+    for (tx = tx0; tx < tx1; tx++) {
+        acc[tx - tx0] = vdupq_n_u16(0);
+        tail[tx - tx0] = 0;
+    }
+    for (y = 0; y < th; y++) {
+        const br_uint_16* row = px + (size_t)(y0 + y) * stride;
+
+        if (y + 2 < th) {
+            prefetch_span(row + 2 * (size_t)stride + x0, x1 - x0);
+        }
+        for (tx = tx0; tx < tx1; tx++) {
+            const br_uint_16* p = row + tx * TILE;
+            int tw = w - tx * TILE < TILE ? w - tx * TILE : TILE;
+            uint16x8_t a = acc[tx - tx0];
+
+            if (tw == TILE) {
+                uint16x8_t a0 = vorrq_u16(veorq_u16(vld1q_u16(p), k), veorq_u16(vld1q_u16(p + 8), k));
+                uint16x8_t a1 = vorrq_u16(veorq_u16(vld1q_u16(p + 16), k), veorq_u16(vld1q_u16(p + 24), k));
+                uint16x8_t a2 = vorrq_u16(veorq_u16(vld1q_u16(p + 32), k), veorq_u16(vld1q_u16(p + 40), k));
+                uint16x8_t a3 = vorrq_u16(veorq_u16(vld1q_u16(p + 48), k), veorq_u16(vld1q_u16(p + 56), k));
+                a = vorrq_u16(a, vorrq_u16(vorrq_u16(a0, a1), vorrq_u16(a2, a3)));
+            } else {
+                int x = 0;
+                for (; x + 8 <= tw; x += 8) {
+                    a = vorrq_u16(a, veorq_u16(vld1q_u16(p + x), k));
+                }
+                for (; x < tw; x++) {
+                    tail[tx - tx0] |= (br_uint_32)(p[x] ^ PURPLE);
+                }
+            }
+            acc[tx - tx0] = a;
+        }
+    }
+    for (tx = tx0; tx < tx1; tx++) {
+        on[tx] = fold16(acc[tx - tx0]) | tail[tx - tx0];
+    }
+}
+
+/* the tile's pixels at a (stride as) against its copy at b (stride bs): 1 if any differs */
+static int tile_differs(const br_uint_16* a, int as, const br_uint_16* b, int bs, int tw, int th) {
+    int y, r;
+
+    if (tw != TILE) {
+        for (y = 0; y < th; y++) {
+            if (span_differs(a + (size_t)y * as, b + (size_t)y * bs, tw) != 0) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    for (y = 0; y < th; y += 8) {
+        int ye = y + 8 < th ? y + 8 : th;
+        uint16x8_t acc = vdupq_n_u16(0);
+
+        for (r = y; r < ye; r++) {
+            const br_uint_16* pa = a + (size_t)r * as;
+            const br_uint_16* pb = b + (size_t)r * bs;
+
+            if (r + 8 < th) {
+                prefetch_span(pb + 8 * (size_t)bs, TILE);
+            }
+            acc = vorrq_u16(acc, vorrq_u16(
+                vorrq_u16(vorrq_u16(veorq_u16(vld1q_u16(pa), vld1q_u16(pb)), veorq_u16(vld1q_u16(pa + 8), vld1q_u16(pb + 8))),
+                    vorrq_u16(veorq_u16(vld1q_u16(pa + 16), vld1q_u16(pb + 16)), veorq_u16(vld1q_u16(pa + 24), vld1q_u16(pb + 24)))),
+                vorrq_u16(vorrq_u16(veorq_u16(vld1q_u16(pa + 32), vld1q_u16(pb + 32)), veorq_u16(vld1q_u16(pa + 40), vld1q_u16(pb + 40))),
+                    vorrq_u16(veorq_u16(vld1q_u16(pa + 48), vld1q_u16(pb + 48)), veorq_u16(vld1q_u16(pa + 56), vld1q_u16(pb + 56))))));
+        }
+        if (fold16(acc) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+#else
+static void scan_band_on(const br_uint_16* px, int stride, int y0, int th, int w, int tx0, int tx1, br_uint_32* on) {
+    const br_uint_64 k = 0xF81FF81FF81FF81Full;
+    br_uint_64 acc[SCAN_TILES_MAX];
+    int x0 = tx0 * TILE, x1 = tx1 * TILE < w ? tx1 * TILE : w;
+    int tx, y, x;
+
+    for (tx = tx0; tx < tx1; tx++) {
+        acc[tx - tx0] = 0;
+    }
+    for (y = 0; y < th; y++) {
+        const br_uint_16* row = px + (size_t)(y0 + y) * stride;
+
+        if (y + 2 < th) {
+            prefetch_span(row + 2 * (size_t)stride + x0, x1 - x0);
+        }
+        for (tx = tx0; tx < tx1; tx++) {
+            const br_uint_16* p = row + tx * TILE;
+            int tw = w - tx * TILE < TILE ? w - tx * TILE : TILE;
+            br_uint_64 a = acc[tx - tx0], v;
+
+            for (x = 0; x + 4 <= tw; x += 4) {
+                memcpy(&v, p + x, 8);
+                a |= v ^ k;
+            }
+            for (; x < tw; x++) {
+                a |= (br_uint_64)(p[x] ^ PURPLE);
+            }
+            acc[tx - tx0] = a;
+        }
+    }
+    for (tx = tx0; tx < tx1; tx++) {
+        on[tx] = acc[tx - tx0] != 0;
+    }
+}
+
+static int tile_differs(const br_uint_16* a, int as, const br_uint_16* b, int bs, int tw, int th) {
+    int y;
+
+    for (y = 0; y < th; y++) {
+        if (memcmp(a + (size_t)y * as, b + (size_t)y * bs, (size_t)tw * 2) != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif
+
+/*
  * Which bands of tiles (TILE rows) the game wrote since the last flush: after a
  * flush the buffer is all purple and read-only; the game's first write into a
  * band faults, the handler makes the band writable and notes it, and the next
@@ -1023,12 +1196,15 @@ static void wt_handler(int sig, siginfo_t* si, void* ctx) {
     sigaction(SIGSEGV, &wt.old, NULL);
 }
 
+static void overlay_remember_back(br_device_pixelmap* back);
+
 void* GL1_AllocLocked(br_device_pixelmap* self) {
     size_t size = (size_t)self->pm_height * self->pm_row_bytes;
     const char* env = getenv("DETHRACE_GL1_TRACK");
     struct sigaction sa;
     void* p;
 
+    overlay_remember_back(self);
     wt.w = self->pm_width;
     wt.h = self->pm_height;
     wt.stride = self->pm_row_bytes / 2;
@@ -1065,33 +1241,43 @@ void* GL1_AllocLocked(br_device_pixelmap* self) {
  * along the rows), then for those whether their pixels are the ones their
  * texture holds: state 0 the same, 1 nothing on it (the texture and the copy
  * stay, for when the same comes back: the game flushes twice a frame, the
- * second time with nothing drawn), 2 new, copied over.
+ * second time with nothing drawn), 2 new, copied over. Tiles tx0 to tx1 - 1.
  */
-static void band_states(const br_uint_16* px, int stride, int ty, int w, int h, br_uint_8* state) {
+static void band_states(const br_uint_16* px, int stride, int ty, int w, int h, int tx0, int tx1, br_uint_8* state) {
     br_uint_32 on[TILES_MAX / 4];
     int y0 = ty * TILE, th = h - y0 < TILE ? h - y0 : TILE;
     int tx, y;
+    int tilewise = cfg.scan && tx1 - tx0 <= SCAN_TILES_MAX;
 
-    for (tx = 0; tx < ov.nx; tx++) {
-        on[tx] = 0;
-    }
-    for (y = 0; y < th; y++) {
-        const br_uint_16* row = px + (size_t)(y0 + y) * stride;
-        for (tx = 0; tx < ov.nx; tx++) {
-            int x0 = tx * TILE, tw = w - x0 < TILE ? w - x0 : TILE;
-            on[tx] |= span_not_purple(row + x0, tw);
+    if (tilewise) {
+        scan_band_on(px, stride, y0, th, w, tx0, tx1, on);
+    } else {
+        for (tx = tx0; tx < tx1; tx++) {
+            on[tx] = 0;
+        }
+        for (y = 0; y < th; y++) {
+            const br_uint_16* row = px + (size_t)(y0 + y) * stride;
+            for (tx = tx0; tx < tx1; tx++) {
+                int x0 = tx * TILE, tw = w - x0 < TILE ? w - x0 : TILE;
+                on[tx] |= span_not_purple(row + x0, tw);
+            }
         }
     }
-    for (tx = 0; tx < ov.nx; tx++) {
+    stats.bands_read++;
+    for (tx = tx0; tx < tx1; tx++) {
         int x0 = tx * TILE, tw = w - x0 < TILE ? w - x0 : TILE;
 
         if (on[tx] == 0) {
             state[tx] = 1;
             continue;
         }
-        for (y = 0; y < th; y++) {
-            if (span_differs(px + (size_t)(y0 + y) * stride + x0, ov.prev + (size_t)(y0 + y) * ov.w + x0, tw) != 0) {
-                break;
+        if (tilewise) {
+            y = tile_differs(px + (size_t)y0 * stride + x0, stride, ov.prev + (size_t)y0 * ov.w + x0, ov.w, tw, th) ? 0 : th;
+        } else {
+            for (y = 0; y < th; y++) {
+                if (span_differs(px + (size_t)(y0 + y) * stride + x0, ov.prev + (size_t)(y0 + y) * ov.w + x0, tw) != 0) {
+                    break;
+                }
             }
         }
         if (y == th) {
@@ -1139,35 +1325,56 @@ static int tile_define(GLuint tex, const br_uint_16* px, int stride, int x0, int
     return 1;
 }
 
-void GL1_DrawOverlay(br_device_pixelmap* screen, br_device_pixelmap* back) {
-    br_uint_16* px = back->asBack.lockedPixels;
-    int w = back->pm_width, h = back->pm_height;
-    int stride = back->pm_row_bytes / 2;
-    int tx, ty, set = 0;
+/*
+ * One flush a frame (DETHRACE_GL1_ONEFLUSH, the default). In a race the game
+ * flushes before the pratcam (graphics.c: the pratcam, a 3D model since the
+ * 3dfx patch, is drawn over the 2D under it) and at the swap; between them it
+ * draws 3D quads over the 2D (the pratcam; DeviouslyDimRectangle, a headup's
+ * dimmed background) and the 2D that goes over those (the pratcam's frame, the
+ * headups, the instruments). The bands it writes before (the damage screen,
+ * the cockpit) and after the first flush are mostly the same ones, read twice.
+ *
+ * Here the first flush is left owed (GL1_OVERLAY_DEFER, from the game through
+ * mister.c): the bands written so far are noted ("owed bands", the only ones
+ * that can hold the 2D from before) and made read-only, so that a write after
+ * it shows (wt.written). Before each of those 3D quads the game gives its
+ * rectangle (GL1_OVERLAY_UNDER) and the tiles of owed bands under it are
+ * flushed, as the first flush would have drawn them: a band not written since
+ * holds only the 2D from before. Everything else goes with the swap's flush,
+ * which reads each band once. The 2D is opaque (alpha test), so the picture is
+ * the same pixel for pixel. If an owed band under a quad was written since, or
+ * a 3D draw comes without a rectangle, all that is owed is flushed before it
+ * (the old picture unless what was drawn since lies under that quad), counted
+ * in the stats line; the benchmark races have none.
+ */
+static struct {
+    br_device_pixelmap* back; /* the back buffer (the tracked one) */
+    int owed;                 /* the flush before the pratcam left for later */
+    int under_done;           /* the next 3D draw's tiles are flushed (its rectangle came) */
+    br_uint_8 owed_band[TRACK_BANDS_MAX]; /* written before that flush: still to be read */
+    br_uint_8 streak[TRACK_BANDS_MAX];    /* flushes in a row the band was written with something on it */
+} of;
+
+/*
+ * One pass over the bands written: tiles tx0..tx1 - 1 of bands ty0..ty1 - 1
+ * read, defined anew where they changed, drawn where something is on them and
+ * made purple again. *set: the overlay's GL state is set.
+ */
+static void overlay_pass(br_device_pixelmap* screen, br_uint_16* px, int stride, int w, int h,
+    int tx0, int tx1, int ty0, int ty1, int* set, br_uint_8* band_drawn) {
+    int tx, ty;
     int vx, vy;
     float mx, my;
-    br_uint_64 t0;
 
-    t0 = gl1_micros();
-    if (px != NULL && px == (br_uint_16*)wt.base) {
-        /* the whole buffer, whichever pixelmap on it is flushed */
-        w = wt.w;
-        h = wt.h;
-        stride = wt.stride;
-    }
-    if (px == NULL || !overlay_setup(w, h)) {
-        overlay_stats();
-        return;
-    }
-    for (ty = 0; ty < ov.ny; ty++) {
+    for (ty = ty0; ty < ty1; ty++) {
         br_uint_8 state[TILES_MAX / 4];
 
-        if (wt.armed && px == (br_uint_16*)wt.base && ty < wt.bands && !wt.written[ty]) {
+        if (wt.armed && px == (br_uint_16*)wt.base && ty < wt.bands && !wt.written[ty] && !of.owed_band[ty]) {
             /* not written since the last flush: all purple, nothing on it to draw */
             continue;
         }
-        band_states(px, stride, ty, w, h, state);
-        for (tx = 0; tx < ov.nx; tx++) {
+        band_states(px, stride, ty, w, h, tx0, tx1, state);
+        for (tx = tx0; tx < tx1; tx++) {
             int i = ty * ov.nx + tx;
             int x0 = tx * TILE, y0 = ty * TILE;
             int tw = w - x0 < TILE ? w - x0 : TILE, th = h - y0 < TILE ? h - y0 : TILE;
@@ -1188,9 +1395,12 @@ void GL1_DrawOverlay(br_device_pixelmap* screen, br_device_pixelmap* back) {
             if (!ov.drawn[i]) {
                 continue;
             }
-            if (!set) {
+            if (band_drawn != NULL) {
+                band_drawn[ty] = 1;
+            }
+            if (!*set) {
                 /* the window, orthographic, no depth, fog, blend or planes */
-                set = 1;
+                *set = 1;
                 DevicePixelmapGLGetViewport(screen, &vx, &vy, &mx, &my);
                 glViewport(vx, vy, (GLsizei)(screen->pm_width * mx), (GLsizei)(screen->pm_height * my));
                 matrix_mode(GL_PROJECTION);
@@ -1236,18 +1446,86 @@ void GL1_DrawOverlay(br_device_pixelmap* screen, br_device_pixelmap* back) {
             }
         }
     }
+}
+
+/* bands made read-only in runs (one mprotect() for each run with DETHRACE_GL1_BATCH); 0 if one failed */
+static int protect_bands(const br_uint_8* which) {
+    int b, ok = 1, run = -1;
+
+    for (b = 0; b <= wt.bands; b++) {
+        int protect = b < wt.bands && which[b];
+
+        if (protect && cfg.batch) {
+            if (run < 0) {
+                run = b;
+            }
+            continue;
+        }
+        if (run >= 0) {
+            size_t lo, hi, lo2, hi2;
+            wt_band_pages(run, &lo, &hi2);
+            wt_band_pages(b - 1, &lo2, &hi);
+            ok &= mprotect(wt.base + lo, hi - lo, PROT_READ) == 0;
+            run = -1;
+        }
+        if (protect) {
+            size_t lo, hi;
+            wt_band_pages(b, &lo, &hi);
+            ok &= mprotect(wt.base + lo, hi - lo, PROT_READ) == 0;
+        }
+    }
+    return ok;
+}
+
+static void overlay_flush(br_device_pixelmap* screen, br_device_pixelmap* back) {
+    br_uint_16* px = back->asBack.lockedPixels;
+    int w = back->pm_width, h = back->pm_height;
+    int stride = back->pm_row_bytes / 2;
+    int set = 0;
+    br_uint_8 band_drawn[TRACK_BANDS_MAX];
+    br_uint_64 t0;
+
+    t0 = gl1_micros();
+    if (px != NULL && px == (br_uint_16*)wt.base) {
+        /* the whole buffer, whichever pixelmap on it is flushed */
+        w = wt.w;
+        h = wt.h;
+        stride = wt.stride;
+    }
+    if (px == NULL || !overlay_setup(w, h)) {
+        overlay_stats();
+        return;
+    }
+    memset(band_drawn, 0, sizeof(band_drawn));
+    overlay_pass(screen, px, stride, w, h, 0, ov.nx, 0, ov.ny, &set, band_drawn);
+    of.owed = 0;
+    of.under_done = 0;
+    memset(of.owed_band, 0, sizeof(of.owed_band));
     if (wt.on && px == (br_uint_16*)wt.base) {
-        /* all purple again: read-only until the game writes (the bands written are writable now) */
-        int b, ok = 1;
+        /*
+         * All purple again: read-only until the game writes (the bands written
+         * are writable now). With DETHRACE_GL1_BATCH (the default) in one
+         * mprotect() for each run of bands; with two flushes a frame
+         * (DETHRACE_GL1_ONEFLUSH=0) a band written with something on it at 4
+         * flushes in a row also stays writable (read at every flush without
+         * the fault) until a flush finds nothing on it.
+         */
+        br_uint_8 protect[TRACK_BANDS_MAX];
+        int b, ok;
 
         for (b = 0; b < wt.bands; b++) {
-            if (!wt.armed || wt.written[b]) {
-                size_t lo, hi;
-                wt_band_pages(b, &lo, &hi);
-                ok &= mprotect(wt.base + lo, hi - lo, PROT_READ) == 0;
+            protect[b] = !wt.armed || wt.written[b];
+            if (cfg.batch && !cfg.oneflush && wt.armed) {
+                of.streak[b] = wt.written[b] && band_drawn[b] ? (br_uint_8)(of.streak[b] < 255 ? of.streak[b] + 1 : 255) : 0;
+                if (of.streak[b] >= 4) {
+                    /* hot: stays writable, read at the next flush */
+                    protect[b] = 0;
+                    continue;
+                }
             }
             wt.written[b] = 0;
         }
+        ok = protect_bands(protect);
         wt.armed = ok;
         if (!ok) {
             /* read it all at every flush from now on */
@@ -1258,4 +1536,121 @@ void GL1_DrawOverlay(br_device_pixelmap* screen, br_device_pixelmap* back) {
     stats.overlay_us += gl1_micros() - t0;
     overlay_stats();
     GL_CHECK_ERROR();
+}
+
+void GL1_DrawOverlay(br_device_pixelmap* screen, br_device_pixelmap* back) {
+    overlay_flush(screen, back);
+}
+
+/* all that is owed, before a 3D draw it may lie under (the viewport as it was) */
+static void overlay_owed_all(void) {
+    GLint vp[4];
+
+    glGetIntegerv(GL_VIEWPORT, vp);
+    overlay_flush(of.back->screen, of.back);
+    stats.fallbacks++;
+    glViewport(vp[0], vp[1], vp[2], vp[3]);
+}
+
+/*
+ * From the game (mister.c sets gPD_overlay_hook): GL1_OVERLAY_DEFER, the flush
+ * before the pratcam, returns 1 when it is left owed (the game then doesn't
+ * flush); GL1_OVERLAY_UNDER (x, y, w, h), before a 3D quad is drawn over the 2D
+ * (the pratcam, a dimmed rectangle): the owed tiles under it flushed.
+ */
+int GL1_OverlayHook(int op, int x, int y, int w, int h) {
+    br_uint_16* px;
+
+    if (!cfg.oneflush || of.back == NULL || (px = of.back->asBack.lockedPixels) == NULL) {
+        return 0;
+    }
+    if (op == GL1_OVERLAY_DEFER) {
+        br_uint_8 protect[TRACK_BANDS_MAX];
+        int b;
+
+        if (of.owed) {
+            return 1;
+        }
+        if (!wt.on || !wt.armed || px != (br_uint_16*)wt.base) {
+            /* which bands hold the 2D so far is known only with the write tracking */
+            return 0;
+        }
+        for (b = 0; b < wt.bands; b++) {
+            of.owed_band[b] = protect[b] = wt.written[b];
+            wt.written[b] = 0;
+        }
+        if (!protect_bands(protect)) {
+            /* as GL1_DrawOverlay would: read it all from now on */
+            mprotect(wt.base, wt.size, PROT_READ | PROT_WRITE);
+            wt.on = wt.armed = 0;
+            for (b = 0; b < wt.bands; b++) {
+                wt.written[b] = 1;
+            }
+        }
+        of.owed = 1;
+        of.under_done = 0;
+        stats.deferred++;
+        /* counted as the flush it stands for (the stats are a flush's) */
+        overlay_stats();
+        return 1;
+    }
+    if (op == GL1_OVERLAY_UNDER && of.owed) {
+        /* the tiles under the rectangle (a pixel more all round) */
+        int tx0 = (x - 1) / TILE, tx1 = (x + w + 1) / TILE + 1;
+        int ty0 = (y - 1) / TILE, ty1 = (y + h + 1) / TILE + 1;
+        int ty, mixed = 0, set = 0;
+        br_uint_64 t0 = gl1_micros();
+
+        tx0 = tx0 < 0 ? 0 : tx0;
+        ty0 = ty0 < 0 ? 0 : ty0;
+        tx1 = tx1 > ov.nx ? ov.nx : tx1;
+        ty1 = ty1 > ov.ny ? ov.ny : ty1;
+        for (ty = ty0; ty < ty1; ty++) {
+            mixed |= of.owed_band[ty] && wt.written[ty];
+        }
+        if (mixed || !wt.on) {
+            /* written since: what is from before is not known apart */
+            overlay_owed_all();
+            return 1;
+        }
+        for (ty = ty0; ty < ty1 && tx0 < tx1; ty++) {
+            if (of.owed_band[ty]) {
+                overlay_pass(of.back->screen, px, wt.stride, wt.w, wt.h, tx0, tx1, ty, ty + 1, &set, NULL);
+            }
+        }
+        if (set) {
+            /* the 3D draw sets its own viewport after this (renderer.c) */
+            gs.projection_valid = 0;
+        }
+        stats.overlay_us += gl1_micros() - t0;
+        of.under_done = 1;
+        return 1;
+    }
+    return 0;
+}
+
+/* a 3D draw is starting: if 2D is owed and the game gave no rectangle for it, all of it first */
+static void overlay_owed_before_3d(void) {
+    if (!of.owed) {
+        return;
+    }
+    if (of.under_done) {
+        of.under_done = 0;
+        return;
+    }
+    overlay_owed_all();
+}
+
+/* the back buffer the hook flushes (GL1_AllocLocked) */
+static void overlay_remember_back(br_device_pixelmap* back) {
+    of.back = back;
+    of.owed = 0;
+    of.under_done = 0;
+    memset(of.owed_band, 0, sizeof(of.owed_band));
+}
+
+static void overlay_forget_back(br_device_pixelmap* back) {
+    if (back != NULL && back == of.back) {
+        overlay_remember_back(NULL);
+    }
 }

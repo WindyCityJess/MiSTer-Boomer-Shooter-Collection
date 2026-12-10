@@ -304,6 +304,10 @@ void DeviouslyDimRectangle(br_pixelmap* pPixelmap, int pLeft, int pTop, int pRig
     BrModelUpdate(gDim_model, BR_MODU_VERTEX_POSITIONS);
     gDim_actor->render_style = BR_RSTYLE_FACES;
     PDUnlockRealBackScreen(1);
+    // dethrace (the Pinedra build): the 2D under it still owed from the flush before the pratcam (pd/sys.h)
+    if (gPD_overlay_hook != NULL) {
+        gPD_overlay_hook(kPD_overlay_under, pLeft, pTop, pRight - pLeft, pBottom - pTop);
+    }
     BrZbSceneRender(g2d_camera, g2d_camera, gBack_screen, gDepth_buffer);
     PDLockRealBackScreen(1);
     gDim_actor->render_style = BR_RSTYLE_NONE;

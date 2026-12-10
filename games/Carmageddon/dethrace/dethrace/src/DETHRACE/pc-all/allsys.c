@@ -72,6 +72,10 @@ int gTall_wanted;
 int gTall_render;
 // the tall back screen holds a frame of a race that is 240 rows tall
 int gTall_frame_ready;
+// the platform's overlay hook (pd/sys.h): the Pinedra build's, NULL elsewhere
+int (*gPD_overlay_hook)(int pOp, int pX, int pY, int pWidth, int pHeight);
+// the 3dfx mode with the 320x200 graphics (pd/sys.h), set by the platform
+int gPD_lowres_2d;
 
 br_pixelmap* gReal_back_screen;
 
@@ -415,7 +419,7 @@ void PDAllocateScreenAndBack(void) {
 
     // added by dethrace. We default to software mode unless we explicitly ask for 3dfx opengl mode
     if (harness_game_config.opengl_3dfx_mode) {
-        if (gGraf_spec_index != 0 && !gNo_voodoo) {
+        if ((gGraf_spec_index != 0 || gPD_lowres_2d) && !gNo_voodoo) {
             gl_callbacks.get_proc_address = gHarness_platform.GL_GetProcAddress;
             gl_callbacks.swap_buffers = gHarness_platform.Swap;
             gl_callbacks.get_viewport = gHarness_platform.GetViewport;
@@ -574,6 +578,9 @@ void ReallyCopyBackScreen(int pRendering_area_only, int pClear_top_and_bottom) {
     gAlready_copied = 1;
     if (pRendering_area_only) {
         BrPixelmapRectangleCopy(gScreen, gX_offset, gY_offset, gRender_screen, 0, 0, gWidth, gHeight);
+    } else if (gPD_lowres_2d && gBack_screen == gTemp_screen && gReal_back_screen->type == BR_PMT_RGB_565) {
+        // dethrace (the Pinedra build's low-resolution 2D, pd/sys.h): the menus' 8-bit screen, 320x200 as it is
+        Copy8BitTo16BitPixelmap(gReal_back_screen, gBack_screen, gCurrent_palette);
     } else if (gReal_graf_data_index != gGraf_data_index) {
         BrPixelmapRectangleFill(gReal_back_screen, 0, 0, 640, 40, 0);
         BrPixelmapRectangleFill(gReal_back_screen, 0, 440, 640, 40, 0);
@@ -916,7 +923,8 @@ int original_main(int pArgc, char** pArgv) {
     }
 
 #ifdef DETHRACE_3DFX_PATCH
-    if (!gNo_voodoo) {
+    // (dethrace: not with the Pinedra build's low-resolution 2D, pd/sys.h)
+    if (!gNo_voodoo && !gPD_lowres_2d) {
         gGraf_spec_index = 1;
     }
 #endif

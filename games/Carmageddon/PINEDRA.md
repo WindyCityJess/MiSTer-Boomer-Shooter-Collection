@@ -18,6 +18,7 @@ compatibility context), Carmageddon and the Splat Pack, menus, intro flyover, ra
 | `lib/BRender-v1.3.2/drivers/glrend/gl1rend.c` | the fixed-function path: state, draws, textures, the 2D overlay |
 | `lib/BRender-v1.3.2/drivers/glrend/gl1.h` | GL 1.x headers in place of glad (`glGenerateMipmap` looked up at run time) |
 | `src/harness/platforms/mister.c` | `DETHRACE_MISTER_PINEDRA`: the SDL2 OpenGL window, the swap, screenshots and checksums by `glReadPixels`, the pad on Pinedra's buttons, the game by `DETHRACE_PND_GAME` |
+| `src/DETHRACE/pd/sys.h`, `pc-all/allsys.c`, `common/graphics.c`, `pratcam.c`, `displays.c`, `init.c`, `flicplay.c` | the game's overlay hook (`gPD_overlay_hook`: one flush a frame) and `gPD_lowres_2d` (`DETHRACE_GL1_HUD_LOWRES`); both unset in other builds |
 | `../build-tools/build_pinedra.sh` | the WSL build: ARM binary for the MiSTer, the same code for the PC, and the PC build with glrend's GL 3.1 path |
 | `../build-tools/pinedra_run.sh` | the start script on the MiSTer (`games/dnk/Dethrace/pinedra/run.sh`) |
 
@@ -76,6 +77,40 @@ The game flushes twice a frame in a race (before the pratcam, and at the swap). 
   now takes about 2.2 ms a flush on the SS1 (3.1 before): the pratcam and the instruments are written every frame,
   so 3 to 5 bands are read each time.
 
+Cheaper overlay (2026-12-10, installed; each part switchable, see the variables below). The SS1's profile of the
+overlay (b0a3ac32) was 52 % `span_not_purple` and 38 % `span_differs`, waiting on memory and on a NEON-to-core fold
+every 64 pixels. Now:
+
+- the tile-wise scan: a band's rows are read once with an accumulator for each tile, folded once a band, the rows two
+  ahead asked for (`pld`); tiles with something on them are compared with their last upload 8 rows at a time, the
+  copy's rows asked for ahead. Checked against the old scan on 7,800 random tiles under qemu-arm (NEON) and on x86.
+- one flush a frame: the game's flush before the pratcam (`graphics.c`) is left owed (`gPD_overlay_hook`, set by
+  `mister.c`, `pd/sys.h`): the bands written so far are noted and made read-only. Before each 3D quad drawn over the
+  2D (the pratcam, `pratcam.c`; a headup's dimmed box, `DeviouslyDimRectangle` in `displays.c`, which in a race comes
+  every frame after the pratcam) the game gives its rectangle, and the tiles of those noted bands under it are
+  flushed first; a band not written since holds only the 2D from before, so the order is as before, pixel for
+  pixel. The rest goes with the swap's flush: a race reads 5 bands a frame instead of 8. If a noted band under a
+  quad was written since, or a 3D draw comes without a rectangle, all that is owed is flushed before it (counted in
+  the `DETHRACE_GL1_STATS` line; none in the benchmark races).
+- the bands re-protected in runs, one `mprotect()` for each run.
+
+The PC (llvmpipe, the benchmark race, `DETHRACE_GL1_STATS=100`): the overlay 1.29 ms a frame (HEAD), 1.25 (the new
+build with the three switches at 0), 0.72 (the defaults); bands read 8.2 a frame, 5.2. The frames the same as HEAD's
+in Carmageddon and the Splat Pack (pratcam on; every frame dumped): the only differences are single pixels in the
+3D, as between two runs of HEAD (Carmageddon: 62 of 2,044 frames, at most 7 pixels; the Splat Pack: 2 of 1,969, 1
+pixel; HEAD against itself: 23 frames, up to 3). The hybrid build with these files: the same frame checksums as
+HEAD. Not measured on the SS1 yet.
+
+`DETHRACE_GL1_HUD_LOWRES=1`: the 3dfx mode with graf spec 0 (`gPD_lowres_2d`): the game's own 320x200 graphics for
+the 2D (HUD, pratcam as a 52 x 46 texture, fonts, menus), the back buffer 320 x 200, the window 640 x 480, glrend's
+viewports scaled by `mister_get_viewport` (2 x 2.4): the 3D is drawn at 640 x 480, the overlay's tiles scaled up by
+the GPU (nearest). The menus are 8-bit as with the 640 graphics (`SwitchToLoresMode`), converted at the swap without
+the doubling, so they fill the screen (4:3) instead of 640 x 400 with bars. The 3D's framing follows the 320x200
+render window (a little wider), and the race runs differently from the 640 one (the car simplification and the
+like go by the graf spec), so its frames are not the 640 build's. The overlay on the PC: 0.32 ms a frame (11.5
+tiles drawn, 3.2 bands read). `InitialiseFlicPanel()` (`flicplay.c`) allocated half the bytes a 16-bit panel needs;
+it overran the heap and crashed with these graphics: fixed (the 640 build's menus are 8-bit there, not affected).
+
 ## Building
 
 In WSL (no Docker; the collection's toolchain in `~/ionfury/bin`, the Pinedra runtime's dev bundle in `~/pinedra`):
@@ -123,6 +158,10 @@ LD_LIBRARY_PATH=/media/fat/pinedra/lib PND_CPU_MHZ=1000 DETHRACE_PND_GAME=CARMA 
 | `DETHRACE_GL1_FOG=0` / `linear` | no fog / linear fog from the material's fog_min to fog_max |
 | `DETHRACE_GL1_MIPMAPS=0`, `DETHRACE_GL1_FILTER=nearest` | level 0 only / nearest texels |
 | `DETHRACE_GL1_TRACK=0` | read the whole locked buffer at every flush |
+| `DETHRACE_GL1_SCAN=0` | the overlay read row by row (the 2026-12-09 scan; default: tile by tile, see below) |
+| `DETHRACE_GL1_ONEFLUSH=0` | the game's flush before the pratcam read and drawn at once (default: one flush a frame) |
+| `DETHRACE_GL1_BATCH=0` | one `mprotect()` a band (default: one a run of bands) |
+| `DETHRACE_GL1_HUD_LOWRES=1` | the 2D (HUD, pratcam, menus, text) with the 320x200 graphics, scaled up; the 3D at 640 x 480 |
 | `PND_HUD=1`, `PND_STATS=1`, `PND_CPU_MHZ` | Pinedra's driver (its `06-environment.md`); 1000 MHz in `run.sh`, never 1200 (not stable on the SS1) |
 
 The hybrid library runs on its Pinedra bridge (`shared/Hybrid_MiSTer/docs/PINEDRA.md`): keyboard, mouse, both pads,
@@ -172,6 +211,23 @@ Where the Pinedra build's frame goes (the sampling profiler, NEON-scan build): r
 (before the band tracking), the driver on the game thread (draw calls, vertex copies) about 15 %, BRender's state
 stack copies 4 %, the game itself (pedestrians, the 2D it draws at 640 x 480, BRender's scene walk) the rest. The
 driver thread and the GPU have room: about 100 draws and 760 triangles a frame in this race.
+
+## Measured on the SS1 (2026-12-10): the cheaper overlay and the low-res HUD
+
+The live race (`drive.txt`, `ss1_pinedra_bench.sh ... live CARMA`, `DETHRACE_GL1_STATS=300`), two rounds, ms a frame
+(average, p95):
+
+| | round 1 | round 2 |
+|---|---|---|
+| installed b0a3ac32 | 18.18 (21.0) | 21.24 (26.9) |
+| new build, old paths (`ONEFLUSH=0 SCAN=0 BATCH=0`) | 19.45 (24.4) | 20.30 (24.7) |
+| new build, defaults | 18.04 (21.6) | 18.42 (25.6) |
+| new build, `DETHRACE_GL1_HUD_LOWRES=1` | 16.89 (18.1) | 16.94 (18.5) |
+
+The new defaults are 7-9 % faster than the old paths in the same binary; the low-res HUD reaches the 60 fps limit
+(median 16.75 ms), the hybrid build's figure. The defaults build is installed (26ff7385, 2026-12-10 11:55,
+`pinedra/Dethrace.prev` = b0a3ac32); the low-res HUD stays off (its 2D is the 320 x 200 art, a choice for Jess:
+screenshot pairs on the PC show the same layout, blockier gauges and text).
 
 ## Open
 

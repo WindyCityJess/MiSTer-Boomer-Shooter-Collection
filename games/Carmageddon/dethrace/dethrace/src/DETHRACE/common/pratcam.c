@@ -329,14 +329,24 @@ void PratcamEvent(int pIndex) {
     }
 }
 
+// dethrace (the Pinedra build's low-resolution 2D, pd/sys.h gPD_lowres_2d): the
+// 3dfx mode with the 320x200 graphics, whose pratcam is 52 x 46
+int PratcamWidth(void) {
+    return gGraf_spec_index != 0 ? 104 : 52;
+}
+
+int PratcamHeight(void) {
+    return gGraf_spec_index != 0 ? 110 : 46;
+}
+
 // IDA: int __cdecl HighResPratBufferWidth()
 int HighResPratBufferWidth(void) {
     int prat_width;
 
     if (!gDevious_2d || !gTextures_need_powers_of_2) {
-        return 104;
+        return PratcamWidth();
     }
-    for (prat_width = 1; prat_width < 104; prat_width *= 2) {
+    for (prat_width = 1; prat_width < PratcamWidth(); prat_width *= 2) {
         ;
     }
     return prat_width;
@@ -347,9 +357,9 @@ int HighResPratBufferHeight(void) {
     int prat_height;
 
     if (!gDevious_2d || !gTextures_need_powers_of_2) {
-        return 110;
+        return PratcamHeight();
     }
-    for (prat_height = 1; prat_height < 110; prat_height *= 2) {
+    for (prat_height = 1; prat_height < PratcamHeight(); prat_height *= 2) {
         ;
     }
     return prat_height;
@@ -366,7 +376,12 @@ void InitPratcam(void) {
     gWhirr_noise = 0;
     gPrat_flic.data = NULL;
     gCurrent_ambient_prat_sequence = -1;
+#ifdef DETHRACE_3DFX_PATCH
+    // dethrace: the 3dfx mode with the 320x200 graphics (gPD_lowres_2d) draws it as a texture too
+    if (gGraf_data_index != 0 || gDevious_2d) {
+#else
     if (gGraf_data_index != 0) {
+#endif
 #ifdef DETHRACE_3DFX_PATCH
         the_pixels = BrMemAllocate(HighResPratBufferWidth() * HighResPratBufferHeight(), kMem_pratcam_pixelmap);
 #else
@@ -378,7 +393,11 @@ void InitPratcam(void) {
     if (gScreen->row_bytes < 0) {
         BrFatal("C:\\Msdev\\Projects\\DethRace\\Pratcam.c", 409, "Bruce bug at line %d, file C:\\Msdev\\Projects\\DethRace\\Pratcam.c", 409);
     }
+#ifdef DETHRACE_3DFX_PATCH
+    if (gGraf_data_index != 0 || gDevious_2d) {
+#else
     if (gGraf_data_index != 0) {
+#endif
 #ifdef DETHRACE_3DFX_PATCH
         gPrat_buffer = DRPixelmapAllocate(BR_PMT_INDEX_8, HighResPratBufferWidth(), HighResPratBufferHeight(), the_pixels, 0);
 #else
@@ -540,17 +559,22 @@ void DoPratcam(tU32 pThe_time) {
         gPrat_model->vertices[3].p.v[1] = -(y_offset + gProgram_state.current_car.prat_top);
         gPrat_model->vertices[0].p.v[1] = -(y_offset + gProgram_state.current_car.prat_top);
 
-        gPrat_model->vertices[3].p.v[0] = gPrat_model->vertices[1].p.v[0] + 104.0f;
-        gPrat_model->vertices[2].p.v[0] = gPrat_model->vertices[1].p.v[0] + 104.0f;
+        gPrat_model->vertices[3].p.v[0] = gPrat_model->vertices[1].p.v[0] + (float)PratcamWidth();
+        gPrat_model->vertices[2].p.v[0] = gPrat_model->vertices[1].p.v[0] + (float)PratcamWidth();
 
-        gPrat_model->vertices[2].p.v[1] = gPrat_model->vertices[3].p.v[1] - 110.0f;
-        gPrat_model->vertices[1].p.v[1] = gPrat_model->vertices[3].p.v[1] - 110.0f;
+        gPrat_model->vertices[2].p.v[1] = gPrat_model->vertices[3].p.v[1] - (float)PratcamHeight();
+        gPrat_model->vertices[1].p.v[1] = gPrat_model->vertices[3].p.v[1] - (float)PratcamHeight();
         BrModelUpdate(gPrat_model, BR_MODU_VERTEX_POSITIONS);
         gPrat_actor->render_style = BR_RSTYLE_FACES;
         gPrat_material->colour_map = gPrat_buffer;
         gPrat_buffer->map = gRender_palette;
         BrMapAdd(gPrat_buffer);
         BrMaterialUpdate(gPrat_material, BR_MATU_ALL);
+        // dethrace (the Pinedra build): the 2D under the pratcam, left from the flush before it (pd/sys.h)
+        if (gPD_overlay_hook != NULL) {
+            gPD_overlay_hook(kPD_overlay_under, gProgram_state.current_car.prat_left + offset,
+                gProgram_state.current_car.prat_top + y_offset, PratcamWidth(), PratcamHeight());
+        }
         BrZbSceneRender(g2d_camera, g2d_camera, gBack_screen, gDepth_buffer);
         BrMapRemove(gPrat_buffer);
         gPrat_actor->render_style = BR_RSTYLE_NONE;

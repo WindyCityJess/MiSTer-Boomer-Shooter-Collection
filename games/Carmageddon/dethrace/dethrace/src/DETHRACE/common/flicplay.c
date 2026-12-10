@@ -1924,7 +1924,14 @@ void InitialiseFlicPanel(int pIndex, int pLeft, int pTop, int pWidth, int pHeigh
     gPanel_flic[pIndex].data = NULL;
     gPanel_flic_left[pIndex] = pLeft;
     gPanel_flic_top[pIndex] = pTop;
+#ifdef DETHRACE_3DFX_PATCH
+    // dethrace: the pixelmap below is the back screen's type, 16 bits in the 3dfx
+    // mode: its rows are twice as long as the bytes allocated were (the flic
+    // wrote past them, a heap corruption; it crashed with the 320x200 graphics)
+    the_pixels = BrMemAllocate(pHeight * ((pWidth + 3) & ~3) * (gBack_screen->type == BR_PMT_RGB_565 ? 2 : 1), kFlic_panel_pixels);
+#else
     the_pixels = BrMemAllocate(pHeight * ((pWidth + 3) & ~3), kFlic_panel_pixels);
+#endif
     if (gScreen->row_bytes < 0) {
         BrFatal(
             "C:\\Msdev\\Projects\\DethRace\\Flicplay.c",

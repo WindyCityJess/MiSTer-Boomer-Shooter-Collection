@@ -33,8 +33,10 @@ HOST_SDL_INCLUDE=${HOST_SDL_INCLUDE:-$HOME/ionfury/host-sdl/prefix/include}
 export PATH=$HOME/ionfury/bin:$PATH
 
 # This build's files (under games/Carmageddon/dethrace/): the GL1 path of glrend,
-# the CMake options and the MiSTer platform's OpenGL window
+# the CMake options and the MiSTer platform's OpenGL window, the game's overlay
+# hook (the flush before the pratcam, gPD_overlay_hook)
 GL=dethrace/lib/BRender-v1.3.2/drivers/glrend
+DR=dethrace/src/DETHRACE
 OWN_FILES="
 $GL/CMakeLists.txt
 $GL/drv.h
@@ -52,6 +54,14 @@ $GL/sbuffer.c
 $GL/sbuffer.h
 dethrace/src/harness/CMakeLists.txt
 dethrace/src/harness/platforms/mister.c
+$DR/pd/sys.h
+$DR/pc-all/allsys.c
+$DR/common/graphics.c
+$DR/common/pratcam.c
+$DR/common/displays.c
+$DR/common/pratcam.h
+$DR/common/init.c
+$DR/common/flicplay.c
 "
 
 sources() {

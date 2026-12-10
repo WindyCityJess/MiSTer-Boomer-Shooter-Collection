@@ -172,6 +172,21 @@ extern int gTall_bottom_shift;
 #define TALL_SPARE_ROWS 8
 void ShiftBackScreen(int pRows);
 
+// Added by dethrace (MiSTer, the Pinedra build), see pc-all/allsys.c: set by
+// the platform when its renderer can leave the flush before the pratcam for
+// later (kPD_overlay_defer: returns 1 when it did, the game then doesn't flush)
+// and flush only the 2D under a 3D quad drawn over the 2D before it is drawn
+// (kPD_overlay_under, its rectangle: the pratcam, a dimmed rectangle). NULL
+// elsewhere. glrend's gl1rend.c has the details.
+#define kPD_overlay_defer 1
+#define kPD_overlay_under 2
+extern int (*gPD_overlay_hook)(int pOp, int pX, int pY, int pWidth, int pHeight);
+// Added by dethrace (the Pinedra build, DETHRACE_GL1_HUD_LOWRES): the 3dfx mode
+// (glrend) with graf spec 0, the 320x200 graphics: the game's 2D (HUD, pratcam,
+// menus, text) at 320 x 200, scaled up by the GPU; the 3D drawn at the window's
+// 640 x 480. Set by the platform before original_main(); 0 elsewhere.
+extern int gPD_lowres_2d;
+
 void PDEnterDebugger(char* pStr);
 
 // Added function

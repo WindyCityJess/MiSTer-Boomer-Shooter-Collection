@@ -40,6 +40,10 @@ void PratcamEventNow(int pIndex);
 
 void PratcamEvent(int pIndex);
 
+int PratcamWidth(void);
+
+int PratcamHeight(void);
+
 int HighResPratBufferWidth(void);
 
 int HighResPratBufferHeight(void);
