@@ -218,3 +218,140 @@ edit('port/fast3d/gfx_pc.cpp', [
                     buf_vbo[buf_vbo_len++] = color->a * k_inv255;
                 }''', 1),
 ])
+
+# Each loaded vertex's floats emitted once per run of triangle commands (2026-12-09; the Pinedra build's level-1 profile:
+# gfx_sp_tri1's vertex loop the interpreter's hottest lines). A G_TRI1 / G_TRI2 / G_TRI4 changes no state, and a
+# vertex is used by ~2.7 triangles, so its texture coordinates, fog and colour inputs come out the same each time:
+# they are kept per loaded vertex and copied while no other command has run since (an epoch bumped by every other
+# command, by gfx_sp_reset and by the rectangles and lines, which do not use the cache). The culling's x / w and y / w
+# the same way. The same floats, computed by the same code, in the same order: both builds' output is unchanged
+# (mister/f3dtest.cpp checks it).
+edit('port/fast3d/gfx_pc.cpp', [
+    ('''static size_t buf_vbo_num_tris;
+''', '''static size_t buf_vbo_num_tris;
+/* the emitted floats of each loaded vertex, for the triangles of a run of triangle commands (MiSTer, 2026-12-09) */
+static uint32_t f3d_vtx_epoch = 1;        /* bumped by every command that is not a triangle command */
+static bool f3d_vtx_cache_on = false;     /* inside a G_TRI1, G_TRI2 or G_TRI4 */
+static struct F3dVtxCache { uint32_t epoch, len; float f[64]; } f3d_vtx_cache[MAX_VERTICES];
+static struct F3dCullCache { uint32_t epoch; float xw, yw; } f3d_cull_cache[MAX_VERTICES];
+static inline void f3d_vtx_epoch_bump(void) {
+    if (++f3d_vtx_epoch == 0) {           /* wrapped: no entry may match by chance */
+        for (int k = 0; k < MAX_VERTICES; k++) f3d_vtx_cache[k].epoch = f3d_cull_cache[k].epoch = 0;
+        f3d_vtx_epoch = 1;
+    }
+}
+''', 1),
+    ('''static void gfx_sp_reset() {
+''', '''static void gfx_sp_reset() {
+    f3d_vtx_cache_on = false;
+    f3d_vtx_epoch_bump();
+''', 1),
+    ('''        uint32_t opcode = cmd->words.w0 >> 24;
+''', '''        uint32_t opcode = cmd->words.w0 >> 24;
+        /* the vertex cache: on for the triangle commands, any other command starts a new epoch (MiSTer, 2026-12-09) */
+        f3d_vtx_cache_on = opcode == (uint8_t)G_TRI1 || opcode == (uint8_t)G_TRI2 || opcode == (uint8_t)G_TRI4;
+        if (!f3d_vtx_cache_on) f3d_vtx_epoch_bump();
+''', 1),
+    ('''        float dx1 = v1->x / (v1->w) - v2->x / (v2->w);
+        float dy1 = v1->y / (v1->w) - v2->y / (v2->w);
+        float dx2 = v3->x / (v3->w) - v2->x / (v2->w);
+        float dy2 = v3->y / (v3->w) - v2->y / (v2->w);''', '''        /* x / w and y / w once per vertex and epoch (MiSTer, 2026-12-09): the same quotients */
+        float q[3][2];
+        const uint8_t qi[3] = { vtx1_idx, vtx2_idx, vtx3_idx };
+        for (int k = 0; k < 3; k++) {
+            const struct LoadedVertex* qv = k == 0 ? v1 : (k == 1 ? v2 : v3);
+            if (f3d_vtx_cache_on && !is_rect && qi[k] < MAX_VERTICES) {
+                F3dCullCache &cc = f3d_cull_cache[qi[k]];
+                if (cc.epoch != f3d_vtx_epoch) { cc.xw = qv->x / (qv->w); cc.yw = qv->y / (qv->w); cc.epoch = f3d_vtx_epoch; }
+                q[k][0] = cc.xw; q[k][1] = cc.yw;
+            } else {
+                q[k][0] = qv->x / (qv->w); q[k][1] = qv->y / (qv->w);
+            }
+        }
+        float dx1 = q[0][0] - q[1][0];
+        float dy1 = q[0][1] - q[1][1];
+        float dx2 = q[2][0] - q[1][0];
+        float dy2 = q[2][1] - q[1][1];''', 1),
+    ('''        float z = v_arr[i]->z, w = v_arr[i]->w;
+        if (clip_parameters.z_is_from_0_to_1) {''', '''        float z = v_arr[i]->z, w = v_arr[i]->w;
+        const uint8_t f3d_vi = i == 0 ? vtx1_idx : (i == 1 ? vtx2_idx : vtx3_idx);
+        const bool f3d_cache = f3d_vtx_cache_on && !is_rect && f3d_vi < MAX_VERTICES;
+        const size_t f3d_start = buf_vbo_len;
+        if (f3d_cache && f3d_vtx_cache[f3d_vi].epoch == f3d_vtx_epoch) {
+            /* emitted before in this run of triangle commands: the same floats (MiSTer, 2026-12-09) */
+            const F3dVtxCache &c = f3d_vtx_cache[f3d_vi];
+            for (uint32_t k = 0; k < c.len; k++) buf_vbo[buf_vbo_len + k] = c.f[k];
+            buf_vbo_len += c.len;
+            continue;
+        }
+        if (clip_parameters.z_is_from_0_to_1) {''', 1),
+    ('''        }
+    }
+
+    if (++buf_vbo_num_tris == MAX_BUFFERED) {''', '''        }
+        if (f3d_cache && buf_vbo_len - f3d_start <= 64) {
+            F3dVtxCache &c = f3d_vtx_cache[f3d_vi];
+            c.len = (uint32_t)(buf_vbo_len - f3d_start);
+            for (uint32_t k = 0; k < c.len; k++) c.f[k] = buf_vbo[f3d_start + k];
+            c.epoch = f3d_vtx_epoch;
+        }
+    }
+    /* this triangle's state work kept for the next of the run (the preamble skip below; MiSTer, 2026-12-09) */
+    if (!f3d_pre_hit && f3d_vtx_cache_on && !is_rect) {
+        f3d_pre.epoch = f3d_vtx_epoch; f3d_pre.comb = comb; f3d_pre.tm = tm;
+        for (int i = 0; i < 2; i++) {
+            f3d_pre.tex_width[i] = tex_width[i]; f3d_pre.tex_height[i] = tex_height[i];
+            f3d_pre.tex_width2[i] = tex_width2[i]; f3d_pre.tex_height2[i] = tex_height2[i];
+            f3d_pre.used_textures[i] = used_textures[i];
+        }
+        f3d_pre.num_inputs = num_inputs;
+    }
+
+    if (++buf_vbo_num_tris == MAX_BUFFERED) {''', 1),
+])
+
+# The triangle's state work once per run of triangle commands (2026-12-09, with the vertex cache above): the combiner
+# lookup, the texture loop (tile sizes, clamp bits, an integer division a texture), the shader's inputs. Within a run
+# of G_TRI1 / G_TRI2 / G_TRI4 no state changes, so the first triangle's results are the next ones' (its changes of
+# GL state, texture imports and flushes happen on the first triangle, as before).
+edit('port/fast3d/gfx_pc.cpp', [
+    ('''static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx, bool is_rect) {
+''', '''/* the first triangle's state work of a run of triangle commands, for the next ones (MiSTer, 2026-12-09) */
+static struct F3dPre {
+    uint32_t epoch;
+    ColorCombiner *comb;
+    uint32_t tm, tex_width[2], tex_height[2], tex_width2[2], tex_height2[2];
+    uint8_t num_inputs;
+    bool used_textures[2];
+} f3d_pre;
+
+static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx, bool is_rect) {
+''', 1),
+    ('''    bool depth_test = ((rsp.geometry_mode & G_ZBUFFER)''', '''    /* the state work below is the run's first triangle's (MiSTer, 2026-12-09) */
+    const bool f3d_pre_hit = f3d_vtx_cache_on && !is_rect && f3d_pre.epoch == f3d_vtx_epoch;
+    bool depth_test = ((rsp.geometry_mode & G_ZBUFFER)''', 1),
+    ('''    ColorCombiner* comb = gfx_lookup_or_create_color_combiner(key);
+''', '''    ColorCombiner* comb = f3d_pre_hit ? f3d_pre.comb : gfx_lookup_or_create_color_combiner(key);
+''', 1),
+    ('''    for (int i = 0; i < 2; i++) {
+        // TODO: fix this; for now just ignore smaller mips
+        const uint32_t tile = rdp.first_tile_index + gfx_lod_tile_offset(i);
+        if (comb->used_textures[i]) {''', '''    for (int i = 0; i < 2 && !f3d_pre_hit; i++) {
+        // TODO: fix this; for now just ignore smaller mips
+        const uint32_t tile = rdp.first_tile_index + gfx_lod_tile_offset(i);
+        if (comb->used_textures[i]) {''', 1),
+    ('''    struct ShaderProgram* prg = comb->prg[tm];
+''', '''    if (f3d_pre_hit) {
+        tm = f3d_pre.tm;
+        for (int i = 0; i < 2; i++) {
+            tex_width[i] = f3d_pre.tex_width[i]; tex_height[i] = f3d_pre.tex_height[i];
+            tex_width2[i] = f3d_pre.tex_width2[i]; tex_height2[i] = f3d_pre.tex_height2[i];
+        }
+    }
+    struct ShaderProgram* prg = comb->prg[tm];
+''', 1),
+    ('''    gfx_rapi->shader_get_info(prg, &num_inputs, used_textures);
+''', '''    if (f3d_pre_hit) { num_inputs = f3d_pre.num_inputs; used_textures[0] = f3d_pre.used_textures[0]; used_textures[1] = f3d_pre.used_textures[1]; }
+    else gfx_rapi->shader_get_info(prg, &num_inputs, used_textures);
+''', 1),
+])

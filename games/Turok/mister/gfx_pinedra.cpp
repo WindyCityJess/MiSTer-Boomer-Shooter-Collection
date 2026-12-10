@@ -1757,6 +1757,38 @@ inline v4 recipe_vec(uint8_t r, v4 c00, v4 x, v4 y, v4 xy, v4 fogv, int lanes, m
     }
 }
 
+/* a stage constant's value at a vertex (slot_value, the same numbers to the bit) from the vertex's coefficients
+ * (co, the plan not a copy) or its floats (fast_emit: form_value); bad: a quotient was 0 / 0. For the average of a
+ * demoted constant over the batch, which the real level-1 frames take a few times a frame (2026-12-09). */
+inline void kslot_value(const ShaderProgram &prg, const Plan &p, int sl, const float *v, const V4F *co, float out[3], bool &bad) {
+    const SlotVal &sv = p.slot[sl];
+    const bool alpha_slot = slot_is_alpha(sl);
+    const int ofog = prg.off_fog;
+    const v4 zero = v_dup(0.f);
+    const v4 fogv = ofog >= 0 ? v_ld(v + ofog) : zero;
+    if (sv.recipe == R_FOGC) { V4F F; v_stf(F, fogv); out[0] = F.f[0]; out[1] = F.f[1]; out[2] = F.f[2]; return; }
+    const v4 C1 = v_ldf(co[1]), C2 = v_ldf(co[2]), C3 = v_ldf(co[3]);
+    v4 c00 = v_ldf(co[0]), x = p.mapping ? C2 : C1, y = p.mapping ? C1 : C2, xy = C3;
+    if (p.variant) { x = v_add(v_add(C1, C2), C3); y = zero; xy = zero; }
+    if (p.fogmode == 2) {
+        const float f = v[ofog + 3], g = 1.f - f;
+        const v4 gv = v_lane3(v_dup(g), 1.f);
+        c00 = v_add(v_mul(gv, c00), v_mul(v_lane3(v_dup(f), 0.f), v_lane3(fogv, 0.f)));
+        x = v_mul(x, gv); y = v_mul(y, gv); xy = v_mul(xy, gv);
+    }
+    /* one value (the alpha lane, or red for a gray RGB value in an alpha slot) or the three RGB lanes */
+    const bool one = sv.ch == CH_A || alpha_slot;
+    const int lane = sv.ch == CH_A ? 3 : 0;
+    const int lanes = one ? (1 << lane) : 7;
+    const m4 mask = m_lanes((lanes & 1) != 0, (lanes & 2) != 0, (lanes & 4) != 0, (lanes & 8) != 0);
+    m4 deg = m_lanes(false, false, false, false);
+    V4F R;
+    v_stf(R, recipe_vec(sv.recipe, c00, x, y, xy, fogv, lanes, mask, deg));
+    bad = m_any(deg);
+    if (one) out[0] = out[1] = out[2] = R.f[lane];
+    else { out[0] = R.f[0]; out[1] = R.f[1]; out[2] = R.f[2]; }
+}
+
 void draw_range(ShaderProgram &prg, const float *buf, int stride, int tri0, int ntri, bool may_split) {
     const int nv = ntri * 3;
     const float *base = buf + (size_t)tri0 * 3 * stride;
@@ -1809,11 +1841,12 @@ void draw_range(ShaderProgram &prg, const float *buf, int stride, int tri0, int 
             int n = 0;
             VtxWork w;
             for (int i = 0; i < nv; i++) {
-                load_work(prg, base + (size_t)i * stride, have_coefs ? &vco[(size_t)uidx[i] * 4] : nullptr, w);
-                div_degenerate = false;
-                if (p.fast_emit) form_value(p.slot_form[sl], w, slot_is_alpha(sl), v);
-                else slot_value(p, sl, w, v);
-                if (div_degenerate) continue;
+                bool bad = false;
+                if (p.fast_emit) {
+                    load_work(prg, base + (size_t)i * stride, nullptr, w);
+                    form_value(p.slot_form[sl], w, slot_is_alpha(sl), v);
+                } else kslot_value(prg, p, sl, base + (size_t)i * stride, &vco[(size_t)uidx[i] * 4], v, bad);
+                if (bad) continue;
                 for (int c = 0; c < 3; c++) acc[c] += v[c];
                 n++;
                 if (!p.slot[sl].demoted) break;

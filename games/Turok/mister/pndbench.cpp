@@ -398,6 +398,7 @@ static bool load_dump(GfxRenderingAPI *r, const char *path) {
     return true;
 }
 
+#ifndef PNDBENCH_NO_MAIN   /* f3dtest.cpp includes the stub GL and the replay without the main */
 static double now_s(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
 
 int main(int argc, char **argv) {
@@ -469,3 +470,4 @@ int main(int argc, char **argv) {
            frames, batches, verts, s1.unique, t * 1e3 / frames, prep / 1e3 / frames, t * 1e6 / frames / verts, g_calls);
     return 0;
 }
+#endif

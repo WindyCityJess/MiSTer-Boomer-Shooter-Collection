@@ -16,6 +16,7 @@ Earlier (2026-12-07): the ARM binary compiled and linked, and the renderer was c
 | `tools/build_pinedra.sh` | the build: copies the tree, patches it like the hybrid build plus the line above, and builds against the Pinedra runtime |
 | `mister/pndtest.cpp`, `tools/pndtest_pc.ps1`, `tools/pndtest_compare.py` | the PC check: the renderer against `gfx_soft.cpp` |
 | `mister/pndbench.cpp`, `tools/pndbench.sh` | the speed check: the renderer's CPU cost and a fingerprint of its GL stream, on the PC and the ARM (see "Speed") |
+| `mister/f3dtest.cpp`, `tools/f3dtest.sh` | the Fast3D interpreter A/B-checked for both builds (Pinedra GL fingerprint, gfx_soft frame checksum) and timed under qemu (Round 5) |
 
 ## How it draws
 
@@ -197,6 +198,43 @@ Fingerprints of 0 and 2 identical: 5d6cc10977bd183d (600) and d8c0c7c1395fabb1 (
 Each with `export TUROK_WARP=0 TUROK_PND_STATS=1 PND_STATS=300`.
 
 **The round-4 build:** `turok` md5 `cfa469ac08c82293759c40109a510818` (round 3 kept in `old_083af9f2/`); `pndbench_arm` md5 `1d2886e0c9bc326f81e18fd40b1a5e74`. Checked: in all four switch combinations, the synthetic frame's fingerprint is `95938dea89d382d5` and the captured frames' are the SS1's own (`5d6cc10977bd183d`, `d8c0c7c1395fabb1`), on the PC and on ARM. `TUROK_PND_CHECK=1` on the captures: 0 differences. GL calls a frame in the replay: pnd_600 2,098 with GLSHADOW 0 and 1,804 with 1; pnd_900 1,924 and 1,642.
+
+### Round 5 (2026-12-09): the Fast3D interpreter
+
+Round 4 (cfa469ac) was installed with `PND_CPU_MHZ=1000`. At level 1 it runs 59-63 ms a frame (74-79 at 800 MHz). The interpreter is now the largest cost ("Fast3D + GL calls" 35-75 ms on the A9).
+
+**Changed in the interpreter** (`port/fast3d/gfx_pc.cpp`, shared by both builds; two new idempotent edits at the end of `mister/patch_turok_mister.py`, which both builds apply):
+- **Each loaded vertex's floats are emitted once per run of triangle commands.** A G_TRI1 / G_TRI2 / G_TRI4 changes no state, and a vertex serves ~2.7 triangles. Its emitted floats (position, texture coordinates, fog, color inputs) are kept per loaded vertex and copied for the next triangles. The cache is valid until any other command runs: an epoch bumped by every command that is not a triangle command and by `gfx_sp_reset`. Rectangles and lines never use it. The culling's x / w and y / w are kept the same way.
+- **The triangle's state work runs once per run of triangle commands:** the combiner lookup, the texture loop (tile sizes, clamp bits, an integer division per texture) and the shader's inputs. The next triangles of the run reuse the first one's results. Its GL state changes, texture imports and flushes still happen on the first triangle, as before.
+
+The same code computes every float in the same order, so the output does not change. `mister/f3dtest.cpp` checks this.
+
+**Changed in the renderer:** a demoted stage constant's average over the batch (an approximated plan) now uses the vector recipes instead of the scalar `load_work` + `slot_value`, the same numbers to the bit. That loop took ~15 percent of the renderer's ARM instructions on the captured pnd_600 frame (0.89 M of ~6 M).
+
+**The check, `tools/f3dtest.sh <patched turok-port tree> <out>`** (`mister/f3dtest.cpp`, ARM static under qemu-arm, since display-list addresses are 32-bit words):
+- It runs Turok-like display lists through `gfx_run`: the game's combiners (the two-texture LOD blend, texture × shade, cut-outs, prim/env mix, shade), fog, lighting, culling, G_TRI1 / G_TRI2 / G_TRI4, texture and fill rectangles, matrices, and a moving camera. That is 589 batches and 9,506 triangles over 3 frames.
+- It fingerprints every call Fast3D makes into its renderer, plus, with the Pinedra renderer, pndbench's stub-GL fingerprint, and, with the software rasterizer (the hybrid build's), a checksum of each finished frame.
+
+| Interpreter | Pinedra: interpreter / GL | Hybrid (gfx_soft): interpreter / frames |
+|---|---|---|
+| before (turok-port as built) | `cbd86f91d8951ba6` / `d7e1fecc3777e670` | `7509d7c89306f712` / `13568766c583a467` |
+| after (round 5) | `cbd86f91d8951ba6` / `d7e1fecc3777e670` | `7509d7c89306f712` / `13568766c583a467` |
+
+**ARM instructions** (qemu, the f3dtest scene, 3 frames):
+
+| | Before | After |
+|---|---|---|
+| `gfx_sp_tri1` | 15.30 M | 10.90 M |
+| `gfx_run_dl` | 4.40 M | 4.79 M (+ the epoch bump per command) |
+| `memcpy` (the copied vertices) | — | 1.32 M |
+| **total** | **19.70 M** | **17.01 M** |
+
+So the interpreter does 14 percent less work on this scene. The real reuse (2.7) and the longer runs of G_TRI4 should give more. The renderer's fingerprints on the captured frames are unchanged (`5d6cc10977bd183d`, `d8c0c7c1395fabb1`).
+
+**The round-5 builds:**
+- Pinedra: `~/ionfury/third/turok-pinedra-build-mh/turok`, md5 `779e06eaf1c3793206416c16393d2882` (round 4 kept in `old_cfa469ac/`).
+- Hybrid: `tools/build_mister.sh ~/ionfury/third/turok-port ~/ionfury/third/turok-build-r5`, `turok` md5 `34e58d4b7654cd8ac8b585fc0b8ef381`. `tools/check_build_idempotent.sh turok` says OK and rebuilt `~/ionfury/third/turok-build/turok` with the same md5; the earlier one is kept in `turok-build/backup_20261209/`.
+- `pndbench_arm`: md5 `cec391de0aeb3c6bfb1f358c23961255`.
 
 ## On the MiSTer (Jess runs these)
 
