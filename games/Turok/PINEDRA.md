@@ -312,3 +312,7 @@ than on 2026-12-08 afternoon (round 1 then 56-65 ms) for a reason outside the ga
 800 MHz 74-79 ms a frame; **1000 MHz 59-63 ms, stable**; 1200 MHz 36-42 ms but the game crashed after ~4 minutes
 (SIGBUS in a worker thread) and Main_MiSTer died with it, the clock left at 1200 until set back by hand. run.sh now
 sets `PND_CPU_MHZ=${PND_CPU_MHZ:-1000}`; the driver restores the clock when the game ends.
+
+**SS1 result (2026-12-09 18:34-18:48, level 1 start via TUROK_WARP=0, two rounds each):** Pinedra round 4 (cfa469ac)
+62.2 ms -> round 5 (779e06ea) 58.9 ms a frame; hybrid (195cc6db -> 34e58d4b) interpreter 23.9 -> 21.7 ms, gfx 105.9 -> 103.9 ms.
+Installed 18:50: /media/fat/Turok_PND/turok and games/dnk/{Turok,jfSW_TUROK}/turok, `.prev` kept.
