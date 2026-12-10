@@ -14,7 +14,7 @@ Electric Highways (a free EDuke32 game) on the MiSTer, running on the **EDuke32 
 
 ## State
 
-Playing, but slow: 7.7 fps stock, 32 fps after `patch_ehperf.py` (it stops the whole-map texture walk that ran once per level). The main menu (150-185 frames late of 300 on the SS1) is not a cap: it draws its box over tile 3280, translucent over the whole screen, so the moving city is rendered behind it every frame, and the game thread carries the full-screen translucent overlay and the level's own logic (PERF.md, 2026-12-08). `shared/EDuke32/build-tools/patch_transcols.py` makes the overlay's column loop cheaper; not installed yet.
+Playing, but slow: 7.7 fps stock, 32 fps after `patch_ehperf.py` (it stops the whole-map texture walk that ran once per level). The main menu (150-185 frames late of 300 on the SS1) is not a cap: it draws its box over tile 3280, translucent over the whole screen, so the moving city is rendered behind it every frame, and the game thread carries the full-screen translucent overlay and the level's own logic (PERF.md, 2026-12-08). `shared/EDuke32/build-tools/patch_transcols.py` makes the overlay's column loop cheaper; installed 2026-12-09 with `patch_smostidx.py` (engine 5bda673e): 151 -> 127 late of 300 at the main menu.
 
 ---
 
