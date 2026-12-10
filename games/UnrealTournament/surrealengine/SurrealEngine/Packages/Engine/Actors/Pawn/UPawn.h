@@ -68,6 +68,7 @@ public:
 	UObject* FindRandomDest();
 	UObject* FindPathTo(const vec3& aPoint, bool bSinglePath);
 	UObject* FindPathToward(UObject* anActor, bool singlePath);
+	UObject* FindPathTowardImpl(UObject* anActor, bool singlePath);
 	UObject* FindBestInventoryPath(bool predictRespawns, float& outBestWeight);
 	UObject* FindBestInventoryPathNow(bool predictRespawns, float& outBestWeight);
 	bool BotSpreadStep(int budget);
@@ -76,6 +77,19 @@ public:
 	UNavigationPoint* FindClosestNavPoint(vec3 location);
 	bool MarkReachableNavEndPoints();
 	bool BotReachCacheHit(bool sameSpot);
+	UObject* FindPathTowardSliced(UNavigationPoint* aNavPoint, bool& handled);
+	UObject* BotSliceDeliver(UNavigationPoint* aNavPoint, UObject* goal, const Array<UNavigationPoint*>& marks, bool& handled);
+	UObject* BotSliceRemember(UObject* goal, const Array<UNavigationPoint*>& path, bool marked = true);
+	void BotSliceStart(UNavigationPoint* spot);
+	bool BotSliceStep(bool finish);
+	bool BotSliceNear(UActor* spot);
+	int& BotSweepsUsed();
+	bool BotSliceGoalOutOfReach(UNavigationPoint* goal);
+	void BotSliceTick();
+
+	// MiSTer (2026-12-09): ticks this pawn spent in the Charging state (SURREAL_PAWNLOG prints it; tests)
+	int TestChargingTicks = 0;
+	int TestTowardCalls = 0, TestTowardNone = 0; // FindPathToward calls from the scripts, and those that found nothing
 
 	// Deus Ex AI functions
 	float AICanHear(UActor* other, std::optional<float> volume, std::optional<float> radius);
@@ -294,4 +308,29 @@ private:
 		Array<UNavigationPoint*> LastFails; // the points that marking found the bot could not walk to
 		Array<UNavigationPoint*> MarkFails; // the same, gathered by the spread decision's marking
 	} BotSpread;
+
+	// MiSTer (2026-12-09): a bot's FindPathToward marking made over frames from the point it walks to
+	// (SURREAL_BOTSLICE, UPawn_Path.cpp)
+	UObject* TowardGoal = nullptr; // the actor FindPathToward was asked for (before its nearest navigation point)
+	struct BotSliceState
+	{
+		bool Active = false; // a marking from Spot, made or being made
+		bool Done = false;
+		UNavigationPoint* Spot = nullptr;
+		UNavigationPoint* Cursor = nullptr;
+		int EndPointsFound = 0;
+		Array<UNavigationPoint*> Marks;
+		float StartTime = 0.0f;
+		float BudgetTime = -1.0f;
+		int Used = 0; // box sweeps used in this frame
+
+		UObject* RouteGoal = nullptr; // the last route given for a FindPathToward call
+		Array<UNavigationPoint*> Route;
+		float RouteTime = -1.0f;
+
+		bool ReuseValid = false; // the points used at this very spot in this frame
+		float ReuseTime = -1.0f;
+		vec3 ReuseLocation = vec3(0.0f);
+		Array<UNavigationPoint*> ReuseMarks;
+	} BotSlice;
 };

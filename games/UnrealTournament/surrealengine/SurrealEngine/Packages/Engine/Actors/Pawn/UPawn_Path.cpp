@@ -1,12 +1,14 @@
 
 #include "Precomp.h"
 #include <algorithm>
+#include <unordered_set>
 #include "Utils/FrameProfile.h"
 #include "UPawn.h"
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
 #include "Packages/Engine/Actors/NavigationPoint/UNavigationPoint.h"
 #include "Packages/Engine/Actors/NavigationPoint/UInventorySpot.h"
 #include "Packages/Engine/Actors/Inventory/UInventory.h"
+#include "Packages/Engine/Actors/Pawn/UPlayerPawn.h"
 #include "Packages/Engine/Resources/Level/ULevel.h"
 #include "Packages/Engine/Resources/Level/UModel.h"
 #include "VM/ScriptCall.h"
@@ -384,6 +386,25 @@ bool UPawn::MarkReachableNavEndPoints()
 
 UObject* UPawn::FindPathToward(UObject* anActor, bool singlePath)
 {
+	// tests (SURREAL_PAWNLOG prints them): the scripts' calls and how many of them found no route
+	static int depth = 0;
+	struct DepthScope { DepthScope() { depth++; } ~DepthScope() { depth--; } };
+	UObject* result;
+	{
+		DepthScope scope;
+		result = FindPathTowardImpl(anActor, singlePath);
+	}
+	if (depth == 0 && !IsInPathSpecialHandling)
+	{
+		TestTowardCalls++;
+		if (!result)
+			TestTowardNone++;
+	}
+	return result;
+}
+
+UObject* UPawn::FindPathTowardImpl(UObject* anActor, bool singlePath)
+{
 	SpikeScope spike(SpikeProfile::PathToward);
 	if (auto aNavPoint = UObject::TryCast<UNavigationPoint>(anActor))
 	{
@@ -398,20 +419,408 @@ UObject* UPawn::FindPathToward(UObject* anActor, bool singlePath)
 			if (spread.LastMarks.empty())
 				return SetRouteCache({});
 		}
-		else if (!MarkReachableNavEndPoints())
-			return SetRouteCache({});
+		else
+		{
+			// SURREAL_BOTSLICE: no navigation point the bot could mark leads to the goal (DefensePoints in a
+			// deathmatch): the route search finds nothing whatever is marked, so nothing is marked
+			if (BotSliceGoalOutOfReach(aNavPoint))
+				return BotSliceRemember(TowardGoal ? TowardGoal : aNavPoint, {}, false);
+			// SURREAL_BOTSLICE: a marking made over frames from the point the bot walks to
+			bool handled = false;
+			UObject* sliced = FindPathTowardSliced(aNavPoint, handled);
+			if (handled)
+				return sliced;
+			if (!MarkReachableNavEndPoints())
+				return BotSliceRemember(TowardGoal ? TowardGoal : aNavPoint, {});
+		}
 		if (!IsInPathSpecialHandling)
-			return PathSpecialHandling(FindPathToEndPoint(aNavPoint, 1000).first);
+			return BotSliceRemember(TowardGoal ? TowardGoal : aNavPoint, FindPathToEndPoint(aNavPoint, 1000).first);
 		return SetRouteCache({});
 	}
 	else if (auto actor = UObject::TryCast<UActor>(anActor))
 	{
+		// the actor asked for (an enemy moves from one nearest navigation point to the next)
+		struct GoalScope
+		{
+			UObject*& goal;
+			UObject* outer;
+			GoalScope(UObject*& g, UObject* actor) : goal(g), outer(g) { if (!outer) goal = actor; }
+			~GoalScope() { goal = outer; }
+		} goalScope(TowardGoal, anActor);
 		return FindPathToward(FindClosestNavPoint(actor->Location()), singlePath);
 	}
 	else
 	{
 		return SetRouteCache({});
 	}
+}
+
+// MiSTer (2026-12-09): SURREAL_BOTSLICE=<n> (off by default; 300 = the tested setting; 0 = as before): a bot's FindPathToward
+// marks the navigation points it can walk to (MarkReachableNavEndPoints: up to ~60-75 walking tests, 1,000-3,000
+// box sweeps, 65-130 ms in one tick on the SS1) before its route search. With this, the marking for the bot's
+// next call is made in its ticks while it walks to the point its last route sends it to, <n> box sweeps a frame
+// (a walking test is not split, so a frame may go over by one test), from that point:
+// - When a route is given, a marking from its first point starts (the bot asks again when it gets there).
+// - A call from near that point (where the bot's MoveToward ends) gets the marking: if it is not done the bot
+//   gets that point again and waits there; when it is done the route search runs, and the route's first point is
+//   tested from where the bot really is (one walking test). If that fails the point is left out and the search
+//   runs again (3 tries); with no points, or after 3 tries, the bot marks from where it is at once, as before.
+// - Any other call (no marking for where the bot is) gets a "hold" point and a marking from it starts: on its
+//   last route for the same goal, the point the bot is walking to or, once there, the route's next point; with
+//   no such route (a new goal, a route over 3 s old), the plain PathNode the bot walks to within four radii, or
+//   else the nearest one it can walk to (the Roaming spread's hold). Only plain PathNodes (the spread's lessons:
+//   InventorySpots and lift points have handling of their own). Without one the bot marks at once, as before.
+// - A goal no point the marking could choose leads to (BotSliceGoalOutOfReach: DefensePoints in a deathmatch)
+//   gets nothing at once without a marking; the route search would find nothing whatever was marked.
+// - A second call from the very same spot in the same frame (the Hunting state asks twice) uses the same points.
+// - The Roaming spread's marking (BotSpreadStep) shares the frame's budget of box sweeps.
+// Counted in box sweeps (SpikeProfile::Traces), not time, and only game time and places decide, so
+// SURREAL_FIXEDSTEP runs repeat. SURREAL_BOTSLICELOG=1 logs each step.
+static int BotSliceBudget()
+{
+	static int budget = -1;
+	if (budget < 0)
+	{
+		const char* env = getenv("SURREAL_BOTSLICE");
+#ifdef MISTER_HYBRID
+		budget = env ? std::max(atoi(env), 0) : 0; // off: no clear gain on the SS1 (2026-12-09, NOTES.md)
+#else
+		budget = env ? std::max(atoi(env), 0) : 0;
+#endif
+	}
+	return budget;
+}
+
+static bool BotSliceLog()
+{
+	static bool log = getenv("SURREAL_BOTSLICELOG") != nullptr;
+	return log;
+}
+
+static const float botSliceMaxAge = 3.0f; // a marking or a route older than this is not used
+
+// near a point: where a MoveToward to it ends (TickMoveTo: within 0.22 x the speed), with a margin
+bool UPawn::BotSliceNear(UActor* spot)
+{
+	if (!spot)
+		return false;
+	vec3 d = spot->Location() - Location();
+	float dist2 = d.x * d.x + d.y * d.y;
+	float r = CollisionRadius() * 3.0f;
+	float reach2 = std::max(dot(Velocity(), Velocity()) * 0.06f, r * r);
+	return dist2 <= reach2 && std::abs(d.z) <= CollisionHeight() * 2.0f;
+}
+
+void UPawn::BotSliceStart(UNavigationPoint* spot)
+{
+	auto& j = BotSlice;
+	j.Active = true;
+	j.Done = false;
+	j.Spot = spot;
+	j.Cursor = Level()->NavigationPointList();
+	j.EndPointsFound = 0;
+	j.Marks.clear();
+	j.StartTime = Level()->TimeSeconds();
+	if (BotSliceLog())
+		fprintf(stderr, "botslice: %s starts at %s %.4f\n", Name.ToString().c_str(), spot->Name.ToString().c_str(), j.StartTime);
+}
+
+// the box sweeps the bot's spread-out work (this marking, the Roaming spread's marking) used in this frame
+int& UPawn::BotSweepsUsed()
+{
+	auto& j = BotSlice;
+	float now = Level()->TimeSeconds();
+	if (j.BudgetTime != now)
+	{
+		j.BudgetTime = now;
+		j.Used = 0;
+	}
+	return j.Used;
+}
+
+// MarkReachableNavEndPoints from the job's point, the frame's share of it (all of it with finish): true when done
+bool UPawn::BotSliceStep(bool finish)
+{
+	auto& j = BotSlice;
+	int budget = BotSliceBudget();
+	vec3 saved = Location();
+	vec3 at = j.Spot->Location();
+	const int maxActorReachableCalls = 8;
+	while (j.Cursor)
+	{
+		UNavigationPoint* navPoint = j.Cursor;
+		if (j.EndPointsFound < maxActorReachableCalls && !(navPoint->bPlayerOnly() && !bIsPlayer()))
+		{
+			float maxDist = 1000.0;
+			vec3 d = navPoint->Location() - at;
+			if (dot(d, d) <= maxDist * maxDist)
+			{
+				if (!finish && BotSweepsUsed() >= budget)
+					return false; // the rest in the next frame
+				unsigned long long traces = SpikeProfile::Traces;
+				Location() = at;
+				bool reachable = ActorReachable(navPoint);
+				Location() = saved;
+				BotSweepsUsed() += (int)(SpikeProfile::Traces - traces);
+				if (reachable)
+				{
+					j.Marks.push_back(navPoint);
+					j.EndPointsFound++;
+				}
+			}
+		}
+		j.Cursor = navPoint->nextNavigationPoint();
+	}
+	j.Done = true;
+	return true;
+}
+
+void UPawn::BotSliceTick()
+{
+	auto& j = BotSlice;
+	if (!j.Active || j.Done)
+		return;
+	if (Level()->TimeSeconds() - j.StartTime > botSliceMaxAge)
+	{
+		j.Active = false;
+		return;
+	}
+	if (BotSliceStep(false) && BotSliceLog())
+		fprintf(stderr, "botslice: %s done in its tick (%.4f s, %d points)\n", Name.ToString().c_str(), Level()->TimeSeconds() - j.StartTime, j.EndPointsFound);
+}
+
+// A route given to the scripts (bots only, SURREAL_BOTSLICE on): kept for the calls on the way, and the marking
+// for the next call starts from its first point
+UObject* UPawn::BotSliceRemember(UObject* goal, const Array<UNavigationPoint*>& path, bool marked)
+{
+	if (BotSliceBudget() <= 0 || IsInPathSpecialHandling || UObject::TryCast<UPlayerPawn>(this))
+		return path.empty() ? SetRouteCache({}) : PathSpecialHandling(path);
+	auto& j = BotSlice;
+	float now = Level()->TimeSeconds();
+	j.ReuseValid = marked; // nothing was marked for a goal out of reach
+	j.ReuseTime = now;
+	j.ReuseLocation = Location();
+	j.ReuseMarks.clear();
+	for (UNavigationPoint* navPoint = Level()->NavigationPointList(); navPoint; navPoint = navPoint->nextNavigationPoint())
+	{
+		if (navPoint->bEndPoint())
+			j.ReuseMarks.push_back(navPoint);
+	}
+	j.RouteGoal = goal;
+	j.Route = path;
+	j.RouteTime = now;
+	UObject* result = path.empty() ? SetRouteCache({}) : PathSpecialHandling(path);
+	auto next = UObject::TryCast<UNavigationPoint>(result);
+	if (next && !BotSliceNear(next) && !(j.Active && j.Spot == next && now - j.StartTime <= botSliceMaxAge))
+		BotSliceStart(next);
+	return result;
+}
+
+// The marking made from the point the bot has reached, used for this call
+UObject* UPawn::BotSliceDeliver(UNavigationPoint* aNavPoint, UObject* goal, const Array<UNavigationPoint*>& marks, bool& handled)
+{
+	auto& j = BotSlice;
+	Array<UNavigationPoint*> points = marks;
+	j.Active = false;
+	for (int tries = 0; tries < 3 && !points.empty(); tries++)
+	{
+		ApplyNavEndPoints(points);
+		auto path = FindPathToEndPoint(aNavPoint, 1000).first;
+		static bool check = getenv("SURREAL_BOTSLICECHECK") != nullptr; // tests: a fresh marking from here beside it
+		if (check && tries == 0)
+		{
+			Array<UNavigationPoint*> fresh;
+			for (UNavigationPoint* navPoint = Level()->NavigationPointList(); navPoint && fresh.size() < 8; navPoint = navPoint->nextNavigationPoint())
+			{
+				if (navPoint->bPlayerOnly() && !bIsPlayer())
+					continue;
+				vec3 d = navPoint->Location() - Location();
+				if (dot(d, d) <= 1000.0f * 1000.0f && ActorReachable(navPoint))
+					fresh.push_back(navPoint);
+			}
+			ApplyNavEndPoints(fresh);
+			auto freshPath = FindPathToEndPoint(aNavPoint, 1000).first;
+			int same = 0;
+			for (auto p : fresh)
+				same += std::find(points.begin(), points.end(), p) != points.end();
+			vec3 d = j.Spot->Location() - Location();
+			fprintf(stderr, "botslicecheck: %s state %s goal %s spot %s dist %.0f dz %.0f points %d fresh %d same %d: sliced %s fresh %s\n", Name.ToString().c_str(),
+				GetStateName().ToString().c_str(), aNavPoint->Name.ToString().c_str(), j.Spot->Name.ToString().c_str(), std::sqrt(d.x * d.x + d.y * d.y), d.z,
+				(int)points.size(), (int)fresh.size(), same, path.empty() ? "nothing" : path.front()->Name.ToString().c_str(), freshPath.empty() ? "nothing" : freshPath.front()->Name.ToString().c_str());
+			ApplyNavEndPoints(points);
+		}
+		if (path.empty() || ActorReachable(path.front()))
+		{
+			if (BotSliceLog())
+				fprintf(stderr, "botslice: %s gets %s (try %d, %d points)\n", Name.ToString().c_str(), path.empty() ? "nothing" : path.front()->Name.ToString().c_str(), tries, (int)points.size());
+			handled = true;
+			return BotSliceRemember(goal, path);
+		}
+		auto it = std::find(points.begin(), points.end(), path.front());
+		if (it == points.end())
+			break;
+		points.erase(it);
+	}
+	if (BotSliceLog())
+		fprintf(stderr, "botslice: %s marks at once (%s)\n", Name.ToString().c_str(), points.empty() ? "no points" : "first point not reachable");
+	return nullptr;
+}
+
+// True when FindPathToEndPoint(goal) finds nothing whatever MarkReachableNavEndPoints marks: no point that leads
+// to the goal (the goal itself, or a point it can be reached from by the same paths the search takes) is one the
+// marking could choose (within 1000 units of the bot, not a player-only point). The search only ever looks at
+// those points, so its result is the same as with the marking; the marking (up to ~75 walking tests) is skipped.
+bool UPawn::BotSliceGoalOutOfReach(UNavigationPoint* goal)
+{
+	if (BotSliceBudget() <= 0 || IsInPathSpecialHandling || UObject::TryCast<UPlayerPawn>(this))
+		return false;
+	if (goal->bPlayerOnly() && !bIsPlayer())
+		return true; // FindPathToEndPoint returns nothing at once
+	const Array<LevelReachSpec>& reachSpecs = XLevel()->ReachSpecs;
+	int radius = (int)CollisionRadius();
+	int height = (int)CollisionHeight();
+	std::unordered_set<UNavigationPoint*> seen = { goal };
+	Array<UNavigationPoint*> queue = { goal };
+	for (size_t i = 0; i < queue.size(); i++)
+	{
+		UNavigationPoint* current = queue[i];
+		vec3 d = current->Location() - Location();
+		if (!(current->bPlayerOnly() && !bIsPlayer()) && dot(d, d) <= 1000.0f * 1000.0f)
+			return false; // a point the marking could choose
+		for (int specIndex : current->upstreamPaths())
+		{
+			if (specIndex < 0 || (size_t)specIndex >= reachSpecs.size())
+				break;
+			const LevelReachSpec& reachSpec = reachSpecs[specIndex];
+			UNavigationPoint* next = reachSpec.startActor;
+			if (reachSpec.collisionRadius < radius || reachSpec.collisionHeight < height || reachSpec.bPruned)
+				continue;
+			if (next->bPlayerOnly() && !bIsPlayer())
+				continue;
+			if (seen.insert(next).second)
+				queue.push_back(next);
+		}
+	}
+	if (BotSliceLog())
+		fprintf(stderr, "botslice: %s out of reach %s state %s\n", Name.ToString().c_str(), goal->Name.ToString().c_str(), GetStateName().ToString().c_str());
+	static bool check = getenv("SURREAL_BOTSLICECHECK") != nullptr; // tests: every candidate point marked, the search must find nothing
+	if (check)
+	{
+		Array<UNavigationPoint*> all;
+		for (UNavigationPoint* navPoint = Level()->NavigationPointList(); navPoint; navPoint = navPoint->nextNavigationPoint())
+		{
+			vec3 d = navPoint->Location() - Location();
+			if (!(navPoint->bPlayerOnly() && !bIsPlayer()) && dot(d, d) <= 1000.0f * 1000.0f)
+				all.push_back(navPoint);
+		}
+		ApplyNavEndPoints(all);
+		bool found = !FindPathToEndPoint(goal, 1000).first.empty();
+		fprintf(stderr, "botslicecheck: %s out of reach %s: %s (%d candidates)\n", Name.ToString().c_str(), goal->Name.ToString().c_str(), found ? "WRONG, a route found" : "ok", (int)all.size());
+	}
+	return true;
+}
+
+UObject* UPawn::FindPathTowardSliced(UNavigationPoint* aNavPoint, bool& handled)
+{
+	handled = false;
+	if (BotSliceBudget() <= 0 || IsInPathSpecialHandling || UObject::TryCast<UPlayerPawn>(this))
+		return nullptr;
+	auto& j = BotSlice;
+	float now = Level()->TimeSeconds();
+	UObject* goal = TowardGoal ? TowardGoal : aNavPoint;
+
+	// the very spot of a call in this frame: its points
+	if (j.ReuseValid && j.ReuseTime == now && j.ReuseLocation == Location())
+	{
+		handled = true;
+		ApplyNavEndPoints(j.ReuseMarks);
+		if (j.ReuseMarks.empty())
+			return SetRouteCache({});
+		return BotSliceRemember(goal, FindPathToEndPoint(aNavPoint, 1000).first);
+	}
+	// the reach cache's very spot: as before
+	if (BotReachCacheHit(true))
+		return nullptr;
+
+	// the bot has reached the point a marking is made from
+	if (j.Active && now - j.StartTime <= botSliceMaxAge && BotSliceNear(j.Spot))
+	{
+		// not done yet: the bot waits at the point (its walk there ends) while the marking goes on
+		if (!j.Done && !BotSliceStep(false))
+		{
+			if (BotSliceLog())
+				fprintf(stderr, "botslice: %s waits at %s state %s (%.4f)\n", Name.ToString().c_str(), j.Spot->Name.ToString().c_str(), GetStateName().ToString().c_str(), now);
+			handled = true;
+			return j.Spot;
+		}
+		Array<UNavigationPoint*> marks = j.Marks;
+		return BotSliceDeliver(aNavPoint, goal, marks, handled);
+	}
+
+	// on the way: the last route goes on
+	UNavigationPoint* hold = nullptr;
+	if (j.RouteGoal == goal && now - j.RouteTime <= botSliceMaxAge && MoveTarget())
+	{
+		for (size_t i = 0; i < j.Route.size(); i++)
+		{
+			if (j.Route[i] == MoveTarget())
+			{
+				if (!BotSliceNear(j.Route[i]))
+					hold = j.Route[i];
+				else if (i + 1 < j.Route.size())
+					hold = j.Route[i + 1];
+				break;
+			}
+		}
+	}
+	static const NameString pathNodeName("PathNode");
+	vec3 d = hold ? hold->Location() - Location() : vec3(0.0f);
+	if (hold && (!hold->IsA(pathNodeName) || dot(d, d) > 1000.0f * 1000.0f))
+		hold = nullptr;
+
+	// no route to go on with (a new goal, or the last route is old): the point the bot walks to if it is a plain
+	// PathNode within four radii, or else the nearest such point it can walk to, as the Roaming spread's hold
+	const char* holdKind = "route";
+	if (!hold)
+	{
+		holdKind = "near";
+		static const float nearRadii = getenv("SURREAL_BOTSLICE_NEAR") ? (float)atof(getenv("SURREAL_BOTSLICE_NEAR")) : 4.0f; // tests
+		float nearDist2 = CollisionRadius() * CollisionRadius() * nearRadii * nearRadii;
+		auto isNear = [&](UActor* a) { vec3 v = a->Location() - Location(); return dot(v, v) < nearDist2; };
+		if (MoveTarget() && MoveTarget()->IsA(pathNodeName) && isNear(MoveTarget()))
+			hold = static_cast<UNavigationPoint*>(MoveTarget());
+		else
+		{
+			UNavigationPoint* nearest = nullptr;
+			float best = nearDist2;
+			for (UNavigationPoint* navPoint = Level()->NavigationPointList(); navPoint; navPoint = navPoint->nextNavigationPoint())
+			{
+				vec3 v = navPoint->Location() - Location();
+				float dist2 = dot(v, v);
+				if (dist2 < best && navPoint->IsA(pathNodeName))
+				{
+					best = dist2;
+					nearest = navPoint;
+				}
+			}
+			if (nearest && (best < CollisionRadius() * CollisionRadius() * 4.0f || ActorReachable(nearest)))
+				hold = nearest;
+		}
+	}
+	if (!hold)
+	{
+		if (BotSliceLog())
+			fprintf(stderr, "botslice: %s immediate (no point) state %s\n", Name.ToString().c_str(), GetStateName().ToString().c_str());
+		return nullptr;
+	}
+	if (!(j.Active && j.Spot == hold && now - j.StartTime <= botSliceMaxAge))
+		BotSliceStart(hold);
+	if (!j.Done)
+		BotSliceStep(false);
+	if (BotSliceLog())
+		fprintf(stderr, "botslice: %s holds %s %s state %s (%.4f)\n", Name.ToString().c_str(), holdKind, hold->Name.ToString().c_str(), GetStateName().ToString().c_str(), now);
+	handled = true;
+	return hold;
 }
 
 UNavigationPoint* UPawn::FindClosestNavPoint(vec3 location)
@@ -636,8 +1045,15 @@ bool UPawn::BotSpreadStep(int budget)
 				{
 					if (s.Budget < 4)
 						return false; // the rest in the next frame
+					// SURREAL_BOTSLICE: the frame's box sweeps are shared with the bot's sliced marking
+					int sliceBudget = BotSliceBudget();
+					if (sliceBudget > 0 && BotSweepsUsed() >= sliceBudget)
+						return false;
 					s.Budget -= 4;
-					if (ActorReachable(navPoint))
+					unsigned long long traces = SpikeProfile::Traces;
+					bool reachable = ActorReachable(navPoint);
+					BotSweepsUsed() += (int)(SpikeProfile::Traces - traces);
+					if (reachable)
 					{
 						s.EndPoints.push_back(navPoint);
 						s.EndPointsFound++;

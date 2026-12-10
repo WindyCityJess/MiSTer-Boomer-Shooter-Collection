@@ -31,14 +31,14 @@ CollisionHitList CollisionSystem::OverlapTest(const vec3& location, float height
 
 bool CollisionSystem::TraceAnyHit(vec3 from, vec3 to, UActor* tracingActor, bool traceActors, bool traceWorld, bool visibilityOnly)
 {
-	SpikeScope spike(SpikeProfile::Trace);
+	SpikeScope spike(SpikeProfile::Trace); SpikeProfile::Traces++;
 	TraceTester trace(this);
 	return trace.TraceAnyHit(from, to, tracingActor, traceActors, traceWorld, visibilityOnly);
 }
 
 CollisionHitList CollisionSystem::Trace(const vec3& from, const vec3& to, float height, float radius, bool traceActors, bool traceWorld, bool visibilityOnly)
 {
-	SpikeScope spike(SpikeProfile::Trace);
+	SpikeScope spike(SpikeProfile::Trace); SpikeProfile::Traces++;
 	TraceTester trace(this);
 	return trace.Trace(from, to, height, radius, traceActors, traceWorld, visibilityOnly);
 }
@@ -51,7 +51,7 @@ CollisionHitList CollisionSystem::TraceDecal(const dvec3& origin, double tmin, c
 
 CollisionHit CollisionSystem::TraceFirstHit(const vec3& from, const vec3& to, UActor* tracingActor, const vec3& extents, const TraceFlags& flags)
 {
-	SpikeScope spike(SpikeProfile::Trace);
+	SpikeScope spike(SpikeProfile::Trace); SpikeProfile::Traces++;
 	for (const CollisionHit& hit : Trace(from, to, extents.z, extents.x, flags.traceActors(), flags.traceWorld(), false))
 	{
 		if (hit.Actor != LevelInfo && (!tracingActor || !tracingActor->IsOwnedBy(hit.Actor)))
