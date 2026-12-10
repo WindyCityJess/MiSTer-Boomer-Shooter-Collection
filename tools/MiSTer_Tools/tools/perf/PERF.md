@@ -266,3 +266,44 @@ with 68cc014f**; Blue Shift's menu 0 with both; in play (c1a0 tram, `+map c1a0`)
 (Xash3D.prev = a51e0cb7).
 Half-Life's quit prompt ("Do you wish to stop playing now?", Esc at the main menu through a uinput keyboard), 70 s:
 **Danik's a51e0cb7: 218-220 late frames of 300; 68cc014f: 0.**
+
+## 2026-12-09: second rounds (EDuke32, Unreal Tournament, Turok, Carmageddon) and the Pinedra GPU ports
+
+**EDuke32 engine 5bda673e** (round 1 + paddles + `patch_transcols.py` + `patch_smostidx.py`, the drawn-wall list indexed
+by 32-column blocks for the sprite/mask-wall loops; identical pictures in shadow and double-drawing checks). Perftest,
+2 x 8 windows of 300 frames, late frames: **Electric Highways' main menu 151 -> 127**, Platoon Leader 141 -> 145
+(noise). Installed in all 13 sets (eduke32.prev = 2cdcc67b). Electric Highways' remaining game-thread cost:
+LIGHT_SPRITE (GAME.CON ~2417) flies off the map and every tic's setsprite scans all 2,503 sectors; no exact engine
+early-out without a versioned map bounding box (a CON change is the other way; both wait for Jess).
+
+**Unreal Tournament (jfSW_UT).** Bot decisions spread over frames (35f5500a91): worst tick 91-211 -> 65-103 ms. Bot
+reachability cache (`SURREAL_BOTREACHCACHE`, 390b6d7eab), utprof DM-Deck16][ 4 bots, off/on x2: bot `tick` share
+29.6 -> 19.4 and 51.4 -> 39.4 ms a frame, whole frames 136 -> 115 and 154 -> 141 ms (the matches differ, compare the
+tick share). Installed 07af17f5 (surrealengine.prev = 59bf7a98). Next: one bot's marking split across frames (the
+single worst tick is unchanged by the cache).
+
+**Turok.** Hybrid round 5 (34e58d4b, Fast3D vertex cache + per-run triangle state): level 1 start, interpreter
+23.9 -> 21.7 ms, gfx 105.9 -> 103.9 ms. Installed in games/dnk/Turok and jfSW_TUROK (turok.prev = 195cc6db).
+
+**Pinedra GPU ports** (Pinedra Collection core, ARM at 1000 MHz via PND_CPU_MHZ; 1200 crashed Turok and Main_MiSTer):
+Turok level 1: 128 ms (software rasterizer) -> round 4 62.2 -> **round 5 58.9 ms** (779e06ea, installed
+/media/fat/Turok_PND, .prev = cfa469ac). Unreal Tournament practice match 48-50 ms a frame. Carmageddon live race:
+Pinedra 19.47 ms (51.4 fps, p95 24.6) vs the hybrid core 17.01 ms (58.8 fps): keep the hybrid core.
+
+**Carmageddon (Dethrace hybrid).** e9191640: Carmageddon race 25.65 -> 24.09 ms, Splat Pack 36.04 -> 31.28 ms
+(fixed-step bench); the render thread stays opt-in (slower on the SS1). The Splat Pack span experiment (texel offset
+kept shifted, ae45650f) was about 1% slower on the A9 (23.63 -> 23.89, 31.09 -> 31.29 ms; same checksums): not
+installed, kept as games/Carmageddon/build-tools/experiments/zpt_shift_persp_cheat.patch.
+
+**Half-Life** (68cc014f, 2026-12-08, installed): main menu 82-88 -> 0 late, quit prompt 218-220 -> 0.
+
+**NAM with engine 5bda673e** (perftest, level 1 start, 2 x 8 windows): **81 and 102 late of 300** (was 103-123 on
+2026-12-04 with the stock column loops), about 20-30% fewer; still about 30% late. A PC-sampler run (nam_pcprof,
+MISTER_HYBRID_PCPROFILE=1) is in runs/; it could not be symbolized tonight (the r2 build kept no unstripped binary
+and the docker cross toolchain was not reachable). The 12-04 profile had NAM render-bound (classicDrawSprite, vline,
+tabledivide64).
+
+**Unreal Tournament through Pinedra with the bot cache** (30c5f36c, cache off/on x2, 120 s practice matches): bot
+`tick` 17.9 / 16.9 ms off, 26.8 / 15.3 ms on; frames 73 / 64 ms off, 87 / 70 ms on. The matches play out
+differently and the first "on" match ran heavier: no clear gain, so the Pinedra build stays a593f482 until a longer
+A/B (with the next bot build).
