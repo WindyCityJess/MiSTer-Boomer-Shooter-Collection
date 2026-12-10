@@ -312,3 +312,11 @@ A/B (with the next bot build).
 no clear gain on the SS1. Hybrid bot tick share: off 28.5 / 19.5 / 34.0 ms, on 44.5 / 14.9 / 25.5 ms; worst tick off
 ~90-93 ms, on 86-181 ms. Pinedra frames: off 65.9 / 41.7 / 67.6 ms, on 69.9 / 66.9 / 43.5 ms. The code is kept but off
 by default; the installed binaries are unchanged (hybrid 07af17f5, Pinedra a593f482). Details in games/UnrealTournament/NOTES.md.
+
+**Electric Highways: LIGHT_SPRITE removed past the end of the map** (CON change, games/ElectricHighways/build-tools/
+patch_ehperf.py). The road lights move 256 units a tic for 200 tics; from tic 186 they are past the end of the map and
+the engine walked all 2,503 sectors for each of them every tic. `eh_lightpath.py` traces the 8 spawners through
+scene.map: none comes back onto the map after tic 100 (one crosses a gap at tics 70-77), so the light is removed at
+its first off-map tic after tic 100, which gives the same picture. SS1 perftest at the level start, old/new
+interleaved, 2 x 8 windows of 300 frames, late frames: old 191 / 176, new 146 / 113 (about -30%). Installed in
+EDuke32_EHIGHWAYS 2026-12-09 22:52 (GAME.CON d5c5f8b5, DEFS.CON 3f03a503; GAME/DEFS.CON.prev_20261209 kept).
