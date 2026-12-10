@@ -43,7 +43,12 @@ def fake_analysis(progress=print):
             'unblockable': [], 'core_additions': [],
             'review': [item('ucftestcore', 'Computer', '_Computer/UcfTestCore_20261204.rbf'),
                        item('ucftestconsole', 'Console', '_Console/UcfTestConsole_20261204.rbf')],
-            'shared': [], 'tags_by_path': {}}
+            'shared': [], 'tags_by_path': {},
+            # Systems menu (1.3.0): a few console tags, two aliases ('gameboy' stands for gb), one installed file
+            'global_tags': {'gb', 'gbc', 'sms', 'gamegear', 'supernintendo'},
+            'global_aliases': {'gameboy': {'gb'}, 'sufami': {'supernintendo'}},
+            'all_terms': {'gb', 'gbc', 'sms', 'gamegear', 'supernintendo', 'gameboy', 'sufami'},
+            'global_installed': {'gb': {'_Console/Gameboy_20260603.rbf'}}}
 
 
 ucf.analyze = fake_analysis
@@ -52,7 +57,7 @@ log = []
 
 def scripted(script):
     def fake(args):
-        kind = next(a for a in args if a in ('--menu', '--yesno', '--msgbox', '--textbox'))
+        kind = next(a for a in args if a in ('--menu', '--yesno', '--msgbox', '--textbox', '--checklist'))
         title = args[args.index('--title') + 1]
         log.append('%s %s' % (kind, title))
         if kind == '--msgbox':
