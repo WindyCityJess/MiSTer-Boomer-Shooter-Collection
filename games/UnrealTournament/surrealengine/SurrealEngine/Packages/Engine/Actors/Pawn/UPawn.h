@@ -75,6 +75,7 @@ public:
 	void ApplyNavEndPoints(const Array<UNavigationPoint*>& endPoints);
 	UNavigationPoint* FindClosestNavPoint(vec3 location);
 	bool MarkReachableNavEndPoints();
+	bool BotReachCacheHit(bool sameSpot);
 
 	// Deus Ex AI functions
 	float AICanHear(UActor* other, std::optional<float> volume, std::optional<float> radius);
@@ -289,5 +290,8 @@ private:
 		Array<UNavigationPoint*> LastMarks;
 		vec3 LastMarksLocation = vec3(0.0f);
 		float LastMarksTime = 0.0f;
+		NameString LastMarksState; // SURREAL_BOTREACHCACHE
+		Array<UNavigationPoint*> LastFails; // the points that marking found the bot could not walk to
+		Array<UNavigationPoint*> MarkFails; // the same, gathered by the spread decision's marking
 	} BotSpread;
 };

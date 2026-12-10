@@ -145,3 +145,4 @@ Found by search in November 2026. Only the pages named were read; none of their 
 
 Not to be used: repositories that host Epic's original Unreal Engine 1 source (one turned up in the search). That code is Epic's and has no licence that allows copying it into this port.
 - [x] A Roaming bot's FindBestInventoryPath spread over frames (2026-12-08, `SURREAL_BOTSPREAD`, Jess's choice): the most sweeps in one tick 4,700-5,800 to 1,600-3,000 on the PC; left: `FindPathToward`'s own marking (Roaming without a fresh marking, and the other states)
+- [x] A bot's reachable points used again for 0.25 s (2026-12-09, `SURREAL_BOTREACHCACHE`): the same spot all of them, within 8 units the unreachable ones skipped; bot ticks of 700+ sweeps -23 %, walking tests per marking 58 to 31; the single largest tick unchanged (a fresh marking still costs what it did)

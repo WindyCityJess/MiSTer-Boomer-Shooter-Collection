@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include <algorithm>
 #include "Utils/FrameProfile.h"
 #include "UPawn.h"
 #include "Packages/Engine/Actors/Info/ULevelInfo.h"
@@ -266,12 +267,79 @@ UObject* UPawn::FindPathTo(const vec3& aPoint, bool bSinglePath)
 	return FindPathToward(FindClosestNavPoint(aPoint), bSinglePath);
 }
 
+// SURREAL_BOTREACHCACHE: a bot's last full marking (MarkReachableNavEndPoints: the navigation points within
+// 1000 units it can walk to, each test a simulated walk of up to 32 steps; most tests fail) is used again while
+// it is young (0.25 s) and the bot is in the same state:
+// - from the very spot it was made at, its points are used as they are (a fresh marking finds the same);
+// - within 8 units of it, the points it found the bot could not walk to are not tested again, the others are.
+// Using its points as they are within 8 units (as first tried) kept a Charging bot going back and forth for
+// two minutes: with the points one place found, the path from the next one turned it back. The age and the
+// place count from the full marking, so the window does not move with the bot. Only game time and places
+// decide, so SURREAL_FIXEDSTEP runs repeat. 0 = off, 1 = on, more than 1 = the age in ms;
+// SURREAL_BOTREACHCACHE_DIST = the distance; SURREAL_BOTREACHCACHELOG=1 logs each use.
+static float BotReachCacheAge()
+{
+	static float age = -1.0f;
+	if (age < 0.0f)
+	{
+		const char* env = getenv("SURREAL_BOTREACHCACHE");
+#ifdef MISTER_HYBRID
+		int v = env ? std::max(atoi(env), 0) : 1;
+#else
+		int v = env ? std::max(atoi(env), 0) : 0;
+#endif
+		age = v == 0 ? 0.0f : v == 1 ? 0.25f : v / 1000.0f;
+	}
+	return age;
+}
+
+static float BotReachCacheDist()
+{
+	static float dist = -1.0f;
+	if (dist < 0.0f)
+	{
+		const char* env = getenv("SURREAL_BOTREACHCACHE_DIST");
+		dist = env ? std::max((float)atof(env), 0.0f) : 8.0f;
+	}
+	return dist;
+}
+
+bool UPawn::BotReachCacheHit(bool sameSpot)
+{
+	float age = BotReachCacheAge();
+	auto& c = BotSpread;
+	if (age <= 0.0f || !c.LastMarksValid || Level()->TimeSeconds() - c.LastMarksTime > age || GetStateName() != c.LastMarksState)
+		return false;
+	vec3 d = Location() - c.LastMarksLocation;
+	float dist = sameSpot ? 0.0f : BotReachCacheDist();
+	if (dot(d, d) > dist * dist)
+		return false;
+	static bool log = getenv("SURREAL_BOTREACHCACHELOG") != nullptr;
+	if (log)
+		fprintf(stderr, "reachcache: %s %s %.4f\n", Name.ToString().c_str(), sameSpot ? "spot" : "near", Level()->TimeSeconds());
+	return true;
+}
+
 bool UPawn::MarkReachableNavEndPoints()
 {
 	SpikeScope spike(SpikeProfile::MarkEnds);
+	auto& c = BotSpread;
+	// the very spot of the last marking: its points
+	if (BotReachCacheHit(true))
+	{
+		ApplyNavEndPoints(c.LastMarks);
+		return !c.LastMarks.empty();
+	}
+	// near it: the points it could not walk to are not tested again (the others are)
+	const Array<UNavigationPoint*>* knownFails = BotReachCacheHit(false) ? &c.LastFails : nullptr;
+	if (!knownFails)
+	{
+		c.LastMarks.clear();
+		c.LastFails.clear();
+	}
+
 	int maxActorReachableCalls = 8; // upper bound for how expensive this can get
 	int endPointsFound = 0;
-	BotSpread.LastMarks.clear();
 	for (UNavigationPoint* navPoint = Level()->NavigationPointList(); navPoint; navPoint = navPoint->nextNavigationPoint())
 	{
 		navPoint->bEndPoint() = false;
@@ -286,18 +354,31 @@ bool UPawn::MarkReachableNavEndPoints()
 			if (dot(d, d) > maxDist * maxDist)
 				continue; // Ignore things too far away
 
-			if (!ActorReachable(navPoint))
+			if (knownFails && std::find(knownFails->begin(), knownFails->end(), navPoint) != knownFails->end())
 				continue;
+
+			if (!ActorReachable(navPoint))
+			{
+				if (!knownFails)
+					c.LastFails.push_back(navPoint);
+				continue;
+			}
 
 			navPoint->bEndPoint() = true;
 			endPointsFound++;
-			BotSpread.LastMarks.push_back(navPoint);
+			if (!knownFails)
+				c.LastMarks.push_back(navPoint);
 		}
 	}
 
-	BotSpread.LastMarksValid = true;
-	BotSpread.LastMarksLocation = Location();
-	BotSpread.LastMarksTime = Level()->TimeSeconds();
+	// only a full marking is kept (the age and the place count from it)
+	if (!knownFails)
+	{
+		c.LastMarksValid = true;
+		c.LastMarksLocation = Location();
+		c.LastMarksTime = Level()->TimeSeconds();
+		c.LastMarksState = GetStateName();
+	}
 	return endPointsFound > 0;
 }
 
@@ -474,6 +555,7 @@ UObject* UPawn::FindBestInventoryPath(bool predictRespawns, float& outBestWeight
 		s.Cursor = Level()->NavigationPointList();
 		s.EndPointsFound = 0;
 		s.EndPoints.clear();
+		s.MarkFails.clear();
 		s.BestWeight = 0.0f;
 		s.BestSpot = nullptr;
 		s.BestPath.clear();
@@ -534,6 +616,14 @@ bool UPawn::BotSpreadStep(int budget)
 	// MarkReachableNavEndPoints, a few walking tests at a time
 	if (s.Marking)
 	{
+		bool fromCache = false;
+		if (s.Cursor == Level()->NavigationPointList() && s.EndPointsFound == 0 && BotReachCacheHit(true))
+		{
+			s.EndPoints = s.LastMarks;
+			s.EndPointsFound = (int)s.EndPoints.size();
+			s.Cursor = nullptr;
+			fromCache = true;
+		}
 		const int maxActorReachableCalls = 8;
 		while (s.Cursor)
 		{
@@ -552,16 +642,23 @@ bool UPawn::BotSpreadStep(int budget)
 						s.EndPoints.push_back(navPoint);
 						s.EndPointsFound++;
 					}
+					else
+						s.MarkFails.push_back(navPoint);
 				}
 			}
 			s.Cursor = navPoint->nextNavigationPoint();
 		}
 		s.Marking = false;
 		s.Cursor = Level()->NavigationPointList();
-		s.LastMarks = s.EndPoints;
-		s.LastMarksValid = true;
-		s.LastMarksLocation = Location();
-		s.LastMarksTime = now;
+		if (!fromCache)
+		{
+			s.LastMarks = s.EndPoints;
+			s.LastMarksValid = true;
+			s.LastMarksLocation = Location();
+			s.LastMarksTime = now;
+			s.LastMarksState = GetStateName();
+			s.LastFails = s.MarkFails;
+		}
 		if (s.EndPointsFound == 0)
 		{
 			ApplyNavEndPoints(s.EndPoints);

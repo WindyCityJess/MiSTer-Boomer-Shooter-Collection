@@ -371,3 +371,71 @@ these, not the other sessions' uncommitted work.
 7b9c6dea). DM-Deck16][ with four bots on the SS1, SURREAL_PROF=120: 7.1-8.6 fps, outside 18-26 ms, the longest single
 tick 65-103 ms (7b9c6dea: 91-211 ms; the spread build with SURREAL_BOTSPREAD=0: 135-198 ms). Jess approved the
 later decisions (0.3-0.7 s of game time on the SS1) for the smoother frames.
+
+
+## A bot's reachable points used again for a moment (2026-12-09, `SURREAL_BOTREACHCACHE`)
+
+Jess's second choice for the tick spikes. On the SS1 the spread build still had single bot ticks of 65-130 ms:
+`FindPathToward`'s own marking in Hunting, Charging and the other states that are not spread.
+`Packages/Engine/Actors/Pawn/UPawn_Path.cpp`, `UPawn.h`.
+
+- `SURREAL_BOTREACHCACHE`: on in MiSTer builds, `0` as before. `1` means 250 ms; a value above 1 is the age in ms.
+  `SURREAL_BOTREACHCACHE_DIST` sets the distance (8 units). `SURREAL_BOTREACHCACHELOG=1` logs each use.
+- A bot's last full marking (`MarkReachableNavEndPoints`) is used again while it is under 0.25 s old and the bot
+  is still in the same state:
+  - From the very spot it was made at, its points are used as they are.
+  - Within 8 units of that spot, the points it found unreachable are not tested again. All the others are
+    tested fresh.
+  - The age and the spot count from the full marking, so the window does not move along with the bot.
+  - Only game time and places decide, so `SURREAL_FIXEDSTEP` runs repeat. The same seed run twice gave the same
+    checksums.
+- The spread decision (Roaming) uses the very-spot case only. Its marking keeps the unreachable points for the
+  next one.
+- How the limits were chosen. Every marking was logged in 4 matches (3,288 markings), and the cache was simulated
+  over them:
+  - At the very spot within 0.25 s: 12 % of markings would reuse it, and 0.3 % of those reuses would differ from
+    a fresh marking.
+  - Within 8 units and 0.25 s: 29 % would reuse it, and 6 % of those would differ. A walking bot moves about
+    7 units a frame, which is why 4 units only reached 17 %.
+- Tried first, then dropped: using all of the points as they are within 8 units.
+  - One bot went back and forth in Charging for two minutes; the points one place found sent it back from the
+    next.
+  - The test: the same match, identical up to 50 s, then three ways from 50 s on.
+
+    | from 50 s on | that bot's Charging ticks |
+    |---|---|
+    | cache kept on (8 units, all points) | 3,016 |
+    | cache off | 177 |
+    | the very spot only | 188 (the same game as cache off) |
+    | unreachable points skipped within 8 units (the kept version) | 147 |
+
+What the cache does not do: make a single tick smaller. A tick with a fresh marking costs what it did, and no
+tick did two markings. It makes those ticks rarer.
+
+On the PC, measured as before: `-DSURREAL_NOSSE`, `SURREAL_FIXEDSTEP=16.6667`, DM-Deck16][ with 4 bots, spread on,
+8 matches of 15,000 frames, seeds 1-8. These are box-sweep counts, not times, because the PC was loaded:
+
+| | spread only | spread + cache |
+|---|---|---|
+| most sweeps in one tick | 2,067-3,000 | 2,028-3,000 |
+| 99th percentile of ticks over 0.3 ms | 714-1,282 | 673-1,019 |
+| bot ticks of 700+ sweeps (8 matches) | 3,086 | 2,379 |
+| bot ticks of 1,500+ sweeps | 198 | 126 |
+| walking tests per marking | 58.5 | 31.3 |
+| deaths per match | 12-24 | 11-24 |
+| pickups taken (sampled) | 53-74 | 53-72 |
+| matches with a bot standing still from frame 9,000 | 2 of 8 | 1 of 8 |
+
+ARM binaries, neither tried on the SS1. Both are linked `-static-libstdc++ -shared-libgcc`, with no static
+`_Unwind_VRS_Pop`, and need at most GLIBC_2.27 / GCC_4.0.0:
+
+- Hybrid: `~/ut-cpu-arm/out-rc/surrealengine` (WSL), md5 07af17f57f0c16d4b1c104c85231f7f5 (pk3 beside it).
+  Built by tools/build_mister.sh from the full working tree.
+- Pinedra: `~/ut-pinedra-rc/arm/surrealengine`, md5 30c5f36c08587d70c48da4f8a90764c9. Built by
+  build-tools/build_pinedra.sh arm. That script takes HEAD plus its own files, so a copy of it
+  (`~/ut-cpu-host/build_pinedra_rc.sh`) added the two Pawn files to that list, with its own `OUT`.
+
+**SS1 result (2026-12-09 18:24-18:36, utprof.sh, DM-Deck16][ practice match, 4 bots, binary 07af17f5):** cache off/on,
+two pairs; the matches play out differently, so compare the bot share: `tick` in the playing part 29.6 -> 19.4 ms and
+51.4 -> 39.4 ms a frame (about -25%), whole frames 136 -> 115 and 154 -> 141 ms. Installed in jfSW_UT (hybrid)
+2026-12-09 18:34, `surrealengine.prev` kept (59bf7a98).
