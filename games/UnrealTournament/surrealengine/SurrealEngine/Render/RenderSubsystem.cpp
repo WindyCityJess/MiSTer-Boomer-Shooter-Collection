@@ -90,10 +90,10 @@ static void RunTestHooks()
 		for (UPawn* p = engine->LevelInfo->PawnList(); p; p = p->nextPawn())
 		{
 			vec3 l = p->Location();
-			fprintf(stderr, "  %s %s state %s health %d at %.0f %.0f %.0f hidden %d drawtype %d mesh %s movetarget %s\n",
+			fprintf(stderr, "  %s %s state %s health %d at %.0f %.0f %.0f hidden %d drawtype %d mesh %s movetarget %s charging %d toward %d/%d\n",
 				p->Class->Name.ToString().c_str(), p->Name.ToString().c_str(), p->GetStateName().ToString().c_str(), p->Health(),
 				l.x, l.y, l.z, (int)(bool)p->bHidden(), (int)p->DrawType(), p->Mesh() ? p->Mesh()->Name.ToString().c_str() : "none",
-				p->MoveTarget() ? p->MoveTarget()->Name.ToString().c_str() : "none");
+				p->MoveTarget() ? p->MoveTarget()->Name.ToString().c_str() : "none", p->TestChargingTicks, p->TestTowardCalls, p->TestTowardNone);
 		}
 		// MiSTer (2026-12-08): a checksum of every actor's place, rotation, velocity and state,
 		// so two runs (SURREAL_SEED, SURREAL_FIXEDSTEP) can be compared exactly
@@ -131,7 +131,7 @@ static void RunTestHooks()
 				try { score = pri ? pri->GetPropertyAsString(NameString("Score")) : "?"; deaths = pri ? pri->GetPropertyAsString(NameString("Deaths")) : "?"; } catch (...) { score = deaths = "?"; }
 				fprintf(stderr, " %s %s/%s", p->Name.ToString().c_str(), score.c_str(), deaths.c_str());
 			}
-			fprintf(stderr, " pickups taken %d\n", taken);
+			fprintf(stderr, " pickups taken %d traces %llu\n", taken, SpikeProfile::Traces);
 		}
 		// SURREAL_GAMEPROPS="<property>,<property>...": those of the level's GameInfo too
 		static const char* props = getenv("SURREAL_GAMEPROPS");

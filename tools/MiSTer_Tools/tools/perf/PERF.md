@@ -307,3 +307,8 @@ tabledivide64).
 `tick` 17.9 / 16.9 ms off, 26.8 / 15.3 ms on; frames 73 / 64 ms off, 87 / 70 ms on. The matches play out
 differently and the first "on" match ran heavier: no clear gain, so the Pinedra build stays a593f482 until a longer
 A/B (with the next bot build).
+
+**Unreal Tournament: a bot's marking made over frames** (`SURREAL_BOTSLICE`, 3 practice matches each, off vs 300):
+no clear gain on the SS1. Hybrid bot tick share: off 28.5 / 19.5 / 34.0 ms, on 44.5 / 14.9 / 25.5 ms; worst tick off
+~90-93 ms, on 86-181 ms. Pinedra frames: off 65.9 / 41.7 / 67.6 ms, on 69.9 / 66.9 / 43.5 ms. The code is kept but off
+by default; the installed binaries are unchanged (hybrid 07af17f5, Pinedra a593f482). Details in games/UnrealTournament/NOTES.md.

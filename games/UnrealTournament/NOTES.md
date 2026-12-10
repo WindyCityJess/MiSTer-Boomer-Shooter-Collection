@@ -439,3 +439,99 @@ ARM binaries, neither tried on the SS1. Both are linked `-static-libstdc++ -shar
 two pairs; the matches play out differently, so compare the bot share: `tick` in the playing part 29.6 -> 19.4 ms and
 51.4 -> 39.4 ms a frame (about -25%), whole frames 136 -> 115 and 154 -> 141 ms. Installed in jfSW_UT (hybrid)
 2026-12-09 18:34, `surrealengine.prev` kept (59bf7a98).
+
+## A bot's marking made over frames (2026-12-09, `SURREAL_BOTSLICE`)
+
+The third step against the bot tick spikes. With the spread and the cache, a single bot tick still cost 65-130 ms on
+the SS1 whenever a marking (`MarkReachableNavEndPoints`, up to ~75 walking tests) was made in one tick.
+`Packages/Engine/Actors/Pawn/UPawn_Path.cpp`, `UPawn.h`, `UPawn_Tick.cpp`; a counter in `Utils/FrameProfile.h` and
+`Collision/TopLevel/CollisionSystem.cpp`.
+
+- `SURREAL_BOTSLICE=<n>`: off by default (`0`, as before); `300` is the tested setting. It was on in MiSTer builds
+  until the SS1 test below. `<n>` is the box sweeps a bot may spend on
+  markings in one frame. A walking test is not split, so a frame can go over by one test (up to ~150 sweeps).
+  Sweeps are counted (`SpikeProfile::Traces`, every trace and box sweep), not timed, so `SURREAL_FIXEDSTEP` runs
+  repeat. The same seed run twice gave the same checksums.
+- `FindPathToward` (Hunting, Charging, Roaming's own calls and the rest) no longer marks at once when it can avoid it.
+  The bot gets a "hold" point, and the marking is made from that point in the bot's ticks while it walks there:
+  - On its last route to the same goal: the point it is walking to, or the route's next one once it is there.
+  - With no such route (a new goal, or the route is over 3 s old): the plain PathNode it walks to within four
+    radii, or else the nearest one it can walk to (the Roaming spread's hold).
+  - Only plain PathNodes, as with the spread. Without one, the bot marks at once, as before.
+- When a route is given, a marking from its first point starts at once, because the bot asks again when it gets there.
+- A call from near the marking's point (where the bot's MoveToward ends) gets the marking:
+  - Not done yet: the bot gets the same point and waits there.
+  - Done: the route search runs, and the route's first point is tested from where the bot really is (one walking
+    test). If it fails, the point is left out and the search runs again (3 tries). With no points, or after 3
+    tries, the bot marks at once.
+- A goal that no point the marking could choose leads to (`BotSliceGoalOutOfReach`) gets "nothing" at once, without a
+  marking. In DM-Deck16][ these are Roaming's calls toward the DefensePoints. This was the largest single source of
+  heavy ticks, 1,229 of the 3,415 ticks of 600+ sweeps in 8 matches. The route search only ever looks at points
+  that lead to the goal, so its answer does not depend on the marking; the result of the call is the same.
+- A second call from the same spot in the same frame (the Hunting state asks twice) uses the same points.
+- The Roaming spread's marking shares the frame's sweep budget.
+- `SURREAL_BOTSLICELOG=1` logs each step. `SURREAL_BOTSLICECHECK=1` (tests) makes a fresh marking beside each
+  delivered one and compares the routes; it also checks every out-of-reach answer. `SURREAL_BOTSLICE_NEAR=<radii>`
+  (tests) sets the hold distance.
+- New test hooks:
+  - `SURREAL_TICKSPIKE_SWEEPS=<n>` prints the ticks with `<n>`+ sweeps. They are counted, so repeat runs print the
+    same lines.
+  - The pawn log prints each pawn's Charging ticks (`charging <n>`) and FindPathToward calls (`toward <calls>/<none>`).
+  - The score line ends with the total sweeps (`traces <n>`).
+
+Checked on the PC (`-DSURREAL_NOSSE`, `SURREAL_FIXEDSTEP=16.6667`, DM-Deck16][ with 4 bots, spread 96 and cache on,
+8 matches of 15,000 frames, seeds 1-8, the same binary with `SURREAL_BOTSLICE=0` / `300` / `600`; bot ticks of 300+
+sweeps, counted):
+
+| | off (as installed) | 300 | 600 |
+|---|---|---|---|
+| most sweeps in one tick, per match | 2,028-3,000 | 1,811-3,045 | 1,474-2,389 |
+| 99th percentile (bot ticks of 300+ sweeps) | 1,744 | 1,398 | 1,481 |
+| 95th percentile | 1,308 | 961 | 1,031 |
+| bot ticks of 600+ sweeps (8 matches) | 3,415 | 1,097 | 3,642 |
+| bot ticks of 1,000+ sweeps | 844 | 443 | 499 |
+| all sweeps (8 matches) | 12.8 M | 14.3 M | 15.2 M |
+| deaths per match (sum) | 7-23 (125) | 2-19 (78) | 11-16 (109) |
+| pickups taken (sampled mean) | 5.3-7.2 | 3.5-8.0 | 4.0-8.2 |
+| Charging ticks: the most for one bot / all bots | 320-2,408 / 15,096 | 173-1,436 / 9,009 | 449-2,028 / 14,760 |
+| matches with a bot standing still from frame 9,000 | 1 of 8 | 1 of 8 | 0 of 8 |
+| FindPathToward calls that found nothing | 3,150 of 9,549 | 3,318 of 8,343 | 3,672 of 10,966 |
+
+- What is left over 1,000 sweeps is mostly one of two cases:
+  - `FindBestInventoryPathNow`: the full marking plus ~60 path searches in one tick. These come from Roaming when the
+    spread finds no hold point, and from TacticalMove, RangedAttack and Retreating, which are not spread.
+  - Hunting/Charging calls with no plain PathNode within four radii.
+
+  So the most sweeps in one tick per match hardly moved. What fell is how often heavy ticks happen: ticks of 600+
+  sweeps -68%, and the 95th/99th percentiles -26% / -20%. 600 a frame finishes markings sooner but cuts fewer
+  ticks below 600.
+- The ~60 path searches in a decision (`FindPathToEndPoint`) cost about as much time as the marking on the PC, and
+  are not covered by this budget (the spread does them all in one frame). That is the next lever for the longest
+  tick.
+- The routes are the same. With `SURREAL_BOTSLICECHECK` (2 matches, 6,000 frames), 102 of 103 delivered markings gave
+  the same first point as a fresh marking from where the bot stood. Most were "nothing" toward DefensePoints, and
+  1 Hunting call differed. All 99 out-of-reach answers were right.
+- Hold distance 8 radii instead of 4 was tried (8 matches). It gave the same 99th percentile, but in one match one
+  bot spent 4,698 ticks in Charging and another stood still: a loop. So 4 it is.
+- Behavior: no new bots standing still, and Charging ticks fell. Deaths per match are lower at 300 (sum 78 against
+  125, within the per-match spread of the off runs but on the low side). Pickups are about the same. The bots now
+  walk to a nearby point before some decisions. On the SS1 a marking of ~1,500 sweeps at 300 a frame takes ~5
+  frames, 0.5-0.7 s of game time.
+- On the SS1 (2026-12-09 21:00, utprof practice match on DM-Deck16][, 3 matches each, the same binary with
+  `SURREAL_BOTSLICE=0` / `300`), there was no clear gain, so it is **off by default and not installed**:
+  - Hybrid (40fce425), bot tick share per match: off 28.5 / 19.5 / 34.0 ms, on 44.5 / 14.9 / 25.5 ms. The worst
+    tick: off 93.1 / 90.2 / 92.8 ms, on 181.2 / 93.7 / 85.9 ms. Whole frames: off 122 / 114 / 128 ms, on 140 / 109 / 120 ms.
+  - Pinedra (c78533e2), frame: off 65.9 / 41.7 / 67.6 ms, on 69.9 / 66.9 / 43.5 ms. Where the camera is matters
+    more here than the bots.
+  - The installed binaries stay as they were: hybrid 07af17f5, Pinedra a593f482.
+  - The next lever for the worst tick is still the ~60 path searches of a decision (above).
+
+ARM binaries, both linked `-no-pie -static-libstdc++ -shared-libgcc`, with no static `_Unwind_VRS_Pop`. They need at
+most GLIBC_2.27 / GCC_4.0.0. Both are built from HEAD (d5520a8e43; no Unreal Tournament change since 390b6d7eab) plus
+this working tree's changes:
+
+- Hybrid: `~/ut-cpu-arm/out-slice/surrealengine` (WSL), md5 40fce425747296bd00a1e38c1d679646, pk3 beside it (md5
+  a5354df8...). Built in `~/ut-cpu-arm/build`, as tools/build_mister.sh configures, from a copy of the working tree.
+- Pinedra: `~/ut-pinedra-rc/arm/surrealengine`, md5 c78533e22b60a22fb88176f499137658. Built by
+  `~/ut-cpu-host/build_pinedra_slice.sh`, a copy of build-tools/build_pinedra.sh. It takes HEAD as a `git archive` made
+  on Windows (no git through /mnt/c), and puts the seven changed files over it.

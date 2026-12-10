@@ -11,6 +11,14 @@
 void UPawn::Tick(float elapsed)
 {
 	BotSpreadTick(); // MiSTer (2026-12-08): a Roaming bot's decision spread over frames (UPawn_Path.cpp)
+	BotSliceTick(); // MiSTer (2026-12-09): a bot's next marking made over frames (UPawn_Path.cpp)
+	static const bool countCharging = getenv("SURREAL_PAWNLOG") != nullptr;
+	if (countCharging)
+	{
+		static const NameString chargingName("Charging");
+		if (GetStateName() == chargingName)
+			TestChargingTicks++;
+	}
 	MoveTimer() -= elapsed;
 
 	if (StateFrame)

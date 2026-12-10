@@ -332,17 +332,21 @@ void ULevel::Tick(float elapsed, bool gamePaused)
 	{
 		// SURREAL_TICKSPIKE=<ms> (tests): the actors whose tick took longer, on stderr
 		static double spike = getenv("SURREAL_TICKSPIKE") ? atof(getenv("SURREAL_TICKSPIKE")) / 1000.0 : 0.0;
+		// SURREAL_TICKSPIKE_SWEEPS=<n> (tests, 2026-12-09): also the actors whose tick made <n> or more box
+		// sweeps and traces (counted, so SURREAL_FIXEDSTEP runs print the same lines)
+		static long long spikeSweeps = getenv("SURREAL_TICKSPIKE_SWEEPS") ? atoll(getenv("SURREAL_TICKSPIKE_SWEEPS")) : 0;
 		for (size_t i = 0; i < Actors.size(); i++)
 		{
 			if (Actors[i])
 			{
-				SpikeProfile::On = spike > 0.0;
+				SpikeProfile::On = spike > 0.0 || spikeSweeps > 0;
 				if (SpikeProfile::On)
 					SpikeProfile::Reset();
-				double start = spike > 0.0 ? FrameProfile::Now() : 0.0;
+				double start = SpikeProfile::On ? FrameProfile::Now() : 0.0;
+				unsigned long long traces = SpikeProfile::Traces;
 				UActor* actor = Actors[i];
 				TickActor(elapsed, actor);
-				if (spike > 0.0 && FrameProfile::Now() - start > spike)
+				if ((spike > 0.0 && FrameProfile::Now() - start > spike) || (spikeSweeps > 0 && (long long)(SpikeProfile::Traces - traces) >= spikeSweeps))
 				{
 					fprintf(stderr, "tickspike: %.1f ms %s (%s) state %s:", (FrameProfile::Now() - start) * 1000.0, actor->Name.ToString().c_str(), actor->Class->Name.ToString().c_str(), actor->GetStateName().ToString().c_str());
 					for (int k = 0; k < SpikeProfile::Count; k++)

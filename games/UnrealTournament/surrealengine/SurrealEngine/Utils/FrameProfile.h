@@ -53,6 +53,8 @@ struct SpikeProfile
 	static inline bool On = false;
 	static inline double Time[Count] = {};
 	static inline int Calls[Count] = {};
+	// MiSTer (2026-12-09): every box sweep and trace, counted always (the bots' work budget, SURREAL_BOTSLICE)
+	static inline unsigned long long Traces = 0;
 	static void Reset() { for (int i = 0; i < Count; i++) { Time[i] = 0.0; Calls[i] = 0; } }
 };
 
