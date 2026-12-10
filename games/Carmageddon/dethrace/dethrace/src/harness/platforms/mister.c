@@ -102,6 +102,13 @@ extern int gAnalog_steering;
 extern int gAnalog_acc;
 extern int gAnalog_dec;
 extern int PDIsTallFrame(void);
+#if defined(DETHRACE_MISTER_PINEDRA) && defined(BRENDER_GL1)
+// the game's flush before the pratcam left for later (DETHRACE/pd/sys.h, glrend's gl1rend.c)
+extern int (*gPD_overlay_hook)(int pOp, int pX, int pY, int pWidth, int pHeight);
+extern int GL1_OverlayHook(int op, int x, int y, int w, int h);
+// the 3dfx mode with the 320x200 graphics (DETHRACE_GL1_HUD_LOWRES)
+extern int gPD_lowres_2d;
+#endif
 
 // BRender pentprim (drivers/pentprim/verify.h): 1 = original rasteriser loops
 extern int gPentprim_reference;
@@ -1192,9 +1199,22 @@ static void mister_at_exit(void) {
 #ifdef DETHRACE_MISTER_PINEDRA
 // An OpenGL window of the game's size: on the MiSTer the Pinedra runtime's
 // SDL2 (the window is the framebuffer), on a PC Mesa (SDL_VIDEODRIVER=offscreen)
+static float pnd_scale_x = 1.0f, pnd_scale_y = 1.0f;
+
 static void pnd_create_window(const char* title, int width, int height) {
     const char* env;
 
+#ifdef BRENDER_GL1
+    if (gPD_lowres_2d) {
+        // DETHRACE_GL1_HUD_LOWRES: the game is 320x200, the window 640x480;
+        // glrend scales its viewports (mister_get_viewport), the 3D is drawn
+        // at the window's size, the 2D overlay scaled up
+        pnd_scale_x = 640.0f / (float)width;
+        pnd_scale_y = 480.0f / (float)height;
+        width = 640;
+        height = 480;
+    }
+#endif
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         LOG_PANIC2("mister: SDL_INIT_VIDEO: %s", SDL_GetError());
     }
@@ -1220,6 +1240,9 @@ static void pnd_create_window(const char* title, int width, int height) {
     pnd_gl = 1;
     pnd_width = width;
     pnd_height = height;
+#ifdef BRENDER_GL1
+    gPD_overlay_hook = GL1_OverlayHook;
+#endif
     printf("mister: OpenGL window %dx%d: %s, %s\n", width, height, (const char*)glGetString(GL_VERSION),
         (const char*)glGetString(GL_RENDERER));
 }
@@ -1430,8 +1453,13 @@ static int mister_show_error_message(char* title, char* message) {
 static void mister_get_viewport(int* x, int* y, float* width_multiplier, float* height_multiplier) {
     *x = 0;
     *y = 0;
+#ifdef DETHRACE_MISTER_PINEDRA
+    *width_multiplier = pnd_scale_x;
+    *height_multiplier = pnd_scale_y;
+#else
     *width_multiplier = 1.0f;
     *height_multiplier = 1.0f;
+#endif
 }
 
 static int mister_platform_init(tHarness_platform* platform) {
@@ -1502,6 +1530,15 @@ static int mister_platform_init(tHarness_platform* platform) {
     // the 3dfx mode (--opengl) is 640x480 (PDAllocateScreenAndBack() wants a graf spec other than 0)
     if (harness_game_config.opengl_3dfx_mode) {
         gGraf_spec_index = 1;
+#ifdef BRENDER_GL1
+        // DETHRACE_GL1_HUD_LOWRES=1: the 320x200 graphics for the 2D, scaled up
+        // by the GPU, the 3D at 640x480 (DETHRACE/pd/sys.h gPD_lowres_2d)
+        env = getenv("DETHRACE_GL1_HUD_LOWRES");
+        if (env != NULL && atoi(env) != 0) {
+            gPD_lowres_2d = 1;
+            gGraf_spec_index = 0;
+        }
+#endif
     }
     platform->GL_GetProcAddress = SDL_GL_GetProcAddress;
 #endif

@@ -320,3 +320,12 @@ scene.map: none comes back onto the map after tic 100 (one crosses a gap at tics
 its first off-map tic after tic 100, which gives the same picture. SS1 perftest at the level start, old/new
 interleaved, 2 x 8 windows of 300 frames, late frames: old 191 / 176, new 146 / 113 (about -30%). Installed in
 EDuke32_EHIGHWAYS 2026-12-09 22:52 (GAME.CON d5c5f8b5, DEFS.CON 3f03a503; GAME/DEFS.CON.prev_20261209 kept).
+
+## 2026-12-10: Carmageddon on Pinedra, the overlay
+
+The Pinedra build was CPU-bound on both cores (claude-ce's breakdown: 2D overlay ~20 % of the game thread). One flush
+of the overlay a frame (tiles under the pratcam and the dimmed boxes flushed just before those 3D quads), a NEON band
+scan that reads each row once, and batched `mprotect()`: live race 18.2-21.2 ms -> 18.0-18.4 ms a frame (7-9 % against
+the old paths in the same binary), same picture on the PC. Installed 26ff7385 (`.prev` b0a3ac32). The optional
+low-res HUD (`DETHRACE_GL1_HUD_LOWRES=1`, 320 x 200 2D art over the 640 x 480 3D) reaches 60 fps (16.9 ms); off
+until Jess decides. games/Carmageddon/PINEDRA.md.

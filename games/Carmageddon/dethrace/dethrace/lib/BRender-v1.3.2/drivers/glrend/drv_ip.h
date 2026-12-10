@@ -209,6 +209,10 @@ void GL1_RenderGroup(br_geometry_stored* self, br_renderer* renderer, const stru
 void GL1_DrawOverlay(br_device_pixelmap* screen, br_device_pixelmap* back);
 void GL1_FreeOverlay(br_device_pixelmap* back);
 void* GL1_AllocLocked(br_device_pixelmap* self);
+/* the game's flush before the pratcam left for later, then the tiles under the pratcam (gl1rend.c) */
+#define GL1_OVERLAY_DEFER 1
+#define GL1_OVERLAY_UNDER 2
+int GL1_OverlayHook(int op, int x, int y, int w, int h);
 #else
 #define GL_CHECK_ERROR() GL_AssertOrWarnIfError(__FILE__,__LINE__);
 #endif

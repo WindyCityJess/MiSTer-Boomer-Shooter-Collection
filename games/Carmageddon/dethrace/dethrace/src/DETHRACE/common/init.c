@@ -546,8 +546,8 @@ void Init2DStuff(void) {
     gPrat_material->colour = 0xFFFFFF;
     gPrat_material->flags = BR_MATF_FORCE_FRONT;
     gPrat_model->flags |= BR_MODF_KEEP_ORIGINAL;
-    prat_u = 104.0f / (float)HighResPratBufferWidth();
-    prat_v = 110.0f / (float)HighResPratBufferHeight();
+    prat_u = (float)PratcamWidth() / (float)HighResPratBufferWidth();
+    prat_v = (float)PratcamHeight() / (float)HighResPratBufferHeight();
     gPrat_model->vertices->map.v[0] = 0.0f;
     gPrat_model->vertices->map.v[1] = 0.0f;
     gPrat_model->vertices[1].map.v[0] = 0.0f;
