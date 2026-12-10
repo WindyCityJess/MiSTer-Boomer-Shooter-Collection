@@ -58,4 +58,5 @@ The toolchain image (Debian bullseye, glibc 2.31 to match the MiSTer) is built f
   Engine 5bda673e (round 1 + paddles + transcols + smostidx) installed in the 13 EDuke32 sets 2026-12-09 (.prev kept).
   SS1 perftest, 2 x 8 windows of 300 frames, late frames: Electric Highways 151 -> 127, Platoon Leader 141 -> 145 (noise).
   Electric Highways' remaining updatesector cost: LIGHT_SPRITE (GAME.CON ~2417) leaves the map and each tic's setsprite
-  scans all 2,503 sectors; no exact engine early-out without a versioned map bounding box (not done).
+  scans all 2,503 sectors. Fixed in the CON instead (games/ElectricHighways/build-tools/patch_ehperf.py, 2026-12-09):
+  the light is removed at its first off-map tic after tic 100; late frames 191 / 176 -> 146 / 113 of 300.
