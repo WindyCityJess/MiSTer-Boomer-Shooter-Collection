@@ -226,8 +226,8 @@ The live race (`drive.txt`, `ss1_pinedra_bench.sh ... live CARMA`, `DETHRACE_GL1
 
 The new defaults are 7-9 % faster than the old paths in the same binary; the low-res HUD reaches the 60 fps limit
 (median 16.75 ms), the hybrid build's figure. The defaults build is installed (26ff7385, 2026-12-10 11:55,
-`pinedra/Dethrace.prev` = b0a3ac32); the low-res HUD stays off (its 2D is the 320 x 200 art, a choice for Jess:
-screenshot pairs on the PC show the same layout, blockier gauges and text).
+`pinedra/Dethrace.prev` = b0a3ac32); the low-res HUD is on in `run.sh` (Jess, 2026-12-10; `DETHRACE_GL1_HUD_LOWRES=0` in `pinedra/env.sh`
+for the 640 x 480 2D): the same layout, blockier gauges and text. Started from the menu entry: the main menu in 45 s.
 
 ## Open
 

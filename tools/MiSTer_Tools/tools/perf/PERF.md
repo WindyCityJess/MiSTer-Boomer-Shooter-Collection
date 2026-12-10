@@ -327,5 +327,5 @@ The Pinedra build was CPU-bound on both cores (claude-ce's breakdown: 2D overlay
 of the overlay a frame (tiles under the pratcam and the dimmed boxes flushed just before those 3D quads), a NEON band
 scan that reads each row once, and batched `mprotect()`: live race 18.2-21.2 ms -> 18.0-18.4 ms a frame (7-9 % against
 the old paths in the same binary), same picture on the PC. Installed 26ff7385 (`.prev` b0a3ac32). The optional
-low-res HUD (`DETHRACE_GL1_HUD_LOWRES=1`, 320 x 200 2D art over the 640 x 480 3D) reaches 60 fps (16.9 ms); off
-until Jess decides. games/Carmageddon/PINEDRA.md.
+low-res HUD (`DETHRACE_GL1_HUD_LOWRES=1`, 320 x 200 2D art over the 640 x 480 3D) reaches 60 fps (16.9 ms); on in
+run.sh since 2026-12-10 (Jess's choice). games/Carmageddon/PINEDRA.md.

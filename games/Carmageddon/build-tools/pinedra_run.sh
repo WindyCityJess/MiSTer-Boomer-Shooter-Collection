@@ -15,6 +15,8 @@ export MISTER_HYBRID_JN="B,Y,A,X,L,Select,R,Start"
 export DETHRACE_PND_GAME=${DETHRACE_PND_GAME:-CARMA}
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# the 2D (HUD, pratcam, menus) with the 320x200 art over the 640x480 3D: 60 fps in a race instead of ~55 (Jess, 2026-12-10)
+export DETHRACE_GL1_HUD_LOWRES=${DETHRACE_GL1_HUD_LOWRES:-1}
 # switches for a test (PINEDRA.md): PND_HUD=1, PND_STATS=60, DETHRACE_GL1_STATS=300, DETHRACE_PND_VSYNC=0
 [ -f "$G/pinedra/env.sh" ] && . "$G/pinedra/env.sh"
 exec nice -n -20 taskset 0x03 env -u HOME -u XDG_DATA_HOME "$G/pinedra/Dethrace" --dir "$D" --opengl \
