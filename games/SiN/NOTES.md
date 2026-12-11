@@ -59,3 +59,19 @@ Patches are kept as scripts in the session scratchpad (scratchpad/sin/src) until
 - A playtest with a pad (the bindings in base/mister.cfg; the logon screen takes Menu OK = Enter).
 - SiN's SPRT sprites (explosions, smoke) and the sky (env/*.tga) in ref_soft; model skins/poses against ref_gl.
 - HUD margins (the 240-line rule), the jfSW core's OSD pages, logos and the README per Danik's rules.
+
+## Playtest fixes (2026-12-10/11)
+- Start-up crash "Couldn't load pics/colormap.pcx": the renderer restarted and the palette counted as not loaded.
+- Menus unreadable: the console font was mapped before the palette existed (now remapped after it loads).
+- No sound: SiN's .wav files are IMA ADPCM (format 0x11), decoded in `client/snd_adpcm.c`; stereo files mixed
+  down; and Quake II's C 8-bit mixer used `snd_scaletable[vol >> 11]` (always the zero row) - now `>> 3`.
+  SS1: 81,640 non-silent frames from two test sounds.
+- Right stick: an 8BitDo pad in D-input mode has it on Linux's Z / RZ, which Main_MiSTer does not pass to the
+  core (analog_rx stays 0 in every port); the hybrid library's new `MH_ReadRightStick()` reads it, SiN uses it
+  when analog_rx / analog_ry are 0.
+- Crash firing in bank: R_DrawAlphaSurfaces read past a surface cache; SiN's translucent surfaces are drawn opaque
+  for now (open), and the poly span code clamps its rows and texels.
+- The opening cinematic (map intro_start, New Game) draws black: sin-engine's client has no camera view (cuecamera)
+  or script fades; the game runs on behind it and hands over to the next map. Open.
+- Test hooks: `SIN_SVLOG=1` (server clock, pause, client loadmap/pause, SDL sound ring), `SIN_SCRIPTLOG=1` (every
+  script command, player ready), and every 10 s "mister input:" in the MiSTer log (pad and sound output).

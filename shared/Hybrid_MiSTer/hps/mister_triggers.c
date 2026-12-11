@@ -982,6 +982,61 @@ int MH_WheelConnected(void) {
     return 0;
 }
 
+// MH_ReadRightStick (mister_hybrid.h): the axis value as -128..127 of its range
+static int centred(const struct input_absinfo* a) {
+    int range = a->maximum - a->minimum;
+    int v = range > 0 ? (int)(((long)(a->value - a->minimum) * 255) / range) - 128 : 0;
+
+    return v < -128 ? -128 : v > 127 ? 127 : v;
+}
+
+int MH_ReadRightStick(int* x, int* y) {
+    int bx = 0, by = 0, found = 0, i;
+
+    *x = *y = 0;
+    refresh();
+    for (i = 0; i < MAX_PADS; i++) {
+        pad* p = &pads[i];
+        unsigned long abs_bits[ABS_MAX / (8 * sizeof(long)) + 1];
+        struct input_absinfo ax, ay;
+        int sx, sy;
+
+        if (p->fd < 0 || p->wheel) {
+            continue;
+        }
+        memset(abs_bits, 0, sizeof abs_bits);
+        if (ioctl(p->fd, EVIOCGBIT(EV_ABS, sizeof abs_bits), abs_bits) < 0) {
+            continue;
+        }
+        if (p->left < 0) {
+            find_axes(p);
+        }
+        // the stick is the pair the triggers are not
+        if (p->left == ABS_RX) {
+            sx = ABS_Z, sy = ABS_RZ;
+        } else if (p->left == ABS_Z || has_bit(abs_bits, ABS_RX)) {
+            sx = ABS_RX, sy = ABS_RY;
+        } else {
+            sx = ABS_Z, sy = ABS_RZ;
+        }
+        if (!has_bit(abs_bits, sx) || !has_bit(abs_bits, sy) ||
+            ioctl(p->fd, EVIOCGABS(sx), &ax) < 0 || ioctl(p->fd, EVIOCGABS(sy), &ay) < 0) {
+            continue;
+        }
+        found = 1;
+        {
+            int vx = centred(&ax), vy = centred(&ay);
+            if (vx * vx + vy * vy > bx * bx + by * by) {
+                bx = vx;
+                by = vy;
+            }
+        }
+    }
+    *x = bx;
+    *y = by;
+    return found;
+}
+
 int MH_ReadTriggers(int* left, int* right) {
     static int left_held, right_held;
     const char* fixed = getenv("MISTER_HYBRID_TRIGGERS"); // "left,right": for tests without a controller
