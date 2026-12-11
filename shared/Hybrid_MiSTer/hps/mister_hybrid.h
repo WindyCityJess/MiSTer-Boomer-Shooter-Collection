@@ -339,6 +339,11 @@ int MH_WheelConnected(void);
 // controller whose driver names them otherwise has none here), pressed on
 // any controller. Returns 0 while no gamepad is connected.
 int MH_ReadStickButtons(int* left, int* right);
+// The right stick read from Linux, -128..127 as the core's sticks (y down positive): for a controller whose
+// right stick Main_MiSTer does not pass to the core (analog_rx / analog_ry stay 0: an 8BitDo pad in D-input
+// mode has it on Z / RZ). Its axes are the pair the triggers are not (MH_ReadTriggers): RX / RY, else Z / RZ.
+// The controller pushed furthest. Returns 0 while no gamepad has such a pair.
+int MH_ReadRightStick(int* x, int* y);
 // The back buttons L4 and R4 (an 8BitDo pad in D-input mode), 1 while pressed, read from Linux as the stick
 // buttons are: the quick save (L4) and quick load (R4) of the ports. Returns 0 while no such pad is connected.
 int MH_ReadPaddles(int* left, int* right);
