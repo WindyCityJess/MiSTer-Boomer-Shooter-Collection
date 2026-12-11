@@ -103,3 +103,8 @@ Patches are kept as scripts in the session scratchpad (scratchpad/sin/src) until
   - The overlays (mission computer, generic overlay, scores, spectator) are drawn only when STAT_LAYOUTS asks.
   - Test hooks, by environment only: `SIN_TELEPORT="x y z"` (server, once), `SIN_VIEW="x y z yaw pitch"` (client
     view), `SIN_CONDUMP=<dir>` (console pictures as PPM), `SIN_SVLOG=1` (console commands both ways).
+- Opening cinematic shown (2026-12-11): sin-engine never set `cls.renderFrametime`, which the 3D console's fades,
+  dialog text and center prints count down with, so the opening's fade-in ("fo 0.1", then "fi 3.1") never ended and
+  the screen stayed black (levels' typed captions never ran either). Set each frame now. In camera views the gun no
+  longer hangs in view (the view weapon only while the game marks it RF_VIEWERMODEL), and the HUD is drawn only with
+  DRAW_STATS (hidden in cinematics). `SIN_NOPAUSE=1` keeps an unfocused PC window from pausing, for tests.
