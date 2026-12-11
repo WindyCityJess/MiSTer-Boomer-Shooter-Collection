@@ -91,3 +91,15 @@ Patches are kept as scripts in the session scratchpad (scratchpad/sin/src) until
   `exitcon`; sin-engine sends no console states, so the client had no such console and never left. The client
   now leaves at once. In-world terminals (SURF_CONSOLE faces, layouts and menus) are still not shown: TODO.
 - Rumble: heavy motor on damage (by health lost), light motor per shot; off outside play.
+- World consoles (terminals) are shown (2026-12-11):
+  - The client never received its console commands. With `SIN_MP` the text of `svc_console_command` went to the
+    command buffer, where sin-engine's stubs swallowed fades, screen prints, overlays and pickups, and "use con_x" went
+    to the server as the game's own use. It now goes to the 3D console parser (`CONSOLE_ParseCommandString`).
+  - The server sent no console state; now each frame it sends the changes of the game's consoles (create, layout,
+    menu file, scrolling text, colors, focus, active) as those commands.
+  - The client draws each visible console into a 256x192 picture (one a frame, unchanged ones skipped); the software
+    renderer puts it on the console's screen face (SURF_CONSOLE 0x4000, made 16 times denser at load, fullbright).
+  - "No draw" faces (0x80, the use triggers in front of every console and door) were drawn by ref_soft; skipped now.
+  - The overlays (mission computer, generic overlay, scores, spectator) are drawn only when STAT_LAYOUTS asks.
+  - Test hooks, by environment only: `SIN_TELEPORT="x y z"` (server, once), `SIN_VIEW="x y z yaw pitch"` (client
+    view), `SIN_CONDUMP=<dir>` (console pictures as PPM), `SIN_SVLOG=1` (console commands both ways).
