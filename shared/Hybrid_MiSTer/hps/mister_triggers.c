@@ -59,6 +59,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <linux/input.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -240,6 +241,74 @@ static void hid_rumble(pad* p, int strong, int weak) {
     }
 }
 
+// An 8BitDo pad in D-input mode keeps the strength of its last report 5 until
+// it is told otherwise: no timeout, as the kernel's effects have, and it does
+// not notice that the program went away (a MiSTer reboot didn't stop it,
+// 2026-12-10). So: every pad's motors off when the pad is opened (a game
+// killed earlier may have left them on), and when the program ends - at
+// exit(), and on the signals that end it (SIGTERM when another core is loaded,
+// a crash), before the program's own handler or the default action.
+static void hid_stop_all(void) {
+    static const unsigned char off[5] = { 5, 0, 0, 0, 0 };
+    int i;
+
+    for (i = 0; i < MAX_PADS; i++) {
+        if (pads[i].hid >= 0) {
+            (void)!write(pads[i].hid, off, sizeof off); // async-signal-safe
+        }
+    }
+}
+
+static const int stop_signals[] = { SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
+#define STOP_SIGNALS ((int)(sizeof stop_signals / sizeof stop_signals[0]))
+static struct sigaction stop_old[STOP_SIGNALS];
+
+static void hid_stop_on_signal(int sig, siginfo_t* info, void* ctx) {
+    int i;
+
+    hid_stop_all();
+    for (i = 0; i < STOP_SIGNALS && stop_signals[i] != sig; i++) {
+    }
+    if (i == STOP_SIGNALS) {
+        return;
+    }
+    if (stop_old[i].sa_flags & SA_SIGINFO) {
+        if (stop_old[i].sa_sigaction != NULL) {
+            stop_old[i].sa_sigaction(sig, info, ctx);
+        }
+    } else if (stop_old[i].sa_handler == SIG_IGN) {
+        // ignored before: still ignored
+    } else if (stop_old[i].sa_handler == SIG_DFL) {
+        sigaction(sig, &stop_old[i], NULL);
+        raise(sig);
+    } else {
+        stop_old[i].sa_handler(sig);
+    }
+}
+
+static void hid_stop_at_exit(void) {
+    hid_stop_all();
+}
+
+static void hid_stop_install(void) {
+    static int installed;
+    struct sigaction sa;
+    int i;
+
+    if (installed) {
+        return;
+    }
+    installed = 1;
+    atexit(hid_stop_at_exit);
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = hid_stop_on_signal;
+    sa.sa_flags = SA_SIGINFO | SA_NODEFER; // stays installed: a handler of the program's runs after it every time
+    sigemptyset(&sa.sa_mask);
+    for (i = 0; i < STOP_SIGNALS; i++) {
+        sigaction(stop_signals[i], &sa, &stop_old[i]);
+    }
+}
+
 static void hid_close(pad* p) {
     if (p->hid >= 0) {
         hid_rumble(p, 0, 0);
@@ -336,6 +405,10 @@ static void scan(void) {
         if (!pads[free_slot].rumbles && pads[free_slot].vendor == 0x2dc8) {
             pads[free_slot].hid = open_hidraw(e->d_name);
             pads[free_slot].rumbles = pads[free_slot].hid >= 0;
+            if (pads[free_slot].hid >= 0) {
+                hid_rumble(&pads[free_slot], 0, 0); // motors left on by a program that was killed
+                hid_stop_install();
+            }
         }
     }
     if (dir != NULL) {
