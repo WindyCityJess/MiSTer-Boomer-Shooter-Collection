@@ -75,3 +75,11 @@ Patches are kept as scripts in the session scratchpad (scratchpad/sin/src) until
   or script fades; the game runs on behind it and hands over to the next map. Open.
 - Test hooks: `SIN_SVLOG=1` (server clock, pause, client loadmap/pause, SDL sound ring), `SIN_SCRIPTLOG=1` (every
   script command, player ready), and every 10 s "mister input:" in the MiSTer log (pad and sound output).
+- Sticks ignored: SiN's default.cfg sets `in_joystick 0`; mister.cfg sets it to 1 (2026-12-11, Jess: both sticks
+  work, sound works).
+- Crash at the opening cinematic's hand-over (map change): `Archiver::WriteEvent(*animDoneEvent)` with a null
+  pointer, whose `&ev == NULL` test GCC deletes; the game library is built with `-fno-delete-null-pointer-checks`.
+  Found with the crash handler in mister/main_mister.c (the stack in the log; addr2line against sin.sym and
+  gamearm.so.sym). Also `-DNDEBUG` for the engine (a stock BoxOnPlaneSide assert fired).
+- A pause left from the menu after a map change: cleared while the game has the input (in_mister.c).
+- The loading console is drawn full screen (Quake II's top half looked cut off).
