@@ -247,7 +247,7 @@ static void hid_rumble(pad* p, int strong, int weak) {
 // 2026-12-10). So: every pad's motors off when the pad is opened (a game
 // killed earlier may have left them on), and when the program ends - at
 // exit(), and on the signals that end it (SIGTERM when another core is loaded,
-// a crash), before the program's own handler or the default action.
+// an abort), before the program's own handler or the default action.
 static void hid_stop_all(void) {
     static const unsigned char off[5] = { 5, 0, 0, 0, 0 };
     int i;
@@ -259,7 +259,9 @@ static void hid_stop_all(void) {
     }
 }
 
-static const int stop_signals[] = { SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT };
+// Not SIGSEGV/SIGBUS: programs take those on purpose (Carmageddon's overlay tracks its writes by page faults,
+// several a frame), and a write to the pad at each would stop the game's own rumble.
+static const int stop_signals[] = { SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGILL, SIGFPE, SIGABRT };
 #define STOP_SIGNALS ((int)(sizeof stop_signals / sizeof stop_signals[0]))
 static struct sigaction stop_old[STOP_SIGNALS];
 
@@ -302,7 +304,9 @@ static void hid_stop_install(void) {
     atexit(hid_stop_at_exit);
     memset(&sa, 0, sizeof sa);
     sa.sa_sigaction = hid_stop_on_signal;
-    sa.sa_flags = SA_SIGINFO | SA_NODEFER; // stays installed: a handler of the program's runs after it every time
+    // stays installed (a handler of the program's runs after it every time); the signal stays blocked while it
+    // runs, so the default action raised again from it happens when it returns
+    sa.sa_flags = SA_SIGINFO;
     sigemptyset(&sa.sa_mask);
     for (i = 0; i < STOP_SIGNALS; i++) {
         sigaction(stop_signals[i], &sa, &stop_old[i]);
