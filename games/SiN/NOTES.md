@@ -83,3 +83,11 @@ Patches are kept as scripts in the session scratchpad (scratchpad/sin/src) until
   gamearm.so.sym). Also `-DNDEBUG` for the engine (a stock BoxOnPlaneSide assert fired).
 - A pause left from the menu after a map change: cleared while the game has the input (in_mister.c).
 - The loading console is drawn full screen (Quake II's top half looked cut off).
+- Own core since 2026-12-11: `_Other/dnk/dnk-SiN_20261211.rbf` (hybrid template, Quartus 17.0 on the PC, no MIDI,
+  HUD edge bottom only, J1 Fire/Use/Jump/Crouch/Next Weapon/Use Item/Inventory/Menu on R B A L Y X Select Start),
+  `games/dnk/SiN/` (program `SiN`, logo from SiN's title art, OLED icon Blade's HUD face). The core's sources
+  (template output) are kept privately with the port; the jfSW_SIN set is replaced (data moved, not copied).
+- Training froze: using a wall terminal puts Blade in console mode (camera on it) until the client sends
+  `exitcon`; sin-engine sends no console states, so the client had no such console and never left. The client
+  now leaves at once. In-world terminals (SURF_CONSOLE faces, layouts and menus) are still not shown: TODO.
+- Rumble: heavy motor on damage (by health lost), light motor per shot; off outside play.
