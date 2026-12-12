@@ -109,3 +109,11 @@ Patches are kept as scripts in the session scratchpad (scratchpad/sin/src) until
   longer hangs in view (the view weapon only while the game marks it RF_VIEWERMODEL), and the HUD is drawn only with
   DRAW_STATS (hidden in cinematics). `SIN_NOPAUSE=1` keeps an unfocused PC window from pausing, for tests.
 - Sprites at SiN's size (2026-12-11): the sprite script's `scale` and the entity's scale (explosions, effects) are applied in R_DrawSprite (a texel was a world unit before).
+- Glass see-through again (2026-12-11): SiN's texinfo translucence gives TRANS33 (0.5 and up) or TRANS66; glass wider
+  than 256 texels stays solid. Found with the AddressSanitizer build (sin-engine/build-asan) on bank, intro,
+  intro_start and training, all clean for 45 s now:
+  - polygon spans off the screen (and the end marker of an empty span list) are skipped before any address is made;
+  - a model's texel reads stay inside its skin (SiN models step slightly past the skin's edges), and its texture
+    coordinates are scaled to the skin it is drawn with;
+  - console screens are made denser per texinfo (16/8/4/2, biggest face within 256 texels): a fixed 16 made a 336x256
+    surface on intro ("D_SCAlloc: bad cache size").
