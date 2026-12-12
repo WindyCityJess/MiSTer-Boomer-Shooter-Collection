@@ -108,3 +108,4 @@ Patches are kept as scripts in the session scratchpad (scratchpad/sin/src) until
   the screen stayed black (levels' typed captions never ran either). Set each frame now. In camera views the gun no
   longer hangs in view (the view weapon only while the game marks it RF_VIEWERMODEL), and the HUD is drawn only with
   DRAW_STATS (hidden in cinematics). `SIN_NOPAUSE=1` keeps an unfocused PC window from pausing, for tests.
+- Sprites at SiN's size (2026-12-11): the sprite script's `scale` and the entity's scale (explosions, effects) are applied in R_DrawSprite (a texel was a world unit before).
