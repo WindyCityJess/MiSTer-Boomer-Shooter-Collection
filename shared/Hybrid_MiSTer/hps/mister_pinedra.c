@@ -852,8 +852,13 @@ static void diag_second(uint32_t fields, uint32_t refreshes) {
         looked = 1;
         stats = (const counters* (*)(void))dlsym(RTLD_DEFAULT, "pnd_gl_get_stats");
     }
-    if (stats != NULL && stats() != NULL) {
-        drv = stats()->frame;
+    // before the program has made its GL context the driver hands back a pointer into no context (0xb8 seen,
+    // Ion Fury on Pinedra 2026-12-12, which loads for seconds before its window): no count then
+    if (stats != NULL) {
+        const counters* c = stats();
+        if ((uintptr_t)c >= 0x10000) {
+            drv = c->frame;
+        }
     }
     if (primed) {
         s = &diag_slots[diag_head];
