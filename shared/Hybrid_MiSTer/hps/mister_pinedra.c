@@ -355,6 +355,11 @@ static void input_poll(void) {
 
     if (in_pos == UINT32_MAX) {
         in_pos = n;
+    } else if ((int32_t)(n - in_pos) < 0) {
+        // the count went back: the ring started again (the core reset after the bridge attached). Without
+        // this, n - in_pos wrapped, in_pos went to n - 256 (wrapping too below 256) and no entry's sequence
+        // number matched again until 256 new events: a game saw no pad at all (Ion Fury on Pinedra, 2026-12-12)
+        in_pos = n;
     } else if (n - in_pos > 256) {
         in_lost += n - in_pos - 256;
         in_pos = n - 256;
