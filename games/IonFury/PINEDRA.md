@@ -1,0 +1,176 @@
+# Ion Fury on the Pinedra GPU core
+
+A second build of Ion Fury (EDuke32 `FURY=1`) for [Pinedra](https://pinedra.ai)'s fixed-function GPU core: the hybrid
+build's game (the house pad layout, rumble, L4/R4 quick save and load, the cheats, saved games) with the picture drawn
+by EDuke32's OpenGL renderer, Polymost, through Pinedra's OpenGL 1.x driver instead of the ARM's 8-bit classic renderer.
+The hybrid build (`games/dnk/EDuke32_FURY/fury` on the EDuke32 core) is unchanged and stays the default.
+
+Started from `_Other/Ion Fury (Pinedra).mgl` through Pinedra Collection's `cores.d`
+(`pinedra/cores.d/boomer_shooter_collection.txt`: `Ion Fury (Pinedra)|/media/fat/games/dnk/EDuke32_FURY/pinedra/run.sh`).
+
+## Why a new renderer path
+
+Pinedra Collection's own Duke Nukem 3D runs EDuke32 at revision `d4bf1af2` (2018-02-15), the last one whose Polymost
+was fixed-function. Ion Fury, and Aftershock above all, needs a 2026 EDuke32: about 4,000 commits later, by which time
+Polymost draws everything through GLSL (`polymost1Vert.glsl`, `polymost1Frag.glsl`), persistent mapped buffers and
+sampler objects, none of which Pinedra's driver has (no `glUseProgram`, `glMapBufferRange`, `glGenSamplers`). So this
+build gives the current Polymost a fixed-function path, `POLYMOST_GL1`.
+
+### What the shader did, and how GL 1.x does it
+
+With indexed-colour textures off (`r_useindexedcolortextures 0`: a true-colour texture for each tile and palette, as
+Polymost made them before the shader), polymost1's fragment shader reduces to:
+
+| Shader | GL 1.x |
+|---|---|
+| `color = texture * v_color` | `GL_MODULATE`, the shade as `glColor` (Polymost already computes it, `getshadefactor`) |
+| fog factor `(gl_Fog.end - z) * gl_Fog.scale` when `u_fogEnabled` | `GL_FOG` linear, on and off by `polymost_setFogEnabled` (start and end as Polymost sets them) |
+| `u_useColorOnly`: no texture | `GL_TEXTURE_2D` off (`polymost_useColorOnly`) |
+| `u_clamp`: `fract()` or `clamp()` of the coordinates | the bound texture's wrap modes, after every bind and every `polymost_setClamp`; a texture made clamped (sprites) stays clamped |
+| vertex shader: `gl_ModelViewProjectionMatrix * u_rotMatrix * gl_Vertex` | the rotation multiplied into the modelview matrix after every load (`glbuild.h`: `glLoadIdentity`, `glLoadMatrixf`, `glPushMatrix`, `glPopMatrix`, `glMatrixMode` wrapped; `buildgl_gl1SetRotation`) |
+| detail and glow maps, palette emulation, NPOT emulation, colour correction, shade interpolation | off |
+
+The polymost1 program stays as an id that is never given to `glUseProgram`, so every setter's "is the program current"
+check passes and each does its fixed-function part; uniforms are no-ops. The tile sheets and palette textures (indexed
+mode only) are not made. Any GL function the driver lacks gets a stub that logs once (`buildgl_gl1StubMissing`), never a
+NULL pointer.
+
+One bug the shader path never hit: `polymost_glreset()` (a texture cache reset) deletes and remakes the stream buffer, and
+deleting a buffer resets the vertex arrays that point into it to client memory at 0; fixed function then read address 0
+(the shader path, with persistent buffers on a PC, took another way). The arrays are pointed at the new buffer.
+
+### The game on Pinedra (`MISTER_PINEDRA`)
+
+`MISTER_PINEDRA=1` (`Common.mak`) is the hybrid build (`MISTER_HYBRID`, everything of the game's MiSTer code) with
+OpenGL on, Polymer off, the Pinedra runtime's SDL2 (shared) for the window, GL context and sound, and the hybrid library
+(`shared/Hybrid_MiSTer`, built with `-DMISTER_PINEDRA`) on its Pinedra bridge for the pad, OSD, rumble and messages.
+
+- `MISTER_SCREEN()` (`mister.h`) is the hybrid core's screen: 0 here, `MH_IsOpen()` there. The 15 kHz modes, the field
+  clock, 8-bit frames, 2D art at 240 lines, the render thread and the OSD's menu mask use it; the pad, OSD options,
+  cheats, rumble and quick save use `MH_IsOpen()` as before.
+- The game is the first of the table found (`MH_PickGame()`'s list needs the hybrid screen; the menu entry names it).
+- The pad: `misterPndJoyUpdate()` (`sdlayer.cpp`) reads the library's input words in Pinedra Collection's J order (A, B,
+  X, Y, L, R, Select, Start, L2, R2, L3, R3) and gives the game the same buttons as on the hybrid core.
+- Sound: the game's SDL sound (the runtime's mraudio) is the one writer of `/dev/MrAudio` (`MISTER_HYBRID_PND_AUDIO=off`);
+  MIDI on the emulated OPL3 (Ion Fury's music is OGG).
+- Before each swap `MH_PndOverlay()` draws the library's FPS counter, messages and info box.
+- glad asks for every GL name whatever version the driver reports (it says 1.4, and has `glGenBuffers` and the like
+  under their core names); what it lacks stays a logging stub.
+
+### What made it fast enough (measured on the SS1, level 2 "Trouble in Paradise", 640 x 480)
+
+| Step | ms a frame | Why |
+|---|---|---|
+| first build | 450 | (and an out-of-memory kill at a level's start) |
+| precache off, art cache 224 MB | 450 | memory: ~210 MB used, ~210 MB left; every texture of a level at its load had taken 211 MB more |
+| polygons from client arrays, wrap modes cached | 443 | a stream buffer rewritten per polygon; few state changes saved |
+| voxels off | 364 | the voxel models' meshes: ~657,000 vertices a frame of the 664,000 |
+| fog by texture unit 1 | 78-95 | the driver built a 255-step fog table (7,600 `fog_at` calls) for each new start and end, about 1,000 times a frame: 59 % of its thread |
+
+Where the frame goes now (the driver's `PND_PROF`): the game's thread is the limit, about 67 ms of drawing (Polymost's
+CPU work for ~1,800 draws, the CON VM's display events) and about 14 ms a game tic; the driver thread ~21-29 ms, the
+GPU ~36-42 ms (two samples a pixel; `PND_MSAA=0` saves ~6 ms). A PGO build with the hybrid set's profile gave nothing
+(95 ms both). Next steps, not done: Polymost's drawing on a thread of its own (core 1 has room beside the driver), fewer
+draws (walls batched by texture), the voxel meshes made smaller.
+
+## The pad
+
+The house layout (`tools/MiSTer_Tools/tools/mappings/Gamepad_Mapping.py`):
+
+| Button | Does |
+|---|---|
+| Left stick | walk, strafe; the menus |
+| Right stick | turn, look up and down |
+| D-pad | walk and strafe; the menus |
+| A | jump; Menu OK |
+| B | open, use; Menu Back |
+| X | use the pocket item (held + d-pad left / right: previous / next item) |
+| Y | next weapon |
+| L | crouch |
+| R, R2 | fire |
+| L2 | quick kick (Ion Fury: quick swap baton) |
+| L3 | aim down the barrel (on / off; the hybrid build has it on R3, its L3 run toggle does nothing in Ion Fury, which always runs) |
+| R3 | center the view (the house layout) |
+| Select | map |
+| Start | menu (on release) |
+| Start + L3 / Start + R3 | quick save / quick load |
+| L4 / R4 (8BitDo Pro 2, D-input) | quick save / quick load |
+
+Either player's pad plays (a pad Main_MiSTer made player 2 or later: another pad or the Companion's virtual
+controller came first): the game reads players 1 and 2, and `MISTER_HYBRID_PND_ANYPAD=1` (`run.sh`) has the bridge fold
+players 3 to 6 into player 2. The D-input 8BitDo needs a button map for the set name on Pinedra's core:
+`/media/fat/config/inputs/Ion Fury (Pinedra)_input_2dc8_6006_v3.map`, a copy of Q3 Team Arena's (the same J order on
+every Pinedra program); without it Main_MiSTer passed nothing but L2/R2, L3/R3 and L4/R4, which the library reads from
+Linux.
+
+Checked on the SS1 (2026-12-12) with a virtual copy of the 8BitDo (`games/AlienResurrection/build-tools/pad_8bitdo_test.py`)
+and `MISTER_HYBRID_PADLOG=1`: A Jump, B Use/Open, X Activate Pocket Item, Y Next Weapon, L Crouch, R Fire (rumble
+"a pad with rumble"), Select Map, R2 Fire, L2 Quick Swap Baton, Start the menu, R3 Center View, L3 aim down the barrel,
+L4 the save menu (the first quick save of a session asks for a slot), R4 quick load. The virtual pad's d-pad (a hat)
+did not come through with that map: to be checked with the real pad.
+
+Rumble: the game's (weapons, damage) through `MH_Rumble()`, scaled by nothing on Pinedra Collection's OSD (100 %).
+
+## The OSD
+
+Pinedra Collection's own string (`pinedra-gpu/fpga/confstr/pinedra.txt`): its Video page (held by Collection's settings),
+Quit to Pinedra Collection, and its Cheats page, which `run.sh` maps onto the EDuke32 build's cheat bits
+(`MISTER_HYBRID_BITMAP`): God mode and No clipping on / off by each press, Give all (the hybrid OSD's "Everything"),
+Next level. Full health and Infinite ammo have no EDuke32 bit and do nothing.
+
+## Building
+
+In WSL, no Docker (the collection's toolchain in `~/ionfury/bin`, the Pinedra runtime's dev bundle in `~/pinedra`):
+
+```sh
+games/IonFury/pinedra/build.sh arm    # -> ~/fury-pinedra/out/arm/fury (stripped) + fury.debug
+games/IonFury/pinedra/build.sh host   # -> ~/fury-pinedra/out/host/fury (this PC, Mesa: the renderer's test bed)
+```
+
+The source tree is `~/fury-pinedra/eduke32`: the EDuke32_MiSTer tree's `eduke32` (dce2c7823 with its uncommitted
+MiSTer work, as built for the hybrid `fury`) plus `eduke32-pinedra.patch` (this folder).
+
+`tools/patch_*.py` are the scripts that made parts of the patch (idempotent); the patch itself is the source of truth.
+`build.sh arm pgo` builds with the hybrid set's profile (no gain measured).
+
+## On the SS1 (installed 2026-12-12)
+
+| Where | What |
+|---|---|
+| `games/dnk/EDuke32_FURY/pinedra/fury` | the program (`out/arm/fury`, md5 76f0b1ba) |
+| `games/dnk/EDuke32_FURY/pinedra/run.sh`, `ashock.def` | from this folder (`run.sh` writes `fury.cfg` and `autoexec.cfg` at every start) |
+| `_Other/Ion Fury (Pinedra).mgl` | the menu entry (Pinedra Collection's core, set name `Ion Fury (Pinedra)`) |
+| `pinedra/cores.d/boomer_shooter_collection.txt` | the line `Ion Fury (Pinedra)\|/media/fat/games/dnk/EDuke32_FURY/pinedra/run.sh` (the file before it: `ss1tool_backups/fury_pinedra/`) |
+| `config/inputs/Ion Fury (Pinedra)_input_2dc8_6006_v3.map` | the D-input 8BitDo's buttons on Pinedra's core (a copy of Q3 Team Arena's) |
+
+Started from the menu entry, Pinedra Collection's daemon runs `run.sh` (seen in `/tmp/pinedrad.log`), the game reaches its
+main menu, and loading another core ends it (SIGTERM, "the core went away"). The game data, the hybrid set's saved
+games (listed in the save and load menus) and its sounds come from the set folder through `-j`; this build's settings
+and its own saves stay in `pinedra/`.
+
+While a game runs, the daemon puts every other program at the lowest priority (`pinedra_idle.py`): ssh and scripts
+crawl, as with every Pinedra game. `run.sh` runs the game at normal priority (`FURY_PND_NICE`); at -20, as the other
+ports have it, the game never idles (it is CPU-bound) and starved everything for minutes.
+
+## Open
+
+- **Speed:** about 10 to 13 fps in level 2 at 640 x 480 (78-95 ms a frame), the hybrid build's range at 320 x 200.
+  The game's thread is the limit (see above).
+- **The main menu's painted background** is black on the SS1 (the PC draws it): perhaps a picture larger than the
+  driver's 2,048-pixel textures.
+- **The d-pad** of the virtual 8BitDo (a hat) did not come through with the copied map; the real pad's d-pad, the
+  sticks and walking with them want a test by hand. So do rumble's feel and the menus with the pad.
+- **Voxel models** are off (their meshes are far too heavy for the driver); `FURY_PND_VOXELS=1` turns them on.
+- The game's own OSD lines (resolution, stick sensitivity, the hybrid build's cheat page) are not on Pinedra
+  Collection's OSD; Collection's Cheats page drives God mode, No clipping, Give all and Next level.
+
+## Testing on the PC
+
+`out/host/fury` with the system's SDL2 and Mesa (`LD_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu`; WSLg's display), in a
+folder with the game's files: `MISTER_PND_SHOTS=150,400,800` saves those frames as `screenshots/pndshotNNNN.png`
+(`glReadPixels` before the overlay), `MISTER_PND_QUIT=850` ends the program there. `GALLIUM_DRIVER=softpipe` (no JIT)
+gives gdb a backtrace through Mesa.
+
+---
+
+This build was developed with the assistance of AI.

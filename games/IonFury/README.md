@@ -19,6 +19,9 @@ Playing. Render thread, rumble, a PGO build, packed map-state snapshots (memory 
 
 Open: only half of the You Died screen shows (the engine flips between two modes).
 
+A second build runs on the **Pinedra GPU core** (Polymost through Pinedra's OpenGL 1.x, 640 x 480): `_Other/Ion Fury
+(Pinedra).mgl`, the files in `pinedra/`, the notes in [PINEDRA.md](PINEDRA.md).
+
 ---
 
 Part of the [MiSTer Boomer Shooter Collection](../../README.md). Game data is never in the repository: bring your own copy. Licenses and origins: [ATTRIBUTION.md](../../ATTRIBUTION.md).
