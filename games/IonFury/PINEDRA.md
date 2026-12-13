@@ -99,15 +99,42 @@ The house layout (`tools/MiSTer_Tools/tools/mappings/Gamepad_Mapping.py`):
 Either player's pad plays (a pad Main_MiSTer made player 2 or later: another pad or the Companion's virtual
 controller came first): the game reads players 1 and 2, and `MISTER_HYBRID_PND_ANYPAD=1` (`run.sh`) has the bridge fold
 players 3 to 6 into player 2. The D-input 8BitDo needs a button map for the set name on Pinedra's core:
-`/media/fat/config/inputs/Ion Fury (Pinedra)_input_2dc8_6006_v3.map`, a copy of Q3 Team Arena's (the same J order on
-every Pinedra program); without it Main_MiSTer passed nothing but L2/R2, L3/R3 and L4/R4, which the library reads from
-Linux.
+`/media/fat/config/inputs/Ion Fury (Pinedra)_input_2dc8_6006_v3.map` (in this folder): the d-pad from the hat
+(KEY_EMU 0x300 + ABS code x 2 + direction: HAT0X 16, HAT0Y 17, so 0x321 0x320 0x323 0x322), then Pinedra's J order as
+Q3 Team Arena's map has it. Q3's own map takes the d-pad from the left stick (0x300-0x303). Without a map Main_MiSTer
+passed nothing but L2/R2, L3/R3 and L4/R4, which the library reads from Linux.
 
-Checked on the SS1 (2026-12-12) with a virtual copy of the 8BitDo (`games/AlienResurrection/build-tools/pad_8bitdo_test.py`)
-and `MISTER_HYBRID_PADLOG=1`: A Jump, B Use/Open, X Activate Pocket Item, Y Next Weapon, L Crouch, R Fire (rumble
-"a pad with rumble"), Select Map, R2 Fire, L2 Quick Swap Baton, Start the menu, R3 Center View, L3 aim down the barrel,
-L4 the save menu (the first quick save of a session asks for a slot), R4 quick load. The virtual pad's d-pad (a hat)
-did not come through with that map: to be checked with the real pad.
+### The playtest (SS1, 2026-12-12)
+
+From the installed menu entry (Pinedra Collection's daemon starting `run.sh`), with a virtual copy of the 8BitDo
+(`games/AlienResurrection/build-tools/pad_8bitdo_test.py`, created before the core like a connected pad) and
+`MISTER_HYBRID_PADLOG=1` / `MISTER_HYBRID_RUMBLELOG=1`, screenshots by `MISTER_PND_SHOTS_MS`:
+
+- A through New Game, the episode and the difficulty into E1L1 ("Entering: The All-Seeing Eye");
+- the left stick Move Forward, d-pad up Move Forward and d-pad left Strafe Left (the hat map), the walk on screen;
+- the right stick looked up, R3 `gamefunc_Center_View`;
+- R `gamefunc_Fire`, ammo 60 to 59, rumble "255/255 to the pads: a pad with rumble" (the level's own effects rumble
+  at about 100 too);
+- L4: the save menu with the captured picture (the first quick save of a session asks for a slot), A and A: "Saved:
+  save0086.esv"; L4 again: the quick save at once ("Saved: save0086.esv", "Game Saved"); R4 in play: the quick load
+  (the level faded in again from the save);
+- earlier, under the test set name: B Use/Open, X Activate Pocket Item, Y Next Weapon, L Crouch, Select Map, R2 Fire,
+  L2 Quick Swap Baton, Start the menu, L3 aim down the barrel.
+
+Three bugs it found, fixed:
+
+- **The bridge read no input at all** after the core restarted its event ring (`shared/Hybrid_MiSTer` 1ab4b782c2): the
+  reader's position wrapped past the count and no entry's sequence number matched again.
+- **A save stopped the core:** the core keeps at most 4,096 state snapshots a frame, and a save draws the view twice in
+  one frame for its picture (5,270). The capture now ends its own frame (`game.cpp`, after `G_ReadGLFrame()`).
+- **Heavy views reach that limit by themselves** (about 4,200 draws a frame in E1L1's opening area): the GL1 layer
+  counts the draws of a frame and drops those past 3,950, the 3D view's past 3,500 (the farthest polygons), so the HUD
+  and the menus keep room (`glbuild.cpp`, `GL1_FRAME_BUDGET`; logged as "GL1: a frame of N draws"). No visible holes in
+  the screenshots; fewer draws (batching walls of one texture) would be the real cure.
+
+Testing notes: the daemon puts every program it did not start into `SCHED_IDLE` while a game runs, so a test's pad
+script must be put back by something the daemon started (the test `env.sh`, which `run.sh` sources); a virtual pad
+created after the core became player 3 (the real 8BitDo and the Companion's virtual controller come first).
 
 Rumble: the game's (weapons, damage) through `MH_Rumble()`, scaled by nothing on Pinedra Collection's OSD (100 %).
 
@@ -137,7 +164,7 @@ MiSTer work, as built for the hybrid `fury`) plus `eduke32-pinedra.patch` (this 
 
 | Where | What |
 |---|---|
-| `games/dnk/EDuke32_FURY/pinedra/fury` | the program (`out/arm/fury`, md5 76f0b1ba) |
+| `games/dnk/EDuke32_FURY/pinedra/fury` | the program (`out/arm/fury`, md5 90a71766) |
 | `games/dnk/EDuke32_FURY/pinedra/run.sh`, `ashock.def` | from this folder (`run.sh` writes `fury.cfg` and `autoexec.cfg` at every start) |
 | `_Other/Ion Fury (Pinedra).mgl` | the menu entry (Pinedra Collection's core, set name `Ion Fury (Pinedra)`) |
 | `pinedra/cores.d/boomer_shooter_collection.txt` | the line `Ion Fury (Pinedra)\|/media/fat/games/dnk/EDuke32_FURY/pinedra/run.sh` (the file before it: `ss1tool_backups/fury_pinedra/`) |
@@ -158,8 +185,8 @@ ports have it, the game never idles (it is CPU-bound) and starved everything for
   The game's thread is the limit (see above).
 - **The main menu's painted background** is black on the SS1 (the PC draws it): perhaps a picture larger than the
   driver's 2,048-pixel textures.
-- **The d-pad** of the virtual 8BitDo (a hat) did not come through with the copied map; the real pad's d-pad, the
-  sticks and walking with them want a test by hand. So do rumble's feel and the menus with the pad.
+- **By hand:** everything above was pressed by a virtual copy of the 8BitDo; the real pad (its feel, the sticks'
+  sensitivity, rumble's strength) wants Jess's hands. Saves from the game's own menu want a second A for the name.
 - **Voxel models** are off (their meshes are far too heavy for the driver); `FURY_PND_VOXELS=1` turns them on.
 - The game's own OSD lines (resolution, stick sensitivity, the hybrid build's cheat page) are not on Pinedra
   Collection's OSD; Collection's Cheats page drives God mode, No clipping, Give all and Next level.
