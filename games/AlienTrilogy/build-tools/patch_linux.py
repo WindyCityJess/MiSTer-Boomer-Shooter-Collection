@@ -187,3 +187,42 @@ edit('LevelExplorer.cpp',
      '#endif\n',
      'MISTER-LINUX polysort')
 print('patched (12):', ', '.join(done))
+
+# 15. ExplorerPresentation: the game's font legible at the MiSTer's 240 lines. The menus scale it by height/480 (and
+# less: descriptions by height/900), which at 240 lines makes its 16-pixel letters 4 to 8 pixels tall, every other
+# pixel of each dropped. On Linux the letters are never under 10 pixels tall, and a shrunk letter averages the source
+# pixels under each screen pixel instead of taking one of them, so no stroke is lost.
+edit('ExplorerPresentation.h',
+     ' int lineHeight(double scale)const{return std::max(1,int((glyphHeight+2)*scale));}',
+     '#ifndef _WIN32 // MISTER-LINUX legible\n'
+     ' double legible(double scale)const{return std::max(scale,10./std::max(1u,glyphHeight));}\n'
+     ' int lineHeight(double scale)const{scale=legible(scale);return std::max(1,int((glyphHeight+2)*scale));}\n'
+     '#else\n'
+     ' int lineHeight(double scale)const{return std::max(1,int((glyphHeight+2)*scale));}\n'
+     '#endif',
+     'MISTER-LINUX legible')
+for head in ('int ExplorerFont::measure(const std::wstring& text,double scale)const{',
+             'void ExplorerFont::render(HDC dc,const std::wstring& text,int x,int y,double scale,unsigned color)const{',
+             'void ExplorerFont::paragraph(HDC dc,const std::wstring& original,int x,int y,double scale,unsigned color)const{',
+             'int ExplorerFont::box(HDC dc,const std::wstring& original,RECT area,double scale,unsigned color,bool center,int skip)const{'):
+    edit('ExplorerPresentation.cpp', head, head + '\n#ifndef _WIN32 // MISTER-LINUX legible ' + head.split('(')[0].split('::')[1] + '\nscale=legible(scale);\n#endif\n',
+         'MISTER-LINUX legible ' + head.split('(')[0].split('::')[1])
+edit('ExplorerPresentation.cpp',
+     'for(int px=0;px<w&&offset+px<width;++px){auto pixel=atlas.pixel(r->page,r->x+std::min(r->width-1-(ps1Font?1:0),unsigned(px/scale)),r->y+std::min(r->height-1-(ps1Font?1:0),unsigned(py/scale)));unsigned alpha=std::max({pixel>>16&255,pixel>>8&255,pixel&255});',
+     'for(int px=0;px<w&&offset+px<width;++px){\n'
+     '#ifndef _WIN32 // MISTER-LINUX shrink\n'
+     'unsigned alpha=0;const unsigned gw=r->width-(ps1Font?1:0),gh=r->height-(ps1Font?1:0),sx0=std::min(gw-1,unsigned(px/scale)),sx1=std::max(sx0+1,std::min(gw,unsigned((px+1)/scale))),sy0=std::min(gh-1,unsigned(py/scale)),sy1=std::max(sy0+1,std::min(gh,unsigned((py+1)/scale)));\n'
+     'for(unsigned sy=sy0;sy<sy1;++sy)for(unsigned sx=sx0;sx<sx1;++sx){auto pixel=atlas.pixel(r->page,r->x+sx,r->y+sy);alpha+=std::max({pixel>>16&255,pixel>>8&255,pixel&255});}alpha/=(sx1-sx0)*(sy1-sy0);\n'
+     '#else\n'
+     'auto pixel=atlas.pixel(r->page,r->x+std::min(r->width-1-(ps1Font?1:0),unsigned(px/scale)),r->y+std::min(r->height-1-(ps1Font?1:0),unsigned(py/scale)));unsigned alpha=std::max({pixel>>16&255,pixel>>8&255,pixel&255});\n'
+     '#endif\n',
+     'MISTER-LINUX shrink')
+print('patched (15):', ', '.join(done))
+
+# 16. LevelExplorer.cpp: the screen at 640x480 while a menu is open and 320x240 in play (atMenuScreen, at_mister.cpp),
+# decided before each paint
+edit('LevelExplorer.cpp', '#ifndef _WIN32 // MISTER-LINUX markdecl\nvoid atMark(int);\n#endif',
+     '#ifndef _WIN32 // MISTER-LINUX markdecl\nvoid atMark(int);\n#endif\n#ifndef _WIN32 // MISTER-LINUX menuscreendecl\nvoid atMenuScreen(bool);\n#endif', 'MISTER-LINUX menuscreendecl')
+edit('LevelExplorer.cpp', '        case WM_PAINT:{PAINTSTRUCT paint;auto dc=BeginPaint(window,&paint);',
+     '        case WM_PAINT:{\n#ifndef _WIN32 // MISTER-LINUX menuscreen\n        atMenuScreen(scene.menu.open);\n#endif\n        PAINTSTRUCT paint;auto dc=BeginPaint(window,&paint);', 'MISTER-LINUX menupaint')
+print('patched (16):', ', '.join(done))

@@ -81,6 +81,19 @@ void atMark(int k) {
         markFrames = 0; for (auto& s : markSum) s = 0;
     }
 }
+// The menus at 640x480, play at 320x240 (each frame, before the game paints: patch_linux.py "menuscreen"). The
+// game's menus are laid out for 480 lines or more: at 240 their rows run together and their letters are 4 to 8
+// pixels tall. Play stays at 320x240 for speed. AT_640 keeps 640x480 throughout.
+void atMenuScreen(bool large) {
+    static int current = -1; static const bool always = getenv("AT_640") != nullptr; if (always) return;
+    if (int(large) == current) return; current = int(large);
+    if (hybrid) {
+        int mode = large && MH_ModeAvailable(MH_MODE_640x480) ? MH_MODE_640x480 : MH_MODE_320x240;
+        if (MH_Width() != MH_ModeWidth(mode) || MH_Height() != MH_ModeHeight(mode)) MH_SetMode(mode);
+        screenW = MH_Width(); screenH = MH_Height();
+    } else { screenW = large ? 640 : 320; screenH = large ? 480 : 240; }
+    compatSetScreen(screenW, screenH);
+}
 
 void misterPresent(const uint32_t* px, int w, int h) {
     atMark(3);
