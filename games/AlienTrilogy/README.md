@@ -8,6 +8,9 @@ the Win32/GDI calls the host uses, a front end for the
 [Hybrid Core Framework](https://github.com/ItsDanik/Hybrid_MiSTer) (Danik), and a faster software rasterizer with
 the same output as the port's own.
 
+The screen is 320x240 in play and 640x480 while a menu is open: the port's menus are laid out for 480 lines or more,
+and its 3D is drawn at half the screen's size, so play stays at 320x240 for speed (`AT_640=1` keeps 640x480).
+
 No part of the game is included. You need your own disc image; the port's importer turns it into `GameData/`.
 
 This project was developed with the assistance of AI.
