@@ -185,6 +185,9 @@ ports have it, the game never idles (it is CPU-bound) and starved everything for
 
 ## Open
 
+- Checked 2026-12-13 (Unreal Tournament's Pinedra build found that Main_MiSTer sends R as Tab and Start as Enter
+  through the core's keyboard): not a problem here. Three R presses in E1L1 fired (ammo 60 to 58) and never opened
+  the map, and Start opened the menu without the Enter picking Resume Game (`pinedra_shot`-style screenshots each second).
 - **Speed:** about 10 to 13 fps in level 2 at 640 x 480 (78-95 ms a frame), the hybrid build's range at 320 x 200.
   The game's thread is the limit (see above).
 - **By hand:** everything above was pressed by a virtual copy of the 8BitDo; the real pad (its feel, the sticks'
