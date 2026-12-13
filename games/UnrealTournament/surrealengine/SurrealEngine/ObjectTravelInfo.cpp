@@ -38,7 +38,10 @@ std::string ActorTravelInfo::Create(UPlayerPawn* pawn, bool transferItems)
 					for (int j = 0; j < objProperty->ArrayDimension; j++)
 					{
 						UObject* value = values[j];
-						if (value && travelObjectNames.find(value) == travelObjectNames.end())
+						// A class reference (class<Ladder> CurrentLadder in UT's LadderInventory) is not an
+						// object to rebuild on the other side: CreateObject writes it by name (TravelClassName)
+						// (WindyCityJess, 2026-12-13)
+						if (value && !UObject::TryCast<UClass>(value) && travelObjectNames.find(value) == travelObjectNames.end())
 						{
 							std::string name = "item" + std::to_string(processList.size());
 							travelObjectNames[value] = name;
@@ -99,7 +102,16 @@ ActorTravelInfo::TravelObject ActorTravelInfo::CreateObject(UObject* travelObjec
 			{
 				UObject* value = static_cast<UObject**>(travelObject->GetProperty(objProperty))[j];
 				std::string name;
-				if (value)
+				if (UClass* cls = value ? UObject::TryCast<UClass>(value) : nullptr)
+				{
+					// A class travels by its name, "class'Package.Name'", found again by Accept. It used to be
+					// a travel object of its own: Accept then made a new, empty object of class Class and
+					// UT's ladder ("New Game" -> the tutorial) died in DeathMatchPlus.InitRatedGame with
+					// "Script virtual function GetMatchConfigType not found" (WindyCityJess, 2026-12-13)
+					if (cls->package)
+						name = "class'" + cls->package->GetPackageName().ToString() + "." + cls->Name.ToString() + "'";
+				}
+				else if (value)
 				{
 					auto it = travelObjects.find(value);
 					if (it != travelObjects.end())
@@ -220,7 +232,16 @@ Array<UObject*> ActorTravelInfo::Accept(UPlayerPawn* pawn, const std::string& tr
 				if (auto objProperty = UObject::TryCast<UObjectProperty>(property))
 				{
 					UObject** objects = static_cast<UObject**>(acceptedObject->GetProperty(objProperty));
-					if (value != "None")
+					if (value.size() > 7 && value.compare(0, 6, "class'") == 0 && value.back() == '\'')
+					{
+						// a class reference, by name (Create)
+						std::string className = value.substr(6, value.size() - 7);
+						if (UClass* cls = engine->packages->FindClass(className))
+							objects[j] = cls;
+						else
+							LogMessage("Warning: could not find travel class: " + className);
+					}
+					else if (value != "None")
 					{
 						auto it = nameToObject.find(value);
 						if (it != nameToObject.end())
