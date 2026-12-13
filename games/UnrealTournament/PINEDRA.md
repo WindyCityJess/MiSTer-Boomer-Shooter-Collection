@@ -254,12 +254,8 @@ the table above.
 
 ## Open
 
-- Input: `MisterGamepad.cpp` reads SDL joystick 0 by the hybrid core's button numbers (`J1`/`jn`, OK/Back as 28/29).
-  On Pinedra joystick 0 is the runtime's "MiSTer gamepad" with its own button order: the pad layout needs checking
-  (or `SDL_GameController`). Keyboard and mouse come through SDL as on a PC.
-- No OSD lines of the game (cheats, FPS counter, reset) and no rumble until the hybrid library has its Pinedra
-  backend; `mister_port_pinedra.c` is where that plugs in again.
-- No launcher entry, MGL or packaging yet; started by hand as above.
+- No OSD lines of the game (cheats, FPS counter, reset): `mister_port_pinedra.c` is still stubs.
+- Jess's hand test with the real 8BitDo (the playtest below used a virtual one).
 - Detail textures, macro textures, stencil portals/mirrors, gamma/brightness: not drawn (as the software device).
 - Fog maps over translucent surfaces are left out.
 - Upstream's "No AI Code Rule": this stays in the fork.
@@ -280,3 +276,32 @@ The picture is right (lightmaps, the weapon, the HUD; `pinedra_shot.py`). The GP
 3.9 ms a frame: the CPU side (tick, visibility, the meshes' setup) is now all of the frame time. Memory: 185 MB
 resident. Started from `_Other/Unreal Tournament (Pinedra).mgl` through Pinedra Collection's `cores.d`
 (`build-tools/pinedra_run.sh`, installed as `games/dnk/jfSW_UT/pinedra/run.sh` next to the binary and its pk3).
+
+## The pad, L4/R4, rumble (2026-12-13)
+
+The Pinedra build reads the pad through the hybrid library's Pinedra bridge (`shared/Hybrid_MiSTer/hps` at HEAD, built
+with `-DMISTER_PINEDRA` into `libmh.a` by `build-tools/build_pinedra.sh`; CMake: `PINEDRA_MH_LIBRARY`,
+`PINEDRA_MH_INCLUDE`). `MisterGamepad.cpp` (`build-tools/patch_pinedra_pad.py` made the edits):
+
+- `MH_ReadInput`, players 1 and 2 merged (the run script sets `MISTER_HYBRID_PND_ANYPAD=1` for 3 to 6), in Pinedra
+  Collection's J order mapped onto the port's slots R, L, B, A, X, Y, Select, Start; menus A = OK, B = Back; triggers
+  (`MH_ReadTriggers`, or L2/R2 as fully pressed), stick clicks (`MH_ReadStickButtons`), L4/R4 (`MH_ReadPaddles`), the
+  right stick (`MH_ReadRightStick` when Main passes none).
+- The house layout: R / R2 fire, L2 / B alt-fire, A jump, L duck, X use item, Y next weapon, Select scores, Start menu,
+  L3 walk toggle, **R3 `CenterView`** (was previous weapon), **L4 previous weapon, R4 next weapon** (UT has no saved
+  games for a quick save / load).
+- Rumble (`MH_Rumble`, scaled by the OSD's Rumble line): UT's scripts have none, so the player is watched each frame:
+  a shot (the weapon's ammo went down) a short pulse, damage (health went down) a heavy one scaled by the damage.
+  `MISTER_HYBRID_RUMBLELOG=1` logs each pulse.
+- Main_MiSTer also sends keyboard keys for two pad buttons on this core (read by the runtime's SDL from the core,
+  not from Linux: an evdev monitor saw nothing): R as Tab, Start as Enter. UT's Tab is `Type`: the console's typing
+  line opened at the first R and then took every press, letting only the sticks through. Tab and Enter are unbound in
+  this build. Found with `SURREAL_KEYLOG=1` (Engine.cpp: every press / release, whether the console took it, its state).
+- Run script: `MISTER_HYBRID_PND_AUDIO=off` (the game's SDL sound plays), nice 0 (`SURREAL_PND_NICE`; -20 starved
+  the SS1 with Ion Fury). Pad map for Main: `config/inputs/Unreal Tournament (Pinedra)_input_2dc8_6006_v3.map` (the
+  d-pad on the hat, as Ion Fury's).
+
+Playtest on the SS1 from `_Other/Unreal Tournament (Pinedra).mgl` with a virtual 8BitDo (`pad_8bitdo_test.py`),
+DM-Deck16][ with four bots: R and R2 fire (Enforcer 30 to 23, a rumble pulse a shot), L2 alt-fire, L4 Impact Hammer,
+R4 back to the Enforcer, R3 levels the view (looking at the ceiling before, level after: `pinedra_shot.py`), Start opens the menu, damage rumble (141/141 for a hit of
+~7), the right stick looks, L3 walk toggle. Binary md5 6784fe45 (with the key log switch).

@@ -12,6 +12,9 @@
 #include "Packages/Engine/Actors/Inventory/UWeapon.h"
 #include "VM/ScriptCall.h"
 #include <SDL2/SDL.h>
+#ifdef MISTER_PINEDRA
+#include <mister_hybrid.h>
+#endif
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -48,6 +51,10 @@ namespace
 	// Escape does; what each does is in SetBindings()
 	const EInputKey buttonKeys[NumButtons] = { IK_Joy1, IK_Joy2, IK_Joy3, IK_Joy4, IK_Joy5, IK_Joy6, IK_Joy7, IK_Escape };
 	const EInputKey walkKey = IK_Joy9, r3Key = IK_Joy10;
+	// L4 and R4, the back buttons of an 8BitDo pad (read from Linux by the hybrid library: MH_ReadPaddles): UT has no
+	// saved games, so they take the weapons, previous and next (WindyCityJess, 2026-12-13)
+	const EInputKey l4Key = IK_Joy15, r4Key = IK_Joy16;
+	bool l4Down, r4Down;
 	// the d-pad walks and strafes, on keys of its own (the keyboard's cursor
 	// keys keep what User.ini gives them)
 	const EInputKey hatKeys[4] = { IK_Joy11, IK_Joy12, IK_Joy13, IK_Joy14 };
@@ -118,6 +125,7 @@ namespace
 		bool button[NumButtons] = {};
 		bool menuOK = false, menuBack = false;
 		bool l3 = false, r3 = false;
+		bool l4 = false, r4 = false;
 		bool hat[4] = {}; // up, down, left, right
 		int axis[6] = {};
 	};
@@ -884,8 +892,78 @@ namespace
 		}
 	}
 
+#ifdef MISTER_PINEDRA
+	// Rumble (the Pinedra build, through the hybrid library's MH_Rumble on its bridge; the OSD's Rumble line scales
+	// it): UT's scripts have no rumble of their own, so the player's state is watched every frame. A shot (the
+	// weapon's ammo went down) a short pulse, stronger for a bigger step; damage (health went down) a heavy one,
+	// longer and stronger with the damage. The motors are told again while a pulse lasts and stopped after it
+	// (MH_Rumble wants a call every second or two).
+	int rumbleStrong, rumbleWeak;
+	uint32_t rumbleUntil;
+	bool rumbleOn;
+	float lastHealth = -1.0f, lastAmmo = -1.0f;
+	UObject* lastWeapon = nullptr;
+	bool rumbleLog = std::getenv("MISTER_HYBRID_RUMBLELOG") != nullptr;
+
+	void RumblePulse(int strong, int weak, uint32_t ms)
+	{
+		uint32_t now = SDL_GetTicks();
+		if (rumbleOn && (int32_t)(rumbleUntil - now) > 0)
+		{
+			strong = std::max(strong, rumbleStrong);
+			weak = std::max(weak, rumbleWeak);
+			ms = std::max(ms, rumbleUntil - now);
+		}
+		rumbleStrong = strong;
+		rumbleWeak = weak;
+		rumbleUntil = now + ms;
+		rumbleOn = true;
+		int any = MH_Rumble(strong, weak);
+		if (rumbleLog)
+			std::fprintf(stderr, "mister: rumble %d/%d for %u ms: %s\n", strong, weak, ms, any ? "a pad with rumble" : "no pad with rumble");
+	}
+
+	void RumbleTick(Engine* engine)
+	{
+		UPlayerPawn* player = engine->viewport ? engine->viewport->Actor() : nullptr;
+		if (player)
+		{
+			float health = Num(player, "Health");
+			UObject* weapon = player->Weapon();
+			float ammo = Num(Obj(weapon, "AmmoType"), "AmmoAmount");
+			if (lastHealth > 0.0f && health < lastHealth)
+			{
+				float damage = lastHealth - health;
+				int strength = std::min(255, 120 + (int)(damage * 3.0f));
+				RumblePulse(strength, strength, std::min(600u, 150u + (uint32_t)(damage * 6.0f)));
+			}
+			if (weapon && weapon == lastWeapon && lastAmmo >= 0.0f && ammo < lastAmmo)
+			{
+				bool big = lastAmmo - ammo >= 2.0f;
+				RumblePulse(big ? 200 : 110, big ? 140 : 70, big ? 140 : 70);
+			}
+			lastHealth = health;
+			lastAmmo = ammo;
+			lastWeapon = weapon;
+		}
+		if (rumbleOn)
+		{
+			if ((int32_t)(rumbleUntil - SDL_GetTicks()) > 0)
+				MH_Rumble(rumbleStrong, rumbleWeak);
+			else
+			{
+				MH_Rumble(0, 0);
+				rumbleOn = false;
+			}
+		}
+	}
+#endif
+
 	void GamePoll(Engine* engine, const PadState& pad)
 	{
+#ifdef MISTER_PINEDRA
+		RumbleTick(engine);
+#endif
 		// the triggers: R2 fires as R does, L2 alt-fires as B does
 		bool down[NumButtons];
 		for (int i = 0; i < NumButtons; i++)
@@ -895,6 +973,8 @@ namespace
 		for (int i = 0; i < NumButtons; i++)
 			SetKey(engine, buttonDown[i], down[i], buttonKeys[i]);
 		SetKey(engine, r3Down, pad.r3, r3Key);
+		SetKey(engine, l4Down, pad.l4, l4Key);
+		SetKey(engine, r4Down, pad.r4, r4Key);
 
 		// L3: running (the default) or walking, until it is clicked again
 		if (pad.l3 && !l3Was)
@@ -965,11 +1045,21 @@ void MisterGamepad::SetBindings(std::map<std::string, std::string>& keybindings)
 	keybindings["Joy7"] = "ShowScores";                        // Select
 	keybindings["Joy8"] = "";
 	keybindings["Joy9"] = "Button bRun";                       // held while L3 has it walk
-	keybindings["Joy10"] = "PrevWeapon";                       // R3
+	keybindings["Joy10"] = "CenterView";                       // R3: the view level (the house layout, 2026-12-13; was PrevWeapon)
 	keybindings["Joy11"] = "Axis aBaseY Speed=+300.0";         // d-pad: forward, back,
 	keybindings["Joy12"] = "Axis aBaseY Speed=-300.0";         // strafe left, right
 	keybindings["Joy13"] = "Axis aStrafe Speed=-300.0";
 	keybindings["Joy14"] = "Axis aStrafe Speed=+300.0";
+	keybindings["Joy15"] = "PrevWeapon";                       // L4 (UT has no saved games for a quick save / load)
+	keybindings["Joy16"] = "NextWeapon";                       // R4
+#ifdef MISTER_PINEDRA
+	// On the Pinedra core Main_MiSTer also sends keyboard keys for two of the pad's buttons, read by the runtime's SDL
+	// from the core: R as Tab, Start as Enter (seen with SURREAL_KEYLOG, 2026-12-13). UT's Tab opens the console's
+	// typing line, which then takes every press (Fire, the weapons) and lets only the sticks through; Enter is
+	// InventoryActivate. The pad is read here, so the two keys do nothing on this core.
+	keybindings["Tab"] = "";
+	keybindings["Enter"] = "";
+#endif
 	// left stick: walk and strafe; right stick: turn and look
 	keybindings["JoyX"] = "Axis aStrafe Speed=3.0";
 	keybindings["JoyY"] = "Axis aBaseY Speed=3.0";
@@ -989,6 +1079,71 @@ void MisterGamepad::Poll(Engine* engine)
 	}
 	else
 	{
+#ifdef MISTER_PINEDRA
+		// The Pinedra GPU core: the pad from the hybrid library's input words (its Pinedra bridge), in Pinedra
+		// Collection's J order: A, B, X, Y, L, R, Select, Start, L2, R2, L3, R3; either player's pad (Main_MiSTer
+		// makes a pad player 2 or later when another came first; MISTER_HYBRID_PND_ANYPAD folds in 3 to 6). The
+		// triggers, the stick clicks, L4/R4 and a right stick Main does not pass on are read from Linux.
+		static int mhOpen = -1;
+		if (mhOpen < 0)
+			mhOpen = MH_Open();
+		if (mhOpen)
+		{
+			mh_input in;
+			MH_ReadInput(&in);
+			uint32_t joy = in.joystick[0] | in.joystick[1];
+			auto b = [joy](int n) { return (joy & MH_JOY_BUTTON(n)) != 0; };
+			// the slots by name: R, L, B, A, X, Y, Select, Start
+			static const int pndIndex[NumButtons] = { 5, 4, 1, 0, 2, 3, 6, 7 };
+			for (int i = 0; i < NumButtons; i++)
+				pad.button[i] = b(pndIndex[i]);
+			pad.menuOK = b(0);
+			pad.menuBack = b(1);
+			int l3 = 0, r3 = 0, l4 = 0, r4 = 0, lt = 0, rt = 0;
+			MH_ReadStickButtons(&l3, &r3);
+			pad.l3 = b(10) || l3;
+			pad.r3 = b(11) || r3;
+			MH_ReadPaddles(&l4, &r4);
+			pad.l4 = l4 != 0;
+			pad.r4 = r4 != 0;
+			pad.hat[0] = (joy & MH_JOY_UP) != 0;
+			pad.hat[1] = (joy & MH_JOY_DOWN) != 0;
+			pad.hat[2] = (joy & MH_JOY_LEFT) != 0;
+			pad.hat[3] = (joy & MH_JOY_RIGHT) != 0;
+			auto further = [](int a, int c) { return std::abs(c) > std::abs(a) ? c : a; };
+			int lx = further(in.analog_lx[0], in.analog_lx[1]), ly = further(in.analog_ly[0], in.analog_ly[1]);
+			int rx = further(in.analog_rx[0], in.analog_rx[1]), ry = further(in.analog_ry[0], in.analog_ry[1]);
+			if (!rx && !ry)
+			{
+				int x, y;
+				if (MH_ReadRightStick(&x, &y))
+					rx = x, ry = y;
+			}
+			auto axis = [](int v) { return v >= 127 ? 32767 : v * 256; };
+			pad.axis[AxisLeftX] = axis(lx);
+			pad.axis[AxisLeftY] = axis(ly);
+			pad.axis[AxisRightX] = axis(rx);
+			pad.axis[AxisRightY] = axis(ry);
+			if (!MH_ReadTriggers(&lt, &rt))
+				lt = rt = 0;
+			if (b(8)) lt = 255;
+			if (b(9)) rt = 255;
+			pad.axis[AxisL2] = lt * 32767 / 255;
+			pad.axis[AxisR2] = rt * 32767 / 255;
+			if (padLog)
+			{
+				static uint32_t joyWas;
+				static int extraWas;
+				int extra = (int)pad.l3 | (int)pad.r3 << 1 | (int)pad.l4 << 2 | (int)pad.r4 << 3 | (lt > 128) << 4 | (rt > 128) << 5;
+				if (joy != joyWas || extra != extraWas)
+					std::fprintf(stderr, "padraw: pinedra 0x%08x L3 %d R3 %d L4 %d R4 %d L2 %d R2 %d\n", joy, (int)pad.l3, (int)pad.r3, (int)pad.l4, (int)pad.r4, lt, rt);
+				joyWas = joy;
+				extraWas = extra;
+			}
+		}
+		else
+#endif
+		{
 		if (!joystick)
 		{
 			if (SDL_NumJoysticks() < 1)
@@ -1013,6 +1168,7 @@ void MisterGamepad::Poll(Engine* engine)
 		pad.hat[3] = (hat & SDL_HAT_RIGHT) != 0;
 		for (int i = 0; i < 6; i++)
 			pad.axis[i] = i < numAxes ? (int)SDL_JoystickGetAxis(joystick, i) : 0;
+		} // the Pinedra reader's block closed
 	}
 
 	UObject* root = MenuRoot(engine);
@@ -1042,6 +1198,8 @@ void MisterGamepad::Poll(Engine* engine)
 			// buttons still down from the menus wait until they are let go
 			for (int i = 0; i < NumButtons; i++) buttonDown[i] = pad.button[i];
 			r3Down = pad.r3;
+			l4Down = pad.l4;
+			r4Down = pad.r4;
 			l3Was = pad.l3;
 			for (int i = 0; i < 4; i++) hatDown[i] = pad.hat[i];
 			if (padLog) std::fprintf(stderr, "padmenu: menus closed\n");

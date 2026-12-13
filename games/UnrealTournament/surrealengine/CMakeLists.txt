@@ -1164,6 +1164,16 @@ if(MISTER_HYBRID AND MISTER_PINEDRA)
 		SurrealEngine/RenderDevice/OpenGL1/GL1Textures.h
 	)
 	set(SURREALCOMMON_UNIX_LIBS SDL2::SDL2 ${PINEDRA_GL_LIBRARY})
+	# the hybrid library on its Pinedra bridge (shared/Hybrid_MiSTer hps/*.c built with -DMISTER_PINEDRA, a static
+	# archive): the pad's input words, the triggers, L4/R4, rumble (MisterGamepad.cpp; 2026-12-13)
+	set(PINEDRA_MH_LIBRARY "" CACHE FILEPATH "The hybrid library built for Pinedra (libmh.a)")
+	set(PINEDRA_MH_INCLUDE "" CACHE PATH "Its headers (Hybrid_MiSTer/hps)")
+	if(PINEDRA_MH_LIBRARY)
+		include_directories(${PINEDRA_MH_INCLUDE})
+		list(APPEND SURREALCOMMON_UNIX_LIBS ${PINEDRA_MH_LIBRARY} rt pthread m)
+	else()
+		message(FATAL_ERROR "MISTER_PINEDRA needs -DPINEDRA_MH_LIBRARY=<libmh.a> and -DPINEDRA_MH_INCLUDE=<hps>")
+	endif()
 	add_definitions(-DMISTER_PINEDRA)
 endif()
 

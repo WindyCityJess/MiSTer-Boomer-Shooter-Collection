@@ -9,5 +9,12 @@ export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 export SURREAL_MISTER_MODE=${SURREAL_MISTER_MODE:-640x480}
+# the hybrid library on its Pinedra bridge (the pad, L4/R4, rumble; 2026-12-13): the game's own SDL sound writes
+# /dev/MrAudio, so the library's audio thread stays off; a pad Main_MiSTer made player 2 to 6 plays too
+export MISTER_HYBRID_PND_AUDIO=off
+export MISTER_HYBRID_PND_ANYPAD=1
+# switches for a test (PINEDRA.md): SURREAL_PADLOG=1, MISTER_HYBRID_RUMBLELOG=1, PND_STATS=60, SURREAL_PROF=120
 [ -f "$G/pinedra/env.sh" ] && . "$G/pinedra/env.sh"
-exec nice -n -20 taskset 0x03 ./surrealengine ${SURREAL_ARGS:-} "$G" > /tmp/surrealengine_pinedra.log 2>&1
+# normal priority (SURREAL_PND_NICE): the game never waits for the screen (it is CPU-bound), and at -20 a CPU-bound
+# game starved Main_MiSTer and every other program (Ion Fury on Pinedra, 2026-12-12)
+exec nice -n ${SURREAL_PND_NICE:-0} taskset 0x03 ./surrealengine ${SURREAL_ARGS:-} "$G" > /tmp/surrealengine_pinedra.log 2>&1

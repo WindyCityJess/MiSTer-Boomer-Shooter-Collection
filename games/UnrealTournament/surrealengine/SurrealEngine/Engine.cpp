@@ -1919,6 +1919,9 @@ void Engine::InputEvent(EInputKey key, EInputType type, int delta)
 		return;
 
 	bool handled = CallEvent(console, EventName::KeyEvent, { ExpressionValue::ByteValue(key), ExpressionValue::ByteValue(type), ExpressionValue::FloatValue((float)delta) }).ToBool();
+	static bool keyLog = std::getenv("SURREAL_KEYLOG") != nullptr; // test switch: every key press / release and whether the console took it
+	if (keyLog && type != EInputType::IST_Axis)
+		std::fprintf(stderr, "keylog: key %d (%s) type %d console took it %d state %s\n", (int)key, keynames[key & 255], (int)type, (int)handled, console ? console->GetStateName().ToString().c_str() : "-");
 	
 	if (!handled)
 	{

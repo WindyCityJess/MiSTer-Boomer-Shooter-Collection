@@ -36,6 +36,8 @@ CMakeLists.txt
 SurrealEngine/GameWindow.cpp
 SurrealEngine/RenderDevice/RenderDevice.cpp
 SurrealEngine/MiSTer/mister_port_pinedra.c
+SurrealEngine/MiSTer/MisterGamepad.cpp
+SurrealEngine/Engine.cpp
 SurrealEngine/RenderDevice/OpenGL1/GL1Api.h
 SurrealEngine/RenderDevice/OpenGL1/GL1RenderDevice.cpp
 SurrealEngine/RenderDevice/OpenGL1/GL1RenderDevice.h
@@ -54,6 +56,20 @@ sources() {
     # only what changed gets a new time: the next build compiles that alone
     rsync -r --checksum --delete "$OUT/src.new/" "$OUT/src/"
     rm -rf "$OUT/src.new"
+}
+
+# The hybrid library on its Pinedra bridge (the pad, L4/R4, rumble: MisterGamepad.cpp): shared/Hybrid_MiSTer's
+# hps/*.c at HEAD, built with -DMISTER_PINEDRA into $OUT/mh-<target>/libmh.a
+build_mh() { # target(arm|host)
+    local D="$OUT/mh-$1" CC=gcc AR=ar CF=""
+    if [ "$1" = arm ]; then CC=arm-linux-gnueabihf-gcc; AR=arm-linux-gnueabihf-ar; CF="-mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-pie"; fi
+    rm -rf "$D" && mkdir -p "$D/src" "$D/obj"
+    (cd "$REPO" && git archive HEAD shared/Hybrid_MiSTer/hps shared/Hybrid_MiSTer/tools) | tar -x -C "$D/src" --strip-components=2
+    for f in "$D"/src/hps/*.c; do
+        $CC -O2 -g $CF -DMISTER_PINEDRA -I"$D/src/hps" -c "$f" -o "$D/obj/$(basename "${f%.c}").o"
+    done
+    $AR rcs "$D/libmh.a" "$D"/obj/*.o
+    MH_FLAGS="-DPINEDRA_MH_LIBRARY=$D/libmh.a -DPINEDRA_MH_INCLUDE=$D/src/hps"
 }
 
 # SDL2 as an imported shared library, for find_package(SDL2): SDL2::SDL2 (and
@@ -80,6 +96,7 @@ set(PACKAGE_VERSION_COMPATIBLE TRUE)' > "$1/SDL2ConfigVersion.cmake"
 build_arm() {
     [ -f "$PK3" ] || { echo "no $PK3 (SurrealEngine.pk3 of a native build): PK3=<file>"; exit 1; }
     [ -f "$R/lib/libGL.so.1" ] || { echo "no Pinedra runtime at $R"; exit 1; }
+    build_mh arm
     sdl_config "$OUT/cmake-arm" "$R/sdl2/include;$R/sdl2/include/SDL2" "$R/lib/libSDL2-2.0.so.0"
     local FLAGS="-mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-pie -idirafter $GLINC"
     # -shared-libgcc, not -static-libgcc: glibc's backtrace() (Exception::Throw) dlopens the
@@ -91,7 +108,7 @@ build_arm() {
         -DCMAKE_EXE_LINKER_FLAGS="-no-pie -static-libstdc++ -shared-libgcc -Wl,--allow-shlib-undefined" \
         -DMISTER_HYBRID=ON -DMISTER_PINEDRA=ON -DENABLE_SDL3=OFF \
         -DSDL2_DIR="$OUT/cmake-arm" -DPINEDRA_GL_LIBRARY="$R/lib/libGL.so.1" \
-        -DSURREAL_HOST_PK3="$PK3" > "$OUT/arm-configure.log"
+        -DSURREAL_HOST_PK3="$PK3" $MH_FLAGS > "$OUT/arm-configure.log"
     cmake --build "$OUT/arm" --target SurrealEngine -j"$(nproc)" > "$OUT/arm-build.log" 2>&1 || { tail -40 "$OUT/arm-build.log"; exit 1; }
     cp "$OUT/arm/SurrealEngine" "$OUT/arm/surrealengine"
 
@@ -114,12 +131,13 @@ build_host() {
     local SDLLIB=$(ls /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0 2>/dev/null)
     local GLLIB=$(ls /usr/lib/x86_64-linux-gnu/libGL.so.1 2>/dev/null)
     [ -n "$SDLLIB" ] && [ -n "$GLLIB" ] || { echo "host: no libSDL2-2.0.so.0 or libGL.so.1"; exit 1; }
+    build_mh host
     sdl_config "$OUT/cmake-host" "$HOST_SDL_INCLUDE;$HOST_SDL_INCLUDE/SDL2" "$SDLLIB"
     local FLAGS="-idirafter $GLINC"
     cmake -S "$OUT/src" -B "$OUT/host" -G Ninja -DCMAKE_BUILD_TYPE="$TYPE" \
         -DCMAKE_C_FLAGS="$FLAGS" -DCMAKE_CXX_FLAGS="$FLAGS" \
         -DMISTER_HYBRID=ON -DMISTER_PINEDRA=ON -DENABLE_SDL3=OFF \
-        -DSDL2_DIR="$OUT/cmake-host" -DPINEDRA_GL_LIBRARY="$GLLIB" > "$OUT/host-configure.log"
+        -DSDL2_DIR="$OUT/cmake-host" -DPINEDRA_GL_LIBRARY="$GLLIB" $MH_FLAGS > "$OUT/host-configure.log"
     cmake --build "$OUT/host" --target SurrealEngine -j"$(nproc)" > "$OUT/host-build.log" 2>&1 || { tail -40 "$OUT/host-build.log"; exit 1; }
     ls -la "$OUT/host/SurrealEngine" "$OUT/host/SurrealEngine.pk3"
 }
