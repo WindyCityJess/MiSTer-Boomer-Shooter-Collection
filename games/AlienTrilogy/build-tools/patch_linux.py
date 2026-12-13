@@ -118,7 +118,7 @@ print('patched (5):', ', '.join(done))
 
 # 8. LevelExplorer.cpp: the pad's Look button (R3 on the MiSTer) centers the view in free look too (the house layout)
 edit('LevelExplorer.cpp', 'scene.yaw=(scene.yaw+x)&4095;if(scene.menu.freeLook)scene.pitch=std::clamp(scene.pitch-y,-910,910);',
-     'scene.yaw=(scene.yaw+x)&4095;if(scene.menu.freeLook)scene.pitch=std::clamp(scene.pitch-y,-910,910);if(scene.menu.freeLook&&(pad.pressed&ExplorerController::Look))scene.pitch=0;/* MISTER-LINUX center */',
+     'scene.yaw=(scene.yaw+x)&4095;if(scene.menu.freeLook)scene.pitch=std::clamp(scene.pitch-y,-910,910);if(scene.menu.freeLook&&(pad.pressed&ExplorerController::Look)){if(getenv("AT_RUMBLELOG"))fprintf(stderr,"at: center view, pitch %d -> 0\\n",scene.pitch);scene.pitch=0;}/* MISTER-LINUX center */',
      'MISTER-LINUX center')
 print('patched (6):', ', '.join(done))
 

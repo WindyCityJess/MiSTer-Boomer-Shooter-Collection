@@ -50,11 +50,13 @@ static std::vector<unsigned> shotFrames;
 static std::multimap<unsigned, std::array<int, 2>> keyScript;
 static std::map<unsigned, unsigned> padScript;
 static unsigned lastFrame = 0, scriptedPad = 0;
+static std::map<unsigned, float> lookScript; static float scriptedLookY = 0;   // AT_LOOK=frame:y (the right stick's y, -1..1; tests)
 static std::vector<std::string> split(const std::string& s, char c) { std::vector<std::string> out; std::stringstream in(s); std::string w; while (std::getline(in, w, c)) if (!w.empty()) out.push_back(w); return out; }
 static void readScripts() {
     if (auto* v = getenv("AT_SHOTS")) for (auto& w : split(v, ',')) shotFrames.push_back(unsigned(std::stoul(w)));
     if (auto* v = getenv("AT_KEYS")) for (auto& w : split(v, ',')) { auto p = split(w, ':'); if (p.size() >= 2) keyScript.insert({unsigned(std::stoul(p[0])), {std::stoi(p[1]), p.size() > 2 ? std::stoi(p[2]) : -1}}); }
     if (auto* v = getenv("AT_PAD")) for (auto& w : split(v, ',')) { auto p = split(w, ':'); if (p.size() == 2) padScript[unsigned(std::stoul(p[0]))] = unsigned(std::stoul(p[1], nullptr, 0)); }
+    if (auto* v = getenv("AT_LOOK")) for (auto& w : split(v, ',')) { auto p = split(w, ':'); if (p.size() == 2) lookScript[unsigned(std::stoul(p[0]))] = std::stof(p[1]); }
     if (auto* v = getenv("AT_FRAMES")) lastFrame = unsigned(std::stoul(v));
 }
 static void writeBmp(const char* path, const uint32_t* px, int w, int h) {
@@ -147,6 +149,7 @@ void compatPollInput() {
         if (down < 0) { compatKeyEvent(vk, true); keyScript.insert({frameCount + 3, {vk, 0}}); } else compatKeyEvent(vk, down != 0);
         it = keyScript.erase(it);
     }
+    if (!lookScript.empty() && lookScript.begin()->first <= frameCount) { scriptedLookY = lookScript.begin()->second; lookScript.erase(lookScript.begin()); }
     if (!padScript.empty() && padScript.begin()->first <= frameCount) { scriptedPad = padScript.begin()->second; padScript.erase(padScript.begin()); }
     if (!hybrid) return;
     MH_ReadInput(&input);
@@ -206,8 +209,11 @@ ExplorerController::State ExplorerController::poll(float dz, bool focused) {
         if (dpad & MH_JOY_DOWN) { b |= Down; ly = std::min(1.f, ly + 1); }
         if (dpad & MH_JOY_LEFT) { b |= Left; lx = std::max(-1.f, lx - 1); }
         if (dpad & MH_JOY_RIGHT) { b |= Right; lx = std::min(1.f, lx + 1); }
+        b |= scriptedPad;   // AT_PAD (tests) on the MiSTer too, with the real pad
+        if (scriptedLookY) ry = scriptedLookY;
+        if (scriptedPad & Up) ly = -1; if (scriptedPad & Down) ly = 1; if (scriptedPad & Left) lx = -1; if (scriptedPad & Right) lx = 1;
     } else {
-        b = scriptedPad;
+        b = scriptedPad; ry = scriptedLookY;
         if (b & Up) ly = -1; if (b & Down) ly = 1; if (b & Left) lx = -1; if (b & Right) lx = 1;
     }
     if (ly < -.5f) b |= Up; if (ly > .5f) b |= Down; if (lx < -.5f) b |= Left; if (lx > .5f) b |= Right;
