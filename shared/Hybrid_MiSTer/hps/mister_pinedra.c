@@ -168,6 +168,9 @@ static volatile uint8_t* shm;     // the hybrid core's memory
 static volatile uint32_t* ctrl;
 static volatile uint32_t* status;
 static int log_on;
+// MISTER_HYBRID_PND_ANYPAD=1: players 3 to 6 as pad 1 (input_poll); pad 1's own word and theirs, kept apart
+static int any_pad;
+static uint32_t pad1_buttons, any_buttons[4];
 static volatile int gone; // the Pinedra core went away: nothing is touched any more
 static pthread_t bridge_thread;
 
@@ -389,7 +392,8 @@ static void input_poll(void) {
             status[6] = payload;
             break;
         case 5: // pad 1's buttons (core 1.6.0)
-            status[5] = payload;
+            pad1_buttons = payload;
+            status[5] = payload | (any_pad ? any_buttons[0] | any_buttons[1] | any_buttons[2] | any_buttons[3] : 0);
             break;
         case 6: { // one stick of pad 1: [16] the right one
             uint32_t xy = payload & 0xffff;
@@ -398,6 +402,19 @@ static void input_poll(void) {
             break;
         }
         default: // players 3 to 6: the hybrid core has two
+            // MISTER_HYBRID_PND_ANYPAD=1 (a game played alone): their buttons OR'd into pad 1's word, their sticks
+            // as pad 1's, so a pad Main_MiSTer made player 3 or later (another pad, a virtual controller came first)
+            // still plays (Ion Fury on Pinedra, 2026-12-12)
+            if (any_pad && type >= 7 && type <= 14) {
+                unsigned p = (type - 7) / 2; // players 3..6 as 0..3
+                if (type & 1) {
+                    any_buttons[p] = payload;
+                    status[5] = pad1_buttons | any_buttons[0] | any_buttons[1] | any_buttons[2] | any_buttons[3];
+                } else {
+                    uint32_t xy = payload & 0xffff;
+                    status[7] = (payload >> 16) & 1 ? (status[7] & 0xffff) | xy << 16 : (status[7] & 0xffff0000u) | xy;
+                }
+            }
             break;
         }
         if (log_on) {
@@ -1043,6 +1060,7 @@ const char* mh_pnd_attach(void) {
     }
 #endif
     log_on = getenv("MISTER_HYBRID_PND_LOG") != NULL && atoi(getenv("MISTER_HYBRID_PND_LOG")) != 0;
+    any_pad = getenv("MISTER_HYBRID_PND_ANYPAD") != NULL && atoi(getenv("MISTER_HYBRID_PND_ANYPAD")) != 0;
     env = getenv("MISTER_HYBRID_BITMAP");
     bitmap_parse(env != NULL && env[0] != 0 ? env : MH_PND_DEFAULT_BITMAP);
     info_parse(getenv("MISTER_HYBRID_INFO"));
