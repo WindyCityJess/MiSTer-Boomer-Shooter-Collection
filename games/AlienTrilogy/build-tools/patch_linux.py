@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+"""Alien Trilogy (Atlantean98's port): the Linux (MiSTer hybrid) edits to the host files. Each edit is wrapped in
+#ifdef _WIN32 so the Windows build is unchanged. Idempotent. MiSTer port, WindyCityJess 2026-12-12.
+  patch_linux.py <repo>"""
+import sys, os, re
+R = os.path.join(sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/alientrilogy/Alien-Trilogy-Remastered'), 'decompilation', 'cpp')
+done = []
+
+def edit(name, old, new, tag):
+    p = os.path.join(R, name)
+    s = open(p, encoding='latin1', newline='').read()
+    if tag in s:
+        return
+    if old not in s and old.replace("\n", "\r\n") in s:   # a CRLF file
+        old, new = old.replace("\n", "\r\n"), new.replace("\n", "\r\n")
+    if old not in s:
+        raise SystemExit('%s: text not found for %s' % (name, tag))
+    s = s.replace(old, new, 1)
+    open(p, 'w', encoding='latin1', newline='').write(s)
+    done.append(name + ':' + tag)
+
+# 1. HD texture packs (PNG through WIC): not on the MiSTer
+edit('ExplorerHdTextures.h',
+     '        static bool com=SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))||true;(void)com;\n',
+     '#ifdef _WIN32 // MISTER-LINUX wic\n        static bool com=SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))||true;(void)com;\n',
+     'MISTER-LINUX wic')
+edit('ExplorerHdTextures.h',
+     'reinterpret_cast<BYTE*>(out.pixels.data())));}\n',
+     'reinterpret_cast<BYTE*>(out.pixels.data())));\n#else\n        (void)file;(void)out;return false;\n#endif\n    }   // MISTER-LINUX wic end\n',
+     'MISTER-LINUX wic end')
+
+# 2. session logs and crash reports: a Linux version of their own
+edit('ExplorerDiagnostics.h', '#ifndef NOMINMAX\n#define NOMINMAX\n#endif\n#include <windows.h>\n',
+     '#ifndef _WIN32 // MISTER-LINUX diagnostics\n#include "ExplorerDiagnosticsLinux.h"\n#else\n#ifndef NOMINMAX\n#define NOMINMAX\n#endif\n#include <windows.h>\n',
+     'MISTER-LINUX diagnostics')
+p = os.path.join(R, 'ExplorerDiagnostics.h')
+s = open(p, encoding='latin1', newline='').read()
+if 'MISTER-LINUX diagnostics end' not in s:
+    s = s.rstrip() + '\n#endif // MISTER-LINUX diagnostics end\n'
+    open(p, 'w', encoding='latin1', newline='').write(s)
+    done.append('ExplorerDiagnostics.h:end')
+
+# 3. monitors: the MiSTer has one screen
+edit('ExplorerMonitors.h', 'struct ExplorerMonitor {',
+     '#ifndef _WIN32 // MISTER-LINUX monitors\n#include "ExplorerMonitorsLinux.h"\n#else\nstruct ExplorerMonitor {',
+     'MISTER-LINUX monitors')
+p = os.path.join(R, 'ExplorerMonitors.h')
+s = open(p, encoding='latin1', newline='').read()
+if 'MISTER-LINUX monitors end' not in s:
+    s = s.rstrip() + '\n#endif // MISTER-LINUX monitors end\n'
+    open(p, 'w', encoding='latin1', newline='').write(s)
+    done.append('ExplorerMonitors.h:end')
+
+print('patched:', ', '.join(done) if done else 'nothing (already)')
+
+# 4. LevelExplorer.cpp: SDL only in the Windows build (its controller self-tests use virtual SDL pads)
+edit('LevelExplorer.cpp', '#include <SDL3/SDL.h>', '#ifdef _WIN32 // MISTER-LINUX sdl\n#include <SDL3/SDL.h>\n#endif', 'MISTER-LINUX sdl')
+p = os.path.join(R, 'LevelExplorer.cpp')
+s = open(p, encoding='latin1', newline='').read()
+if 'MISTER-LINUX sdltests' not in s:
+    for a, b in (('void controllerRemapSelfTest(){', 'void controllerRemapSelfTest(){\n#ifdef _WIN32 // MISTER-LINUX sdltests'),
+                 ('void controllerSettingsSelfTest(){', '#endif\n}\nvoid controllerSettingsSelfTest(){\n#ifdef _WIN32'),
+                 ('void meetingTowerPanelSelfTest(){', '#endif\n}\nvoid meetingTowerPanelSelfTest(){')):
+        assert s.count(a) == 1, a
+        i = s.index(a)
+        if not b.startswith('#endif'):
+            s = s[:i] + b + s[i + len(a):]
+        else:   # the closing brace of the function before goes after the #endif
+            j = s.rindex('}', 0, i)
+            s = s[:j] + b + s[i + len(a):]
+    open(p, 'w', encoding='latin1', newline='').write(s)
+    done.append('LevelExplorer.cpp:sdltests')
+print('patched (2):', ', '.join(done))
+
+# 5. ExplorerAudio.cpp: the mixer's output through the MiSTer core (misterAudioWrite, at_mister.cpp) on Linux
+edit('ExplorerAudio.cpp', 'bool ExplorerAudio::start(){\n',
+     '''#ifndef _WIN32 // MISTER-LINUX audio
+void misterAudioWrite(const short* stereo,unsigned frames);   // at_mister.cpp: blocks while the core has enough queued
+bool ExplorerAudio::start(){
+    auto& p=*impl;if(p.deviceReady)return true;if(p.worker.joinable())return false;
+    p.deviceFrames=BufferFrames;p.deviceReady=true;
+    p.worker=std::thread([&p]{std::vector<short> buffer(BufferFrames*2);
+        while(!p.stop){p.fill(buffer.data(),BufferFrames);misterAudioWrite(buffer.data(),BufferFrames);++p.submitted;}
+        p.deviceReady=false;});
+    return true;
+}
+#else
+bool ExplorerAudio::start(){
+''', 'MISTER-LINUX audio')
+edit('ExplorerAudio.cpp', '    return result.get();\n}\nvoid ExplorerAudio::pause(',
+     '    return result.get();\n}\n#endif // MISTER-LINUX audio end\nvoid ExplorerAudio::pause(', 'MISTER-LINUX audio end')
+print('patched (3):', ', '.join(done))
+
+# 6. ExplorerCoop.cpp: no online co-op on the MiSTer (its secure transport is a Windows helper over named pipes)
+edit('ExplorerCoop.cpp', 'struct Connection::Impl {',
+     '#ifndef _WIN32 // MISTER-LINUX coop\n'
+     'struct Connection::Impl {std::string status="Offline",invite;};\n'
+     'Connection::Connection():p(std::make_unique<Impl>()){}Connection::~Connection(){}\n'
+     'void Connection::close(){p->status="Offline";}\n'
+     'bool Connection::host(unsigned){p->status="Online co-op is not available on the MiSTer";return false;}\n'
+     'bool Connection::join(const std::string&,unsigned,const std::string&){p->status="Online co-op is not available on the MiSTer";return false;}\n'
+     'bool Connection::send(unsigned,std::span<const unsigned char>){return false;}\n'
+     'void Connection::poll(){}\n'
+     'std::string Connection::diagnostic()const{return {};}\n'
+     'bool Connection::connected()const{return false;}bool Connection::active()const{return false;}bool Connection::hosting()const{return false;}\n'
+     'unsigned Connection::port()const{return 0;}size_t Connection::queuedBytes()const{return 0;}\n'
+     'const std::string& Connection::status()const{return p->status;}const std::string& Connection::invitation()const{return p->invite;}\n'
+     'std::deque<Message> Connection::receive(){return {};}\n'
+     '#else\n'
+     'struct Connection::Impl {', 'MISTER-LINUX coop')
+edit('ExplorerCoop.cpp', 'void delta(Writer& out,', '#endif // MISTER-LINUX coop end\nvoid delta(Writer& out,', 'MISTER-LINUX coop end')
+print('patched (4):', ', '.join(done))
+
+# 7. ExplorerController.h: the MiSTer pad's rumble strengths (at_mister.cpp)
+edit('ExplorerController.h', 'private:SDL_Gamepad* device=nullptr;',
+     '#ifndef _WIN32 // MISTER-LINUX pad\n int rumbleStrong=0,rumbleWeak=0;\n#endif\nprivate:SDL_Gamepad* device=nullptr;', 'MISTER-LINUX pad')
+print('patched (5):', ', '.join(done))
+
+# 8. LevelExplorer.cpp: the pad's Look button (R3 on the MiSTer) centers the view in free look too (the house layout)
+edit('LevelExplorer.cpp', 'scene.yaw=(scene.yaw+x)&4095;if(scene.menu.freeLook)scene.pitch=std::clamp(scene.pitch-y,-910,910);',
+     'scene.yaw=(scene.yaw+x)&4095;if(scene.menu.freeLook)scene.pitch=std::clamp(scene.pitch-y,-910,910);if(scene.menu.freeLook&&(pad.pressed&ExplorerController::Look))scene.pitch=0;/* MISTER-LINUX center */',
+     'MISTER-LINUX center')
+print('patched (6):', ', '.join(done))
+
+# 9. LevelExplorer.cpp: the software renderer's triangle loop without per-pixel divides (raster_fast.inc)
+p = os.path.join(R, 'LevelExplorer.cpp')
+s = open(p, encoding='latin1', newline='').read()
+if 'MISTER-LINUX raster' not in s:
+    start = '        for(auto& polygon:polygons)if(!polygon.translucent)for(unsigned i=1;i+1<polygon.count;++i){'
+    assert s.count(start) == 1
+    i = s.index(start)
+    j = s.index('// One software colour/depth pass', i)
+    j = s.rindex('}', i, j) + 1          # the closing brace of the loop's block
+    nl = '\r\n' if s[i - 2:i] == '\r\n' or '\r\n' in s[i:j] else '\n'
+    inc = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'raster_fast.inc'), encoding='latin1').read()
+    s = s[:i] + '#ifndef _WIN32' + nl + inc.replace('\n', nl) + '#else' + nl + s[i:j] + nl + '#endif' + nl + s[j:]
+    open(p, 'w', encoding='latin1', newline='').write(s)
+    done.append('LevelExplorer.cpp:raster')
+print('patched (7):', ', '.join(done))
+
+# 10. LevelExplorer.cpp: the renderer's stage times in the log every 300 frames (AT_STAGES=1), for the MiSTer tuning
+edit('LevelExplorer.cpp', 'renderStages[4]=renderClock()-renderStarted;',
+     'renderStages[4]=renderClock()-renderStarted;{static unsigned n=0;static std::array<double,5> sum{};static const bool on=getenv("AT_STAGES")!=nullptr;if(on){for(unsigned k=0;k<5;++k)sum[k]+=renderStages[k];if(++n==300){fprintf(stderr,"at: stages ms %.1f %.1f %.1f %.1f %.1f\\n",sum[0]/n,sum[1]/n,sum[2]/n,sum[3]/n,sum[4]/n);n=0;sum={};}}}/* MISTER-LINUX stages */',
+     'MISTER-LINUX stages')
+
+# 11. LevelExplorer.cpp: a face wholly past the end of the fog (every pixel of it black: the fog is by depth, and no
+# point of a face is nearer than its nearest corner) is not drawn on Linux. Not with night vision, which has no fog.
+edit('LevelExplorer.cpp', 'if(!inFront)continue;}',
+     'if(!inFront)continue;}\n#ifndef _WIN32 // MISTER-LINUX fogcull\n'
+     '            if(!nvActive){const double fogEnd=(255+170+1)*12.*explorerFogScale;bool far=true;for(unsigned i=0;i<4&&far;++i)if(face.vertices[i]>=0&&projected[face.vertices[i]].z<fogEnd)far=false;if(far)continue;}\n'
+     '#endif\n',
+     'MISTER-LINUX fogcull')
+print('patched (9):', ', '.join(done))
+
+# 12. LevelExplorer.cpp: CPU-time marks at the start and end of the level render (atMark, at_mister.cpp), so the log
+# splits a frame into logic / render / HUD / present (AT_STAGES=1)
+edit('LevelExplorer.cpp', '        double renderStarted=renderClock();\n',
+     '        double renderStarted=renderClock();\n#ifndef _WIN32 // MISTER-LINUX marks\n        atMark(1);\n#endif\n', 'MISTER-LINUX marks')
+edit('LevelExplorer.cpp', '/* MISTER-LINUX stages */', '/* MISTER-LINUX stages */\n#ifndef _WIN32 // MISTER-LINUX marks2\n        atMark(2);\n#endif\n', 'MISTER-LINUX marks2')
+edit('LevelExplorer.cpp', '#include <SDL3/SDL.h>\n#endif', '#include <SDL3/SDL.h>\n#endif\n#ifndef _WIN32 // MISTER-LINUX markdecl\nvoid atMark(int);\n#endif', 'MISTER-LINUX markdecl')
+print('patched (10):', ', '.join(done))
