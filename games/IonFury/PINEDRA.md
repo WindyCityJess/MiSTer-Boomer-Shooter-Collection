@@ -132,6 +132,10 @@ Three bugs it found, fixed:
   and the menus keep room (`glbuild.cpp`, `GL1_FRAME_BUDGET`; logged as "GL1: a frame of N draws"). No visible holes in
   the screenshots; fewer draws (batching walls of one texture) would be the real cure.
 
+The main menu's painted background was black: the title sequence sets it up, and `MISTER_HYBRID_NOINTRO=1` (taken
+from the hybrid set) skipped it; `run.sh` lets it play now (the hybrid set's menu is black for the same reason).
+`MISTER_GL1_NOWRAPCACHE=1` and `MISTER_GL1_NOBUDGET=1` switch the wrap-mode cache and the draw budget off for a test.
+
 Testing notes: the daemon puts every program it did not start into `SCHED_IDLE` while a game runs, so a test's pad
 script must be put back by something the daemon started (the test `env.sh`, which `run.sh` sources); a virtual pad
 created after the core became player 3 (the real 8BitDo and the Companion's virtual controller come first).
@@ -183,8 +187,6 @@ ports have it, the game never idles (it is CPU-bound) and starved everything for
 
 - **Speed:** about 10 to 13 fps in level 2 at 640 x 480 (78-95 ms a frame), the hybrid build's range at 320 x 200.
   The game's thread is the limit (see above).
-- **The main menu's painted background** is black on the SS1 (the PC draws it): perhaps a picture larger than the
-  driver's 2,048-pixel textures.
 - **By hand:** everything above was pressed by a virtual copy of the 8BitDo; the real pad (its feel, the sticks'
   sensitivity, rumble's strength) wants Jess's hands. Saves from the game's own menu want a second A for the name.
 - **Voxel models** are off (their meshes are far too heavy for the driver); `FURY_PND_VOXELS=1` turns them on.
