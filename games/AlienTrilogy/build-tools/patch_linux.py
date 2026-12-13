@@ -159,3 +159,31 @@ edit('LevelExplorer.cpp', '        double renderStarted=renderClock();\n',
 edit('LevelExplorer.cpp', '/* MISTER-LINUX stages */', '/* MISTER-LINUX stages */\n#ifndef _WIN32 // MISTER-LINUX marks2\n        atMark(2);\n#endif\n', 'MISTER-LINUX marks2')
 edit('LevelExplorer.cpp', '#include <SDL3/SDL.h>\n#endif', '#include <SDL3/SDL.h>\n#endif\n#ifndef _WIN32 // MISTER-LINUX markdecl\nvoid atMark(int);\n#endif', 'MISTER-LINUX markdecl')
 print('patched (10):', ', '.join(done))
+
+# 13. ExplorerPickups.cpp: the level grid for the pickups' floor heights as a view of the game memory, not a copy made
+# byte by byte (with a range check each) every tick: the same cells, read only. About a third of a tick on the MiSTer.
+edit('ExplorerPickups.cpp',
+     '    std::vector<LevelCell> cells(m.w(0xa0c30)*unsigned(m.w(0xa0c32)));for(unsigned i=0;i<cells.size();++i)for(unsigned j=0;j<16;++j)cells[i].bytes[j]=m.b(m.d(0xa0c40)+i*16+j);LevelGrid grid{m.w(0xa0c30),m.w(0xa0c32),cells};\n',
+     '#ifndef _WIN32 // MISTER-LINUX pickgrid\n'
+     '    const unsigned cellCount=m.w(0xa0c30)*unsigned(m.w(0xa0c32)),cellBase=m.d(0xa0c40);if(cellCount&&size_t(cellBase)+size_t(cellCount)*16>m.bytes.size())throw std::out_of_range("Mapped game data address outside buffer");\n'
+     '    LevelGrid grid{m.w(0xa0c30),m.w(0xa0c32),std::span<LevelCell>(reinterpret_cast<LevelCell*>(&m.bytes[0]+cellBase),cellCount)};\n'
+     '#else\n'
+     '    std::vector<LevelCell> cells(m.w(0xa0c30)*unsigned(m.w(0xa0c32)));for(unsigned i=0;i<cells.size();++i)for(unsigned j=0;j<16;++j)cells[i].bytes[j]=m.b(m.d(0xa0c40)+i*16+j);LevelGrid grid{m.w(0xa0c30),m.w(0xa0c32),cells};\n'
+     '#endif\n',
+     'MISTER-LINUX pickgrid')
+print('patched (11):', ', '.join(done))
+
+# 14. LevelExplorer.cpp: the depth sort of the screen polygons (about 600 bytes each) by index, then one gather in that
+# order, instead of moving the polygons themselves through the sort: the same order (a stable sort of the indices with
+# the same key gives an order std::sort may also give; ties are polygons at the same depth).
+edit('LevelExplorer.cpp',
+     '        std::sort(polygons.begin(),polygons.end(),[](const auto& a,const auto& b){return a.additive!=b.additive?!a.additive:a.depth<b.depth;});\n',
+     '#ifndef _WIN32 // MISTER-LINUX polysort\n'
+     '        {std::vector<unsigned> order(polygons.size());for(unsigned k=0;k<order.size();++k)order[k]=k;\n'
+     '         std::stable_sort(order.begin(),order.end(),[&](unsigned x,unsigned y){const auto& a=polygons[x];const auto& b=polygons[y];return a.additive!=b.additive?!a.additive:a.depth<b.depth;});\n'
+     '         std::remove_reference_t<decltype(polygons)> sorted;sorted.reserve(polygons.size());for(auto k:order)sorted.push_back(std::move(polygons[k]));polygons.swap(sorted);}\n'
+     '#else\n'
+     '        std::sort(polygons.begin(),polygons.end(),[](const auto& a,const auto& b){return a.additive!=b.additive?!a.additive:a.depth<b.depth;});\n'
+     '#endif\n',
+     'MISTER-LINUX polysort')
+print('patched (12):', ', '.join(done))
