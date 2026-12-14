@@ -22,7 +22,7 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 35 e
 | Wolfenstein 3D, Spear of Destiny + 2 mission packs | ECWolf (SDL2 picture on the GPU) | games/Wolf3D/pinedra | menus and a level seen; SDL pad only |
 | Rise of the Triad | rottexpr (SDL2 picture on the GPU) | games/RiseoftheTriad/pinedra | title, credits, story screens (43 ms a frame); not seen in a level; SDL pad only |
 | Descent, Descent II | DXX-Rebirth, OpenGL 1.x | games/Descent/pinedra | menus and briefings; Descent II without its movies (they ended the program); SDL pad only |
-| Dark Forces | The Force Engine (its 8-bit picture on the GPU), the hybrid MiSTer code on the bridge | games/DarkForces/pinedra | intro and the agent menu at 60 fps; not seen in a mission |
+| Dark Forces | The Force Engine (its 8-bit picture on the GPU), the hybrid MiSTer code on the bridge | games/DarkForces/pinedra | first mission at 60 fps; L4 quick save seen ("GAME SAVED [QUICKSAVE.TFE]"); the briefing's OK was given by a keyboard Enter in the test |
 
 Not ported yet: the Doom-engine sets beyond Pinedra Collection's (Freedoom, Strife...), the
 jfSW-hosted games (Fate, Shaolin, Skilander, Corridor 8, TekWar, Witchaven 1/2, Terminator, SiN, Alien Resurrection,
@@ -37,7 +37,8 @@ the Triad, Descent (small but clear), Carmageddon (thin, legible).
 To look at:
 - AWOL: the main menu's entries are dim blue on dark grey and small; a black block at the menu's right edge.
 - Age of Evil, Plunder and Pillage, Redneck Rampage: menu text of low contrast (the games' own art).
-- Extreme Paintbrawl: the title logo is drawn twice over the menu, and the shop's text is cut off at the left edge.
+- Extreme Paintbrawl: fixed 2026-12-14 (its scripts see a 320-wide screen, `MISTER_PND_CONSCREEN320=1`): the shop's
+  text is whole; its last hint line still ends at the right edge.
 - Half-Life: the menu's hint column is small grey text (about 9 pixels).
 - Cryptic Passage: the loading screen says "LOADED -1%".
 
