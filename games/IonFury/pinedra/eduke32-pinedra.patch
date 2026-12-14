@@ -1485,7 +1485,7 @@ index 7466c6f..066019b 100644
          { CONTROLLER_BUTTON_DPAD_DOWN, gamefunc_Move_Backward },
          { CONTROLLER_BUTTON_DPAD_LEFT, gamefunc_Strafe_Left },     // MiSTer: the d-pad strafes (Jess, 2026-11-19)
 diff --git a/source/duke3d/src/game.cpp b/source/duke3d/src/game.cpp
-index 4e3b720..dfabbef 100644
+index 4e3b720..c5442d4 100644
 --- a/source/duke3d/src/game.cpp
 +++ b/source/duke3d/src/game.cpp
 @@ -982,7 +982,11 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
@@ -1522,7 +1522,40 @@ index 4e3b720..dfabbef 100644
                      tiltZoom = tiltZoom * ydim / 200;
  #endif
  
-@@ -7176,7 +7186,7 @@ int app_main(int argc, char const* const* argv)
+@@ -5234,9 +5244,16 @@ FAKE_F3:
+         {
+             CONTROL_ClearButton(gamefunc_Quick_Save);
+ 
++#ifdef MISTER_PINEDRA
++            // the pad's quick save (L4) with no saved game yet: a new one at once, named after the level, not the
++            // Save menu (2026-12-14)
++            bool const misterNewSlot = g_doQuickSave == 1 && !g_lastusersave.isValid();
++#else
++            bool const misterNewSlot = false;
++#endif
+             g_doQuickSave = 0;
+ 
+-            if (!g_lastusersave.isValid())
++            if (!g_lastusersave.isValid() && !misterNewSlot)
+                 goto FAKE_F2;
+ 
+             KB_FlushKeyboardQueue();
+@@ -5251,10 +5268,13 @@ FAKE_F3:
+             G_DrawRooms(myconnectindex,65536);
+             g_screenCapture = 0;
+ 
+-            if (g_lastusersave.isValid())
++            if (g_lastusersave.isValid() || misterNewSlot)
+             {
+                 savebrief_t & sv = g_lastusersave;
+ 
++                if (misterNewSlot)
++                    sv.name[MAXSAVEGAMENAME] = 127; // the level's name, below
++
+                 // dirty hack... char 127 in last position indicates an auto-filled name
+                 if (sv.name[MAXSAVEGAMENAME] == 127)
+                 {
+@@ -7176,7 +7196,7 @@ int app_main(int argc, char const* const* argv)
      if (quitevent) app_exit(4);
  
  #ifdef MISTER_HYBRID
@@ -1531,7 +1564,7 @@ index 4e3b720..dfabbef 100644
      {
          MiSTer_ScreenSize(&ud.setup.xdim, &ud.setup.ydim);
          ud.setup.bpp = 8;
-@@ -7461,6 +7471,16 @@ MAIN_LOOP_RESTART:
+@@ -7461,6 +7481,16 @@ MAIN_LOOP_RESTART:
          {
              idle();
          }
@@ -1548,7 +1581,7 @@ index 4e3b720..dfabbef 100644
          else if (engineFPSLimit((myplayer.gm & MODE_MENU) == MODE_MENU) || g_saveRequested)
          {
              if (!g_saveRequested)
-@@ -7476,7 +7496,7 @@ MAIN_LOOP_RESTART:
+@@ -7476,7 +7506,7 @@ MAIN_LOOP_RESTART:
              drawframe_do();
          }
  #ifdef MISTER_HYBRID
@@ -1558,7 +1591,7 @@ index 4e3b720..dfabbef 100644
  #endif
  
 diff --git a/source/duke3d/src/mister_port.cpp b/source/duke3d/src/mister_port.cpp
-index 5d51839..c5c9087 100644
+index 5d51839..4ec1059 100644
 --- a/source/duke3d/src/mister_port.cpp
 +++ b/source/duke3d/src/mister_port.cpp
 @@ -51,7 +51,7 @@ static int ScreenMode(void)
@@ -1631,7 +1664,7 @@ index 5d51839..c5c9087 100644
      if (pick < 0 || of[pick] == NULL)
          exit(0);
      // the add-ons' saved games in a folder of their own: one by its id, one
-@@ -715,14 +734,14 @@ int32_t misterConYdim = 240, misterConWindowY1, misterConWindowY2 = 239;
+@@ -715,14 +734,28 @@ int32_t misterConYdim = 240, misterConWindowY1, misterConWindowY2 = 239;
  
  void MiSTer_UpdateConScreen(void)
  {
@@ -1645,10 +1678,24 @@ index 5d51839..c5c9087 100644
      // is squeezed to them by the engine (dorotspr_mister)
 -    misterConYdim     = MH_IsOpen() ? misterConXdim * 3 / 4 : ydim;
 +    misterConYdim     = MISTER_SCREEN() ? misterConXdim * 3 / 4 : ydim;
++#ifdef MISTER_PINEDRA
++    // Pinedra: a set whose scripts were written for the hybrid core's screen (pixel bounds of 320x200: Extreme
++    // Paintbrawl's shop text was cut to the screen's upper left quarter, 2026-12-14) sees 320x240 here too
++    // (MISTER_PND_CONSCREEN320=1, the run script sets it for those sets)
++    static int const con320 = getenv("MISTER_PND_CONSCREEN320") && atoi(getenv("MISTER_PND_CONSCREEN320")) != 0;
++    if (con320 && xdim >= 640)
++    {
++        misterConXScale   = xdim / 320;
++        misterConXdim     = xdim / misterConXScale;
++        misterConWindowX1 = windowxy1.x / misterConXScale;
++        misterConWindowX2 = (windowxy2.x + 1) / misterConXScale - 1;
++        misterConYdim     = misterConXdim * 3 / 4;
++    }
++#endif
      misterConWindowY1 = windowxy1.y * misterConYdim / ydim;
      misterConWindowY2 = (windowxy2.y + 1) * misterConYdim / ydim - 1;
  
-@@ -824,6 +843,10 @@ static pthread_mutex_t renderLock = PTHREAD_MUTEX_INITIALIZER;
+@@ -824,6 +857,10 @@ static pthread_mutex_t renderLock = PTHREAD_MUTEX_INITIALIZER;
  static pthread_cond_t renderToGame = PTHREAD_COND_INITIALIZER; // the view is drawn, or an animation is wanted
  static pthread_cond_t gameToRender = PTHREAD_COND_INITIALIZER; // a view to draw, or the animation is done
  static int renderOn = -1;
@@ -1659,7 +1706,7 @@ index 5d51839..c5c9087 100644
  static int renderBusy;             // a view is being drawn
  static int32_t renderSmooth;
  static volatile int renderWanted;  // the renderer waits for renderCallFn(renderCallArg)
-@@ -872,7 +895,13 @@ int MiSTer_RenderThreaded(void)
+@@ -872,7 +909,13 @@ int MiSTer_RenderThreaded(void)
      if (renderOn < 0)
      {
          char const *env = getenv("MISTER_HYBRID_RENDERTHREAD");
@@ -1674,7 +1721,7 @@ index 5d51839..c5c9087 100644
          LOG_F(INFO, "mister: the 3D view is drawn %s", renderOn ? "on the second CPU while the game moves on (MISTER_HYBRID_RENDERTHREAD=1)"
                                                                  : "by the game's thread (MISTER_HYBRID_RENDERTHREAD=0)");
      }
-@@ -892,6 +921,22 @@ int MiSTer_RenderBusy(void)
+@@ -892,6 +935,22 @@ int MiSTer_RenderBusy(void)
  static void *RenderMain(void *)
  {
      MH_PinThreadToCPU1();
@@ -1697,7 +1744,7 @@ index 5d51839..c5c9087 100644
      CrashTraceStack();
      // this thread reads the world from its copy
      sector         = renderWorld.sector;
-@@ -919,7 +964,13 @@ static void *RenderMain(void *)
+@@ -919,7 +978,13 @@ static void *RenderMain(void *)
              if (crashAt && views == crashAt)
                  *(volatile int *)8 = views;
          }
@@ -1711,7 +1758,7 @@ index 5d51839..c5c9087 100644
          MISTER_TRACE(renderPhase, 0);
  #ifdef MISTER_PROFILE
          misterProfAdd(MPROF_RTHREAD, misterProfNow() - t0);
-@@ -953,6 +1004,10 @@ void MiSTer_RenderKick(int32_t smoothRatio)
+@@ -953,6 +1018,10 @@ void MiSTer_RenderKick(int32_t smoothRatio)
      MISTER_TRACE(mainPhase, 2);
      RenderWorldCopy();
      MISTER_TRACE(mainPhase, 3);
@@ -1722,7 +1769,7 @@ index 5d51839..c5c9087 100644
      pthread_mutex_lock(&renderLock);
      renderBusy = 1;
      renderSmooth = smoothRatio;
-@@ -993,6 +1048,13 @@ void MiSTer_RenderWait(void)
+@@ -993,6 +1062,13 @@ void MiSTer_RenderWait(void)
      }
      MISTER_TRACE(mainPhase, 5);
      pthread_mutex_unlock(&renderLock);
@@ -1736,7 +1783,7 @@ index 5d51839..c5c9087 100644
  }
  
  
-@@ -1007,7 +1069,11 @@ extern "C" char __executable_start, etext;
+@@ -1007,7 +1083,11 @@ extern "C" char __executable_start, etext;
  static void MiSTer_PcHandler(int, siginfo_t *, void *ucv)
  {
      ucontext_t *uc = (ucontext_t *)ucv;

@@ -20,10 +20,12 @@ mkdir -p "$P" && cd "$P" || exit 1
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 # the game of this set by its name, as on the hybrid core (the library reads the set name from the core's name
 # there; here the core is Pinedra Collection's): MiSTer_SelectGroup() picks Platoon Leader, an add-on, by it
-export MISTER_HYBRID_CORE=EDuke32 MISTER_HYBRID_SET=$SET
+export MISTER_HYBRID_SET=$SET   # not MISTER_HYBRID_CORE: the library then looks for that core and stays closed (no rumble, paddles, cheats; 2026-12-14)
 # the set's own switches (no intro, cheats at every skill, a mod's 2D clamp...), without the software renderer's
 [ -f "$G/eduke32_env.sh" ] && . "$G/eduke32_env.sh"
 unset MISTER_HYBRID_RENDERTHREAD MISTER_HYBRID_MAXTICS MISTER_HYBRID_PACE
+# sets whose scripts were written for the hybrid core's 320-wide screen (pixel bounds in their text commands)
+case "$SET" in EDuke32_PAINTBRAWL) export MISTER_PND_CONSCREEN320=1 ;; esac
 # the hybrid launcher's arguments after -nosetup; a mod's folder by its full path (this folder is not the data's)
 ARGS=$(grep -v '^ *#' "/media/fat/games/dnk/$SET/danik_hybrid_launch.sh" 2> /dev/null | grep -m1 '/eduke32" .*-nosetup' | sed -e 's/.*-nosetup//' -e 's/>>.*//')
 ARGS=$(echo "$ARGS" | sed "s#-game_dir \([^ /][^ ]*\)#-game_dir $D/\1#")

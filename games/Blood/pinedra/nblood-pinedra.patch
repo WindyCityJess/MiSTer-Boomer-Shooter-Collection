@@ -80,10 +80,26 @@ index 624e3cf..0e21544 100644
  #endif
      }
 diff --git a/source/blood/src/blood.cpp b/source/blood/src/blood.cpp
-index 58dec75..6c9e82c 100644
+index 58dec75..9ae8253 100644
 --- a/source/blood/src/blood.cpp
 +++ b/source/blood/src/blood.cpp
-@@ -1856,7 +1856,7 @@ int app_main(int argc, char const * const * argv)
+@@ -887,6 +887,15 @@ static void DoQuickSave(void)
+ {
+     if (gGameStarted && !gGameMenuMgr.m_bActive && gPlayer[myconnectindex].pXSprite->health != 0)
+     {
++#ifdef MISTER_PINEDRA
++        // the pad's quick save (L4) with no slot picked yet: the last slot at once, named Quick Save, not the
++        // Save menu (2026-12-14)
++        if (gQuickSaveSlot == -1)
++        {
++            gQuickSaveSlot = 9;
++            strcpy(strRestoreGameStrings[9], "Quick Save");
++        }
++#endif
+         if (gQuickSaveSlot != -1)
+         {
+             QuickSaveGame();
+@@ -1856,7 +1865,7 @@ int app_main(int argc, char const * const * argv)
      netInitialize(true);
  #ifdef MISTER_HYBRID
      // the OSD's Resolution, in the core's 8-bit modes
@@ -4445,7 +4461,7 @@ index 81fcb0c..b0bb51d 100644
  	if (!find_extensionsGL()) return 0;
  	load_GL_ARB_buffer_storage(load);
 diff --git a/source/rr/src/game.cpp b/source/rr/src/game.cpp
-index 04dc2cc..d233174 100644
+index 04dc2cc..3851097 100644
 --- a/source/rr/src/game.cpp
 +++ b/source/rr/src/game.cpp
 @@ -1574,7 +1574,7 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
@@ -4457,7 +4473,40 @@ index 04dc2cc..d233174 100644
                      tiltZoom = tiltZoom * ydim / 200;
  #endif
  
-@@ -8550,7 +8550,7 @@ int app_main(int argc, char const * const * argv)
+@@ -6797,9 +6797,16 @@ FAKE_F3:
+         {
+             CONTROL_ClearButton(gamefunc_Quick_Save);
+ 
++#ifdef MISTER_PINEDRA
++            // the pad's quick save (L4) with no saved game yet: a new one at once, named after the level, not the
++            // Save menu (2026-12-14)
++            bool const misterNewSlot = g_doQuickSave == 1 && !g_lastusersave.isValid();
++#else
++            bool const misterNewSlot = false;
++#endif
+             g_doQuickSave = 0;
+ 
+-            if (!g_lastusersave.isValid())
++            if (!g_lastusersave.isValid() && !misterNewSlot)
+                 goto FAKE_F2;
+ 
+             KB_FlushKeyboardQueue();
+@@ -6814,10 +6821,13 @@ FAKE_F3:
+             G_DrawRooms(myconnectindex,65536);
+             g_screenCapture = 0;
+ 
+-            if (g_lastusersave.isValid())
++            if (g_lastusersave.isValid() || misterNewSlot)
+             {
+                 savebrief_t & sv = g_lastusersave;
+ 
++                if (misterNewSlot)
++                    sv.name[MAXSAVEGAMENAME] = 127; // the level's name, below
++
+                 // dirty hack... char 127 in last position indicates an auto-filled name
+                 if (sv.name[MAXSAVEGAMENAME] == 127)
+                 {
+@@ -8550,7 +8560,7 @@ int app_main(int argc, char const * const * argv)
      }
  
  #ifdef MISTER_HYBRID
@@ -4466,7 +4515,7 @@ index 04dc2cc..d233174 100644
      {
          MiSTer_ScreenSize(&ud.setup.xdim, &ud.setup.ydim);
          ud.setup.bpp = 8;
-@@ -8879,7 +8879,7 @@ MAIN_LOOP_RESTART:
+@@ -8879,7 +8889,7 @@ MAIN_LOOP_RESTART:
                  sub_5A02C();
          }
  #ifdef MISTER_HYBRID
