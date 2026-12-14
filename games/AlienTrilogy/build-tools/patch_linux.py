@@ -227,3 +227,11 @@ edit('LevelExplorer.cpp', '#ifndef _WIN32 // MISTER-LINUX markdecl\nvoid atMark(
 edit('LevelExplorer.cpp', '        case WM_PAINT:{PAINTSTRUCT paint;auto dc=BeginPaint(window,&paint);',
      '        case WM_PAINT:{\n#ifndef _WIN32 // MISTER-LINUX menupaint2\n        atMenuScreen(scene.menu.open||(!scene.menu.hasGame&&!scene.hasMovies()&&!scene.mission.briefing));\n#endif\n        PAINTSTRUCT paint;auto dc=BeginPaint(window,&paint);', 'MISTER-LINUX menupaint2')
 print('patched (16):', ', '.join(done))
+
+# 17. ExplorerMenu.cpp: on the title and Play pages, with the controller prompts shown, no hint line for the selected
+# entry (messages still show). At 480 lines the port's fixed gaps put that line over the last entries.
+DESC = ' drawDescription(!message.empty()?message:!description.empty()?(page=="main"&&!usingController?description+L"   F1: Options":description):L"Arrow keys: select/change   Enter: confirm   Esc: back");'
+edit('ExplorerMenu.cpp', DESC,
+     '\n#ifndef _WIN32 // MISTER-LINUX titlehint\n if(message.empty()&&usingController&&(page=="main"||page=="play"));else\n#endif\n' + DESC,
+     'MISTER-LINUX titlehint')
+print('patched (17):', ', '.join(done))
