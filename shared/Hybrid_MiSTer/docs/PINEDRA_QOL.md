@@ -7,7 +7,7 @@ Started 2026-12-13; update it with every change.
 
 ## Ports on the Pinedra core
 
-All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 53 entries).
+All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 55 entries).
 
 | Port | Engine | Where | State on the SS1 |
 |---|---|---|---|
@@ -31,9 +31,18 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 53 e
 | Dune II | OpenDUNE upstream (SDL2 picture on the GPU), the pad as mouse and keys through Pinedra's SDL | games/Dune2/pinedra | intro skipped, a house picked and its mentat's briefing with the pad; text readable; not seen in a battle; effects only, no music |
 | Witchaven II, Corridor 8, Rock'n Shaolin, Skilander, Fate | the hybrid builds' own trees on JonoF's Build (8-bit picture through SDL's renderer on the GPU, the pad, rumble, FM music and OSD code through the bridge) | shared/jf-mister-tools/pinedra | Witchaven II and Shaolin in a level at 60 fps with the pad (rumble asked for); Corridor 8 its menus (44-67 ms a frame there); Skilander its menu; Fate its story screens at 60 fps |
 | Terminator: SkyNET, Future Shock | xnengine as it is; its frames through the runtime's SDL2 (pinedra/mister_pinedra_present.h), pad, sound and music through the bridge | games/Terminator/pinedra | both in a level with the pad at 54-59 fps |
+| Moto Racer, The Need for Speed SE | ItsDanik's hybrid ports as they are, on the hybrid SDL shim (pinedra/mister_pinedra_sdl.h) and the bridge | games/MotoRacer/pinedra, games/NeedForSpeed/pinedra | Moto Racer: its name screen with the pad, 22 ms a frame; Need for Speed: its intro films at 60 fps; neither seen in a race |
 
-Not ported yet: Doom's Master Levels, SiN, Alien Resurrection, Alien Trilogy,
-Moto Racer, Need for Speed, Diablo. (Capcom vs SNK 2 is on Pinedra already: gibletto's port.)
+Not ported yet: Doom's Master Levels, SiN, Alien Resurrection, Alien Trilogy (their own sessions' work), Diablo (no
+hybrid set here). (Capcom vs SNK 2 is on Pinedra already: gibletto's port.)
+
+Three ways a hybrid game gets to Pinedra with its MiSTer code (pad layout, rumble, L4 / R4, OSD) kept:
+- a game on the hybrid core's SDL2: its sources as they are, `-include mister_pinedra_sdl.h`
+  (`pinedra/hybrid_sdl_kit.sh`: Moto Racer, Need for Speed);
+- a game that draws with the library alone: `-include mister_pinedra_present.h` (Terminator);
+- JonoF's Build (tier 2): `shared/jf-mister-tools/pinedra/patch_pinedra_jfbuild.py`.
+The first ports of 2026-12-13/14 (Wolfenstein, Rise of the Triad, Descent, Corridor 7, Strife, OutRun, Dune II,
+Shadow Warrior, TekWar, Witchaven) are plain engines without that code: candidates for a rebuild on the shim.
 
 ## Text on the screen (screenshot sweep of every entry, 2026-12-14, 640x480)
 

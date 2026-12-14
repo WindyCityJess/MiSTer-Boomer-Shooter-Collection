@@ -1,0 +1,24 @@
+#!/bin/bash
+# The Need for Speed (ReNFS, ItsDanik's MiSTer port) for the Pinedra GPU core: the hybrid build's sources as they
+# are (MISTER_HYBRID on), against the Pinedra runtime's SDL2 with the hybrid SDL shim
+# (shared/Hybrid_MiSTer/pinedra/mister_pinedra_sdl.h) and the hybrid library on its Pinedra bridge.
+# WindyCityJess, 2026-12-14; written with the assistance of AI.
+# usage: build.sh    -> ~/renfs-pinedra/out/ReNFS (stripped)
+# The tree: ~/ionfury/third/ReNFS_MiSTer (git clone --recurse-submodules of
+# https://github.com/ItsDanik/ReNFS_MiSTer), left as it is.
+set -e
+W=$HOME/renfs-pinedra
+SRC=${SRC:-$HOME/ionfury/third/ReNFS_MiSTer}
+HERE=$(cd "$(dirname "$0")" && pwd)
+REPO=$(cd "$HERE/../../.." && pwd)
+mkdir -p "$W/out"
+. "$REPO/shared/Hybrid_MiSTer/pinedra/hybrid_sdl_kit.sh"
+rm -rf "$W/build"
+PKG_CONFIG_LIBDIR="$W/pc" PKG_CONFIG_PATH="$W/pc" cmake -S "$SRC/renfs/port" -B "$W/build" -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_TOOLCHAIN_FILE="$SRC/hybrid/toolchain/mister.cmake" -DMISTER_HYBRID=ON \
+    -DCMAKE_C_FLAGS="$PND_CFLAGS" -DCMAKE_EXE_LINKER_FLAGS="$PND_LDFLAGS" -DCMAKE_C_STANDARD_LIBRARIES="$PND_LIBS" \
+    > "$W/out/configure.log" 2>&1 || { tail -30 "$W/out/configure.log"; exit 1; }
+cmake --build "$W/build" -j"$(nproc)" > "$W/out/build.log" 2>&1 || { grep -E "error|undefined" "$W/out/build.log" | sed 's/.*: //' | sort | uniq -c | sort -rn | head -30; exit 1; }
+$X-strip -o "$W/out/ReNFS" "$W/build/renfs"
+$X-readelf -d "$W/out/ReNFS" | grep NEEDED
+ls -la "$W/out/ReNFS"
