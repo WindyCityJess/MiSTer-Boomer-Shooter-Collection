@@ -1,0 +1,1761 @@
+diff --git a/Common.mak b/Common.mak
+index 0904ced..8e79d58 100644
+--- a/Common.mak
++++ b/Common.mak
+@@ -373,8 +373,10 @@ MICROPROFILE := 0
+ # MiSTer's Linux does not have.
+ MISTER_HYBRID ?= 0
+ MISTER_PROFILE ?= 0
+-ifneq (0,$(MISTER_HYBRID))
++ifneq (0,$(MISTER_HYBRID)$(MISTER_PINEDRA))
++ifeq (0,$(MISTER_PINEDRA))
+     override USE_OPENGL := 0
++endif
+     override POLYMER := 0
+     override NETCODE := 0
+     override STARTUP_WINDOW := 0
+@@ -384,6 +386,23 @@ ifneq (0,$(MISTER_HYBRID))
+     override USE_MIMALLOC := 0
+     override SDL_STATIC := 1
+ endif
++# The Pinedra GPU core (games/IonFury/PINEDRA.md): the hybrid build's game
++# (MISTER_HYBRID: pad, OSD, rumble, cheats, saves) drawn by Polymost through
++# Pinedra's fixed-function OpenGL 1.x (POLYMOST_GL1), with the Pinedra runtime's
++# SDL2 (shared) and the hybrid library on its Pinedra bridge (MH_LIBS).
++MISTER_PINEDRA ?= 0
++ifneq (0,$(MISTER_PINEDRA))
++    override MISTER_HYBRID := 1
++    override USE_OPENGL := 1
++    override POLYMER := 0
++    override NETCODE := 0
++    override STARTUP_WINDOW := 0
++    override HAVE_GTK2 := 0
++    override USE_LIBVPX := 0
++    override HAVE_FLAC := 0
++    override USE_MIMALLOC := 0
++    override SDL_STATIC := 0
++endif
+ 
+ ifneq (0,$(KRANDDEBUG))
+     RELEASE := 0
+@@ -850,6 +869,9 @@ COMPILERFLAGS += -DRENDERTYPE$(RENDERTYPE)=1
+ 
+ ifneq (0,$(MISTER_HYBRID))
+     COMPILERFLAGS += -DMISTER_HYBRID
++    ifneq (0,$(MISTER_PINEDRA))
++        COMPILERFLAGS += -DMISTER_PINEDRA -DPOLYMOST_GL1
++    endif
+     # the profiling build (mister.h), for development only
+     ifneq (0,$(MISTER_PROFILE))
+         COMPILERFLAGS += -DMISTER_PROFILE
+@@ -1015,7 +1037,10 @@ ifeq ($(PLATFORM),WINDOWS)
+ else ifeq ($(PLATFORM),WII)
+     LIBS += -laesnd_tueidj -lfat -lwiiuse -lbte -lwiikeyboard -logc
+ else ifeq ($(SUBPLATFORM),LINUX)
+-    ifneq (0,$(MISTER_HYBRID))
++    ifneq (0,$(MISTER_PINEDRA))
++        # the hybrid library on its Pinedra bridge (a static archive built with -DMISTER_PINEDRA)
++        LIBS += $(MH_LIBS) -lrt -l:libatomic.a -lpthread
++    else ifneq (0,$(MISTER_HYBRID))
+         # linked in: the MiSTer's Linux has no libatomic.so.1
+         LIBS += -lrt -l:libatomic.a
+     else
+diff --git a/source/audiolib/src/music.cpp b/source/audiolib/src/music.cpp
+index 624e3cf..0e21544 100644
+--- a/source/audiolib/src/music.cpp
++++ b/source/audiolib/src/music.cpp
+@@ -60,10 +60,11 @@ int MUSIC_Init(int SoundCard)
+     {
+ redetect:
+         detected++;
+-#ifdef MISTER_HYBRID
++#if defined MISTER_HYBRID && !defined MISTER_PINEDRA
+         // the core's FM chip; the emulated one with a core without it
+         SoundCard = detected < 2 ? ASS_MisterFM : ASS_OPL3;
+ #else
++        // (the Pinedra GPU core: the game's SDL sound is the one writer of /dev/MrAudio, so the emulated chip)
+         SoundCard = ASS_OPL3;
+ #endif
+     }
+diff --git a/source/build/include/glbuild.h b/source/build/include/glbuild.h
+index ebd5084..7840db3 100644
+--- a/source/build/include/glbuild.h
++++ b/source/build/include/glbuild.h
+@@ -160,6 +160,60 @@ void texdbg_bglDeleteTextures(GLsizei n, const GLuint *textures, const char *src
+ # define glGenTextures(numtexs, texnamear) texdbg_bglGenTextures(numtexs, texnamear, __FILE__)
+ # define glDeleteTextures(numtexs, texnamear) texdbg_bglDeleteTextures(numtexs, texnamear, __FILE__)
+ #endif
++
++#ifdef POLYMOST_GL1
++// Polymost on fixed-function OpenGL 1.x (the Pinedra GPU core: no shaders,
++// games/IonFury/PINEDRA.md). polymost1's vertex shader drew every vertex with
++// gl_ModelViewProjectionMatrix * u_rotMatrix: the code loads the modelview
++// matrix as for the shader, and these wrappers multiply the rotation in after
++// every load (the base matrices are tracked through push and pop).
++void buildgl_gl1MatrixMode(GLenum mode);
++void buildgl_gl1LoadIdentity(void);
++void buildgl_gl1LoadMatrixf(const GLfloat *m);
++void buildgl_gl1PushMatrix(void);
++void buildgl_gl1PopMatrix(void);
++void buildgl_gl1SetRotation(const float *m); // NULL: none
++// GL functions the driver lacks (shaders, samplers, sync, mapped buffers) as
++// stubs that log once, after the loader ran, instead of NULL pointers
++void buildgl_gl1StubMissing(void);
++// Fog parameters reach the driver only when they change (each change is a state change there, and Polymost sets
++// all three for every wall); counters of what a frame sends (MISTER_GL1_STATS=N: a line every N frames)
++// Fog without GL's fog (Pinedra's driver makes a 255-step table for each new start and end, and Polymost has a new
++// pair for nearly every wall: 59 % of its thread): texture unit 1 interpolates between the frame so far and the fog
++// colour by a ramp texture whose coordinate is each vertex's fog factor, worked out here from its eye z with the
++// start and end glFogf set (polymost_finishBufferedDrawing()).
++void buildgl_gl1FogInit(void);
++void buildgl_gl1SetFog(int on);
++int buildgl_gl1FogOn(void);
++void buildgl_gl1FogFactors(const float *verts, int stride, int n, float *out);
++void buildgl_gl1Fogf(GLenum pname, GLfloat param);
++void buildgl_gl1Fogfv(GLenum pname, const GLfloat *params);
++void buildgl_gl1DrawArrays(GLenum mode, GLint first, GLsizei count);
++void buildgl_gl1DrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices);
++typedef struct { uint32_t draws, verts, binds, fog, fogskipped, wraps; } gl1stats_t;
++extern gl1stats_t gl1stats;
++void buildgl_gl1StatsFrame(void);
++void buildgl_gl1SetWorld(int on); // the 3D view being drawn (its own draw budget)
++void buildgl_gl1FrameEnd(void); // at every swap: the draw budget (glbuild.cpp GL1_FRAME_BUDGET) and the counters
++# undef glFogf
++# define glFogf buildgl_gl1Fogf
++# undef glFogfv
++# define glFogfv buildgl_gl1Fogfv
++# undef glDrawArrays
++# define glDrawArrays buildgl_gl1DrawArrays
++# undef glDrawElements
++# define glDrawElements buildgl_gl1DrawElements
++# undef glMatrixMode
++# define glMatrixMode buildgl_gl1MatrixMode
++# undef glLoadIdentity
++# define glLoadIdentity buildgl_gl1LoadIdentity
++# undef glLoadMatrixf
++# define glLoadMatrixf buildgl_gl1LoadMatrixf
++# undef glPushMatrix
++# define glPushMatrix buildgl_gl1PushMatrix
++# undef glPopMatrix
++# define glPopMatrix buildgl_gl1PopMatrix
++#endif
+ #endif //USE_OPENGL
+ 
+ #if !defined RENDERTYPESDL && defined _WIN32 && defined DYNAMIC_GL
+diff --git a/source/build/include/mdsprite.h b/source/build/include/mdsprite.h
+index 49a64f4..ef6e9eb 100644
+--- a/source/build/include/mdsprite.h
++++ b/source/build/include/mdsprite.h
+@@ -238,6 +238,8 @@ void voxvbofree(voxmodel_t *vm);
+ 
+ void voxfree(voxmodel_t *m);
+ voxmodel_t *voxload(const char *filnam);
++// the voxel model of a voxel number, its mesh made at its first use in GL1 builds (engine.cpp); NULL: none
++voxmodel_t *voxmodel_get(int voxindex);
+ int32_t polymost_voxdraw(voxmodel_t *m, tspriteptr_t const tspr);
+ 
+ int      md3postload_polymer(md3model_t* m);
+diff --git a/source/build/include/mister.h b/source/build/include/mister.h
+index 8f3482b..177df35 100644
+--- a/source/build/include/mister.h
++++ b/source/build/include/mister.h
+@@ -13,6 +13,17 @@
+ #include "compat.h"
+ #include "sdl_inc.h"
+ 
++// The hybrid core's screen (its 15 kHz modes, the field clock, 8-bit frames,
++// 2D art at 240 lines). On the Pinedra GPU core (MISTER_PINEDRA) the library
++// runs on its bridge for the pad, OSD, rumble and messages, but the picture is
++// Polymost's through OpenGL: MISTER_SCREEN() is 0 there, MH_IsOpen() is not.
++#ifdef MISTER_PINEDRA
++# include <mister_pinedra.h>
++# define MISTER_SCREEN() 0
++#else
++# define MISTER_SCREEN() MH_IsOpen()
++#endif
++
+ // The core's joystick 1 (its "J1" list, core/EDuke32.sv) is read by the
+ // engine and shown to the game as a game controller (sdlayer.cpp,
+ // misterJoyUpdate()), so that the menus take Menu OK and Menu Back from A and
+diff --git a/source/build/include/polymost.h b/source/build/include/polymost.h
+index 66fe952..1672c55 100644
+--- a/source/build/include/polymost.h
++++ b/source/build/include/polymost.h
+@@ -41,7 +41,7 @@ void polymost_drawrooms(void);
+ void polymost_prepareMirror(int32_t dax, int32_t day, int32_t daz, fix16_t daang, fix16_t dahoriz, int16_t mirrorWall);
+ void polymost_completeMirror();
+ void polymost_startBufferedDrawing(int nn);
+-void polymost_bufferVert(vec3f_t const v, vec2f_t const t);
++void polymost_bufferVert(vec3f_t v, vec2f_t const t);
+ void polymost_finishBufferedDrawing(int mode);
+ 
+ int32_t polymost_maskWallHasTranslucency(uwalltype const * const wall);
+diff --git a/source/build/src/baselayer.cpp b/source/build/src/baselayer.cpp
+index 711f60e..18b5c70 100644
+--- a/source/build/src/baselayer.cpp
++++ b/source/build/src/baselayer.cpp
+@@ -565,11 +565,19 @@ void fill_glinfo(void)
+     glinfo.fbos     = !!Bstrstr(glinfo.extensions, "GL_EXT_framebuffer_object") || !!Bstrstr(glinfo.extensions, "GL_OES_framebuffer_object");
+     glinfo.shadow   = !!Bstrstr(glinfo.extensions, "GL_ARB_shadow");
+     glinfo.texnpot  = !!Bstrstr(glinfo.extensions, "GL_ARB_texture_non_power_of_two") || !!Bstrstr(glinfo.extensions, "GL_OES_texture_npot");
++#ifdef POLYMOST_GL1
++    // a test on a PC (Mesa has the extension, Pinedra has not): MISTER_GL1_NONPOT=1 takes the Pinedra path
++    if (getenv("MISTER_GL1_NONPOT")) glinfo.texnpot = 0;
++#endif
+ 
+     glinfo.bgra             = !!Bstrstr(glinfo.extensions, "GL_EXT_bgra");
+     glinfo.bufferstorage    = !!Bstrstr(glinfo.extensions, "GL_ARB_buffer_storage");
+     glinfo.debugoutput      = !!Bstrstr(glinfo.extensions, "GL_ARB_debug_output");
+     glinfo.depthclamp       = !!Bstrstr(glinfo.extensions, "GL_ARB_depth_clamp");
++#ifdef POLYMOST_GL1
++    // a test on a PC (Mesa clamps depth, Pinedra does not): MISTER_GL1_NODEPTHCLAMP=1 takes the Pinedra path
++    if (getenv("MISTER_GL1_NODEPTHCLAMP")) glinfo.depthclamp = 0;
++#endif
+     glinfo.glsl             = !!Bstrstr(glinfo.extensions, "GL_ARB_shader_objects");
+     glinfo.multitex         = !!Bstrstr(glinfo.extensions, "GL_ARB_multitexture");
+     glinfo.occlusionqueries = !!Bstrstr(glinfo.extensions, "GL_ARB_occlusion_query");
+@@ -898,7 +906,7 @@ int engineFPSLimit(bool const throttle)
+     // waits for the field (SDL_MISTER_VSYNC). The others (menus, loading
+     // screens) only once the field of the last frame is over, so that they
+     // do not wait for it.
+-    if (MH_IsOpen())
++    if (MISTER_SCREEN())
+         return !throttle || MH_FieldCounter() != misterShownField;
+ #endif
+ 
+diff --git a/source/build/src/engine.cpp b/source/build/src/engine.cpp
+index 1aa149f..eacb6c1 100644
+--- a/source/build/src/engine.cpp
++++ b/source/build/src/engine.cpp
+@@ -8003,7 +8003,7 @@ void dorotspr_handle_bit2(int32_t *sxptr, int32_t *syptr, int32_t *z, int32_t da
+                           int32_t *ret_yxaspect, int32_t *ret_xyaspect)
+ {
+ #ifdef MISTER_HYBRID
+-    if (MH_IsOpen() && !mister2DClassic)
++    if (MISTER_SCREEN() && !mister2DClassic)
+     {
+         dorotspr_mister(sxptr, syptr, z, dastat, cx1_plus_cx2, cy1_plus_cy2, ret_yxaspect, ret_xyaspect);
+         return;
+@@ -12250,6 +12250,11 @@ static void PolymostProcessVoxels(void)
+ 
+     g_haveVoxels = 2;
+ 
++#ifdef POLYMOST_GL1
++    // GL1: lazy voxels: each mesh is made when its voxel is first drawn (voxmodel_get())
++    LOG_F(INFO, "Voxel meshes are made when first drawn (POLYMOST_GL1).");
++    return;
++#endif
+     LOG_F(INFO, "Generating 3D meshes from voxel model data. This may take a while...");
+     videoNextPage();
+     double time = timerGetFractionalTicks();
+@@ -12270,6 +12275,27 @@ static void PolymostProcessVoxels(void)
+     LOG_F(INFO, "Generated 3D meshes for %d voxels in %.2f ms.", cnt, timerGetFractionalTicks() - time);
+ }
+ 
++voxmodel_t *voxmodel_get(int voxindex)
++{
++    if ((unsigned)voxindex >= MAXVOXELS)
++        return NULL;
++#ifdef POLYMOST_GL1
++    if (!voxmodels[voxindex] && voxfilenames[voxindex] && g_haveVoxels == 2)
++    {
++        voxmodels[voxindex] = voxload(voxfilenames[voxindex]);
++        if (voxmodels[voxindex])
++        {
++            voxmodels[voxindex]->scale = voxscale[voxindex]*(1.f/65536.f);
++# ifdef USE_GLEXT
++            voxvboalloc(voxmodels[voxindex]);
++# endif
++        }
++        DO_FREE_AND_NULL(voxfilenames[voxindex]);
++    }
++#endif
++    return voxmodels[voxindex];
++}
++
+ static void PolymostFreeVBOs(void)
+ {
+ # ifdef USE_GLEXT
+@@ -12303,7 +12329,7 @@ int32_t videoSetGameMode(char davidoption, int32_t daupscaledxdim, int32_t daups
+ #endif
+ #ifdef MISTER_HYBRID
+     // the core's modes as they are, from 320x200: no upscaling
+-    if (MH_IsOpen())
++    if (MISTER_SCREEN())
+         daupscalefactor = 1;
+     else
+ #endif
+@@ -14076,7 +14102,7 @@ void videoSetCorrectedAspect()
+     // Every mode is shown 4:3 (mister.h): a pixel is as wide as 4/3 of the
+     // screen's height over xdim, and the world as EDuke32 has it on a 4:3
+     // screen of square pixels
+-    if (MH_IsOpen() && videoGetRenderMode() == REND_CLASSIC)
++    if (MISTER_SCREEN() && videoGetRenderMode() == REND_CLASSIC)
+     {
+         int32_t const pixw = divscale16(ydim*4, xdim*3);
+         int32_t const xd = setaspect_new_use_dimen ? xdimen : xdim;
+diff --git a/source/build/src/glbuild.cpp b/source/build/src/glbuild.cpp
+index df6d4ba..1b0b7e2 100644
+--- a/source/build/src/glbuild.cpp
++++ b/source/build/src/glbuild.cpp
+@@ -133,10 +133,323 @@ void buildgl_setDisabled(GLenum key)
+ 
+ void buildgl_useShaderProgram(uint32_t shaderID)
+ {
++#ifndef POLYMOST_GL1
+     glUseProgram(shaderID);
++#endif
+     gl.currentShaderProgramID = shaderID;
+ }
+ 
++#ifdef POLYMOST_GL1
++// The modelview matrix as the code loads it (the base), a stack of them as
++// glPushMatrix/glPopMatrix keep the real one, and polymost1's rotation, which
++// the vertex shader applied to every vertex before the modelview matrix.
++static GLenum gl1MatrixMode = GL_MODELVIEW;
++static float gl1Base[32][16];
++static int gl1Depth;
++static float gl1Rot[16];
++static int gl1RotOn;
++
++static void gl1Identity(float *m)
++{
++    Bmemset(m, 0, sizeof(float) * 16);
++    m[0] = m[5] = m[10] = m[15] = 1.f;
++}
++
++// the real modelview matrix: the base times the rotation (the matrix mode is MODELVIEW)
++static void gl1LoadModelview(void)
++{
++    glad_glLoadMatrixf(gl1Base[gl1Depth]);
++    if (gl1RotOn)
++        glad_glMultMatrixf(gl1Rot);
++}
++
++void buildgl_gl1MatrixMode(GLenum mode)
++{
++    gl1MatrixMode = mode;
++    glad_glMatrixMode(mode);
++}
++
++void buildgl_gl1LoadIdentity(void)
++{
++    if (gl1MatrixMode != GL_MODELVIEW)
++    {
++        glad_glLoadIdentity();
++        return;
++    }
++    gl1Identity(gl1Base[gl1Depth]);
++    gl1LoadModelview();
++}
++
++void buildgl_gl1LoadMatrixf(const GLfloat *m)
++{
++    if (gl1MatrixMode != GL_MODELVIEW)
++    {
++        glad_glLoadMatrixf(m);
++        return;
++    }
++    Bmemcpy(gl1Base[gl1Depth], m, sizeof(float) * 16);
++    gl1LoadModelview();
++}
++
++void buildgl_gl1PushMatrix(void)
++{
++    glad_glPushMatrix();
++    if (gl1MatrixMode == GL_MODELVIEW && gl1Depth < ARRAY_SSIZE(gl1Base) - 1)
++    {
++        Bmemcpy(gl1Base[gl1Depth + 1], gl1Base[gl1Depth], sizeof(float) * 16);
++        gl1Depth++;
++    }
++}
++
++void buildgl_gl1PopMatrix(void)
++{
++    glad_glPopMatrix();
++    if (gl1MatrixMode == GL_MODELVIEW && gl1Depth > 0)
++    {
++        gl1Depth--;
++        // the rotation may have changed since the push
++        gl1LoadModelview();
++    }
++}
++
++void buildgl_gl1SetRotation(const float *m)
++{
++    if (m)
++    {
++        static float const identity[16] = { 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f };
++        gl1RotOn = Bmemcmp(m, identity, sizeof(identity)) != 0;
++        Bmemcpy(gl1Rot, m, sizeof(gl1Rot));
++    }
++    else
++        gl1RotOn = 0;
++
++    if (gl1MatrixMode != GL_MODELVIEW)
++        glad_glMatrixMode(GL_MODELVIEW);
++    gl1LoadModelview();
++    if (gl1MatrixMode != GL_MODELVIEW)
++        glad_glMatrixMode(gl1MatrixMode);
++}
++
++gl1stats_t gl1stats;
++
++// Fog by texture unit 1 (glbuild.h): the start and end as glFogf set them (linear fog, Polymost's r_usenewshading
++// 2 to 4), the colour as unit 1's constant, the ramp texture bound there once
++static GLfloat gl1FogStart = 0.f, gl1FogEnd = 1.f, gl1FogColor[4] = { -1.f, -1.f, -1.f, -1.f };
++static int gl1FogEnabled, gl1FogReady;
++static GLuint gl1FogRamp;
++
++void buildgl_gl1FogInit(void)
++{
++    // the ramp: texel i is i/255; coordinate f = 0..1 reaches texel f*255 with linear filtering
++    uint8_t ramp[256 * 4];
++    for (int i = 0; i < 256; i++)
++        ramp[i * 4] = ramp[i * 4 + 1] = ramp[i * 4 + 2] = ramp[i * 4 + 3] = (uint8_t)i;
++    buildgl_activeTexture(GL_TEXTURE1);
++    if (!gl1FogRamp)
++        glGenTextures(1, &gl1FogRamp);
++    glad_glBindTexture(GL_TEXTURE_2D, gl1FogRamp);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 256, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, ramp);
++    // RGB: previous * ramp + constant * (1 - ramp); alpha: previous as it is
++    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
++    glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, GL_INTERPOLATE);
++    glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE0_RGB, GL_PREVIOUS);
++    glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND0_RGB, GL_SRC_COLOR);
++    glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE1_RGB, GL_CONSTANT);
++    glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND1_RGB, GL_SRC_COLOR);
++    glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE2_RGB, GL_TEXTURE);
++    glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND2_RGB, GL_SRC_COLOR);
++    glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_ALPHA, GL_REPLACE);
++    glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE0_ALPHA, GL_PREVIOUS);
++    glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND0_ALPHA, GL_SRC_ALPHA);
++    static GLfloat const black[4] = { 0.f, 0.f, 0.f, 0.f };
++    glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, gl1FogColor[0] < 0.f ? black : gl1FogColor);
++    glad_glDisable(GL_TEXTURE_2D);
++    buildgl_activeTexture(GL_TEXTURE0);
++    glad_glDisable(GL_FOG);
++    gl1FogEnabled = 0;
++    gl1FogReady = 1;
++}
++
++void buildgl_gl1SetFog(int on)
++{
++    on = !!on && gl1FogReady;
++    if (on == gl1FogEnabled)
++        return;
++    gl1FogEnabled = on;
++    buildgl_activeTexture(GL_TEXTURE1);
++    if (on)
++        glad_glEnable(GL_TEXTURE_2D);
++    else
++        glad_glDisable(GL_TEXTURE_2D);
++    buildgl_activeTexture(GL_TEXTURE0);
++}
++
++int buildgl_gl1FogOn(void) { return gl1FogEnabled; }
++
++// each vertex's fog factor (GL's linear fog of |eye z|), from the modelview matrix as loaded times the rotation
++void buildgl_gl1FogFactors(const float *verts, int stride, int n, float *out)
++{
++    float const *B = gl1Base[gl1Depth];
++    float z[4];
++    for (int c = 0; c < 4; c++)
++    {
++        if (gl1RotOn)
++            z[c] = B[2] * gl1Rot[c * 4] + B[6] * gl1Rot[c * 4 + 1] + B[10] * gl1Rot[c * 4 + 2] + B[14] * gl1Rot[c * 4 + 3];
++        else
++            z[c] = B[c * 4 + 2];
++    }
++    float const d = gl1FogEnd - gl1FogStart;
++    float const k = d != 0.f ? 1.f / d : 0.f;
++    for (int i = 0; i < n; i++, verts += stride)
++    {
++        float const ez = fabsf(z[0] * verts[0] + z[1] * verts[1] + z[2] * verts[2] + z[3]);
++        float f = d != 0.f ? (gl1FogEnd - ez) * k : 1.f;
++        out[i] = f < 0.f ? 0.f : f > 1.f ? 1.f : f;
++    }
++}
++
++void buildgl_gl1Fogf(GLenum pname, GLfloat param)
++{
++    // linear fog's start and end are kept for the factors; the driver's fog stays off
++    if (pname == GL_FOG_START)
++        gl1FogStart = param;
++    else if (pname == GL_FOG_END)
++        gl1FogEnd = param;
++    gl1stats.fog++;
++}
++
++void buildgl_gl1Fogfv(GLenum pname, const GLfloat *params)
++{
++    if (pname != GL_FOG_COLOR)
++        return;
++    if (!Bmemcmp(gl1FogColor, params, sizeof(gl1FogColor)))
++    {
++        gl1stats.fogskipped++;
++        return;
++    }
++    Bmemcpy(gl1FogColor, params, sizeof(gl1FogColor));
++    if (!gl1FogReady)
++        return;
++    buildgl_activeTexture(GL_TEXTURE1);
++    glTexEnvfv(GL_TEXTURE_ENV, GL_TEXTURE_ENV_COLOR, gl1FogColor);
++    buildgl_activeTexture(GL_TEXTURE0);
++}
++
++// The Pinedra core keeps at most 4,096 state snapshots a frame (one for each draw after a state change: nearly
++// every Polymost draw); a frame past it stops the core for good (5,270 and 4,632 seen in E1L1 around a save,
++// 2026-12-12). Draws past this budget in one frame are dropped (that frame misses its last polygons, the HUD
++// perhaps) and counted; the library's overlay draws apart from this, within the rest.
++// The 3D view (polymost_drawrooms() to the first rotatesprite: walls, floors, sprites) has its own smaller budget,
++// so that the HUD, the weapon and the menus drawn after it always have room.
++#define GL1_FRAME_BUDGET 3950
++#define GL1_WORLD_BUDGET 3500
++static uint32_t gl1FrameDraws, gl1FrameDropped, gl1WorldDraws;
++static int gl1InWorld;
++
++void buildgl_gl1SetWorld(int on) { gl1InWorld = on; }
++
++static inline int gl1DrawAllowed(void)
++{
++    static int const nobudget = getenv("MISTER_GL1_NOBUDGET") != NULL;
++    if (nobudget)
++        return 1;
++    if (gl1InWorld && ++gl1WorldDraws > GL1_WORLD_BUDGET)
++    {
++        gl1FrameDropped++;
++        return 0;
++    }
++    if (++gl1FrameDraws <= GL1_FRAME_BUDGET)
++        return 1;
++    gl1FrameDropped++;
++    return 0;
++}
++
++void buildgl_gl1DrawArrays(GLenum mode, GLint first, GLsizei count)
++{
++    if (!gl1DrawAllowed())
++        return;
++    gl1stats.draws++;
++    gl1stats.verts += count;
++    glad_glDrawArrays(mode, first, count);
++}
++
++void buildgl_gl1DrawElements(GLenum mode, GLsizei count, GLenum type, const void *indices)
++{
++    if (!gl1DrawAllowed())
++        return;
++    gl1stats.draws++;
++    gl1stats.verts += count;
++    glad_glDrawElements(mode, count, type, indices);
++}
++
++// at every swap: the frame's draw budget starts again
++void buildgl_gl1FrameEnd(void)
++{
++    if (gl1FrameDropped)
++    {
++        static uint32_t said;
++        if (said++ < 20)
++            LOG_F(WARNING, "GL1: a frame of %u draws: %u past the core's budget not drawn", gl1FrameDraws, gl1FrameDropped);
++    }
++    gl1FrameDraws = gl1FrameDropped = gl1WorldDraws = 0;
++    gl1InWorld = 0;
++    buildgl_gl1StatsFrame();
++}
++
++void buildgl_gl1StatsFrame(void)
++{
++    static int every = -1;
++    static uint32_t frames;
++    static gl1stats_t sum;
++    if (every < 0)
++        every = getenv("MISTER_GL1_STATS") ? atoi(getenv("MISTER_GL1_STATS")) : 0;
++    if (every <= 0)
++        return;
++    sum.draws += gl1stats.draws, sum.verts += gl1stats.verts, sum.binds += gl1stats.binds;
++    sum.fog += gl1stats.fog, sum.fogskipped += gl1stats.fogskipped, sum.wraps += gl1stats.wraps;
++    Bmemset(&gl1stats, 0, sizeof(gl1stats));
++    if (++frames % every)
++        return;
++    LOG_F(INFO, "GL1: a frame: %u draws, %u vertices, %u texture binds, %u fog changes (%u unchanged), %u wrap changes",
++          sum.draws / every, sum.verts / every, sum.binds / every, sum.fog / every, sum.fogskipped / every, sum.wraps / every);
++    Bmemset(&sum, 0, sizeof(sum));
++}
++
++// What the driver does not have: a stub that says so once and returns 0
++#define GL1_STUB(name)                                                        \
++    static uintptr_t gl1stub_##name(void)                                     \
++    {                                                                         \
++        static int said;                                                      \
++        if (!said++)                                                          \
++            LOG_F(WARNING, "GL1: %s is not in the driver: not called", #name); \
++        return 0;                                                             \
++    }
++#define GL1_FUNCS(X)                                                                                         \
++    X(glUseProgram) X(glCreateProgram) X(glCreateShader) X(glShaderSource) X(glCompileShader)               \
++    X(glAttachShader) X(glDetachShader) X(glLinkProgram) X(glDeleteShader) X(glDeleteProgram)               \
++    X(glIsProgram) X(glGetShaderiv) X(glGetShaderInfoLog) X(glGetProgramiv) X(glGetProgramInfoLog)          \
++    X(glGetUniformLocation) X(glGetAttribLocation) X(glBindAttribLocation) X(glUniform1i) X(glUniform1f)    \
++    X(glUniform2f) X(glUniform2fv) X(glUniform3fv) X(glUniform4f) X(glUniform4fv) X(glUniformMatrix4fv)     \
++    X(glVertexAttribPointer) X(glEnableVertexAttribArray) X(glDisableVertexAttribArray)                     \
++    X(glGenSamplers) X(glIsSampler) X(glBindSampler) X(glSamplerParameteri) X(glSamplerParameterf)          \
++    X(glFenceSync) X(glIsSync) X(glDeleteSync) X(glClientWaitSync) X(glBufferStorage) X(glMapBufferRange)   \
++    X(glGetCompressedTexImage) X(glGetGraphicsResetStatus) X(glGenFramebuffers) X(glBindFramebuffer)        \
++    X(glFramebufferTexture2D) X(glDeleteFramebuffers) X(glCheckFramebufferStatus) X(glGenVertexArrays)      \
++    X(glBindVertexArray) X(glDeleteVertexArrays)
++GL1_FUNCS(GL1_STUB)
++
++void buildgl_gl1StubMissing(void)
++{
++#define GL1_SET(name) if (!glad_##name) *(void **)&glad_##name = (void *)gl1stub_##name;
++    GL1_FUNCS(GL1_SET)
++#undef GL1_SET
++}
++#endif
++
+ //POGOTODO: these wrappers won't be needed down the line -- remove them once proper draw call organization is finished
+ void buildgl_activeTexture(GLenum texture)
+ {
+@@ -169,6 +482,9 @@ void buildgl_bindTexture(GLenum target, uint32_t textureID)
+         videoGetRenderMode() != REND_POLYMOST*/)
+     {
+         glBindTexture(target, textureID);
++#ifdef POLYMOST_GL1
++        gl1stats.binds++;
++#endif
+ //        if (gl.currentActiveTexture == GL_TEXTURE0)
+         {
+             if (textureID == 0)
+diff --git a/source/build/src/polymost.cpp b/source/build/src/polymost.cpp
+index 693ccc4..defcb5a 100644
+--- a/source/build/src/polymost.cpp
++++ b/source/build/src/polymost.cpp
+@@ -21,6 +21,27 @@ Ken Silverman's official web site: http://www.advsys.net/ken
+ #include "texcache.h"
+ #include "hash.h"
+ 
++#ifdef POLYMOST_GL1
++// GL1: uniforms are polymost1's shader's, which fixed function has not: no-ops here, each setter
++// does its part itself (polymost_gl1*)
++# undef glUniform1i
++# undef glUniform1f
++# undef glUniform2f
++# undef glUniform2fv
++# undef glUniform4f
++# undef glUniform4fv
++# undef glUniformMatrix4fv
++# undef glGetUniformLocation
++# define glUniform1i(...) ((void)0)
++# define glUniform1f(...) ((void)0)
++# define glUniform2f(...) ((void)0)
++# define glUniform2fv(...) ((void)0)
++# define glUniform4f(...) ((void)0)
++# define glUniform4fv(...) ((void)0)
++# define glUniformMatrix4fv(...) ((void)0)
++# define glGetUniformLocation(...) (-1)
++#endif
++
+ #ifdef POLYMOST2
+ int32_t r_enablepolymost2 = 0;
+ #endif // POLYMOST2
+@@ -559,6 +580,18 @@ static void Polymost_DetermineTextureFormatSupport(void);
+ // reset vertex pointers to polymost default
+ void polymost_resetVertexPointers()
+ {
++#ifdef POLYMOST_GL1
++    // GL1: client arrays: the polygons are drawn from drawpolyVerts itself (polymost_finishBufferedDrawing()).
++    // A buffer object rewritten by glBufferSubData for every polygon made Pinedra's driver snapshot it while
++    // earlier draws still used it: 2,000 snapshots a frame and 450 ms frames on the SS1 (2026-12-12)
++    buildgl_bindBuffer(GL_ARRAY_BUFFER, 0);
++    if (drawpolyVerts)
++    {
++        glVertexPointer(3, GL_FLOAT, 5 * sizeof(float), drawpolyVerts);
++        glTexCoordPointer(2, GL_FLOAT, 5 * sizeof(float), drawpolyVerts + 3);
++    }
++    return;
++#endif
+     buildgl_bindBuffer(GL_ARRAY_BUFFER, drawpolyVertsID);
+ 
+     glVertexPointer(3, GL_FLOAT, 5 * sizeof(float), 0);
+@@ -727,6 +760,34 @@ static void polymost_setPalswapSize(uint32_t width, uint32_t height)
+     glUniform2f(polymost1PalswapSizeLoc, polymost1PalswapInnerSize.x, polymost1PalswapInnerSize.y);
+ }
+ 
++#ifdef POLYMOST_GL1
++// GL1: wrap helper. polymost1's shader repeated a texture by fract() unless u_clamp said clamp, whatever
++// the texture's own wrap mode: here the bound texture's wrap modes say it. A texture made clamped (sprites,
++// PTH_CLAMPED) stays clamped, so that its edge does not wrap to the other side.
++// drawpoly_srepeat / drawpoly_trepeat (a sprite drawn repeated) win for the draw they are set for. Each texture's
++// wrap modes as last set are kept (gl1WrapOf), and glTexParameteri is called only for a change: every call is a
++// state change for Pinedra's driver.
++static int polymost_gl1BoundClamped;
++static uint32_t polymost_gl1BoundTex;
++static uint8_t gl1WrapOf[65536]; // bit 0 S clamped, bit 1 T clamped, bit 2 known
++static void polymost_gl1Wrap(void)
++{
++    int const cs = !drawpoly_srepeat && (polymost_gl1BoundClamped || polymost1Clamp.x != 0.f);
++    int const ct = !drawpoly_trepeat && (polymost_gl1BoundClamped || polymost1Clamp.y != 0.f);
++    uint8_t const want = 4 | cs | (ct << 1);
++    static int const nocache = getenv("MISTER_GL1_NOWRAPCACHE") != NULL;
++    if (!nocache && polymost_gl1BoundTex < ARRAY_SIZE(gl1WrapOf))
++    {
++        if (gl1WrapOf[polymost_gl1BoundTex] == want)
++            return;
++        gl1WrapOf[polymost_gl1BoundTex] = want;
++    }
++    gl1stats.wraps++;
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, cs ? GL_CLAMP_TO_EDGE : GL_REPEAT);
++    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, ct ? GL_CLAMP_TO_EDGE : GL_REPEAT);
++}
++#endif
++
+ char polymost_getClamp()
+ {
+     return polymost1Clamp.x + polymost1Clamp.y*2.0;
+@@ -741,6 +802,8 @@ void polymost_setClamp(char clamp)
+ 
+     polymost1Clamp = clampy;
+     glUniform2f(polymost1ClampLoc, polymost1Clamp.x, polymost1Clamp.y);
++    // GL1: clamp: applied at the next polymost_bindPth() (polymost_gl1Wrap), which every draw that sets a clamp
++    // comes to; not here, where the bound texture may be a model's (voxmodel.cpp binds its own)
+ }
+ 
+ static void polymost_setShade(int32_t shade)
+@@ -792,6 +855,10 @@ void polymost_setFogEnabled(char fogEnabled)
+ 
+     polymost1FogEnabled = fogEnabled;
+     glUniform1f(polymost1FogEnabledLoc, polymost1FogEnabled);
++#ifdef POLYMOST_GL1
++    // GL1: fog: polymost1's fog factor applied only with u_fogEnabled, by glFog's start and end
++    buildgl_gl1SetFog(fogEnabled && !nofog);
++#endif
+ }
+ 
+ void polymost_useColorOnly(char useColorOnly)
+@@ -801,6 +868,13 @@ void polymost_useColorOnly(char useColorOnly)
+ 
+     polymost1UseColorOnly = useColorOnly;
+     glUniform1f(polymost1UseColorOnlyLoc, polymost1UseColorOnly);
++#ifdef POLYMOST_GL1
++    // GL1: color only: the vertex colour without the texture
++    if (useColorOnly)
++        buildgl_setDisabled(GL_TEXTURE_2D);
++    else
++        buildgl_setEnabled(GL_TEXTURE_2D);
++#endif
+ }
+ 
+ void polymost_usePaletteIndexing(char usePaletteIndexing)
+@@ -881,6 +955,12 @@ static void polymost_bindPth(pthtyp const * const pPth)
+     polymost_setTexturePosSize(texturePosSize);
+     polymost_setHalfTexelSize(halfTexelSize);
+     buildgl_bindTexture(GL_TEXTURE_2D, pPth->glpic);
++#ifdef POLYMOST_GL1
++    // GL1: bind wrap
++    polymost_gl1BoundClamped = (pPth->flags & PTH_CLAMPED) != 0;
++    polymost_gl1BoundTex = pPth->glpic;
++    polymost_gl1Wrap();
++#endif
+ }
+ 
+ // one-time initialization of OpenGL for polymost
+@@ -910,9 +990,11 @@ void polymost_initdrawpoly(void)
+     glGenBuffers(1, &drawpolyVertsID);
+ 
+     // reset the sync objects, as old ones we had from any last GL context are gone now
++#ifndef POLYMOST_GL1 // (GL1: no sync objects, never made: persistent buffers are off)
+     for (int i=0; i<ARRAY_SSIZE(drawpolyVertsSync); i++)
+         if (glIsSync(drawpolyVertsSync[i]))
+             glDeleteSync(drawpolyVertsSync[i]);
++#endif
+ 
+     Bmemset(drawpolyVertsSync, 0, sizeof(drawpolyVertsSync));
+ 
+@@ -932,7 +1014,14 @@ void polymost_initdrawpoly(void)
+         glBufferData(GL_ARRAY_BUFFER, drawpolyVertsBufferLength*sizeof(float)*5, NULL, GL_STREAM_DRAW);
+     }
+ 
++#ifdef POLYMOST_GL1
++    // GL1: the old buffer's deletion reset the vertex and texture coordinate arrays that pointed into it
++    // (to client memory at 0, which fixed function then reads): point them at the new one, which stays bound
++    // for polymost_finishBufferedDrawing()'s glBufferSubData
++    polymost_resetVertexPointers();
++#else
+     buildgl_bindBuffer(GL_ARRAY_BUFFER, 0);
++#endif
+ }
+ 
+ void polymost_glinit()
+@@ -954,6 +1043,25 @@ void polymost_glinit()
+ 
+     polymost_initdrawpoly();
+ 
++#ifdef POLYMOST_GL1
++    // Fixed-function OpenGL 1.x: true-colour textures (a texture for each tile and palette), the shade as
++    // the vertex colour, fog by glFog, no detail or glow maps, no persistent buffers. polymost1's program
++    // stands as an id that is never given to glUseProgram (buildgl_useShaderProgram), so that the setters'
++    // checks pass; each setter does its part in fixed function (polymost_gl1*).
++    r_useindexedcolortextures = 0;
++    r_detailmapping = 0;
++    r_glowmapping = 0;
++    r_persistentStreamBuffer = 0;
++    polymost1ExtendedShaderProgramID = polymost1BasicShaderProgramID = 1;
++    polymost_setCurrentShaderProgram(polymost1BasicShaderProgramID);
++    buildgl_activeTexture(GL_TEXTURE0);
++    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
++    buildgl_setEnabled(GL_TEXTURE_2D);
++    polymost1UseColorOnly = 0;
++    polymost1FogEnabled = 0;
++    buildgl_gl1FogInit();
++    buildgl_gl1SetRotation(NULL);
++#else
+     //POGOTODO: require a max texture size >= 2048
+     tilesheetSize = glinfo.maxTextureSize;
+ 
+@@ -1178,6 +1286,7 @@ void polymost_glinit()
+ 
+     for (int palookupnum = 0; palookupnum < MAXPALOOKUPS; ++palookupnum)
+         uploadpalswap(palookupnum);
++#endif // POLYMOST_GL1
+ 
+     glEnableClientState(GL_VERTEX_ARRAY);
+     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+@@ -1887,6 +1996,11 @@ void uploadtextureindexed(int32_t doalloc, vec2_t offset, vec2_t siz, intptr_t t
+ 
+ void uploadbasepalette(int32_t basepalnum)
+ {
++    // GL1: no uploadbasepalette body (true-colour textures, the palette applied when a texture is made)
++#ifdef POLYMOST_GL1
++    UNREFERENCED_PARAMETER(basepalnum);
++    return;
++#endif
+     if (!polymost1BasicShaderProgramID)
+     {
+         //POGO: if we haven't initialized properly yet, we shouldn't be uploading base palettes
+@@ -1932,6 +2046,11 @@ void uploadbasepalette(int32_t basepalnum)
+ 
+ void uploadpalswap(int32_t palookupnum)
+ {
++    // GL1: no uploadpalswap body (true-colour textures, the palette applied when a texture is made)
++#ifdef POLYMOST_GL1
++    UNREFERENCED_PARAMETER(palookupnum);
++    return;
++#endif
+     if (!polymost1BasicShaderProgramID)
+     {
+         //POGO: if we haven't initialized properly yet, we shouldn't be uploading palette swap tables
+@@ -2010,6 +2129,15 @@ static void polymost_setuptexture(const int32_t dameth, int filter)
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+     }
++#ifdef POLYMOST_GL1
++    // GL1: a new texture (perhaps under an old one's name): its wrap modes as set here, not as remembered
++    {
++        GLint id = 0;
++        glGetIntegerv(GL_TEXTURE_BINDING_2D, &id);
++        if ((unsigned)id < ARRAY_SIZE(gl1WrapOf))
++            gl1WrapOf[id] = 0;
++    }
++#endif
+ }
+ 
+ static void gloadtile_art_indexed(int32_t dapic, int32_t dameth, pthtyp *pth, int32_t doalloc)
+@@ -2746,13 +2874,13 @@ static inline bool polymost_spriteIsLegacyVoxel(tspritetype const * const tspr)
+ {
+     auto const tsprflags = tspr->clipdist;
+     auto const picnum = tspr->picnum;
+-    return (tsprflags & TSPR_FLAGS_SLAB) && (unsigned)picnum < MAXVOXELS && voxmodels[picnum];
++    return (tsprflags & TSPR_FLAGS_SLAB) && (unsigned)picnum < MAXVOXELS && voxmodel_get(picnum);
+ }
+ 
+ static inline bool polymost_spriteIsModernVoxel(tspritetype const * const tspr)
+ {
+     auto const picnum = tspr->picnum;
+-    return !polymost_spriteIsLegacyVoxel(tspr) && usevoxels && (unsigned)tiletovox[picnum] < MAXVOXELS && voxmodels[tiletovox[picnum]];
++    return !polymost_spriteIsLegacyVoxel(tspr) && usevoxels && (unsigned)tiletovox[picnum] < MAXVOXELS && voxmodel_get(tiletovox[picnum]);
+ }
+ 
+ int32_t polymost_maskWallHasTranslucency(uwalltype const * const wall)
+@@ -3087,6 +3215,10 @@ static void polymost_updaterotmat(void)
+ #endif
+         Bmemcpy(polymost1RotMatrix, matrix, sizeof(matrix));
+         glUniformMatrix4fv(polymost1RotMatrixLoc, 1, false, polymost1RotMatrix);
++#ifdef POLYMOST_GL1
++        // GL1: rotation, multiplied into the modelview matrix
++        buildgl_gl1SetRotation(polymost1RotMatrix);
++#endif
+     }
+ }
+ 
+@@ -3102,6 +3234,10 @@ static void polymost_identityrotmat(void)
+         };
+         Bmemcpy(polymost1RotMatrix, matrix, sizeof(matrix));
+         glUniformMatrix4fv(polymost1RotMatrixLoc, 1, false, polymost1RotMatrix);
++#ifdef POLYMOST_GL1
++        // GL1: identity rotation
++        buildgl_gl1SetRotation(NULL);
++#endif
+     }
+ }
+ 
+@@ -3139,6 +3275,11 @@ static void polymost_flatskyrender(vec2f_t const* const dpxy, int32_t const n, i
+ 
+ void polymost_startBufferedDrawing(int nn)
+ {
++#ifdef POLYMOST_GL1
++    // GL1: client arrays from the start of drawpolyVerts, nothing to make room in (polymost_resetVertexPointers())
++    UNREFERENCED_PARAMETER(nn);
++    return;
++#endif
+     if (nn * 5 + drawpolyVertsOffset > (drawpolyVertsSubBufferIndex + 1) * drawpolyVertsBufferLength)
+     {
+         if (persistentStreamBuffer)
+@@ -3159,8 +3300,20 @@ void polymost_startBufferedDrawing(int nn)
+     }
+ }
+ 
+-void polymost_bufferVert(vec3f_t const v, vec2f_t const t)
++void polymost_bufferVert(vec3f_t v, vec2f_t const t)
+ {
++#ifdef POLYMOST_GL1
++    // GL1 without GL_ARB_depth_clamp (Pinedra): a vertex past the far plane (the parallaxed sky: its depth is
++    // 1 / almost nothing) was clipped away and the sky stayed black (NAM, WWII GI on the SS1, 2026-12-13). It is
++    // drawn on the far plane instead: the same place on the screen (x and y scale with the depth), the depth
++    // GL_DEPTH_CLAMP would have given. Far is 8 (polymost_setupWorld... farclip); MISTER_GL1_SKYFAR=0 turns it off.
++    static int const skyFar = !getenv("MISTER_GL1_SKYFAR") || atoi(getenv("MISTER_GL1_SKYFAR")) != 0;
++    if (skyFar && !glinfo.depthclamp && !polymost2d && v.z > 7.96f)
++    {
++        float const s = 7.96f / v.z;
++        v.x *= s; v.y *= s; v.z = 7.96f;
++    }
++#endif
+     uint32_t const off = (persistentStreamBuffer * drawpolyVertsOffset + drawpolyVertsCnt++) * 5;
+     *(vec3f_t *)(&drawpolyVerts[off]) = v;
+     *(vec2f_t*)(&drawpolyVerts[off+3]) = t;
+@@ -3168,6 +3321,33 @@ void polymost_bufferVert(vec3f_t const v, vec2f_t const t)
+ 
+ void polymost_finishBufferedDrawing(int mode)
+ {
++#ifdef POLYMOST_GL1
++    // GL1: client arrays (polymost_resetVertexPointers()); a buffer object bound since (models) is unbound first
++    buildgl_bindBuffer(GL_ARRAY_BUFFER, 0);
++    if (buildgl_gl1FogOn())
++    {
++        // each vertex's fog factor as texture unit 1's coordinate into the ramp (glbuild.cpp)
++        static float fogTC[MAX_DRAWPOLY_VERTS * 2];
++        int const n = min<int>(drawpolyVertsCnt, MAX_DRAWPOLY_VERTS);
++        buildgl_gl1FogFactors(drawpolyVerts, 5, n, fogTC);
++        for (int i = n - 1; i >= 0; i--)
++        {
++            float const f = fogTC[i];
++            fogTC[i * 2] = f * (255.f / 256.f) + (0.5f / 256.f);
++            fogTC[i * 2 + 1] = 0.5f;
++        }
++        glClientActiveTexture(GL_TEXTURE1);
++        glTexCoordPointer(2, GL_FLOAT, 0, fogTC);
++        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
++        glDrawArrays(mode, 0, n);
++        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
++        glClientActiveTexture(GL_TEXTURE0);
++    }
++    else
++        glDrawArrays(mode, 0, drawpolyVertsCnt);
++    drawpolyVertsCnt = 0;
++    return;
++#endif
+     if (!persistentStreamBuffer)
+         glBufferSubData(GL_ARRAY_BUFFER, drawpolyVertsOffset * sizeof(float) * 5, drawpolyVertsCnt * sizeof(float) * 5, drawpolyVerts);
+ 
+@@ -3325,6 +3505,9 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
+         else if (polymost_usetileshades() != TS_TEXTURE)
+             polymost_setFogEnabled(false);
+ 
++#ifdef POLYMOST_GL1
++        // GL1: wraps by polymost_gl1Wrap (bindPth: drawpoly_srepeat / trepeat taken in)
++#else
+         if (!buildgl_samplerObjectsEnabled())
+         {
+             if (drawpoly_srepeat)
+@@ -3332,6 +3515,7 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
+             if (drawpoly_trepeat)
+                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+         }
++#endif
+         else
+         {
+             int flags = pth->flags;
+@@ -3691,6 +3875,9 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
+     else if (!nofog)
+         polymost_setFogEnabled(true);
+ 
++#ifdef POLYMOST_GL1
++    // GL1: the next bind sets the wraps it needs (polymost_gl1Wrap)
++#else
+     if (!buildgl_samplerObjectsEnabled())
+     {
+         if (drawpoly_srepeat)
+@@ -3699,6 +3886,7 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
+         if (drawpoly_trepeat)
+             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+     }
++#endif
+ 
+     if (fullbright_pass == 1)
+     {
+@@ -6604,7 +6792,7 @@ void polymost_scansector(int32_t sectnum)
+                 ((s.x * gcosang) + (s.y * gsinang) > 0))
+             {
+                 if ((spr->cstat & (CSTAT_SPRITE_ONE_SIDED|CSTAT_SPRITE_ALIGNMENT)) != (CSTAT_SPRITE_ONE_SIDED|CSTAT_SPRITE_ALIGNMENT_WALL) ||
+-                    (usevoxels && tiletovox[spr->picnum] >= 0 && voxmodels[tiletovox[spr->picnum]]) ||
++                    (usevoxels && tiletovox[spr->picnum] >= 0 && voxmodel_get(tiletovox[spr->picnum])) ||
+                     dmulscale6(sintable[(spr->ang+512)&2047],-s.x, sintable[spr->ang&2047],-s.y) > 0)
+                 {
+                     if (renderAddTsprite(z, sectnum))
+@@ -6839,6 +7027,9 @@ static void polymost_initmosts(const float * px, const float * py, int const n)
+ 
+ void polymost_drawrooms()
+ {
++#ifdef POLYMOST_GL1
++    buildgl_gl1SetWorld(1); // GL1: the 3D view, until the first rotatesprite (glbuild.cpp)
++#endif
+     MICROPROFILE_SCOPEI("Engine", EDUKE32_FUNCTION, MP_AUTO);
+ 
+     if (videoGetRenderMode() == REND_CLASSIC) return;
+@@ -7620,7 +7811,7 @@ void polymost2_drawsprite(int32_t snum)
+ 
+         if (polymost_spriteIsModernVoxel(tspr))
+         {
+-            if (polymost_voxdraw(voxmodels[tiletovox[tspr->picnum]], tspr)) return;
++            if (polymost_voxdraw(voxmodel_get(tiletovox[tspr->picnum]), tspr)) return;
+             break;  // else, render as flat sprite
+         }
+ 
+@@ -8213,7 +8404,7 @@ void polymost_drawsprite(int32_t snum)
+ 
+         if (polymost_spriteIsModernVoxel(tspr))
+         {
+-            if (polymost_voxdraw(voxmodels[tiletovox[tspr->picnum]], tspr))
++            if (polymost_voxdraw(voxmodel_get(tiletovox[tspr->picnum]), tspr))
+             {
+                 if (editstatus)
+                     polymost_voxeditorfunc(voxmodels[tiletovox[tspr->picnum]], tspr);
+@@ -9135,6 +9326,9 @@ void polymost_dorotatesprite(int32_t sx, int32_t sy, int32_t z, int16_t a, int16
+                              int8_t dashade, char dapalnum, int32_t dastat, uint8_t daalpha, uint8_t dablend,
+                              int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2, int32_t uniqid)
+ {
++#ifdef POLYMOST_GL1
++    buildgl_gl1SetWorld(0); // GL1: 2D from here (the HUD, the weapon, menus: their own share of the draw budget)
++#endif
+     if (usemodels && tile2model[picnum].hudmem[(dastat&4)>>2])
+     {
+         polymost_dorotatespritemodel(sx, sy, z, a, picnum, dashade, dapalnum, dastat, daalpha, dablend, uniqid);
+diff --git a/source/build/src/sdlayer.cpp b/source/build/src/sdlayer.cpp
+index a2db71c..856b35e 100644
+--- a/source/build/src/sdlayer.cpp
++++ b/source/build/src/sdlayer.cpp
+@@ -286,6 +286,15 @@ static int sdl_minimized;
+ #if SDL_MAJOR_VERSION >= 2
+ static SDL_Window *sdl_window;
+ static SDL_GLContext sdl_context;
++#ifdef MISTER_PINEDRA
++// The OpenGL context from thread to thread (the 3D view on the second CPU, duke3d/src/mister_port.cpp,
++// 2026-12-13): a context is one thread's at a time. take 0: this thread lets go of it; 1: this thread has it.
++void misterPndGLContext(int take)
++{
++    if (sdl_window && sdl_context && SDL_GL_MakeCurrent(sdl_window, take ? sdl_context : NULL) != 0)
++        LOG_F(ERROR, "mister: SDL_GL_MakeCurrent(%d): %s", take, SDL_GetError());
++}
++#endif
+ static int vsync_unsupported;
+ #endif
+ 
+@@ -368,7 +377,7 @@ int32_t wm_msgbox(const char *name, const char *fmt, ...)
+     buf[MSGBOX_PRINTF_MAX-1] = 0;
+ #ifdef MISTER_HYBRID
+     // on the screen of the core, until the player leaves it
+-    if (MH_Open())
++    if (MISTER_SCREEN() && MH_Open())
+     {
+         LOG_F(ERROR, "%s: %s", name, buf);
+         MH_UI_Message(name, buf, MH_UI_WAIT | MH_UI_ERROR);
+@@ -1120,11 +1129,171 @@ static int numjoysticks;
+ // item instead (Inventory_Left / Inventory_Right) and the d-pad does not turn;
+ // let go without that, Use Item uses it, held for a few fields so that a
+ // tic of the game sees it.
++#ifdef MISTER_PINEDRA
++// The Pinedra GPU core (games/IonFury/PINEDRA.md): the pad from the hybrid
++// library's input words (its Pinedra bridge fills them from the core's input
++// ring), in Pinedra Collection's J order: A, B, X, Y, L, R, Select, Start, L2,
++// R2, L3, R3. The same game-controller buttons as on the hybrid core, by the
++// pad's names: R Fire, B Open, A Jump, L Crouch, Y Next Weapon, X Use Item,
++// Select Map, Start Menu, R2 Fire, L2 Quick Kick (the triggers as axes 4 and 5,
++// analog from Linux when the pad has them); A and B are Menu OK and Menu Back
++// too. R3 is Center View (the house layout, WindyCityJess 2026-12-12), L3
++// aims down the barrel (Ion Fury always runs, so the run toggle there was
++// idle). Start + L3 / R3 and L4 / R4 are the quick save and load.
++enum
++{
++    PND_A, PND_B, PND_X, PND_Y, PND_L, PND_R, PND_SELECT, PND_START, PND_L2, PND_R2, PND_L3, PND_R3,
++};
++
++static void misterPndJoyUpdate(void)
++{
++    static int itemHeld, itemPicked;
++    static uint32_t itemUntil;
++
++    if (!joystick.isGameController || !MH_IsOpen())
++        return;
++    if (!appactive)
++    {
++        joystick.bits = 0;
++        return;
++    }
++
++    mh_input in;
++    MH_ReadInput(&in);
++    // a game played alone: either player's pad (Main_MiSTer makes a pad player 2 when another came first), the
++    // stick pushed further of the two
++    uint32_t const joy = in.joystick[0] | in.joystick[1];
++    auto const further = [](int8_t &a, int8_t b) { if (abs(b) > abs(a)) a = b; };
++    further(in.analog_lx[0], in.analog_lx[1]);
++    further(in.analog_ly[0], in.analog_ly[1]);
++    further(in.analog_rx[0], in.analog_rx[1]);
++    further(in.analog_ry[0], in.analog_ry[1]);
++    auto const button = [joy](int b) { return (joy & MH_JOY_BUTTON(b)) != 0; };
++    int32_t bits = 0;
++
++    if (button(PND_R))      bits |= 1 << MISTER_CB_FIRE;
++    if (button(PND_B))      bits |= 1 << MISTER_CB_OPEN;
++    if (button(PND_A))      bits |= 1 << MISTER_CB_JUMP;
++    if (button(PND_L))      bits |= 1 << MISTER_CB_CROUCH;
++    if (button(PND_Y))      bits |= 1 << MISTER_CB_NEXTWEAPON;
++    if (button(PND_SELECT)) bits |= 1 << MISTER_CB_MAP;
++    if (button(PND_A))      bits |= 1 << SDL_CONTROLLER_BUTTON_A;
++    if (button(PND_B))      bits |= 1 << SDL_CONTROLLER_BUTTON_B;
++
++    // the stick clicks: Pinedra's buttons, or from Linux (MiSTer's default map may not pass them)
++    int l3 = button(PND_L3), r3 = button(PND_R3);
++    {
++        int el3 = 0, er3 = 0;
++        if (MH_ReadStickButtons(&el3, &er3))
++            l3 |= el3, r3 |= er3;
++    }
++    {
++        static int menuWas, combo, pulse, l3Was, r3Was;
++        int const menu = button(PND_START);
++
++        if (menu)
++        {
++            if (l3 && !l3Was) { misterQuickSave = 1; combo = 1; }
++            if (r3 && !r3Was) { misterQuickSave = 2; combo = 1; }
++        }
++        else
++        {
++            if (menuWas && !combo) pulse = 2;
++            combo = 0;
++            if (r3) bits |= 1 << MISTER_CB_R3;
++            if (l3 && !l3Was && !getenv("MISTER_NO_ADS")) misterAds ^= 1;
++        }
++        if (pulse) { bits |= 1 << MISTER_CB_MENU; pulse--; }
++        menuWas = menu; l3Was = l3; r3Was = r3;
++        misterPaddles();
++    }
++
++    // the d-pad; in play, a direction the left stick is out in is the stick's (misterStickDpad)
++    uint32_t dpad = joy & (MH_JOY_RIGHT | MH_JOY_LEFT | MH_JOY_DOWN | MH_JOY_UP);
++    if (!misterStickDpad)
++        dpad &= ~MH_StickDpad(in.analog_lx[0], in.analog_ly[0]);
++    else
++        dpad |= MH_StickDpad(in.analog_lx[0], in.analog_ly[0]); // menus: the left stick steps as the d-pad does
++    if (dpad & MH_JOY_UP)   bits |= 1 << SDL_CONTROLLER_BUTTON_DPAD_UP;
++    if (dpad & MH_JOY_DOWN) bits |= 1 << SDL_CONTROLLER_BUTTON_DPAD_DOWN;
++
++    uint32_t const now = timerGetTicks();
++
++    if (button(PND_X))
++    {
++        if (!itemHeld)
++            itemHeld = 1, itemPicked = 0;
++        if (dpad & MH_JOY_LEFT)  bits |= 1 << MISTER_CB_ITEMLEFT, itemPicked = 1;
++        if (dpad & MH_JOY_RIGHT) bits |= 1 << MISTER_CB_ITEMRIGHT, itemPicked = 1;
++    }
++    else
++    {
++        if (itemHeld && !itemPicked)
++            itemUntil = now + 80;
++        itemHeld = 0;
++        if (dpad & MH_JOY_LEFT)  bits |= 1 << SDL_CONTROLLER_BUTTON_DPAD_LEFT;
++        if (dpad & MH_JOY_RIGHT) bits |= 1 << SDL_CONTROLLER_BUTTON_DPAD_RIGHT;
++    }
++    if ((int32_t)(itemUntil - now) > 0)
++        bits |= 1 << MISTER_CB_USEITEM;
++
++    static int32_t lastBits, takenBits;
++    takenBits = (takenBits | (lastBits & ~joystick.bits)) & bits;
++    joystick.bits = lastBits = bits & ~takenBits;
++
++    // MISTER_HYBRID_PADLOG=1: every change of Pinedra's buttons and of the game's controller bits (the pad test)
++    {
++        static int padlog = -1;
++        static uint32_t joyWas;
++        static int32_t bitsWas;
++        if (padlog < 0)
++            padlog = getenv("MISTER_HYBRID_PADLOG") ? atoi(getenv("MISTER_HYBRID_PADLOG")) : 0;
++        if (padlog && (joy != joyWas || bits != bitsWas))
++        {
++            LOG_F(INFO, "mister pad: pinedra 0x%08x (A B X Y L R Sel Start L2 R2 L3 R3 = bits 4..15), L3 %d R3 %d, game bits 0x%08x, ads %d",
++                  joy, l3, r3, bits, misterAds);
++            joyWas = joy, bitsWas = bits;
++        }
++    }
++
++    // the sticks (-128..127 to SDL's range); a right stick Main_MiSTer does not pass on, from Linux
++    int rx = in.analog_rx[0], ry = in.analog_ry[0];
++    if (!rx && !ry)
++    {
++        int x, y;
++        if (MH_ReadRightStick(&x, &y))
++            rx = x, ry = y;
++    }
++    auto const axis = [](int v) { return v >= 127 ? 32767 : v * 256; };
++    joystick.pAxis[0] = axis(in.analog_lx[0]);
++    joystick.pAxis[1] = axis(in.analog_ly[0]);
++    joystick.pAxis[2] = axis(rx);
++    joystick.pAxis[3] = axis(ry);
++    // the triggers: analog from Linux, else Pinedra's L2 / R2 buttons fully pressed
++    int lt = 0, rt = 0;
++    if (!MH_ReadTriggers(&lt, &rt))
++        lt = rt = 0;
++    if (button(PND_L2)) lt = 255;
++    if (button(PND_R2)) rt = 255;
++    joystick.pAxis[4] = lt * 32767 / 255;
++    joystick.pAxis[5] = rt * 32767 / 255;
++    if (misterAds)
++    {
++        joystick.pAxis[2] /= 2;
++        joystick.pAxis[3] /= 2;
++    }
++}
++#endif
++
+ static void misterJoyUpdate(void)
+ {
+     static int itemHeld, itemPicked;
+     static uint32_t itemUntil;
+ 
++#ifdef MISTER_PINEDRA
++    misterPndJoyUpdate();
++    return;
++#endif
+     if (!joydev || !joystick.isGameController || controller)
+         return;
+     if (!appactive)
+@@ -1241,6 +1410,30 @@ void joyScanDevices()
+         joydev = nullptr;
+     }
+ 
++#ifdef MISTER_PINEDRA
++    // The Pinedra GPU core: the pad through the library's bridge (misterPndJoyUpdate()), whatever SDL lists;
++    // rumble by MH_Rumble()
++    if (MH_IsOpen())
++    {
++        VLOG_F(LOG_INPUT, "Using the Pinedra core's pad 1, as a game controller");
++        joystick.flags        = 0;
++        joystick.numBalls     = 0;
++        joystick.numHats      = 0;
++        joystick.numAxes      = SDL_CONTROLLER_AXIS_MAX;
++        joystick.numButtons   = SDL_CONTROLLER_BUTTON_PADDLE4 + 1;
++        joystick.validButtons = (1u << joystick.numButtons) - 1;
++        joystick.validButtons &= ~((1u << SDL_CONTROLLER_BUTTON_A) | (1u << SDL_CONTROLLER_BUTTON_B) |
++                                   (1u << SDL_CONTROLLER_BUTTON_GUIDE) | (1u << SDL_CONTROLLER_BUTTON_PADDLE4));
++        joystick.isGameController = 1;
++        joystick.hasRumble    = 1;
++        Xfree(joystick.pAxis);
++        joystick.pAxis = (int32_t *)Xcalloc(joystick.numAxes, sizeof(int32_t));
++        DO_FREE_AND_NULL(joystick.pHat);
++        inputdevices |= DEV_JOYSTICK;
++        return;
++    }
++#endif
++
+     numjoysticks = SDL_NumJoysticks();
+ 
+     if (numjoysticks < 1)
+@@ -1799,7 +1992,7 @@ void videoGetModes(int display)
+     // The core's modes that are 15kHz with one frame per field (320x200,
+     // 640x200, 320x240, 640x240), of those the loaded core has: its display
+     // modes. Not 640x400 and 640x480, which are interlaced on a 15kHz screen.
+-    if (MH_IsOpen())
++    if (MISTER_SCREEN())
+     {
+         for (i = 0; i < SDL_GetNumDisplayModes(display); i++)
+         {
+@@ -2159,7 +2352,7 @@ int setvideomode_sdlcommonpost(int32_t x, int32_t y, int32_t c, int32_t fs, int3
+ 
+ #ifdef MISTER_HYBRID
+     // the size of the window picks the core's video mode (hybrid/sdl2)
+-    if (MH_IsOpen())
++    if (MISTER_SCREEN())
+     {
+         SDL_SetWindowSize(sdl_window, x, y);
+         refreshfreq = 59.64;
+@@ -2287,6 +2480,11 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+             int32_t value;
+         } sdlayer_gl_attributes[] =
+         {
++#ifdef POLYMOST_GL1
++              // fixed-function OpenGL 1.x (the Pinedra GPU core): no context flags, no stencil
++              { SDL_GL_DOUBLEBUFFER, 1 },
++              { SDL_GL_DEPTH_SIZE, 16 },
++#else
+               { SDL_GL_CONTEXT_FLAGS,
+ #ifndef NDEBUG
+               SDL_GL_CONTEXT_DEBUG_FLAG |
+@@ -2298,6 +2496,7 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+               { SDL_GL_STENCIL_SIZE, 1 },
+               { SDL_GL_ACCELERATED_VISUAL, 1 },
+               { SDL_GL_DEPTH_SIZE, 24 },
++#endif
+           };
+ 
+         SDL_GL_ATTRIBUTES(i, sdlayer_gl_attributes);
+@@ -2324,11 +2523,22 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+ #else
+         gladLoadGLES2Loader(SDL_GL_GetProcAddress);
+ #endif
++#ifdef POLYMOST_GL1
++        // Polymost's fixed-function path: OpenGL 1.3 at least (multitexture, clamp to edge)
++        if (!nogl && (GLVersion.major < 1 || (GLVersion.major == 1 && GLVersion.minor < 3)))
++        {
++            LOG_F(ERROR, "Video driver does not support OpenGL version 1.3 or greater; all OpenGL modes are unavailable.");
++            nogl = 1;
++        }
++        if (!nogl)
++            buildgl_gl1StubMissing();
++#else
+         if (GLVersion.major < 2)
+         {
+             LOG_F(ERROR, "Video driver does not support OpenGL version 2 or greater; all OpenGL modes are unavailable.");
+             nogl = 1;
+         }
++#endif
+ 
+         if (nogl)
+         {
+@@ -2340,7 +2550,10 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+         SDL_GL_SetSwapInterval(sdlayer_getswapinterval(vsync_renderlayer));
+         vsync_renderlayer = sdlayer_checkvsync(vsync_renderlayer);
+ 
++#ifndef POLYMOST_GL1
++        // ImGui draws with OpenGL 3 (imgui_impl_opengl3)
+         engineSetupImGui();
++#endif
+     }
+     else
+ #endif  // defined USE_OPENGL
+@@ -2348,7 +2561,7 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+         // init
+ #ifdef MISTER_HYBRID
+         // the size of the window picks the core's video mode (hybrid/sdl2)
+-        if (MH_IsOpen())
++        if (MISTER_SCREEN())
+             sdl_window = SDL_CreateWindow("", 0, 0, x, y, 0);
+         else
+ #endif
+@@ -2552,6 +2765,57 @@ void videoShowFrame(int32_t w)
+         }
+ #endif
+ 
++#ifdef MISTER_PINEDRA
++        // Tests (games/IonFury/PINEDRA.md): MISTER_PND_SHOTS=<frame>,<frame>,... saves the finished frames of
++        // those numbers as pndshotNNNN.png (glReadPixels of the back buffer, before the overlay);
++        // MISTER_PND_QUIT=<frame> ends the program there (exit code 0)
++        {
++            static uint32_t frames;
++            static char const *shots = getenv("MISTER_PND_SHOTS");
++            static int const quitAt = getenv("MISTER_PND_QUIT") ? atoi(getenv("MISTER_PND_QUIT")) : 0;
++            frames++;
++            for (char const *p = shots; p && *p; p = Bstrchr(p, ',') ? Bstrchr(p, ',') + 1 : NULL)
++                if ((uint32_t)atoi(p) == frames)
++                {
++                    LOG_F(INFO, "pinedra: screenshot of frame %u", frames);
++                    videoCaptureScreen("pndshot0000.png", 0);
++                }
++            // MISTER_PND_SHOTS_MS=<ms>,<ms>,...: the same by the time since the first frame
++            {
++                static char const *shotsMs = getenv("MISTER_PND_SHOTS_MS");
++                static uint32_t start;
++                if (!start)
++                    start = SDL_GetTicks();
++                uint32_t const t = SDL_GetTicks() - start;
++                static uint32_t last;
++                for (char const *p = shotsMs; p && *p; p = Bstrchr(p, ',') ? Bstrchr(p, ',') + 1 : NULL)
++                {
++                    uint32_t const at = (uint32_t)atoi(p);
++                    if (at > last && at <= t)
++                    {
++                        LOG_F(INFO, "pinedra: screenshot at %u ms (frame %u)", t, frames);
++                        videoCaptureScreen("pndshot0000.png", 0);
++                        break;
++                    }
++                }
++                last = t;
++            }
++            if (quitAt && (int)frames >= quitAt)
++            {
++                LOG_F(INFO, "pinedra: frame %u, quitting (MISTER_PND_QUIT)", frames);
++                exit(0);
++            }
++        }
++        buildgl_gl1FrameEnd();
++        // the library's FPS counter, messages and info box over the frame (mister_pinedra_gl.c; it saves and
++        // restores the GL state, and wants no buffer object bound)
++        if (MH_IsOpen())
++        {
++            buildgl_bindBuffer(GL_ARRAY_BUFFER, 0);
++            buildgl_bindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
++            MH_PndOverlay(xres, yres);
++        }
++#endif
+         {
+             MICROPROFILE_SCOPEI("Engine", "SDL_GL_SwapWindow", MP_GREEN3);
+ #if SDL_MAJOR_VERSION >= 2
+@@ -2629,7 +2893,7 @@ void videoShowFrame(int32_t w)
+     // copied as it is and the core looks the palette up. SDL_MISTER_VSYNC
+     // makes SDL_UpdateWindowSurface() wait for the field, or, drawing ahead,
+     // the frame is shown at the field it was drawn for.
+-    if (MH_IsOpen())
++    if (MISTER_SCREEN())
+     {
+         sdl_surface = SDL_GetWindowSurface(sdl_window);
+         if (!sdl_surface || !sdl_surface->format->palette)
+diff --git a/source/build/src/timer.cpp b/source/build/src/timer.cpp
+index c97a96a..d1911e9 100644
+--- a/source/build/src/timer.cpp
++++ b/source/build/src/timer.cpp
+@@ -131,7 +131,7 @@ static int misterClock;
+ 
+ static void timerMisterInit(void)
+ {
+-    misterClock = MH_IsOpen();
++    misterClock = MISTER_SCREEN();
+     if (misterClock)
+         misterFieldBase = MH_FieldCounter(), misterLastTick = 0;
+ }
+diff --git a/source/duke3d/src/config.cpp b/source/duke3d/src/config.cpp
+index 7466c6f..066019b 100644
+--- a/source/duke3d/src/config.cpp
++++ b/source/duke3d/src/config.cpp
+@@ -659,7 +659,12 @@ void CONFIG_SetGameControllerDefaults()
+         { (GameControllerButton)MISTER_CB_ITEMRIGHT, gamefunc_Inventory_Right },
+         { (GameControllerButton)MISTER_CB_MAP, gamefunc_Map },
+         { (GameControllerButton)MISTER_CB_L3, gamefunc_AutoRun },
++#ifdef MISTER_PINEDRA
++        // R3 centres the view (the house layout; sdlayer.cpp misterPndJoyUpdate(), WindyCityJess 2026-12-12)
++        { (GameControllerButton)MISTER_CB_R3, gamefunc_Center_View },
++#else
+         { (GameControllerButton)MISTER_CB_R3, gamefunc_Quick_Kick },
++#endif
+         { CONTROLLER_BUTTON_DPAD_UP, gamefunc_Move_Forward },
+         { CONTROLLER_BUTTON_DPAD_DOWN, gamefunc_Move_Backward },
+         { CONTROLLER_BUTTON_DPAD_LEFT, gamefunc_Strafe_Left },     // MiSTer: the d-pad strafes (Jess, 2026-11-19)
+diff --git a/source/duke3d/src/game.cpp b/source/duke3d/src/game.cpp
+index 4e3b720..dfabbef 100644
+--- a/source/duke3d/src/game.cpp
++++ b/source/duke3d/src/game.cpp
+@@ -982,7 +982,11 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+     // the screenshot of a saved game, the camera view, the tilted screen.
+     G_MiSTerViewFinish();
+     bool const misterThreaded = misterDrawRoomsThreadable && !g_screenCapture && ud.camerasprite < 0
++#ifdef MISTER_PINEDRA
++                                && !(ud.screen_tilting && pPlayer->rotscrnang)
++#else
+                                 && videoGetRenderMode() == REND_CLASSIC && !(ud.screen_tilting && pPlayer->rotscrnang)
++#endif
+                                 && MiSTer_RenderThreaded();
+ #endif
+ 
+@@ -1364,6 +1368,12 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+             {
+                 G_ReadGLFrame();
+                 tileInvalidate(TILE_SAVESHOT, 0, 255);
++#ifdef MISTER_PINEDRA
++                // the Pinedra GPU core keeps at most 4,096 state snapshots a frame: the capture's view and the frame
++                // drawn after it in the same frame came to 5,270 and the core stopped (a save in E1L1, 2026-12-12).
++                // The capture ends its own frame (it is the same view).
++                videoNextPage();
++#endif
+             }
+ #endif
+         }
+@@ -1408,7 +1418,7 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+                 tiltZoom >>= tiltcs;  // JBF 20030807
+ #ifdef MISTER_HYBRID
+                 // 2D art is 200 lines in the middle of 240: the view fills them all
+-                if (MH_IsOpen() && ydim > 200)
++                if (MISTER_SCREEN() && ydim > 200)
+                     tiltZoom = tiltZoom * ydim / 200;
+ #endif
+ 
+@@ -7176,7 +7186,7 @@ int app_main(int argc, char const* const* argv)
+     if (quitevent) app_exit(4);
+ 
+ #ifdef MISTER_HYBRID
+-    if (MH_IsOpen())
++    if (MISTER_SCREEN())
+     {
+         MiSTer_ScreenSize(&ud.setup.xdim, &ud.setup.ydim);
+         ud.setup.bpp = 8;
+@@ -7461,6 +7471,16 @@ MAIN_LOOP_RESTART:
+         {
+             idle();
+         }
++#ifdef MISTER_PINEDRA
++        // Pinedra, the view on another CPU: no frame is started while it is being drawn (drawframe_do() would only
++        // wait for it): the loop goes round and runs the game tics that come due meanwhile, which is the point of
++        // the other thread (2026-12-13)
++        else if (G_MiSTerViewPending() && MiSTer_RenderBusy() && !g_saveRequested)
++        {
++            MiSTer_RenderPoll();
++            usleep(300);
++        }
++#endif
+         else if (engineFPSLimit((myplayer.gm & MODE_MENU) == MODE_MENU) || g_saveRequested)
+         {
+             if (!g_saveRequested)
+@@ -7476,7 +7496,7 @@ MAIN_LOOP_RESTART:
+             drawframe_do();
+         }
+ #ifdef MISTER_HYBRID
+-        else if (MH_IsOpen())
++        else if (MISTER_SCREEN())
+             idle(); // a menu: its frame comes with the next field
+ #endif
+ 
+diff --git a/source/duke3d/src/mister_port.cpp b/source/duke3d/src/mister_port.cpp
+index 5d51839..c5c9087 100644
+--- a/source/duke3d/src/mister_port.cpp
++++ b/source/duke3d/src/mister_port.cpp
+@@ -51,7 +51,7 @@ static int ScreenMode(void)
+     static const int option[4] = { MH_MODE_320x200, MH_MODE_640x200, MH_MODE_320x240, MH_MODE_640x240 };
+     int mode;
+ 
+-    if (!MH_IsOpen())
++    if (!MISTER_SCREEN())
+         return MH_MODE_320x200;
+     // development: MISTER_HYBRID_RESOLUTION=640x200 etc. instead of the OSD
+     if (char const *env = getenv("MISTER_HYBRID_RESOLUTION"))
+@@ -109,7 +109,7 @@ int MiSTer_HudBottom(void)
+ 
+ int MiSTer_StatusBarOverlay(void)
+ {
+-    return ud.statusbarmode || (MH_IsOpen() && ydim > 200);
++    return ud.statusbarmode || (MISTER_SCREEN() && ydim > 200);
+ }
+ 
+ // 1: the pad rumbles. The OSD's Rumble line (strength, Off) is the hybrid
+@@ -137,9 +137,12 @@ static void UpdateResolution(void)
+ {
+     int32_t x, y;
+ 
++    // the Pinedra GPU core: the size is the launch script's (Polymost), not the OSD's
++    if (!MISTER_SCREEN())
++        return;
+     MiSTer_ScreenSize(&x, &y);
+     // the HUD lines of the OSD only do something at 240 lines (D0)
+-    MH_SetMenuMask(y > 200 ? 0 : 1);
++    if (MISTER_SCREEN()) MH_SetMenuMask(y > 200 ? 0 : 1);
+     if (!in3dmode() || (x == xdim && y == ydim))
+         return;
+     MiSTer_RenderSync();
+@@ -299,6 +302,10 @@ void MiSTer_UpdateOptions(void)
+         int const gm = g_player[myconnectindex].ps->gm;
+         if ((gm & MODE_GAME) && !(gm & MODE_MENU))
+             g_doQuickSave = misterQuickSave;
++#ifdef MISTER_PINEDRA
++        LOG_F(INFO, "mister: quick %s asked (L4/R4 or Start + L3/R3)%s", misterQuickSave == 1 ? "save" : "load",
++              g_doQuickSave ? "" : ": not in play, ignored");
++#endif
+         misterQuickSave = 0;
+     }
+     if (!MH_IsOpen())
+@@ -452,6 +459,9 @@ static const MiSTerGame Games[] = {
+ // faulting pc, lr and sp from the signal context (addr2line -e eduke32.debug -f -C -i)
+ // and hands the signal on to the default action (the launcher reports the exit code).
+ #include <signal.h>
++#include <sched.h>
++#include <sys/resource.h>
++#include <sys/syscall.h>
+ #include <ucontext.h>
+ #include <unistd.h>
+ static void misterCrashHex(char *p, unsigned long v)
+@@ -608,7 +618,16 @@ grpfile_t const *MiSTer_SelectGroup(void)
+         games[n++] = game;
+     }
+ 
++#ifdef MISTER_PINEDRA
++    // the Pinedra GPU core: the menu entry names the game, and the library's
++    // list needs the hybrid core's screen: the first game of the table found
++    int pick = -1;
++    for (int i = 0; i < entries && pick < 0; i++)
++        if (of[i])
++            pick = i;
++#else
+     int const pick = MH_PickGame(games, n, NULL, NO_GAME, &PickedFromList);
++#endif
+     if (pick < 0 || of[pick] == NULL)
+         exit(0);
+     // the add-ons' saved games in a folder of their own: one by its id, one
+@@ -715,14 +734,14 @@ int32_t misterConYdim = 240, misterConWindowY1, misterConWindowY2 = 239;
+ 
+ void MiSTer_UpdateConScreen(void)
+ {
+-    misterConXScale   = (MH_IsOpen() && xdim >= 640 && ydim <= 240) ? xdim / 320 : 1;
++    misterConXScale   = (MISTER_SCREEN() && xdim >= 640 && ydim <= 240) ? xdim / 320 : 1;
+     misterConXdim     = xdim / misterConXScale;
+     misterConWindowX1 = windowxy1.x / misterConXScale;
+     misterConWindowX2 = (windowxy2.x + 1) / misterConXScale - 1;
+     // the 4:3 height for that width (240 for 320): the lines of a 200-line
+     // mode are 1.2 pixels tall, and the layout the scripts make for 320x240
+     // is squeezed to them by the engine (dorotspr_mister)
+-    misterConYdim     = MH_IsOpen() ? misterConXdim * 3 / 4 : ydim;
++    misterConYdim     = MISTER_SCREEN() ? misterConXdim * 3 / 4 : ydim;
+     misterConWindowY1 = windowxy1.y * misterConYdim / ydim;
+     misterConWindowY2 = (windowxy2.y + 1) * misterConYdim / ydim - 1;
+ 
+@@ -824,6 +843,10 @@ static pthread_mutex_t renderLock = PTHREAD_MUTEX_INITIALIZER;
+ static pthread_cond_t renderToGame = PTHREAD_COND_INITIALIZER; // the view is drawn, or an animation is wanted
+ static pthread_cond_t gameToRender = PTHREAD_COND_INITIALIZER; // a view to draw, or the animation is done
+ static int renderOn = -1;
++#ifdef MISTER_PINEDRA
++extern void misterPndGLContext(int take);   // build/src/sdlayer.cpp
++static int renderGLAway;                    // the game's thread gave the OpenGL context to the renderer's
++#endif
+ static int renderBusy;             // a view is being drawn
+ static int32_t renderSmooth;
+ static volatile int renderWanted;  // the renderer waits for renderCallFn(renderCallArg)
+@@ -872,7 +895,13 @@ int MiSTer_RenderThreaded(void)
+     if (renderOn < 0)
+     {
+         char const *env = getenv("MISTER_HYBRID_RENDERTHREAD");
+-        renderOn = (env == NULL || atoi(env) != 0) && MH_IsOpen();
++        renderOn = (env == NULL || atoi(env) != 0) && MISTER_SCREEN();
++#ifdef MISTER_PINEDRA
++        // Pinedra: Polymost's view on the second CPU too, the OpenGL context handed over for it
++        // (MISTER_PND_RENDERTHREAD=1; off by default until it has run long enough)
++        env = getenv("MISTER_PND_RENDERTHREAD");
++        renderOn = env != NULL && atoi(env) != 0;
++#endif
+         LOG_F(INFO, "mister: the 3D view is drawn %s", renderOn ? "on the second CPU while the game moves on (MISTER_HYBRID_RENDERTHREAD=1)"
+                                                                 : "by the game's thread (MISTER_HYBRID_RENDERTHREAD=0)");
+     }
+@@ -892,6 +921,22 @@ int MiSTer_RenderBusy(void)
+ static void *RenderMain(void *)
+ {
+     MH_PinThreadToCPU1();
++#ifdef MISTER_PINEDRA
++    // Pinedra: the second CPU already has the driver's thread and Main_MiSTer's polling, and the view is the larger
++    // half of the work: the view on the first CPU, the game's thread (tics, HUD) on the second
++    // (MISTER_PND_RENDERCPU=1: the view on the second, as on the hybrid core)
++    if (!getenv("MISTER_PND_RENDERCPU") || atoi(getenv("MISTER_PND_RENDERCPU")) == 0)
++    {
++        cpu_set_t set;
++        CPU_ZERO(&set); CPU_SET(0, &set);
++        sched_setaffinity((pid_t)syscall(SYS_gettid), sizeof(set), &set);
++        CPU_ZERO(&set); CPU_SET(1, &set);
++        sched_setaffinity(getpid(), sizeof(set), &set);   // the process id is the game's (main) thread
++    }
++    // Main_MiSTer polls on the second CPU all the time: this thread before it, as Pinedra's driver thread is
++    // (nice -10; MISTER_PND_RENDERNICE)
++    { char const *nv = getenv("MISTER_PND_RENDERNICE"); setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), nv ? atoi(nv) : -10); }
++#endif
+     CrashTraceStack();
+     // this thread reads the world from its copy
+     sector         = renderWorld.sector;
+@@ -919,7 +964,13 @@ static void *RenderMain(void *)
+             if (crashAt && views == crashAt)
+                 *(volatile int *)8 = views;
+         }
++#ifdef MISTER_PINEDRA
++        misterPndGLContext(1);
++#endif
+         G_DrawRoomsView(smooth);
++#ifdef MISTER_PINEDRA
++        misterPndGLContext(0);
++#endif
+         MISTER_TRACE(renderPhase, 0);
+ #ifdef MISTER_PROFILE
+         misterProfAdd(MPROF_RTHREAD, misterProfNow() - t0);
+@@ -953,6 +1004,10 @@ void MiSTer_RenderKick(int32_t smoothRatio)
+     MISTER_TRACE(mainPhase, 2);
+     RenderWorldCopy();
+     MISTER_TRACE(mainPhase, 3);
++#ifdef MISTER_PINEDRA
++    misterPndGLContext(0);   // the renderer's thread takes it (RenderMain); back in MiSTer_RenderWait()
++    renderGLAway = 1;
++#endif
+     pthread_mutex_lock(&renderLock);
+     renderBusy = 1;
+     renderSmooth = smoothRatio;
+@@ -993,6 +1048,13 @@ void MiSTer_RenderWait(void)
+     }
+     MISTER_TRACE(mainPhase, 5);
+     pthread_mutex_unlock(&renderLock);
++#ifdef MISTER_PINEDRA
++    if (renderGLAway)
++    {
++        renderGLAway = 0;
++        misterPndGLContext(1);
++    }
++#endif
+ }
+ 
+ 
+@@ -1007,7 +1069,11 @@ extern "C" char __executable_start, etext;
+ static void MiSTer_PcHandler(int, siginfo_t *, void *ucv)
+ {
+     ucontext_t *uc = (ucontext_t *)ucv;
++#ifdef __arm__
+     uintptr_t const pc = uc->uc_mcontext.arm_pc;
++#else
++    uintptr_t const pc = 0; (void)uc; // (a PC build: no profile)
++#endif
+     if (pc >= pcBase && pc < pcEnd) pcHist[(pc - pcBase) >> 7]++; else pcOutside++;
+     pcSamples++;
+ }
+diff --git a/source/glad/src/glad.c b/source/glad/src/glad.c
+index 81fcb0c..b0bb51d 100644
+--- a/source/glad/src/glad.c
++++ b/source/glad/src/glad.c
+@@ -1984,6 +1984,14 @@ int gladLoadGLLoader(GLADloadproc load) {
+ 	if(glGetString == NULL) return 0;
+ 	if(glGetString(GL_VERSION) == NULL) return 0;
+ 	find_coreGL();
++#ifdef POLYMOST_GL1
++	/* GL1 (the Pinedra GPU core, games/IonFury/PINEDRA.md): a driver that says OpenGL 1.4 still has functions of
++	   later versions under their core names (glGenBuffers, glBindBuffer...): every name is asked for, those it has
++	   not stay NULL (stubs, buildgl_gl1StubMissing()); the version flags as the driver said, after */
++	{
++		int const v15 = GLAD_GL_VERSION_1_5, v20 = GLAD_GL_VERSION_2_0, v21 = GLAD_GL_VERSION_2_1, v30 = GLAD_GL_VERSION_3_0;
++		GLAD_GL_VERSION_1_5 = GLAD_GL_VERSION_2_0 = GLAD_GL_VERSION_2_1 = GLAD_GL_VERSION_3_0 = 1;
++#endif
+ 	load_GL_VERSION_1_0(load);
+ 	load_GL_VERSION_1_1(load);
+ 	load_GL_VERSION_1_2(load);
+@@ -1993,6 +2001,10 @@ int gladLoadGLLoader(GLADloadproc load) {
+ 	load_GL_VERSION_2_0(load);
+ 	load_GL_VERSION_2_1(load);
+ 	load_GL_VERSION_3_0(load);
++#ifdef POLYMOST_GL1
++		GLAD_GL_VERSION_1_5 = v15; GLAD_GL_VERSION_2_0 = v20; GLAD_GL_VERSION_2_1 = v21; GLAD_GL_VERSION_3_0 = v30;
++	}
++#endif
+ 
+ 	if (!find_extensionsGL()) return 0;
+ 	load_GL_ARB_buffer_storage(load);

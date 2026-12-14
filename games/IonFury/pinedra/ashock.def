@@ -1,0 +1,7 @@
+// Ion Fury on the Pinedra GPU core (games/IonFury/PINEDRA.md): overrides the hybrid set's ashock.def (this folder is
+// searched first). The tile cache as the hybrid set has it (224 MB): Polymost loads a tile's ART into the cache for
+// every draw of it, texture made or not, so a smaller cache only re-reads tiles from the GRP. With the precache off
+// (run.sh) the game took ~210 MB and left ~200 MB available on the SS1 (2026-12-12). Everything else is unchanged.
+cachesize 229376
+include content.def
+include keyconfig.def

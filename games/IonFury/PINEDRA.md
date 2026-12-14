@@ -214,3 +214,19 @@ This build was developed with the assistance of AI.
   added" in the log. The page itself needs our patched Pinedra core, which is not installed on the SS1.
 - Auto aim on (`cl_autoaim 1` in autoexec.cfg; `FURY_PND_AUTOAIM=0` turns it off).
 - `GAME=duke build.sh arm` builds the Duke Nukem 3D game (eduke32) the same way, for the EDuke32 sets.
+
+## The profile, the sky, the view on another thread (2026-12-13, later)
+
+- **Profile** (`PND_PROF`, level 2, 84 ms a frame; game thread 91 % busy): the CON VM 12 % (`VM_Execute`) with its
+  variable reads 5 %, `getzrange` 6 %, `inside` 2 %: about a third is the game's tics, a fixed cost a second. Polymost
+  (`drawpoly`, `domost`, `drawalls`, the scan) about a quarter, the driver's calls on the game thread 10 %. The driver
+  thread is 19 % of the second CPU; the GPU needs 37 ms a frame.
+- **The parallaxed sky** was black on the SS1: its vertices lie past the far plane and Pinedra has no
+  `GL_ARB_depth_clamp`. `polymost_bufferVert` puts them on the far plane (`MISTER_GL1_SKYFAR=0` turns it off;
+  `MISTER_GL1_NODEPTHCLAMP=1` shows the fault on a PC).
+- **The view on another thread** (`MISTER_PND_RENDERTHREAD=1`, off by default): the hybrid build's render thread
+  with the OpenGL context handed between the threads. It runs, but on the SS1 it is no faster (87-95 ms a frame
+  against 84, whichever CPU has the view, with the game's tics running meanwhile), and the picture is dark (the
+  game's full-screen mask stays on). Likely the hand-over makes each thread wait for Pinedra's driver thread. Not
+  for use; a version with all OpenGL calls on one thread would be the next try.
+- Turok at `-O3` against `-O2`: the same 50-51 ms.

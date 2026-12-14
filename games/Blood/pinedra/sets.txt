@@ -1,0 +1,9 @@
+# NBlood's games with a Pinedra menu entry: key | the menu name (" (Pinedra)" is added) | the folder it needs
+BLOOD|Blood|NBloodD/Blood
+CP|Cryptic Passage|NBloodD/Blood
+RR|Redneck Rampage|NBloodD/Redneck
+RRRA|Redneck Rides Again|NBloodD/Redneck
+EX|PowerSlave|NBloodD/PowerSlave
+SW|Shadow Warrior|jfSW
+WT|Wanton Destruction|jfSW
+TD|Twin Dragon|jfSW
