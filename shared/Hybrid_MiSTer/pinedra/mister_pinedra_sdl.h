@@ -17,6 +17,8 @@
 //     0-3, the triggers as axes 4 and 5, Menu OK / Back as buttons 28 and 29,
 //     the stick clicks as 30 and 31), rumble through MH_Rumble(); no other
 //     joystick, no game controller
+//   - SDL's renderer, when the game draws with it itself: the window's one renderer (the GPU's), its logical size
+//     stretched over the whole screen
 //   - an audio callback: the library's own sound (the FM chip, the MIDI
 //     synthesizer, MH_AudioWrite()) is added to what the game mixes, so that
 //     the runtime's SDL stays the one writer of /dev/MrAudio
@@ -37,12 +39,17 @@
 #define SDL_GetWindowSize MH_PndSDL_GetWindowSize
 #define SDL_GetWindowSizeInPixels MH_PndSDL_GetWindowSizeInPixels
 #define SDL_SetWindowSize MH_PndSDL_SetWindowSize
+#define SDL_CreateRenderer MH_PndSDL_CreateRenderer
+#define SDL_DestroyRenderer MH_PndSDL_DestroyRenderer
+#define SDL_RenderSetLogicalSize MH_PndSDL_RenderSetLogicalSize
 #define SDL_NumJoysticks MH_PndSDL_NumJoysticks
 #define SDL_JoystickOpen MH_PndSDL_JoystickOpen
 #define SDL_JoystickNameForIndex MH_PndSDL_JoystickNameForIndex
 #define SDL_IsGameController MH_PndSDL_IsGameController
 #define SDL_OpenAudio MH_PndSDL_OpenAudio
 #define SDL_OpenAudioDevice MH_PndSDL_OpenAudioDevice
+// SDL_mixer (pinedra/mister_pinedra_sdlmixer.c, for a game that links it): the library's sound added after its mix
+#define Mix_OpenAudio MH_PndSDL_Mix_OpenAudio
 
 #endif
 #endif

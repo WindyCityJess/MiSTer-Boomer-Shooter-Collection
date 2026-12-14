@@ -26,6 +26,10 @@ int MH_PndSDL_UpdateWindowSurfaceRects(SDL_Window* window, const SDL_Rect* rects
 void MH_PndSDL_GetWindowSize(SDL_Window* window, int* w, int* h);
 void MH_PndSDL_GetWindowSizeInPixels(SDL_Window* window, int* w, int* h);
 void MH_PndSDL_SetWindowSize(SDL_Window* window, int w, int h);
+SDL_Renderer* MH_PndSDL_CreateRenderer(SDL_Window* window, int index, Uint32 flags);
+void MH_PndSDL_DestroyRenderer(SDL_Renderer* r);
+int MH_PndSDL_RenderSetLogicalSize(SDL_Renderer* r, int w, int h);
+void MH_PndSDL_MixLibrary(Uint8* stream, int len, int rate, int channels, SDL_AudioFormat format);
 int MH_PndSDL_NumJoysticks(void);
 SDL_Joystick* MH_PndSDL_JoystickOpen(int device_index);
 const char* MH_PndSDL_JoystickNameForIndex(int device_index);
@@ -202,6 +206,34 @@ int MH_PndSDL_UpdateWindowSurfaceRects(SDL_Window* window, const SDL_Rect* rects
         return SDL_UpdateWindowSurfaceRects(window, rects, numrects);
     }
     return MH_PndSDL_UpdateWindowSurface(window);
+}
+
+// ---- a game that draws with SDL's renderer itself (the hybrid SDL had the software one only) ----
+
+SDL_Renderer* MH_PndSDL_CreateRenderer(SDL_Window* window, int index, Uint32 flags) {
+    if (window != real_window) {
+        return SDL_CreateRenderer(window, index, flags);
+    }
+    return renderer; // the window's one renderer: the GPU's, a frame a refresh
+}
+
+void MH_PndSDL_DestroyRenderer(SDL_Renderer* r) {
+    if (r != renderer) {
+        SDL_DestroyRenderer(r);
+    }
+}
+
+// the game's picture over the whole 4:3 screen (SDL's logical size would keep 320x200 at 16:10, with bars)
+int MH_PndSDL_RenderSetLogicalSize(SDL_Renderer* r, int w, int h) {
+    int ow = 0, oh = 0;
+
+    if (r != renderer) {
+        return SDL_RenderSetLogicalSize(r, w, h);
+    }
+    if (w <= 0 || h <= 0 || SDL_GetRendererOutputSize(r, &ow, &oh) != 0 || ow <= 0 || oh <= 0) {
+        return -1;
+    }
+    return SDL_RenderSetScale(r, (float)ow / (float)w, (float)oh / (float)h);
 }
 
 // ---- the joysticks: the library's players 1 and 2 (sdl2/SDL_mistervideo.c) ----
@@ -383,25 +415,20 @@ static void* user_data;
 static int audio_rate = 48000, audio_channels = 2;
 static SDL_AudioFormat audio_format = AUDIO_S16SYS;
 
-static void SDLCALL audio_callback(void* userdata, Uint8* stream, int len) {
+// The library's sound added to a block of the game's (16-bit samples, one or two channels, any rate)
+void MH_PndSDL_MixLibrary(Uint8* stream, int len, int rate, int channels, SDL_AudioFormat format) {
     static int16_t lib[2 * 4096];
     static unsigned rem;
     int16_t* out = (int16_t*)stream;
     int frames, want, got, i, c;
 
-    (void)userdata;
-    if (user_callback) {
-        user_callback(user_data, stream, len);
-    } else {
-        memset(stream, 0, (size_t)len);
-    }
-    if (audio_format != AUDIO_S16SYS || audio_channels < 1 || audio_channels > 2 || audio_rate <= 0) {
+    if (format != AUDIO_S16SYS || channels < 1 || channels > 2 || rate <= 0) {
         return;
     }
-    frames = len / (2 * audio_channels);
+    frames = len / (2 * channels);
     // as many of the library's 48 kHz frames as this block lasts, the fraction carried to the next
-    want = (int)(((unsigned)frames * 48000u + rem) / (unsigned)audio_rate);
-    rem = ((unsigned)frames * 48000u + rem) % (unsigned)audio_rate;
+    want = (int)(((unsigned)frames * 48000u + rem) / (unsigned)rate);
+    rem = ((unsigned)frames * 48000u + rem) % (unsigned)rate;
     if (want > 4096) {
         want = 4096;
     }
@@ -416,7 +443,7 @@ static void SDLCALL audio_callback(void* userdata, Uint8* stream, int len) {
         int j = (int)((long long)i * got / frames);
         int l = lib[2 * j], r = lib[2 * j + 1];
 
-        if (audio_channels == 1) {
+        if (channels == 1) {
             c = out[i] + (l + r) / 2;
             out[i] = (int16_t)(c > 32767 ? 32767 : c < -32768 ? -32768 : c);
         } else {
@@ -426,6 +453,16 @@ static void SDLCALL audio_callback(void* userdata, Uint8* stream, int len) {
             out[2 * i + 1] = (int16_t)(c > 32767 ? 32767 : c < -32768 ? -32768 : c);
         }
     }
+}
+
+static void SDLCALL audio_callback(void* userdata, Uint8* stream, int len) {
+    (void)userdata;
+    if (user_callback) {
+        user_callback(user_data, stream, len);
+    } else {
+        memset(stream, 0, (size_t)len);
+    }
+    MH_PndSDL_MixLibrary(stream, len, audio_rate, audio_channels, audio_format);
 }
 
 static void audio_opened(const SDL_AudioSpec* desired, const SDL_AudioSpec* obtained) {
