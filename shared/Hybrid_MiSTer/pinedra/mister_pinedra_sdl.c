@@ -285,6 +285,17 @@ static void SDLCALL joystick_update(void* userdata) {
     if (!joystick || !MH_IsOpen()) {
         return;
     }
+    // at most every 2 ms: SDL updates its joysticks at every event poll, a game's waiting loop polls without end,
+    // and the triggers, the right stick and the stick clicks are read from Linux with ioctl()
+    {
+        static Uint32 last[NUM_JOYSTICKS];
+        Uint32 now = SDL_GetTicks();
+
+        if (last[player] != 0 && (Uint32)(now - last[player]) < 2) {
+            return;
+        }
+        last[player] = now ? now : 1;
+    }
     MH_ReadInput(&input);
     joy = input.joystick[player];
     if (player == 0 && any_pad()) {
