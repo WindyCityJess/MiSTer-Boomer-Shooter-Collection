@@ -386,8 +386,7 @@ static void make_joysticks(void) {
             // kept open: the virtual joystick is fed through this handle
             joysticks[i] = SDL_JoystickOpen(joystick_index[i]);
             if (joysticks[i] && SDL_JoystickInstanceID(joysticks[i]) != i) {
-                fprintf(stderr, "mister pinedra sdl: joystick %d has the instance id %d (a hybrid game expects %d)
-", i + 1,
+                fprintf(stderr, "mister pinedra sdl: joystick %d has the instance id %d (a hybrid game expects %d)\n", i + 1,
                         (int)SDL_JoystickInstanceID(joysticks[i]), i);
             }
         } else {
