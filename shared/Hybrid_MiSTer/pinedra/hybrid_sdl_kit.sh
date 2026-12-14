@@ -1,6 +1,7 @@
 # Sourced by a game's Pinedra build script (bash): the pieces a game written for the hybrid core's SDL2 needs to be
 # built for the Pinedra GPU core with its sources as they are (pinedra/mister_pinedra_sdl.h).
 #   W        the work folder (made)        REPO   this repository's root
+#   PND_MIXER_INC   (optional) the folder of SDL_mixer.h, for a game that links SDL_mixer
 # gives
 #   $W/mh/libmh.a   the hybrid library on its Pinedra bridge + the SDL shim (+ the presenter of
 #                   mister_pinedra_present.h)
@@ -20,6 +21,9 @@ _ARM="-mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard"
 for _f in "$W"/hybrid/hps/*.c "$W/hybrid/pinedra/mister_pinedra_sdl.c" "$W/hybrid/pinedra/mister_pinedra_present.c"; do
     $X-gcc -O2 -g $_ARM -DMISTER_PINEDRA -I"$W/hybrid/hps" -I"$W/hybrid/pinedra" -I"$R/sdl2/include/SDL2" -c "$_f" -o "$W/mh/$(basename "${_f%.c}").o"
 done
+# PND_MIXER_INC=<folder of SDL_mixer.h>, set before this file is sourced: a game that links SDL_mixer (its
+# Mix_OpenAudio() goes to the shim: mister_pinedra_sdlmixer.c)
+[ -z "$PND_MIXER_INC" ] || $X-gcc -O2 -g $_ARM -DMISTER_PINEDRA -I"$W/hybrid/hps" -I"$W/hybrid/pinedra" -I"$R/sdl2/include/SDL2" -idirafter "$PND_MIXER_INC" -c "$W/hybrid/pinedra/mister_pinedra_sdlmixer.c" -o "$W/mh/mister_pinedra_sdlmixer.o"
 rm -f "$W/mh/libmh.a" && $X-ar rcs "$W/mh/libmh.a" "$W"/mh/*.o
 cat > "$W/pc/sdl2.pc" <<EOT
 Name: sdl2

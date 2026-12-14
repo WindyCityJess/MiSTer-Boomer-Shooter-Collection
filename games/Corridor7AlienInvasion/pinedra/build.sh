@@ -19,6 +19,7 @@ mkdir -p "$W/out"
 # Pinedra bridge (2026-12-14)
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../../.." && pwd)
+PND_MIXER_INC=$HP/include/SDL2
 . "$REPO/shared/Hybrid_MiSTer/pinedra/hybrid_sdl_kit.sh"
 rm -rf "$W/build" && mkdir -p "$W/build/deps/gdtoa" "$W/build/deps/gdtoa"
 rsync -a --delete --exclude .git --exclude build "$SRC/" "$W/ecwolf/"

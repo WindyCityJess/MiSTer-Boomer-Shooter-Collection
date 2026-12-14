@@ -19,6 +19,7 @@ REPO=$(cd "$HERE/../../.." && pwd)
 rm -rf "$W/build"
 mkdir -p "$W/out" "$W/build/deps/gdtoa"
 if [ -z "$ECWOLF_PND_PLAIN" ]; then
+    PND_MIXER_INC=$HP/include/SDL2
     . "$REPO/shared/Hybrid_MiSTer/pinedra/hybrid_sdl_kit.sh"
     HYB=(-DMISTER_HYBRID=ON "-DCMAKE_C_FLAGS=$PND_CFLAGS" "-DCMAKE_CXX_FLAGS=$PND_CFLAGS" "-DCMAKE_CXX_STANDARD_LIBRARIES=$PND_LIBS" "-DCMAKE_C_STANDARD_LIBRARIES=$PND_LIBS")
 else
