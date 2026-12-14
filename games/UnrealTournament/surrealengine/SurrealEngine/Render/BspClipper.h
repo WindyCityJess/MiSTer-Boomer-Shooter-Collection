@@ -73,8 +73,11 @@ private:
 	float weightsbuffer[max_additional_vertices * 3 * 2];
 	float* weights = nullptr;
 
-	const int ViewportWidth = 2048;
-	const int ViewportHeight = 1080;
+	// the span buffer's size: 2048x1080 upstream; SURREAL_CLIPRES=<w>x<h> sets it (MiSTer, 2026-12-13: the
+	// Pinedra build draws 640x480, and a buffer of the screen's size culls as finely as the screen can show,
+	// with less than half the rows to walk per triangle)
+	int ViewportWidth = 2048;
+	int ViewportHeight = 1080;
 
 	// MiSTer (2026-12-08): cells of 64x8 of the span buffer: known to be covered from end to end, or
 	// known to be open as long as nothing was drawn into them since (Changes)

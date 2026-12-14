@@ -9,6 +9,15 @@
 
 BspClipper::BspClipper()
 {
+	if (const char* res = getenv("SURREAL_CLIPRES"))
+	{
+		int w = 0, h = 0;
+		if (sscanf(res, "%dx%d", &w, &h) == 2 && w >= 64 && h >= 64 && w <= 8192 && h <= 8192)
+		{
+			ViewportWidth = w;
+			ViewportHeight = h;
+		}
+	}
 	Viewport.resize(ViewportHeight);
 }
 

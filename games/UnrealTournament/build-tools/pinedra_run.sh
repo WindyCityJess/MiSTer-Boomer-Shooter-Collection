@@ -9,6 +9,9 @@ export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 export SURREAL_MISTER_MODE=${SURREAL_MISTER_MODE:-640x480}
+# the visibility clipper's span buffer at the screen's size, not 2048x1080: the clipper's share of the game thread
+# 19 % -> 12 % in a Deck16 deathmatch, the same picture (2026-12-13)
+export SURREAL_CLIPRES=${SURREAL_CLIPRES:-$SURREAL_MISTER_MODE}
 # the hybrid library on its Pinedra bridge (the pad, L4/R4, rumble; 2026-12-13): the game's own SDL sound writes
 # /dev/MrAudio, so the library's audio thread stays off; a pad Main_MiSTer made player 2 to 6 plays too
 export MISTER_HYBRID_PND_AUDIO=off
