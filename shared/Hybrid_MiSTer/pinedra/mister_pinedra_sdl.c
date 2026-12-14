@@ -37,6 +37,8 @@ int MH_PndSDL_NumJoysticks(void);
 SDL_Joystick* MH_PndSDL_JoystickOpen(int device_index);
 const char* MH_PndSDL_JoystickNameForIndex(int device_index);
 SDL_JoystickID MH_PndSDL_JoystickInstanceID(SDL_Joystick* joystick);
+SDL_GameController* MH_PndSDL_GameControllerOpen(int device_index);
+SDL_JoystickGUID MH_PndSDL_JoystickGetDeviceGUID(int device_index);
 SDL_bool MH_PndSDL_IsGameController(int device_index);
 int MH_PndSDL_OpenAudio(SDL_AudioSpec* desired, SDL_AudioSpec* obtained);
 SDL_AudioDeviceID MH_PndSDL_OpenAudioDevice(const char* device, int iscapture, const SDL_AudioSpec* desired,
@@ -406,6 +408,26 @@ static int our_player(SDL_JoystickID id) {
     return -1;
 }
 
+// SDL's device index of player's joystick now, -1 without it
+static int real_index(int player) {
+    int n, i;
+
+    if (player < 0 || player >= NUM_JOYSTICKS || !joysticks[player]) {
+        return -1;
+    }
+    n = SDL_NumJoysticks();
+    for (i = 0; i < n; i++) {
+        if (SDL_JoystickGetDeviceInstanceID(i) == our_id[player]) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int player_of_index(int index) {
+    return our_player(SDL_JoystickGetDeviceInstanceID(index));
+}
+
 static int SDLCALL joystick_filter(void* userdata, SDL_Event* event) {
     int player;
 
@@ -425,6 +447,33 @@ static int SDLCALL joystick_filter(void* userdata, SDL_Event* event) {
     case SDL_JOYBUTTONUP:
         player = our_player(event->jbutton.which);
         event->jbutton.which = player;
+        return player >= 0;
+    case SDL_JOYDEVICEADDED: // a device index: the game opens it through the shim, by the player's number
+        player = player_of_index(event->jdevice.which);
+        event->jdevice.which = player;
+        return player >= 0;
+    case SDL_JOYDEVICEREMOVED:
+        player = our_player(event->jdevice.which);
+        event->jdevice.which = player;
+        return player >= 0;
+    // a game that gave the joysticks a controller mapping (Screamer: SDL_GameControllerAddMapping() for their GUID)
+    case SDL_CONTROLLERAXISMOTION:
+        player = our_player(event->caxis.which);
+        event->caxis.which = player;
+        return player >= 0;
+    case SDL_CONTROLLERBUTTONDOWN:
+    case SDL_CONTROLLERBUTTONUP:
+        player = our_player(event->cbutton.which);
+        event->cbutton.which = player;
+        return player >= 0;
+    case SDL_CONTROLLERDEVICEADDED:
+        player = player_of_index(event->cdevice.which);
+        event->cdevice.which = player;
+        return player >= 0;
+    case SDL_CONTROLLERDEVICEREMOVED:
+    case SDL_CONTROLLERDEVICEREMAPPED:
+        player = our_player(event->cdevice.which);
+        event->cdevice.which = player;
         return player >= 0;
     default:
         return 1;
@@ -454,6 +503,8 @@ static void make_joysticks(void) {
         SDL_zero(desc);
         desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
         desc.type = SDL_JOYSTICK_TYPE_UNKNOWN;
+        desc.vendor_id = 0xffff; // the one SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT leaves (only_our_joysticks())
+        desc.product_id = 0xffff;
         desc.naxes = 6;
         desc.nbuttons = NUM_BUTTONS;
         desc.nhats = 1;
@@ -508,9 +559,39 @@ const char* MH_PndSDL_JoystickNameForIndex(int device_index) {
     return SDL_JoystickName(joysticks[device_index]);
 }
 
+// A game controller only when the game gave the joystick a mapping itself (SDL has none for it)
 SDL_bool MH_PndSDL_IsGameController(int device_index) {
-    (void)device_index;
-    return SDL_FALSE;
+    int index;
+
+    make_joysticks();
+    index = real_index(device_index);
+    return index >= 0 ? SDL_IsGameController(index) : SDL_FALSE;
+}
+
+SDL_GameController* MH_PndSDL_GameControllerOpen(int device_index) {
+    int index;
+
+    make_joysticks();
+    index = real_index(device_index);
+    if (index < 0) {
+        SDL_SetError("mister pinedra sdl: no joystick %d", device_index);
+        return NULL;
+    }
+    return SDL_GameControllerOpen(index);
+}
+
+SDL_JoystickGUID MH_PndSDL_JoystickGetDeviceGUID(int device_index) {
+    int index;
+
+    make_joysticks();
+    index = real_index(device_index);
+    if (index < 0) {
+        SDL_JoystickGUID none;
+
+        SDL_zero(none);
+        return none;
+    }
+    return SDL_JoystickGetDeviceGUID(index);
 }
 
 // ---- the audio callback: the library's sound added ----

@@ -16,7 +16,8 @@
 //     in the order of MISTER_HYBRID_JN, the d-pad as hat 0, the sticks as axes
 //     0-3, the triggers as axes 4 and 5, Menu OK / Back as buttons 28 and 29,
 //     the stick clicks as 30 and 31), rumble through MH_Rumble(); no other
-//     joystick, no game controller; their events carry the instance ids 0 and 1
+//     joystick; a game controller only with a mapping the game added itself for the joystick's GUID; their
+//     events carry the instance ids 0 and 1
 //   - SDL's renderer, when the game draws with it itself: the window's one renderer (the GPU's), its logical size
 //     stretched over the whole screen
 //   - an audio callback: the library's own sound (the FM chip, the MIDI
@@ -48,6 +49,8 @@
 #define SDL_JoystickNameForIndex MH_PndSDL_JoystickNameForIndex
 #define SDL_JoystickInstanceID MH_PndSDL_JoystickInstanceID
 #define SDL_IsGameController MH_PndSDL_IsGameController
+#define SDL_GameControllerOpen MH_PndSDL_GameControllerOpen
+#define SDL_JoystickGetDeviceGUID MH_PndSDL_JoystickGetDeviceGUID
 #define SDL_OpenAudio MH_PndSDL_OpenAudio
 #define SDL_OpenAudioDevice MH_PndSDL_OpenAudioDevice
 // SDL_mixer (pinedra/mister_pinedra_sdlmixer.c, for a game that links it): the library's sound added after its mix
