@@ -10,27 +10,23 @@ G=/media/fat/games/dnk/CrispyDoom
 D=$(for d in /media/usb[0-7]/games/dnk/CrispyDoom "$G"; do [ -d "$d" ] && { echo "$d"; break; }; done)
 [ -n "$D" ] || exit 1
 if [ "$KEY" = strife ]; then
-    # Strife: Crispy Strife (build_strife.sh), its own SDL2 picture on the GPU. The plain engine reads no pad by
-    # itself: the runtime's SDL presses keys and moves the mouse for it (PND_PAD_KEYS, PND_PAD_MOUSE, as in Pinedra
-    # Collection's Doom):
-    #   left stick  move, strafe      right stick  turn             d-pad  move, turn; through the menus
-    #   A  use, in a menu Enter       B  next weapon, in a menu back   X  use the inventory item   Y  jump
-    #   L, R  inventory left, right   R2  fire     L2  run          Select  the map             Start  the menu
-    # The inventory's keys are moved off Enter and Backspace for that, in a first configuration of this build.
+    # Strife: Crispy Strife (build_strife.sh: the hybrid build on the hybrid SDL shim and the library's Pinedra
+    # bridge: its pad layout, rumble, quick save on L4 / R4, the OSD). It runs in the hybrid set's folder with that
+    # set's settings and saved games: the same game code.
     B=/media/fat/games/dnk/Doom_PND
     [ -f "$D/STRIFE1.WAD" ] || exit 1
-    mkdir -p "$D/pinedra/saves-strife" && cd "$D" || exit 1
+    cd "$D" || exit 1
     export LD_LIBRARY_PATH=/media/fat/pinedra/lib
-    export HOME="$D/pinedra"
+    export HOME="$D" XDG_CONFIG_HOME="$D/config" XDG_DATA_HOME="$D/config"
     [ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh strife 2> /dev/null
     export PND_MODE=${PND_MODE:-640x480}
-    CFG="$D/pinedra/strife.cfg"
-    [ -f "$CFG" ] || printf 'key_invLeft                   16\nkey_invRight                  18\nkey_invUse                    22\nkey_invDrop                   32\nkey_jump                      30\n' > "$CFG"
-    export PND_PAD_KEYS="${PND_PAD_KEYS-a=space+return,b=wheelup+backspace,x=u,y=a,l=q,r=e,r2=rctrl,l2=rshift,select=tab,start=escape,up=up,down=down,left=left,right=right,lsup=up,lsdown=down,lsleft=comma,lsright=period}"
-    export PND_PAD_MOUSE="${PND_PAD_MOUSE-${PND_STRIFE_TURN:-1200},0}"
+    export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+    export MISTER_HYBRID_GAME=strife
+    export MISTER_HYBRID_JN="R,B,A,Y,X,L,Select,Start"
+    export MISTER_HYBRID_PND_ANYPAD=1
+    export MISTER_HYBRID_PND_HIDE=1
     [ -f "$B/env.sh" ] && . "$B/env.sh"
-    exec nice -n ${DOOM_PND_NICE:-0} taskset 0x03 "$B/crispy-strife" -iwad "$D/STRIFE1.WAD" -config "$CFG" \
-        -extraconfig "$D/pinedra/crispy-strife.cfg" -savedir "$D/pinedra/saves-strife/" -fullscreen ${DOOM_PND_ARGS:-} "$@" > /tmp/doom_pnd.log 2>&1
+    exec nice -n ${DOOM_PND_NICE:-0} taskset 0x03 "$B/crispy-strife" -iwad "$D/STRIFE1.WAD" ${DOOM_PND_ARGS:-} "$@" > /tmp/doom_pnd.log 2>&1
 fi
 P=/media/fat/pinedra/doom
 [ -x "$P/run.sh" ] || exit 1

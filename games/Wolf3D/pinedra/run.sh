@@ -20,6 +20,8 @@ export PND_MODE=${PND_MODE:-${W}x$H}
 # the hybrid build on the library's Pinedra bridge: the hybrid core's buttons by name, any pad, the OSD's pages;
 # its picture is the hybrid core's (320x240 or what the OSD's Resolution line says), scaled by the GPU
 export MISTER_HYBRID_JN="R,B,A,Y,X,L,Select,Start"
+# the game by its id in the hybrid set's list (the library's MH_PickGame())
+case "$DATA" in wl6) export MISTER_HYBRID_GAME=WL ;; *) export MISTER_HYBRID_GAME=$(echo "$DATA" | tr a-z A-Z) ;; esac
 export MISTER_HYBRID_PND_ANYPAD=1
 export MISTER_HYBRID_PND_HIDE=1
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}

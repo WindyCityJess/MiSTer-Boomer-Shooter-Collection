@@ -18,15 +18,15 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 55 e
 | Age of Evil, AWOL, Borg Nukem, DukePlus, Electric Highways, Liquidator, NAM, Extreme Paintbrawl, Plunder and Pillage, WWII GI, Platoon Leader, Zombie Crisis | the same, Duke game | shared/EDuke32/pinedra | all start; most 60 fps, NAM 24 ms, WWII GI 31-41 ms |
 | Blood, Cryptic Passage, Redneck Rampage, Rides Again, PowerSlave | NBlood tree, POLYMOST_GL1 | games/Blood/pinedra | in levels: Blood 60 fps, Redneck 19 ms, PowerSlave 60 fps |
 | Half-Life, Opposing Force, Blue Shift | Xash3D FWGS, ref_gl | games/HalfLife/pinedra | Half-Life maps at 14-26 ms; the others reach their menus |
-| Wolfenstein 3D, Spear of Destiny + 2 mission packs | ECWolf: the hybrid build on the hybrid SDL shim since 2026-12-14 (pad layout, rumble, L4 / R4, FM music, OSD) | games/Wolf3D/pinedra | Wolfenstein's title and menu at 60 fps with the new build; a level seen with the plain build before |
+| Wolfenstein 3D, Spear of Destiny + 2 mission packs | ECWolf: the hybrid build on the hybrid SDL shim since 2026-12-14 (pad layout, crosshair, rumble, L4 / R4, FM music, OSD) | games/Wolf3D/pinedra | Wolfenstein's menu and Spear of Destiny's first level at 60 fps with the pad |
 | Rise of the Triad | rottexpr (SDL2 picture on the GPU) | games/RiseoftheTriad/pinedra | title, credits, story screens (43 ms a frame); not seen in a level; SDL pad only |
 | Descent, Descent II | DXX-Rebirth, OpenGL 1.x | games/Descent/pinedra | menus and briefings; Descent II without its movies (they ended the program); SDL pad only |
 | Dark Forces | The Force Engine (its 8-bit picture on the GPU), the hybrid MiSTer code on the bridge | games/DarkForces/pinedra | first mission at 60 fps; L4 quick save seen ("GAME SAVED [QUICKSAVE.TFE]"); the briefing's OK was given by a keyboard Enter in the test |
 | Freedoom Phase 1 and 2, SIGIL, SIGIL II, No Rest for the Living | Pinedra Collection's own Doom port (PrBoom+) with the hybrid set's files | games/Doom/pinedra | all five start and play their demos at 60 fps (SIGIL II 30 ms in one); a new game by hand not tried |
 | Corridor 7: Alien Invasion | EC7Wolf: the hybrid build on the hybrid SDL shim since 2026-12-14 (pad layout, crosshair, rumble, L4 / R4, OSD) | games/Corridor7AlienInvasion/pinedra | level 1 with the pad: 23-27 ms a frame after the name-lookup fix (64-158 ms before: `patch_ec7filtercache.py`, which the hybrid build takes too at its next build) |
-| Strife | Crispy Strife (SDL2 picture on the GPU), the pad as keys through Pinedra's SDL | games/Doom/pinedra | a level with the pad at the game's 35 fps; inventory keys moved for the pad |
-| OutRun | CannonBall (SDL2 picture on the GPU), the pad as keys through Pinedra's SDL | games/OutRun/pinedra | a race at 60 fps: Start, accelerate and brake with the pad; the stick steers as a wheel (not seen) |
-| TekWar, Witchaven, Shadow Warrior + Wanton Destruction, Twin Dragon | since 2026-12-14 the hybrid builds' trees on JonoF's Build (as the tier-2 row below: pad layout, rumble, L4 / R4, crosshair, help pages, OSD); NBlood's etekwar, ewitchaven, voidsw stay installed (games/dnk/NBlood_PND, `run.sh TW / WH / SW / WT / TD`) | shared/jf-mister-tools/pinedra | TekWar and Witchaven in their first level at 60 fps with the pad (rumble asked for); Shadow Warrior and Wanton Destruction: title and episode menu at 60 fps |
+| Strife | Crispy Strife: the hybrid build on the hybrid SDL shim since 2026-12-14 (pad layout, rumble, L4 / R4, OSD) | games/Doom/pinedra | a new game with the pad, the first level at 60 fps |
+| OutRun | CannonBall: the hybrid build's tree on the hybrid SDL shim since 2026-12-14 (the pad as on the hybrid core, rumble) | games/OutRun/pinedra | 60 fps; a race seen with the plain build (114 km/h, brake), the hybrid build's start screens |
+| TekWar, Witchaven, Shadow Warrior + Wanton Destruction, Twin Dragon | since 2026-12-14 the hybrid builds' trees on JonoF's Build (as the tier-2 row below: pad layout, rumble, L4 / R4, crosshair, help pages, OSD); NBlood's etekwar, ewitchaven, voidsw stay installed (games/dnk/NBlood_PND, `run.sh TW / WH / SW / WT / TD`) | shared/jf-mister-tools/pinedra | TekWar and Witchaven in their first level at 60 fps with the pad (rumble asked for); Shadow Warrior's menus, Wanton Destruction and Twin Dragon in a level (their own GRP files) at 60 fps |
 | Dune II | OpenDUNE upstream (SDL2 picture on the GPU), the pad as mouse and keys through Pinedra's SDL | games/Dune2/pinedra | intro skipped, a house picked and its mentat's briefing with the pad; text readable; not seen in a battle; effects only, no music |
 | Witchaven II, Corridor 8, Rock'n Shaolin, Skilander, Fate | the hybrid builds' own trees on JonoF's Build (8-bit picture through SDL's renderer on the GPU, the pad, rumble, FM music and OSD code through the bridge) | shared/jf-mister-tools/pinedra | Witchaven II and Shaolin in a level at 60 fps with the pad (rumble asked for); Corridor 8 its menus (44-67 ms a frame there); Skilander its menu; Fate its story screens at 60 fps |
 | Terminator: SkyNET, Future Shock | xnengine as it is; its frames through the runtime's SDL2 (pinedra/mister_pinedra_present.h), pad, sound and music through the bridge | games/Terminator/pinedra | both in a level with the pad at 54-59 fps |
@@ -35,13 +35,15 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 55 e
 Not ported yet: Doom's Master Levels, SiN, Alien Resurrection, Alien Trilogy (their own sessions' work), Diablo (no
 hybrid set here). (Capcom vs SNK 2 is on Pinedra already: gibletto's port.)
 
+A game of a core with several games is named with `MISTER_HYBRID_GAME=<id>` (the id of the set's games.txt): the
+Pinedra core's name is the menu entry's, and `MISTER_HYBRID_CORE` has to stay unset there.
+
 Three ways a hybrid game gets to Pinedra with its MiSTer code (pad layout, rumble, L4 / R4, OSD) kept:
 - a game on the hybrid core's SDL2: its sources as they are, `-include mister_pinedra_sdl.h`
   (`pinedra/hybrid_sdl_kit.sh`: Moto Racer, Need for Speed);
 - a game that draws with the library alone: `-include mister_pinedra_present.h` (Terminator);
 - JonoF's Build (tier 2): `shared/jf-mister-tools/pinedra/patch_pinedra_jfbuild.py`.
-The first ports of 2026-12-13/14 (Rise of the Triad, Descent, Strife, OutRun, Dune II)
-are plain engines without that code: candidates for a rebuild on the shim.
+The first ports of 2026-12-13/14 (Rise of the Triad, Descent, Dune II) are plain engines without that code: candidates for a rebuild on the shim.
 
 ## Text on the screen (screenshot sweep of every entry, 2026-12-14, 640x480)
 

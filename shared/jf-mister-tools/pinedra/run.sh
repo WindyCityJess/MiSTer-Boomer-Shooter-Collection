@@ -15,10 +15,10 @@ jfskilander) SET=jfSW_SKILANDER; set -- -e engine/ top.lua "$@" ;;
 jffate)      SET=jfSW_FATE ;;
 jftekwar)    SET=jfSW_TEKWAR ;;
 jfwhaven)    SET=jfSW_WHAVEN ;;
-# Shadow Warrior and its two add-ons: one program, the game by the set's name (the library's MH_PickGame())
-jfsw)        SET=jfSW ;;
-jfsw-wt)     SET=jfSW; PICK=jfSW_WT; PROG=jfsw ;;
-jfsw-td)     SET=jfSW; PICK=jfSW_TD; PROG=jfsw ;;
+# Shadow Warrior and its two add-ons: one program, the game by its id (MISTER_HYBRID_GAME, the library's MH_PickGame())
+jfsw)        SET=jfSW; GAME=SW ;;
+jfsw-wt)     SET=jfSW; GAME=WT; PROG=jfsw ;;
+jfsw-td)     SET=jfSW; GAME=TD; PROG=jfsw ;;
 *) exit 1 ;;
 esac
 D=$(for d in /media/usb[0-7]/games/dnk/$SET /media/fat/games/dnk/$SET; do [ -d "$d" ] && { echo "$d"; break; }; done)
@@ -32,7 +32,8 @@ export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # the hybrid set's own switches (its eduke32_env.sh), then the library on its Pinedra bridge: the hybrid core's
 # buttons by name, any pad, the game's audio callback takes the library's sound (the FM music), the OSD's pages
 [ -f "$D/eduke32_env.sh" ] && . "$D/eduke32_env.sh"
-export MISTER_HYBRID_SET="${PICK:-$SET}"
+export MISTER_HYBRID_SET="$SET"
+[ -z "$GAME" ] || export MISTER_HYBRID_GAME="$GAME"
 export MISTER_HYBRID_JN="R,B,A,L,Y,X,Select,Start"
 export MISTER_HYBRID_PND_ANYPAD=1
 export MISTER_HYBRID_PND_AUDIO=pull
