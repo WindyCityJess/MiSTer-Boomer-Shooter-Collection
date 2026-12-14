@@ -1,0 +1,3 @@
+# DXX-Rebirth games with a Pinedra menu entry: key | menu name | data folder in games/dnk/DXXRebirth
+d1|Descent|descent
+d2|Descent II|descent2

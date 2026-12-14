@@ -1,0 +1,24 @@
+#!/bin/sh
+# Descent and Descent II on the Pinedra GPU core: DXX-Rebirth (build.sh) with its OpenGL renderer, started by Pinedra
+# Collection's daemon through pinedra/cores.d/boomer_shooter_collection.txt and a one-line script per game.
+# Installed as games/dnk/DXX_PND/run.sh next to the programs (d1x-rebirth, d2x-rebirth).
+#   run.sh <d1|d2> [engine arguments]
+# The game's data is the hybrid set's (games/dnk/DXXRebirth/descent, descent2, or a USB drive's copy); this build's
+# own pilots, settings and saved games are under games/dnk/DXX_PND/home. WindyCityJess, 2026-12-14.
+GAME=${1:-d1}; shift
+B=/media/fat/games/dnk/DXX_PND
+G=/media/fat/games/dnk/DXXRebirth
+D=$(for d in /media/usb[0-7]/games/dnk/DXXRebirth "$G"; do [ -d "$d" ] && { echo "$d"; break; }; done)
+[ -n "$D" ] || exit 1
+case "$GAME" in d2) PROG=d2x-rebirth; DATA=$D/descent2 ;; *) PROG=d1x-rebirth; DATA=$D/descent ;; esac
+[ -d "$DATA" ] || exit 1
+mkdir -p "$B/home" && cd "$DATA" || exit 1
+export LD_LIBRARY_PATH=/media/fat/pinedra/lib
+export HOME="$B/home"
+[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh dxx 2> /dev/null
+W=${pnd_w:-640}; H=${pnd_h:-480}
+export PND_MODE=${PND_MODE:-${W}x$H}
+export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# switches for a test: PND_HUD=1, PND_STATS=60, DXX_PND_ARGS
+[ -f "$B/env.sh" ] && . "$B/env.sh"
+exec nice -n ${DXX_PND_NICE:-0} taskset 0x03 "$B/$PROG" -hogdir "$DATA" ${DXX_PND_ARGS:-} "$@" > /tmp/dxx_pinedra.log 2>&1
