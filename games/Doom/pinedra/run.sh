@@ -28,6 +28,25 @@ if [ "$KEY" = strife ]; then
     [ -f "$B/env.sh" ] && . "$B/env.sh"
     exec nice -n ${DOOM_PND_NICE:-0} taskset 0x03 "$B/crispy-strife" -iwad "$D/STRIFE1.WAD" ${DOOM_PND_ARGS:-} "$@" > /tmp/doom_pnd.log 2>&1
 fi
+if [ "$KEY" = master ]; then
+    # Doom II's Master Levels: Crispy Doom (build_strife.sh builds it too: the hybrid build on the hybrid SDL shim
+    # and the library's Pinedra bridge), which makes an episode of the 20 WADs next to DOOM2.WAD itself, each
+    # level in the map slot it was made for. In the hybrid set's folder, with its settings and saved games.
+    B=/media/fat/games/dnk/Doom_PND
+    [ -f "$D/DOOM2.WAD" ] && [ -f "$D/ATTACK.WAD" ] && [ -x "$B/crispy-doom" ] || exit 1
+    cd "$D" || exit 1
+    export LD_LIBRARY_PATH=/media/fat/pinedra/lib
+    export HOME="$D" XDG_CONFIG_HOME="$D/config" XDG_DATA_HOME="$D/config"
+    [ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh master 2> /dev/null
+    export PND_MODE=${PND_MODE:-640x480}
+    export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+    export MISTER_HYBRID_GAME=master
+    export MISTER_HYBRID_JN="R,B,A,Y,X,L,Select,Start"
+    export MISTER_HYBRID_PND_ANYPAD=1
+    export MISTER_HYBRID_PND_HIDE=1
+    [ -f "$B/env.sh" ] && . "$B/env.sh"
+    exec nice -n ${DOOM_PND_NICE:-0} taskset 0x03 "$B/crispy-doom" -iwad "$D/DOOM2.WAD" ${DOOM_PND_ARGS:-} "$@" > /tmp/doom_pnd.log 2>&1
+fi
 P=/media/fat/pinedra/doom
 [ -x "$P/run.sh" ] || exit 1
 # a file of the set in either case

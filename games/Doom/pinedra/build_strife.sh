@@ -27,7 +27,9 @@ cmake -S "$W/crispydoom" -B "$W/build" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_STANDARD_LIBRARIES="$PND_LIBS" \
     -DMISTER_HYBRID=ON "-DCMAKE_C_FLAGS=$PND_CFLAGS" -DENABLE_SDL2_NET=ON -DENABLE_SDL2_MIXER=ON \
     > "$W/out/configure.log" 2>&1 || { tail -30 "$W/out/configure.log"; exit 1; }
-cmake --build "$W/build" -j"$(nproc)" --target crispy-strife > "$W/out/build.log" 2>&1 || { grep -E "error|undefined" "$W/out/build.log" | head -30; tail -10 "$W/out/build.log"; exit 1; }
+cmake --build "$W/build" -j"$(nproc)" --target crispy-strife crispy-doom > "$W/out/build.log" 2>&1 || { grep -E "error|undefined" "$W/out/build.log" | head -30; tail -10 "$W/out/build.log"; exit 1; }
 arm-linux-gnueabihf-strip -o "$W/out/crispy-strife" "$W/build/src/crispy-strife"
+# crispy-doom too: Doom II's Master Levels (run.sh, key master: Crispy Doom makes an episode of the 20 WADs itself)
+arm-linux-gnueabihf-strip -o "$W/out/crispy-doom" "$W/build/src/crispy-doom"
 arm-linux-gnueabihf-readelf -d "$W/out/crispy-strife" | grep NEEDED
-ls -la "$W/out/crispy-strife"
+ls -la "$W/out/crispy-strife" "$W/out/crispy-doom"
