@@ -305,3 +305,20 @@ Playtest on the SS1 from `_Other/Unreal Tournament (Pinedra).mgl` with a virtual
 DM-Deck16][ with four bots: R and R2 fire (Enforcer 30 to 23, a rumble pulse a shot), L2 alt-fire, L4 Impact Hammer,
 R4 back to the Enforcer, R3 levels the view (looking at the ceiling before, level after: `pinedra_shot.py`), Start opens the menu, damage rumble (141/141 for a hit of
 ~7), the right stick looks, L3 walk toggle. Binary md5 6784fe45 (with the key log switch).
+
+## Cheats, aim assist, the ladder crash, the clipper (2026-12-13, later)
+
+- **New Game crashed** (Jess's hand test): `ObjectTravelInfo` carried a `class<>` travel property
+  (`LadderInventory.CurrentLadder`) as an empty object of class Class, so `DeathMatchPlus.InitRatedGame` stopped
+  with "GetMatchConfigType not found". Classes now travel by name. Test: `SURREAL_EXEC="150:!ladder
+  Botpack.LadderDMGOTY DM-Tutorial.unr?Game=Botpack.TrainingDM"` (stops without the fix, reaches the tutorial with it).
+- **Profile** (`PND_PROF`, Deck16 deathmatch, 52-60 ms a frame): all game thread. The visibility clipper was 19 % of
+  it; its span buffer was a fixed 2048x1080. `SURREAL_CLIPRES` (the run script: the screen mode) brings it to 12 %.
+  Next: `VisibleMesh::DrawLodMeshFace` (7 %), `LightActorTree::CollectLights` (6 %), the script VM, the traces.
+- **Cheats**: Pinedra Collection's Cheats page through the bridge (`MISTER_HYBRID_BITMAP` in the run script):
+  God mode, No clipping (Ghost / Walk), Give all (Loaded), Full health (199), Infinite ammo (AllAmmo).
+  `SURREAL_CHEATTEST` or the bridge's `MISTER_HYBRID_PND_TESTPULSE` press them without the OSD; each showed in the
+  player's state on the SS1. **The SS1's Pinedra core has no Cheats page yet** (Pinedra's own OSD string): the
+  page needs our patched core (MiSTer_Tools `tools/pinedra_repatch`), which is not installed.
+- **Aim assist**: UT's own auto aim does nothing with mouse look on. `SURREAL_PAD_AUTOAIM=<degrees>` (6) pulls the
+  view toward an enemy in sight near the crosshair; `SURREAL_AIMLOG=1` names the target.

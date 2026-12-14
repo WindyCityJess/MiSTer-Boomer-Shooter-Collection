@@ -206,3 +206,11 @@ gives gdb a backtrace through Mesa.
 ---
 
 This build was developed with the assistance of AI.
+
+## The Cheats page, auto aim, the Duke build (2026-12-13)
+
+- The run script asks for Pinedra Collection's Cheats page (`MISTER_HYBRID_PND_HIDE=1`; the bridge wrote the game's
+  empty menu mask over it before). Tested with `MISTER_HYBRID_PND_TESTPULSE`: "god mode on", "very happy ammo
+  added" in the log. The page itself needs our patched Pinedra core, which is not installed on the SS1.
+- Auto aim on (`cl_autoaim 1` in autoexec.cfg; `FURY_PND_AUTOAIM=0` turns it off).
+- `GAME=duke build.sh arm` builds the Duke Nukem 3D game (eduke32) the same way, for the EDuke32 sets.

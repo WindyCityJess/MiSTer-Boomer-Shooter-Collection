@@ -316,3 +316,15 @@ sets `PND_CPU_MHZ=${PND_CPU_MHZ:-1000}`; the driver restores the clock when the 
 **SS1 result (2026-12-09 18:34-18:48, level 1 start via TUROK_WARP=0, two rounds each):** Pinedra round 4 (cfa469ac)
 62.2 ms -> round 5 (779e06ea) 58.9 ms a frame; hybrid (195cc6db -> 34e58d4b) interpreter 23.9 -> 21.7 ms, gfx 105.9 -> 103.9 ms.
 Installed 18:50: /media/fat/Turok_PND/turok and games/dnk/{Turok,jfSW_TUROK}/turok, `.prev` kept.
+
+## Center View, L4/R4, the Cheats page (2026-12-13)
+
+- R3 levels the view (`g_look_center`, `mister/patch_turok_centerview.py`); L4 is the quick save and R4 the quick
+  load (`MH_ReadPaddles`); the stick clicks and a right stick the core did not pass on are read from Linux too.
+  Tested on the SS1 with the virtual 8BitDo (`TUROK_PADLOG=1`).
+- The run script maps Pinedra Collection's Cheats page onto `turok_osd_cheats()`'s bits (God mode, No clipping =
+  fly mode, Infinite ammo, Give all, Next level) and asks for the page (`MISTER_HYBRID_PND_HIDE=1`). Tested with
+  `MISTER_HYBRID_PND_TESTPULSE` (Next level warped). The page itself needs our patched Pinedra core, not installed.
+- `config/inputs/Turok (Pinedra)_input_2dc8_6006_v3.map` on the SS1: a copy of Ion Fury's (the 8BitDo in D-input).
+- Profile (`PND_PROF`, level 1, 50 ms a frame): game thread 78 % busy: `gfx_sp_tri1` 23 %, `draw_range` 14 %,
+  `gfx_run_dl` 14 %; the driver thread 24 %.

@@ -5,6 +5,8 @@
 # usage: build.sh [arm|host] [release|debug]
 #   arm   -> ~/fury-pinedra/out/arm/fury (stripped) + fury.debug
 #   host  -> ~/fury-pinedra/out/host/fury (this PC, Mesa; for testing the GL1 path)
+# GAME=duke builds the Duke Nukem 3D game (eduke32, for the EDuke32 sets: NAM, WWII GI, the mods...) the same
+#   way -> ~/fury-pinedra/out/<target>-duke/eduke32 (2026-12-13)
 set -e
 TARGET=${1:-arm}
 KIND=${2:-release}
@@ -15,6 +17,8 @@ GLINC=$HOME/pinedra/glinc
 export PATH=$HOME/ionfury/bin:$PATH
 OUT=$W/out/$TARGET
 [ "$KIND" = pgo ] && OUT=$W/out/$TARGET-pgo
+GAME=${GAME:-fury}
+if [ "$GAME" = duke ]; then BIN=eduke32; GAMEOPT=; OUT=$OUT-duke; else BIN=fury; GAMEOPT=FURY=1; fi
 mkdir -p "$OUT"
 
 # the hybrid library at HEAD (other sessions' uncommitted work stays out)
@@ -45,7 +49,7 @@ for f in "$W"/hybrid/hps/*.c "$W"/hybrid/pinedra/mister_pinedra_gl.c; do
 done
 rm -f "$OUT/libmh.a" && $AR rcs "$OUT/libmh.a" "$MHOBJ"/*.o
 
-MAKEOPTS=(MISTER_PINEDRA=1 FURY=1 PRETTY_OUTPUT=0 LTO=0 "obj=$OUT/obj" "SDLCONFIG=$SDLCONFIG"
+MAKEOPTS=(MISTER_PINEDRA=1 $GAMEOPT PRETTY_OUTPUT=0 LTO=0 "obj=$OUT/obj" "SDLCONFIG=$SDLCONFIG"
           "MH_LIBS=$OUT/libmh.a $GLLIB" "${MAKEX[@]}")
 case $KIND in
     release) MAKEOPTS+=(RELEASE=1 STRIP=) ;;
@@ -59,14 +63,14 @@ case $KIND in
 esac
 [ -n "$LINKX" ] && MAKEOPTS+=("CUSTOMOPT=-idirafter $GLINC -I$W/hybrid/hps $PGOFLAGS" "LINKERFLAGS=$LINKX") || MAKEOPTS+=("CUSTOMOPT=-idirafter $GLINC -I$W/hybrid/hps $PGOFLAGS")
 cd "$W/eduke32"
-make -j"$(nproc)" fury "${MAKEOPTS[@]}" > "$OUT/build.log" 2>&1 || { grep -E "error|undefined" "$OUT/build.log" | head -40; tail -15 "$OUT/build.log"; exit 1; }
-mv -f fury "$OUT/fury.debug"
+make -j"$(nproc)" $BIN "${MAKEOPTS[@]}" > "$OUT/build.log" 2>&1 || { grep -E "error|undefined" "$OUT/build.log" | head -40; tail -15 "$OUT/build.log"; exit 1; }
+mv -f $BIN "$OUT/$BIN.debug"
 if [ "$TARGET" = arm ]; then
-    arm-linux-gnueabihf-strip -o "$OUT/fury" "$OUT/fury.debug"
-    arm-linux-gnueabihf-readelf -d "$OUT/fury" | grep NEEDED
-    echo -n "newest glibc symbol: "; arm-linux-gnueabihf-objdump -T "$OUT/fury" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
-    if arm-linux-gnueabihf-nm "$OUT/fury.debug" | grep -q ' [tT] _Unwind_VRS_Pop$'; then echo "ERROR: static unwinder linked in"; exit 1; fi
+    arm-linux-gnueabihf-strip -o "$OUT/$BIN" "$OUT/$BIN.debug"
+    arm-linux-gnueabihf-readelf -d "$OUT/$BIN" | grep NEEDED
+    echo -n "newest glibc symbol: "; arm-linux-gnueabihf-objdump -T "$OUT/$BIN" | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+    if arm-linux-gnueabihf-nm "$OUT/$BIN.debug" | grep -q ' [tT] _Unwind_VRS_Pop$'; then echo "ERROR: static unwinder linked in"; exit 1; fi
 else
-    cp -f "$OUT/fury.debug" "$OUT/fury"
+    cp -f "$OUT/$BIN.debug" "$OUT/$BIN"
 fi
-ls -la "$OUT/fury"; md5sum "$OUT/fury"
+ls -la "$OUT/$BIN"; md5sum "$OUT/$BIN"

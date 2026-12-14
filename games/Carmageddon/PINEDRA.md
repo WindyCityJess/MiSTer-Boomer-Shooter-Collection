@@ -240,3 +240,11 @@ for the 640 x 480 2D): the same layout, blockier gauges and text. Started from t
 - The 2D still costs a scan of the bands written each flush; the pratcam and the instruments are written every frame.
 
 This build was developed with the assistance of AI.
+
+## The Cheats page (2026-12-13)
+
+The run script maps Pinedra Collection's Cheats page onto the game's bits (God mode = invulnerable, Full health =
+instant repair, Give all = 10000 credits, Next level = the lap finished) and asks for the page
+(`MISTER_HYBRID_PND_HIDE=1`). Tested on the SS1 with `MISTER_HYBRID_PND_TESTPULSE` in a race (10000 credits
+shown). The page itself needs our patched Pinedra core, which is not installed. A race holds 16.7 ms a frame (60 fps).
+`config/inputs/Carmageddon (Pinedra)_input_2dc8_6006_v3.map` on the SS1: a copy of Ion Fury's.
