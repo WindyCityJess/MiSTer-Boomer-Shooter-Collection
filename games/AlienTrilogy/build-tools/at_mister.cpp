@@ -190,7 +190,11 @@ ExplorerController::State ExplorerController::poll(float dz, bool focused) {
     s.connected = true; s.playstation = hybrid && MH_PadFamily() == MH_PAD_PLAYSTATION;
     if (rumbling && GetTickCount64() >= rumbleUntil) stopRumble();
     else if (rumbling && hybrid) MH_Rumble(rumbleStrong, rumbleWeak);   // repeated: the motors stop on their own after two seconds
-    if (!focused) { previous = 0xffffffffu; return s; }
+    if (!focused) {
+        static const bool log = getenv("AT_PADLOG") != nullptr; static unsigned n = 0;
+        if (log && n++ % 300 == 0) std::fprintf(stderr, "at: pad poll while the window is not focused\n");
+        previous = 0xffffffffu; return s;
+    }
     unsigned b = 0; float lx = 0, ly = 0, rx = 0, ry = 0;
     if (hybrid) {
         uint32_t j = input.joystick[0];
@@ -222,6 +226,10 @@ ExplorerController::State ExplorerController::poll(float dz, bool focused) {
         if (dpad & MH_JOY_DOWN) { b |= Down; ly = std::min(1.f, ly + 1); }
         if (dpad & MH_JOY_LEFT) { b |= Left; lx = std::max(-1.f, lx - 1); }
         if (dpad & MH_JOY_RIGHT) { b |= Right; lx = std::min(1.f, lx + 1); }
+        {   // AT_PADLOG=1: what the pad sends, when it changes (tests)
+            static const bool log = getenv("AT_PADLOG") != nullptr; static uint32_t lastJ = ~0u; static unsigned lastB = ~0u;
+            if (log && (j != lastJ || b != lastB)) { std::fprintf(stderr, "at: pad joystick %08x osd %02x l3 %d r3 %d -> buttons %05x focused\n", j, unsigned(input.osd_status), l3, r3, b); lastJ = j; lastB = b; }
+        }
         b |= scriptedPad;   // AT_PAD (tests) on the MiSTer too, with the real pad
         if (scriptedLookY) ry = scriptedLookY;
         if (scriptedPad & Up) ly = -1; if (scriptedPad & Down) ly = 1; if (scriptedPad & Left) lx = -1; if (scriptedPad & Right) lx = 1;

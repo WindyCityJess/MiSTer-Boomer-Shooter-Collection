@@ -219,10 +219,11 @@ edit('ExplorerPresentation.cpp',
      'MISTER-LINUX shrink')
 print('patched (15):', ', '.join(done))
 
-# 16. LevelExplorer.cpp: the screen at 640x480 while a menu is open and 320x240 in play (atMenuScreen, at_mister.cpp),
+# 16. LevelExplorer.cpp: the screen at 640x480 while a menu is open or the title shows (no game yet, no movie or
+# briefing) and 320x240 in play (atMenuScreen, at_mister.cpp),
 # decided before each paint
 edit('LevelExplorer.cpp', '#ifndef _WIN32 // MISTER-LINUX markdecl\nvoid atMark(int);\n#endif',
      '#ifndef _WIN32 // MISTER-LINUX markdecl\nvoid atMark(int);\n#endif\n#ifndef _WIN32 // MISTER-LINUX menuscreendecl\nvoid atMenuScreen(bool);\n#endif', 'MISTER-LINUX menuscreendecl')
 edit('LevelExplorer.cpp', '        case WM_PAINT:{PAINTSTRUCT paint;auto dc=BeginPaint(window,&paint);',
-     '        case WM_PAINT:{\n#ifndef _WIN32 // MISTER-LINUX menuscreen\n        atMenuScreen(scene.menu.open);\n#endif\n        PAINTSTRUCT paint;auto dc=BeginPaint(window,&paint);', 'MISTER-LINUX menupaint')
+     '        case WM_PAINT:{\n#ifndef _WIN32 // MISTER-LINUX menupaint2\n        atMenuScreen(scene.menu.open||(!scene.menu.hasGame&&!scene.hasMovies()&&!scene.mission.briefing));\n#endif\n        PAINTSTRUCT paint;auto dc=BeginPaint(window,&paint);', 'MISTER-LINUX menupaint2')
 print('patched (16):', ', '.join(done))

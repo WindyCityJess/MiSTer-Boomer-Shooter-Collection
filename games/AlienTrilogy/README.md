@@ -31,6 +31,9 @@ This project was developed with the assistance of AI.
    `mh_message`, and the port's `GameData/`, `languages/` and `textures/` folders.
 2. `_Other/dnk-Alien Trilogy.mgl` in `/media/fat/_Other/`. It loads the jfSW core with the set name `jfSW_ALIENTRI`.
 3. Settings and the quick save are kept in `games/dnk/jfSW_ALIENTRI/decompilation/user/`.
+4. `build-tools/config/inputs/jfSW_ALIENTRI_input_2dc8_6006_v3.map` in `/media/fat/config/inputs/`: the 8BitDo Pro 2
+   (D-input) on this set, the same map as Alien Resurrection's. Main_MiSTer's own default for that pad on the jfSW
+   core sends the game no face buttons and no d-pad, so A, B and the d-pad did nothing in the menus without it.
 
 ## Controls (the collection's house layout)
 
