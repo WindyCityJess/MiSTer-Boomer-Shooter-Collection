@@ -224,7 +224,7 @@ index 711f60e..18b5c70 100644
  #endif
  
 diff --git a/source/build/src/engine.cpp b/source/build/src/engine.cpp
-index 1aa149f..eacb6c1 100644
+index 1aa149f..f3461b1 100644
 --- a/source/build/src/engine.cpp
 +++ b/source/build/src/engine.cpp
 @@ -8003,7 +8003,7 @@ void dorotspr_handle_bit2(int32_t *sxptr, int32_t *syptr, int32_t *z, int32_t da
@@ -236,7 +236,63 @@ index 1aa149f..eacb6c1 100644
      {
          dorotspr_mister(sxptr, syptr, z, dastat, cx1_plus_cx2, cy1_plus_cy2, ret_yxaspect, ret_xyaspect);
          return;
-@@ -12250,6 +12250,11 @@ static void PolymostProcessVoxels(void)
+@@ -8206,6 +8206,55 @@ static void dorotatesprite(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t
+ #ifdef USE_OPENGL
+     if (videoGetRenderMode() >= REND_POLYMOST && in3dmode())
+     {
++#ifdef MISTER_HYBRID
++        // MISTER_HYBRID_2DCLAMP=first-last, as in the software path below (patch_gl_2dclamp.py): an unrotated
++        // tile of the range is kept inside the clip rectangle
++        {
++            static int clampFirst = -2, clampLast = -2;
++            if (clampFirst == -2)
++            {
++                char const *env = getenv("MISTER_HYBRID_2DCLAMP");
++                clampFirst = env ? atoi(env) : -1;
++                clampLast = (env && strchr(env, '-')) ? atoi(strchr(env, '-') + 1) : clampFirst;
++            }
++            if (picnum >= clampFirst && picnum <= clampLast && (a & 2047) == 0)
++            {
++                int32_t const kx1 = clamp(cx1, 0, xdim-1), ky1 = clamp(cy1, 0, ydim-1);
++                int32_t const kx2 = clamp(cx2, 0, xdim-1), ky2 = clamp(cy2, 0, ydim-1);
++                int32_t const limw = (kx2+1-kx1)<<16, limh = (ky2+1-ky1)<<16;
++                int32_t const xs = tilesiz[picnum].x, ys = tilesiz[picnum].y;
++                int32_t const xo = (dastat & RS_TOPLEFT) ? 0 : picanm[picnum].xofs + (xs>>1);
++                int32_t yo = (dastat & RS_TOPLEFT) ? 0 : picanm[picnum].yofs + (ys>>1);
++                if (dastat & RS_YFLIP) yo = ys-yo;
++
++                for (int pass = 0; pass < 2 && xs > 0 && ys > 0; pass++)
++                {
++                    // where the draw lands: its origin, and one unit further (the scale of a move)
++                    int32_t tx = sx, ty = sy, tz = z, ux = sx+65536, uy = sy+65536, uz = z, ya, xa, ya2, xa2;
++                    dorotspr_handle_bit2(&tx, &ty, &tz, dastat, kx1+kx2, ky1+ky2, &ya, &xa);
++                    dorotspr_handle_bit2(&ux, &uy, &uz, dastat, kx1+kx2, ky1+ky2, &ya2, &xa2);
++                    int32_t const yv = tz;
++                    int32_t const xv = ((dastat&RS_AUTO) || (dastat&RS_NOCLIP) == 0) ? mulscale16(tz, xa) : tz;
++                    int64_t const w = (int64_t)xv*xs, h = (int64_t)yv*ys;
++                    int64_t const left = tx - (int64_t)xv*xo, top = ty - (int64_t)yv*yo;
++
++                    if (pass == 0 && (w > limw || h > limh) && w > 0 && h > 0)
++                    {
++                        // wider or taller than the rectangle: a smaller zoom, then placed again
++                        int64_t const fx = ((int64_t)limw<<16)/w, fy = ((int64_t)limh<<16)/h;
++                        z = (int32_t)(((int64_t)z * (min(fx, fy) - 256)) >> 16);
++                        continue;
++                    }
++                    int64_t const overx = left + w - ((int64_t)(kx2+1)<<16), overy = top + h - ((int64_t)(ky2+1)<<16);
++                    if (overx > 0 && left - overx >= ((int64_t)kx1<<16) && ux != tx)
++                        sx -= (int32_t)((overx<<16) / (ux - tx));
++                    if (overy > 0 && top - overy >= ((int64_t)ky1<<16) && uy != ty)
++                        sy -= (int32_t)((overy<<16) / (uy - ty));
++                    break;
++                }
++            }
++        }
++#endif
+         polymost_dorotatesprite(sx,sy,z,a,picnum,dashade,dapalnum,dastat,daalpha,dablend,cx1,cy1,cx2,cy2,uniqid);
+         return;
+     }
+@@ -12250,6 +12299,11 @@ static void PolymostProcessVoxels(void)
  
      g_haveVoxels = 2;
  
@@ -248,7 +304,7 @@ index 1aa149f..eacb6c1 100644
      LOG_F(INFO, "Generating 3D meshes from voxel model data. This may take a while...");
      videoNextPage();
      double time = timerGetFractionalTicks();
-@@ -12270,6 +12275,27 @@ static void PolymostProcessVoxels(void)
+@@ -12270,6 +12324,27 @@ static void PolymostProcessVoxels(void)
      LOG_F(INFO, "Generated 3D meshes for %d voxels in %.2f ms.", cnt, timerGetFractionalTicks() - time);
  }
  
@@ -276,7 +332,7 @@ index 1aa149f..eacb6c1 100644
  static void PolymostFreeVBOs(void)
  {
  # ifdef USE_GLEXT
-@@ -12303,7 +12329,7 @@ int32_t videoSetGameMode(char davidoption, int32_t daupscaledxdim, int32_t daups
+@@ -12303,7 +12378,7 @@ int32_t videoSetGameMode(char davidoption, int32_t daupscaledxdim, int32_t daups
  #endif
  #ifdef MISTER_HYBRID
      // the core's modes as they are, from 320x200: no upscaling
@@ -285,7 +341,7 @@ index 1aa149f..eacb6c1 100644
          daupscalefactor = 1;
      else
  #endif
-@@ -14076,7 +14102,7 @@ void videoSetCorrectedAspect()
+@@ -14076,7 +14151,7 @@ void videoSetCorrectedAspect()
      // Every mode is shown 4:3 (mister.h): a pixel is as wide as 4/3 of the
      // screen's height over xdim, and the world as EDuke32 has it on a 4:3
      // screen of square pixels
