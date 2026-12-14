@@ -4,8 +4,8 @@
 # SDL2; no sound library but SDL (the effects; no music, as the hybrid build).
 # OPENDUNE_PND_HYBRID=1: the hybrid build's tree instead (branch mister-build with its working changes: the pad as
 # the mouse, the OSD's cheats) on the hybrid SDL shim and the library's Pinedra bridge, started by run_hybrid.sh:
-# its picture is right on the SS1, but no pad button was seen to act in its intro (2026-12-14), so the installed
-# program is the upstream one. WindyCityJess, 2026-12-14; written with the assistance of AI.
+# this is the installed build (the pad acts since the shim gives its joysticks the instance ids 0 and 1; the
+# package holds its program and run_hybrid.sh). WindyCityJess, 2026-12-14; written with the assistance of AI.
 # usage: build.sh    -> ~/opendune-pinedra/out/opendune (stripped)
 set -e
 W=$HOME/opendune-pinedra

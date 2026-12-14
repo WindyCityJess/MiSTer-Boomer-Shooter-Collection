@@ -1,5 +1,5 @@
 #!/bin/sh
-# Dune II on the Pinedra GPU core, the hybrid build (not the installed one, see build.sh): OpenDUNE
+# Dune II on the Pinedra GPU core, the hybrid build (the installed one, see build.sh): OpenDUNE
 # (OPENDUNE_PND_HYBRID=1 build.sh: the hybrid build's tree on the hybrid SDL shim and the
 # library's Pinedra bridge: the pad as the mouse as on the hybrid core, the OSD's cheats). Started by Pinedra
 # Collection's daemon through pinedra/cores.d/boomer_shooter_collection.txt. Installed as
