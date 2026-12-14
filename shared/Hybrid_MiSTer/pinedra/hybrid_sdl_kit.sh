@@ -5,7 +5,8 @@
 #   $W/mh/libmh.a   the hybrid library on its Pinedra bridge + the SDL shim (+ the presenter of
 #                   mister_pinedra_present.h)
 #   $W/pc/sdl2.pc   a pkg-config answer for the Pinedra runtime's shared SDL2 (PKG_CONFIG_PATH / _LIBDIR)
-#   PND_CFLAGS      -DMISTER_PINEDRA, the include paths and -include mister_pinedra_sdl.h
+#   PND_CFLAGS      -DMISTER_PINEDRA, the library's include paths and -include mister_pinedra_sdl.h
+#   PND_SDL_CFLAGS  the runtime's SDL2 headers, where the game's build system does not find them (pkg-config)
 #   PND_LDFLAGS     the link switches of a Pinedra program      PND_LIBS   libmh.a, the runtime's SDL2 and the rest
 #   R, X, SDLSO     the runtime, the cross prefix, the runtime's libSDL2
 # WindyCityJess, 2026-12-14; written with the assistance of AI.
@@ -28,6 +29,8 @@ Libs: $SDLSO
 Libs.private: -lpthread -ldl -lm
 Cflags: -I$R/sdl2/include/SDL2 -D_REENTRANT
 EOT
-PND_CFLAGS="$_ARM -DMISTER_PINEDRA=1 -I$W/hybrid/hps -I$W/hybrid/pinedra -I$R/sdl2/include/SDL2 -include mister_pinedra_sdl.h"
+PND_CFLAGS="$_ARM -DMISTER_PINEDRA=1 -I$W/hybrid/hps -I$W/hybrid/pinedra -include $W/hybrid/pinedra/mister_pinedra_sdl.h"
+# for a build system that does not find the runtime's SDL2 by itself
+PND_SDL_CFLAGS="-I$R/sdl2/include/SDL2 -D_REENTRANT"
 PND_LDFLAGS="-no-pie -shared-libgcc -Wl,--allow-shlib-undefined -Wl,-rpath-link,$R/sdl2/lib -L$R/lib"
 PND_LIBS="$W/mh/libmh.a $SDLSO -lpthread -ldl -lrt -lm"

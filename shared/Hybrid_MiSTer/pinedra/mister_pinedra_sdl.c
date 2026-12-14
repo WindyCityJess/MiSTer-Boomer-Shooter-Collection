@@ -17,6 +17,23 @@
 #include "mister_hybrid.h"
 #include "mister_pinedra.h"
 
+// The games get these through SDL's own headers, renamed by mister_pinedra_sdl.h
+SDL_Window* MH_PndSDL_CreateWindow(const char* title, int x, int y, int w, int h, Uint32 flags);
+void MH_PndSDL_DestroyWindow(SDL_Window* window);
+SDL_Surface* MH_PndSDL_GetWindowSurface(SDL_Window* window);
+int MH_PndSDL_UpdateWindowSurface(SDL_Window* window);
+int MH_PndSDL_UpdateWindowSurfaceRects(SDL_Window* window, const SDL_Rect* rects, int numrects);
+void MH_PndSDL_GetWindowSize(SDL_Window* window, int* w, int* h);
+void MH_PndSDL_GetWindowSizeInPixels(SDL_Window* window, int* w, int* h);
+void MH_PndSDL_SetWindowSize(SDL_Window* window, int w, int h);
+int MH_PndSDL_NumJoysticks(void);
+SDL_Joystick* MH_PndSDL_JoystickOpen(int device_index);
+const char* MH_PndSDL_JoystickNameForIndex(int device_index);
+SDL_bool MH_PndSDL_IsGameController(int device_index);
+int MH_PndSDL_OpenAudio(SDL_AudioSpec* desired, SDL_AudioSpec* obtained);
+SDL_AudioDeviceID MH_PndSDL_OpenAudioDevice(const char* device, int iscapture, const SDL_AudioSpec* desired,
+                                            SDL_AudioSpec* obtained, int allowed_changes);
+
 // ---- the window and its surface ----
 
 static SDL_Window* real_window;
@@ -86,6 +103,14 @@ void MH_PndSDL_GetWindowSize(SDL_Window* window, int* w, int* h) {
     if (h) {
         *h = logical_h;
     }
+}
+
+void MH_PndSDL_GetWindowSizeInPixels(SDL_Window* window, int* w, int* h) {
+    if (window != real_window) {
+        SDL_GetWindowSizeInPixels(window, w, h);
+        return;
+    }
+    MH_PndSDL_GetWindowSize(window, w, h);
 }
 
 void MH_PndSDL_SetWindowSize(SDL_Window* window, int w, int h) {

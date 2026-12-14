@@ -20,52 +20,29 @@
 //   - an audio callback: the library's own sound (the FM chip, the MIDI
 //     synthesizer, MH_AudioWrite()) is added to what the game mixes, so that
 //     the runtime's SDL stays the one writer of /dev/MrAudio
+// The header only renames: it includes nothing, so a file that does not use
+// SDL is as it was, and SDL's own headers declare the shim's functions (the
+// same parameters) when a file includes them afterwards.
 // WindyCityJess, 2026-12-14; written with the assistance of AI.
 #ifndef MISTER_PINEDRA_SDL_H
 #define MISTER_PINEDRA_SDL_H
 
-#if defined(MISTER_PINEDRA) && !defined(MISTER_PINEDRA_SDL_IMPLEMENTATION) && !defined(__ASSEMBLER__)
+#if defined(MISTER_PINEDRA) && !defined(MISTER_PINEDRA_SDL_IMPLEMENTATION)
 
-#include <SDL.h>
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-SDL_Window* MH_PndSDL_CreateWindow(const char* title, int x, int y, int w, int h, Uint32 flags);
-void MH_PndSDL_DestroyWindow(SDL_Window* window);
-SDL_Surface* MH_PndSDL_GetWindowSurface(SDL_Window* window);
-int MH_PndSDL_UpdateWindowSurface(SDL_Window* window);
-int MH_PndSDL_UpdateWindowSurfaceRects(SDL_Window* window, const SDL_Rect* rects, int numrects);
-void MH_PndSDL_GetWindowSize(SDL_Window* window, int* w, int* h);
-void MH_PndSDL_SetWindowSize(SDL_Window* window, int w, int h);
-int MH_PndSDL_NumJoysticks(void);
-SDL_Joystick* MH_PndSDL_JoystickOpen(int device_index);
-const char* MH_PndSDL_JoystickNameForIndex(int device_index);
-SDL_bool MH_PndSDL_IsGameController(int device_index);
-int MH_PndSDL_OpenAudio(SDL_AudioSpec* desired, SDL_AudioSpec* obtained);
-SDL_AudioDeviceID MH_PndSDL_OpenAudioDevice(const char* device, int iscapture, const SDL_AudioSpec* desired,
-                                            SDL_AudioSpec* obtained, int allowed_changes);
-
-#ifdef __cplusplus
-}
-#endif
-
-#define SDL_CreateWindow(title, x, y, w, h, flags) MH_PndSDL_CreateWindow(title, x, y, w, h, flags)
-#define SDL_DestroyWindow(window) MH_PndSDL_DestroyWindow(window)
-#define SDL_GetWindowSurface(window) MH_PndSDL_GetWindowSurface(window)
-#define SDL_UpdateWindowSurface(window) MH_PndSDL_UpdateWindowSurface(window)
-#define SDL_UpdateWindowSurfaceRects(window, rects, n) MH_PndSDL_UpdateWindowSurfaceRects(window, rects, n)
-#define SDL_GetWindowSize(window, w, h) MH_PndSDL_GetWindowSize(window, w, h)
-#define SDL_GetWindowSizeInPixels(window, w, h) MH_PndSDL_GetWindowSize(window, w, h)
-#define SDL_SetWindowSize(window, w, h) MH_PndSDL_SetWindowSize(window, w, h)
-#define SDL_NumJoysticks() MH_PndSDL_NumJoysticks()
-#define SDL_JoystickOpen(index) MH_PndSDL_JoystickOpen(index)
-#define SDL_JoystickNameForIndex(index) MH_PndSDL_JoystickNameForIndex(index)
-#define SDL_IsGameController(index) MH_PndSDL_IsGameController(index)
-#define SDL_OpenAudio(desired, obtained) MH_PndSDL_OpenAudio(desired, obtained)
-#define SDL_OpenAudioDevice(device, iscapture, desired, obtained, allowed) \
-    MH_PndSDL_OpenAudioDevice(device, iscapture, desired, obtained, allowed)
+#define SDL_CreateWindow MH_PndSDL_CreateWindow
+#define SDL_DestroyWindow MH_PndSDL_DestroyWindow
+#define SDL_GetWindowSurface MH_PndSDL_GetWindowSurface
+#define SDL_UpdateWindowSurface MH_PndSDL_UpdateWindowSurface
+#define SDL_UpdateWindowSurfaceRects MH_PndSDL_UpdateWindowSurfaceRects
+#define SDL_GetWindowSize MH_PndSDL_GetWindowSize
+#define SDL_GetWindowSizeInPixels MH_PndSDL_GetWindowSizeInPixels
+#define SDL_SetWindowSize MH_PndSDL_SetWindowSize
+#define SDL_NumJoysticks MH_PndSDL_NumJoysticks
+#define SDL_JoystickOpen MH_PndSDL_JoystickOpen
+#define SDL_JoystickNameForIndex MH_PndSDL_JoystickNameForIndex
+#define SDL_IsGameController MH_PndSDL_IsGameController
+#define SDL_OpenAudio MH_PndSDL_OpenAudio
+#define SDL_OpenAudioDevice MH_PndSDL_OpenAudioDevice
 
 #endif
 #endif
