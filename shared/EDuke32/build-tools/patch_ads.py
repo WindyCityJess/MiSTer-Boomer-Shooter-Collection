@@ -25,6 +25,8 @@ def edit(rel, pairs, must=True):
                        and l.strip().strip('{}();') != ''), None)
         if new in s or (marker and marker in s):
             continue
+        if 'misterAds ^= 1' in new and 'patch_r3center.py' in s:   # the R3 toggle moved to L3 + R3 (2026-12-14)
+            continue
         assert s.count(old) == 1, (rel, old[:60], s.count(old))
         s = s.replace(old, new); n += 1
     if n:
