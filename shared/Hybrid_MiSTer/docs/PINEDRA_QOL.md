@@ -28,7 +28,7 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 55 e
 | OutRun | CannonBall upstream (SDL2 picture on the GPU), the pad as keys through Pinedra's SDL; a hybrid build on the shim is an option (`CANNONBALL_PND_HYBRID=1`: 60 fps, but its Start did nothing on the SS1) | games/OutRun/pinedra | a race at 60 fps: Start, accelerate and brake with the pad; the stick steers as a wheel (not seen) |
 | TekWar, Witchaven, Shadow Warrior + Wanton Destruction, Twin Dragon | since 2026-12-14 the hybrid builds' trees on JonoF's Build (as the tier-2 row below: pad layout, rumble, L4 / R4, crosshair, help pages, OSD); NBlood's etekwar, ewitchaven, voidsw stay installed (games/dnk/NBlood_PND, `run.sh TW / WH / SW / WT / TD`) | shared/jf-mister-tools/pinedra | TekWar and Witchaven in their first level at 60 fps with the pad (rumble asked for); Shadow Warrior's menus, Wanton Destruction and Twin Dragon in a level (their own GRP files) at 60 fps |
 | Dune II | OpenDUNE upstream (SDL2 picture on the GPU), the pad as mouse and keys through Pinedra's SDL; a hybrid build on the shim is an option (`OPENDUNE_PND_HYBRID=1`: picture right, no pad button seen to act) | games/Dune2/pinedra | intro skipped, a house picked and its mentat's briefing with the pad; text readable; not seen in a battle; effects only, no music |
-| Witchaven II, Corridor 8, Rock'n Shaolin, Skilander, Fate | the hybrid builds' own trees on JonoF's Build (8-bit picture through SDL's renderer on the GPU, the pad, rumble, FM music and OSD code through the bridge) | shared/jf-mister-tools/pinedra | Witchaven II and Shaolin in a level at 60 fps with the pad (rumble asked for); Corridor 8 its menus (44-67 ms a frame there); Skilander its menu; Fate its story screens at 60 fps |
+| Witchaven II, Corridor 8, Rock'n Shaolin, Skilander, Fate | the hybrid builds' own trees on JonoF's Build (8-bit picture through SDL's renderer on the GPU, the pad, rumble, FM music and OSD code through the bridge) | shared/jf-mister-tools/pinedra | Witchaven II and Shaolin in a level at 60 fps with the pad (rumble asked for); Corridor 8 its menus (a picture every 45-67 ms there: the menu loop's own pace, not a slow renderer: profiled 2026-12-14, after the pad's ioctl() reads, a third of its CPU time, were cached in the library); Skilander its menu; Fate its story screens at 60 fps |
 | Terminator: SkyNET, Future Shock | xnengine as it is; its frames through the runtime's SDL2 (pinedra/mister_pinedra_present.h), pad, sound and music through the bridge | games/Terminator/pinedra | both in a level with the pad at 54-59 fps |
 | Moto Racer, The Need for Speed SE | ItsDanik's hybrid ports as they are, on the hybrid SDL shim (pinedra/mister_pinedra_sdl.h) and the bridge | games/MotoRacer/pinedra, games/NeedForSpeed/pinedra | Moto Racer: its name screen with the pad, 22 ms a frame; Need for Speed: its intro films at 60 fps; neither seen in a race |
 
@@ -63,6 +63,16 @@ To look at:
 Fixed on the way: a core name over 31 characters; black skies (no far plane now: a band across WWII GI's sky came
 from moving single vertices); Rise of the Triad letterboxed (stretched to 4:3 now); the Wolfenstein entries all
 started Spear of Destiny (`--data` wants the extension in the files' case).
+
+## Speed (profiled on the SS1 with PND_PROF and profsym.py)
+
+| Game | Before | After | What |
+|---|---|---|---|
+| Corridor 7, level 1 | 64-158 ms a frame | 23-27 ms | `IWad::CheckGameFilter("Corridor7")` made a name lookup per texel (52 % of the game thread): `patch_ec7filtercache.py` |
+| Unreal Tournament | clipper 19 % of the frame | 12 % | spans clipped at the screen's size (`SURREAL_CLIPRES`) |
+| Corridor 8 menus | ioctl() 36 % of the CPU time | gone | the library keeps the pad's Linux reads for 2 ms (`hps/mister_triggers.c`); the frame pace is the menu's own |
+| Ion Fury, level 2 | 84 ms | 84-87 ms | no gain from PGO, link-time optimization, a render thread; the CON scripts' tics and about 1,800 draws a frame remain |
+| Turok | 50 ms | 50 ms | no gain from -O3 |
 
 ## Checklist by port
 
