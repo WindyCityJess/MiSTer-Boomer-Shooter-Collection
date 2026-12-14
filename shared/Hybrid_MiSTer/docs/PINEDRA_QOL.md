@@ -19,7 +19,7 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 55 e
 | Blood, Cryptic Passage, Redneck Rampage, Rides Again, PowerSlave | NBlood tree, POLYMOST_GL1 | games/Blood/pinedra | in levels: Blood 60 fps, Redneck 19 ms, PowerSlave 60 fps |
 | Half-Life, Opposing Force, Blue Shift | Xash3D FWGS, ref_gl | games/HalfLife/pinedra | Half-Life maps at 14-26 ms; the others reach their menus |
 | Wolfenstein 3D, Spear of Destiny + 2 mission packs | ECWolf: the hybrid build on the hybrid SDL shim since 2026-12-14 (pad layout, crosshair, rumble, L4 / R4, FM music, OSD) | games/Wolf3D/pinedra | Wolfenstein's menu and Spear of Destiny's first level at 60 fps with the pad |
-| Rise of the Triad | rottexpr (SDL2 picture on the GPU) | games/RiseoftheTriad/pinedra | title, credits, story screens (43 ms a frame); not seen in a level; SDL pad only |
+| Rise of the Triad | rottexpr: the hybrid build on the hybrid SDL shim since 2026-12-14 (the pad as on the hybrid core, rumble, L4 / R4, crosshair, FM music, OSD); `build.sh` is the plain engine | games/RiseoftheTriad/pinedra | credits and main menu with the pad, 28.6 ms a frame (35 fps); not seen in a level |
 | Descent, Descent II | DXX-Rebirth, OpenGL 1.x | games/Descent/pinedra | menus and briefings; Descent II without its movies (they ended the program); SDL pad only |
 | Dark Forces | The Force Engine (its 8-bit picture on the GPU), the hybrid MiSTer code on the bridge | games/DarkForces/pinedra | first mission at 60 fps; L4 quick save seen ("GAME SAVED [QUICKSAVE.TFE]"); the briefing's OK was given by a keyboard Enter in the test |
 | Freedoom Phase 1 and 2, SIGIL, SIGIL II, No Rest for the Living | Pinedra Collection's own Doom port (PrBoom+) with the hybrid set's files | games/Doom/pinedra | all five start and play their demos at 60 fps (SIGIL II 30 ms in one); a new game by hand not tried |
@@ -43,7 +43,7 @@ Three ways a hybrid game gets to Pinedra with its MiSTer code (pad layout, rumbl
   (`pinedra/hybrid_sdl_kit.sh`: Moto Racer, Need for Speed);
 - a game that draws with the library alone: `-include mister_pinedra_present.h` (Terminator);
 - JonoF's Build (tier 2): `shared/jf-mister-tools/pinedra/patch_pinedra_jfbuild.py`.
-The first ports of 2026-12-13/14 (Rise of the Triad, Descent, Dune II) are plain engines without that code: candidates for a rebuild on the shim.
+The first ports of 2026-12-13/14 (Descent, Dune II) are plain engines without that code: candidates for a rebuild on the shim.
 
 ## Text on the screen (screenshot sweep of every entry, 2026-12-14, 640x480)
 

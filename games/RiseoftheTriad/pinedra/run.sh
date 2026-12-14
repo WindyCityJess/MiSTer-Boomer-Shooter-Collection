@@ -1,20 +1,26 @@
 #!/bin/sh
-# Rise of the Triad on the Pinedra GPU core: rottexpr (build.sh) with its own SDL2 picture, which Pinedra's SDL2
-# puts on the GPU, started by Pinedra Collection's daemon through pinedra/cores.d/boomer_shooter_collection.txt.
-# Installed as games/dnk/ROTT_PND/run.sh next to the program (rott). The game's data is the hybrid set's folder
-# (games/dnk/jfSW_ROTT, or a USB drive's copy); this build's own settings are under its pinedra/ folder.
+# Rise of the Triad on the Pinedra GPU core: rottexpr (build_hybrid.sh: the hybrid build on the hybrid SDL shim and
+# the library's Pinedra bridge: the pad as on the hybrid core, rumble, quick save on L4 / R4, the crosshair, FM
+# music, the OSD). Started by Pinedra Collection's daemon through pinedra/cores.d/boomer_shooter_collection.txt.
+# Installed as games/dnk/ROTT_PND/run.sh next to the program (rott). The game runs in the hybrid set's folder
+# (games/dnk/jfSW_ROTT, or a USB drive's copy) with that set's settings and saved games: the same game code.
+# (The plain build of build.sh was started with: rott fullscreen resolution 320x200, HOME in pinedra/.)
 # WindyCityJess, 2026-12-14.
 B=/media/fat/games/dnk/ROTT_PND
 G=/media/fat/games/dnk/jfSW_ROTT
 D=$(for d in /media/usb[0-7]/games/dnk/jfSW_ROTT "$G"; do [ -d "$d" ] && { echo "$d"; break; }; done)
 [ -n "$D" ] || exit 1
-mkdir -p "$D/pinedra/config" && cd "$D" || exit 1
+cd "$D" || exit 1
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
-export HOME="$D/pinedra" XDG_CONFIG_HOME="$D/pinedra/config" XDG_DATA_HOME="$D/pinedra/config"
-[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh rott 2> /dev/null
-W=${pnd_w:-640}; H=${pnd_h:-480}
-export PND_MODE=${PND_MODE:-${W}x$H}
-# switches for a test: PND_HUD=1, PND_STATS=60, ROTT_PND_ARGS; ROTT_PND_RES=640x480 for the game's own larger view
+export HOME="$D" XDG_CONFIG_HOME="$D/config" XDG_DATA_HOME="$D/config"
+[ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh rott 2> /dev/null
+export PND_MODE=${PND_MODE:-640x480}
+export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+[ -f "$D/eduke32_env.sh" ] && . "$D/eduke32_env.sh"
+export MISTER_HYBRID_SET=jfSW_ROTT
+export MISTER_HYBRID_JN="R,B,A,L,Y,X,Select,Start"
+export MISTER_HYBRID_PND_ANYPAD=1
+export MISTER_HYBRID_PND_HIDE=1
+# switches for a test: PND_HUD=1, PND_STATS=60, ROTT_PND_ARGS
 [ -f "$B/env.sh" ] && . "$B/env.sh"
-exec nice -n ${ROTT_PND_NICE:-0} taskset 0x03 "$B/rott" fullscreen resolution ${ROTT_PND_RES:-320x200} ${ROTT_PND_ARGS:-} "$@" \
-    > /tmp/rott_pinedra.log 2>&1
+exec nice -n ${ROTT_PND_NICE:-0} taskset 0x03 "$B/rott" ${ROTT_PND_ARGS:-} "$@" > /tmp/rott_pinedra.log 2>&1
