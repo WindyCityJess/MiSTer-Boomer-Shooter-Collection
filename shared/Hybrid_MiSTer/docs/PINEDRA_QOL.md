@@ -7,7 +7,7 @@ Started 2026-12-13; update it with every change.
 
 ## Ports on the Pinedra core
 
-All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 35 entries).
+All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 40 entries).
 
 | Port | Engine | Where | State on the SS1 |
 |---|---|---|---|
@@ -23,10 +23,12 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 35 e
 | Rise of the Triad | rottexpr (SDL2 picture on the GPU) | games/RiseoftheTriad/pinedra | title, credits, story screens (43 ms a frame); not seen in a level; SDL pad only |
 | Descent, Descent II | DXX-Rebirth, OpenGL 1.x | games/Descent/pinedra | menus and briefings; Descent II without its movies (they ended the program); SDL pad only |
 | Dark Forces | The Force Engine (its 8-bit picture on the GPU), the hybrid MiSTer code on the bridge | games/DarkForces/pinedra | first mission at 60 fps; L4 quick save seen ("GAME SAVED [QUICKSAVE.TFE]"); the briefing's OK was given by a keyboard Enter in the test |
+| Freedoom Phase 1 and 2, SIGIL, SIGIL II, No Rest for the Living | Pinedra Collection's own Doom port (PrBoom+) with the hybrid set's files | games/Doom/pinedra | all five start and play their demos at 60 fps (SIGIL II 30 ms in one); a new game by hand not tried |
 
-Not ported yet: the Doom-engine sets beyond Pinedra Collection's (Freedoom, Strife...), the
+Not ported yet: Strife and the Master Levels, the
 jfSW-hosted games (Fate, Shaolin, Skilander, Corridor 8, TekWar, Witchaven 1/2, Terminator, SiN, Alien Resurrection,
-Alien Trilogy), Corridor 7, Dune II, Moto Racer, Need for Speed / OutRun, Diablo, Capcom vs SNK 2.
+Alien Trilogy), Corridor 7, Dune II, Moto Racer, Need for Speed / OutRun, Diablo. (Capcom vs SNK 2 is on Pinedra
+already: gibletto's port.)
 
 ## Text on the screen (screenshot sweep of every entry, 2026-12-14, 640x480)
 

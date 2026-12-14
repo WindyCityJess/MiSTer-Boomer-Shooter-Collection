@@ -1,0 +1,7 @@
+# The Doom sets with a Pinedra menu entry of ours: key | the menu name (" (Pinedra)" is added) | the file it needs
+# in games/dnk/CrispyDoom. Doom, Doom II, TNT and Plutonia are Pinedra Collection's own entries.
+freedoom1|Freedoom Phase 1|freedoom1.wad
+freedoom2|Freedoom Phase 2|freedoom2.wad
+sigil|Doom SIGIL|SIGIL_v1_21.wad
+sigil2|Doom SIGIL II|SIGIL_II_V1_0.WAD
+nerve|Doom II No Rest|NERVE.WAD
