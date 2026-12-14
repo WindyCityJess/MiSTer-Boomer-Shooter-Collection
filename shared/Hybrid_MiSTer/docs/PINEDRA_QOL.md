@@ -87,6 +87,11 @@ started Spear of Destiny (`--data` wants the extension in the files' case).
 - **Doom II Master Levels**: Crispy Doom (the hybrid build on the shim, `games/Doom/pinedra`, key `master`), which
   makes the episode of the 20 WADs itself; Attack (MAP01M) played with the pad. Its top status lines are cut by a
   few pixels at 640x480 (open).
+- **Descent and Descent II with the hybrid core's game code**: ItsDanik's DXXRebirth_MiSTer on the shim
+  (`games/Descent/pinedra/build_hybrid.sh`, `run_hybrid.sh`: the installed build; the upstream OpenGL build stays as
+  `*.plain`). Its launcher opened the library on the hybrid core, so the shim opens it now when the window is made.
+  With the pad: pilot, New Game, mission, difficulty and the briefing (text readable, 16.7 to 20 ms a frame); no
+  level flown yet by the script. The picture is the software renderer's 320 x 200, scaled.
 - Played on the rebuilt programs with the scripted pad: Wolfenstein 3D and Corridor 7 in a level (Corridor 7 at
   17.8 ms a frame), Screamer and Screamer 2 in a race, OutRun driven and steered, Dune II to the house choice;
   to their menus only: Corridor 8, Skilander, Fate, Shadow Warrior, Need for Speed, Moto Racer, Rise of the Triad
