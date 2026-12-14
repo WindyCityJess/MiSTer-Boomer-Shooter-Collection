@@ -351,6 +351,13 @@ static int SDLCALL joystick_rumble(void* userdata, Uint16 low_frequency_rumble, 
     return 0;
 }
 
+// Before main(): SDL is told to leave the real pads alone. A hybrid game knows two joysticks, the library's
+// players, with the instance ids 0 and 1 (it may compare an event's `which` with them); the Linux pads SDL would
+// find first would take those ids. The pad's own buttons still reach the game through the library.
+__attribute__((constructor)) static void only_our_joysticks(void) {
+    setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "0xffff/0xffff", 0);
+}
+
 static void make_joysticks(void) {
     static const char* const names[NUM_JOYSTICKS] = { "MiSTer Joystick 1", "MiSTer Joystick 2" };
     SDL_VirtualJoystickDesc desc;
@@ -378,6 +385,11 @@ static void make_joysticks(void) {
         if (joystick_index[i] >= 0) {
             // kept open: the virtual joystick is fed through this handle
             joysticks[i] = SDL_JoystickOpen(joystick_index[i]);
+            if (joysticks[i] && SDL_JoystickInstanceID(joysticks[i]) != i) {
+                fprintf(stderr, "mister pinedra sdl: joystick %d has the instance id %d (a hybrid game expects %d)
+", i + 1,
+                        (int)SDL_JoystickInstanceID(joysticks[i]), i);
+            }
         } else {
             fprintf(stderr, "mister pinedra sdl: no virtual joystick: %s\n", SDL_GetError());
         }
