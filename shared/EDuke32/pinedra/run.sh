@@ -42,6 +42,9 @@ export MISTER_HYBRID_PND_ANYPAD=1
 # OSD: the framework's lines and Pinedra Collection's Cheats page (shown with mask bit 0) onto the EDuke32 build's
 # cheat bits (God mode 35, No clipping 36: on/off by each press; Give all = Everything 56, Next level 59)
 export MISTER_HYBRID_PND_HIDE=1
+# L. / R. Stick Sensitivity of the hybrid core (status 28:26 and 31:29), which Pinedra's OSD cannot show: from the
+# entry's settings file (pinedra/settings/<entry>.cfg: lstick=, rstick=, rumble=; 50 % sticks without a line)
+export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-28:26,31:29}
 export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,35:62t,36:61t,56:60t,59:57t"
 # the size Polymost draws at, every start (a window: on the Pinedra GPU a window is the screen)
 [ -f eduke32.cfg ] || printf '[Screen Setup]\nScreenBPP = 32\nScreenHeight = %s\nScreenMode = 0\nScreenWidth = %s\n' "$H" "$W" > eduke32.cfg

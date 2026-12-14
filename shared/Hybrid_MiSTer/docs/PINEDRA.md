@@ -67,6 +67,8 @@ the payload.
 
 On the stock Pinedra core the buttons arrive in Pinedra's order (A, B, X, Y, L, R, Select, Start): the bridge puts the first eight in the order of `MISTER_HYBRID_JN` (the game's own `J1` order), and `mister_joymap.c` reads Main's mapping file for the menu entry's set name (`/tmp/CORENAME`, not `MISTER_HYBRID_SET`) the same way. `MISTER_HYBRID_PND_OWNCORE=1` says the core was built with the game's own string, and nothing is reordered.
 
+Option lines the stock core's OSD cannot show (its string ROM is full) are held from outside: `MISTER_HYBRID_PND_FIXED="hi:lo=value,..."` (hybrid status fields), `MISTER_HYBRID_PND_STICKS="28:26,31:29"` (where the game's core has L. and R. Stick Sensitivity) and the entry's settings file `/media/fat/pinedra/settings/<slug>.cfg` with `rumble=` (0 off, 25 to 200), `lstick=` and `rstick=` (25 to 300); the slug is the menu entry's name without " (Pinedra)", lower case, other characters as `_`. Sticks without a line are at 50 %.
+
 The game's string keeps its own `J1` and `jn` lines, and the ring passes all 32 bits in position.
 So `MISTER_HYBRID_JN`, `mister_joymap.c` (Menu OK / Back, pad families) and `MH_StickDpad()`
 work unchanged. L2/R2 as axes, L3/R3, rumble and force feedback come from evdev

@@ -341,6 +341,125 @@ static void bitmap_parse(const char* s) {
     }
 }
 
+// Option fields the stock Pinedra core's OSD cannot show (its string has no room for a game's lines): held at
+// values from the environment and from the entry's settings file instead.
+//   MISTER_HYBRID_PND_FIXED="hi:lo=value,..."   hybrid status fields as they are (bit numbers of the game's core)
+//   MISTER_HYBRID_PND_STICKS="hi:lo,hi:lo"      where the game's core has L. and R. Stick Sensitivity (the list
+//                                               100,125,150,200,300,25,50,75 %, as EDuke32's and jfSW's cores)
+//   /media/fat/pinedra/settings/<slug>.cfg      rumble=100|125|150|200|0|25|50|75 (0 off; status 109:107, every
+//                                               core's Rumble line), lstick= / rstick= the percentages above
+// <slug> is the menu entry's name (/tmp/CORENAME) without " (Pinedra)", in lower case, every run of other
+// characters than letters and digits one '_'. Sticks without a line in the file: 50 %.
+static uint32_t fixed_mask[4], fixed_value[4];
+
+static void fixed_field(int hi, int lo, unsigned value) {
+    int b;
+
+    if (lo < 0 || hi < lo || hi > 127) {
+        return;
+    }
+    for (b = lo; b <= hi; b++) {
+        fixed_mask[b >> 5] |= 1u << (b & 31);
+        if ((value >> (b - lo)) & 1) {
+            fixed_value[b >> 5] |= 1u << (b & 31);
+        } else {
+            fixed_value[b >> 5] &= ~(1u << (b & 31));
+        }
+    }
+}
+
+static int percent_index(const int* list, int percent) {
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        if (list[i] == percent) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static void fixed_parse(void) {
+    static const int stick_list[8] = { 100, 125, 150, 200, 300, 25, 50, 75 };
+    static const int rumble_list[8] = { 100, 125, 150, 200, 0, 25, 50, 75 };
+    const char* env = getenv("MISTER_HYBRID_PND_FIXED");
+    const char* sticks = getenv("MISTER_HYBRID_PND_STICKS");
+    int stick_hi[2] = { -1, -1 }, stick_lo[2] = { -1, -1 }, stick_pct[2] = { 50, 50 }, rumble = -1;
+    char name[80] = "", slug[80], path[160], line[128];
+    size_t n = 0, i;
+    FILE* f;
+
+    while (env != NULL && *env != 0) {
+        int hi, lo;
+        unsigned value;
+
+        if (sscanf(env, "%d:%d=%u", &hi, &lo, &value) == 3) {
+            fixed_field(hi, lo, value);
+        }
+        env = strchr(env, ',');
+        if (env != NULL) {
+            env++;
+        }
+    }
+    if (sticks != NULL) {
+        sscanf(sticks, "%d:%d,%d:%d", &stick_hi[0], &stick_lo[0], &stick_hi[1], &stick_lo[1]);
+    }
+    f = fopen("/tmp/CORENAME", "r");
+    if (f != NULL) {
+        if (fgets(name, sizeof(name), f) == NULL) {
+            name[0] = 0;
+        }
+        fclose(f);
+    }
+    name[strcspn(name, "\r\n")] = 0;
+    i = strlen(name);
+    if (i > 10 && strcmp(name + i - 10, " (Pinedra)") == 0) {
+        name[i - 10] = 0;
+    }
+    for (i = 0; name[i] != 0 && n < sizeof(slug) - 1; i++) {
+        char c = name[i];
+
+        if (c >= 'A' && c <= 'Z') {
+            c = (char)(c - 'A' + 'a');
+        }
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            slug[n++] = c;
+        } else if (n > 0 && slug[n - 1] != '_') {
+            slug[n++] = '_';
+        }
+    }
+    while (n > 0 && slug[n - 1] == '_') {
+        n--;
+    }
+    slug[n] = 0;
+    if (n > 0) {
+        snprintf(path, sizeof(path), "/media/fat/pinedra/settings/%s.cfg", slug);
+        f = fopen(path, "r");
+        if (f != NULL) {
+            while (fgets(line, sizeof(line), f) != NULL) {
+                int v;
+
+                if (sscanf(line, "rumble=%d", &v) == 1) rumble = v;
+                else if (sscanf(line, "lstick=%d", &v) == 1) stick_pct[0] = v;
+                else if (sscanf(line, "rstick=%d", &v) == 1) stick_pct[1] = v;
+            }
+            fclose(f);
+        }
+    }
+    if (rumble >= 0 && percent_index(rumble_list, rumble) >= 0) {
+        fixed_field(109, 107, (unsigned)percent_index(rumble_list, rumble));
+    }
+    for (i = 0; i < 2; i++) {
+        if (stick_hi[i] >= 0 && percent_index(stick_list, stick_pct[i]) >= 0) {
+            fixed_field(stick_hi[i], stick_lo[i], (unsigned)percent_index(stick_list, stick_pct[i]));
+        }
+    }
+    if (fixed_mask[0] | fixed_mask[1] | fixed_mask[2] | fixed_mask[3]) {
+        printf("mister pinedra: option fields held (settings %s): mask %08x %08x %08x %08x\n", slug, fixed_mask[0],
+               fixed_mask[1], fixed_mask[2], fixed_mask[3]);
+    }
+}
+
 // The hybrid OSD status [127:0] from Pinedra's option and pulse words
 static void virtual_status(uint64_t options, uint64_t pulses, uint32_t v[4]) {
     int i;
@@ -353,6 +472,9 @@ static void virtual_status(uint64_t options, uint64_t pulses, uint32_t v[4]) {
         if (e->h != 0 && ((w >> e->p) & 1)) {
             v[e->h >> 5] |= 1u << (e->h & 31);
         }
+    }
+    for (i = 0; i < 4; i++) {
+        v[i] = (v[i] & ~fixed_mask[i]) | fixed_value[i];
     }
 }
 
@@ -1174,6 +1296,7 @@ const char* mh_pnd_attach(void) {
     env = getenv("MISTER_HYBRID_BITMAP");
     bitmap_parse(env != NULL && env[0] != 0 ? env : MH_PND_DEFAULT_BITMAP);
     info_parse(getenv("MISTER_HYBRID_INFO"));
+    fixed_parse();
     env = getenv("MISTER_HYBRID_PND_AUDIO");
     audio_mode = env == NULL ? 0 : strcmp(env, "pull") == 0 ? 1 : strcmp(env, "off") == 0 ? 2 : 0;
     pull_mode = audio_mode == 1;
