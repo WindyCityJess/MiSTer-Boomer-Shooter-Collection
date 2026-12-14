@@ -60,3 +60,55 @@ rep("engine/common/host.c",
     "\t\t\tfputs( \"mister: the hybrid library did not open (no Pinedra core?): no rumble, cheats or pad layout\", stderr );\n"
     "\t}\n"
     "#endif\n\n\tHost_InitCommon(")
+# the house layout (QOL.txt): R3 levels the view, L4 quick save, R4 quick load; the flashlight moves to d-pad down
+# (the spray logo's place). Layout 3, so that a config written with layout 2 gets it once.
+rep("engine/client/input/in_keys.c",
+    '{ "STICK2",         K_RSTICK,              "impulse 100"     }, // flashlight\n',
+    '#ifdef MISTER_PINEDRA\n'
+    '{ "STICK2",         K_RSTICK,              "centerview"      }, // R3: the view level (the house layout)\n'
+    '#else\n'
+    '{ "STICK2",         K_RSTICK,              "impulse 100"     }, // flashlight\n'
+    '#endif\n')
+rep("engine/client/input/in_keys.c",
+    '{ "DPAD_DOWN",      K_DPAD_DOWN,           "impulse 201"     }, // spray logo\n',
+    '#ifdef MISTER_PINEDRA\n'
+    '{ "DPAD_DOWN",      K_DPAD_DOWN,           "impulse 100"     }, // flashlight\n'
+    '#else\n'
+    '{ "DPAD_DOWN",      K_DPAD_DOWN,           "impulse 201"     }, // spray logo\n'
+    '#endif\n')
+rep("engine/client/input/in_keys.c",
+    '{ "PADDLE1",        K_PADDLE1_BUTTON,      ""                },\n{ "PADDLE2",        K_PADDLE2_BUTTON,      ""                },\n',
+    '#ifdef MISTER_PINEDRA\n'
+    '{ "PADDLE1",        K_PADDLE1_BUTTON,      "savequick"       }, // L4 (mister_port.c: MH_ReadPaddles)\n'
+    '{ "PADDLE2",        K_PADDLE2_BUTTON,      "loadquick"       }, // R4\n'
+    '#else\n'
+    '{ "PADDLE1",        K_PADDLE1_BUTTON,      ""                },\n{ "PADDLE2",        K_PADDLE2_BUTTON,      ""                },\n'
+    '#endif\n')
+rep("engine/client/input/in_keys.c",
+    '#define MISTER_PAD_LAYOUT 2 //',
+    '#ifdef MISTER_PINEDRA\n#define MISTER_PAD_LAYOUT 3 // 3: R3 centerview, L4 / R4 quick save and load, flashlight d-pad down (2026-12-14)\n#else\n#define MISTER_PAD_LAYOUT 2 //')
+rep("engine/client/input/in_keys.c",
+    'static CVAR_DEFINE_AUTO( mister_padlayout, "0", FCVAR_ARCHIVE,',
+    '#endif\nstatic CVAR_DEFINE_AUTO( mister_padlayout, "0", FCVAR_ARCHIVE,')
+# L4 / R4: an 8BitDo pad's back buttons, read from Linux by the library, as key events
+rep("engine/platform/mister/mister_port.c",
+    "#ifdef MISTER_PINEDRA\n    PollTriggers();\n    RumbleUpdate();\n",
+    "#ifdef MISTER_PINEDRA\n    PollTriggers();\n    RumbleUpdate();\n"
+    "    {\n"
+    "        extern void Key_MiSTerPaddle(int which, int down); // client/input/in_keys.c\n"
+    "        static int l4Was, r4Was;\n"
+    "        int l4 = 0, r4 = 0;\n\n"
+    "        MH_ReadPaddles(&l4, &r4);\n"
+    "        if (l4 != l4Was)\n"
+    "            Key_MiSTerPaddle(0, l4);\n"
+    "        if (r4 != r4Was)\n"
+    "            Key_MiSTerPaddle(1, r4);\n"
+    "        l4Was = l4;\n"
+    "        r4Was = r4;\n"
+    "    }\n")
+rep("engine/client/input/in_keys.c",
+    "void Key_MiSTerPadLayout( void )\n{\n",
+    "void Key_MiSTerPaddle( int which, int down )\n{\n"
+    "\tKey_Event( which ? K_PADDLE2_BUTTON : K_PADDLE1_BUTTON, down != 0 );\n"
+    "}\n\n"
+    "void Key_MiSTerPadLayout( void )\n{\n")

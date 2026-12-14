@@ -15,8 +15,18 @@ SDL2, instead of the hybrid build's software renderer. Started 2026-12-13.
 
 ## State (2026-12-14, the SS1)
 
-The menu at 11.4 ms a frame (88 fps); `+map c1a0` (the tram ride) at 14-16 ms (about 70 fps) at 640x480 with
-lightmaps: the hybrid build draws 320x200/240 in software. Opposing Force and Blue Shift are installed, not yet
-run. Open: the pad (SDL's game controller only: no rumble, L4/R4, OSD lines yet), the checklist of `QOL.txt`.
+The menu at 11.4 ms a frame (88 fps); `+map c1a0` at 14-16 ms (about 70 fps), c1a2 at 21-26 ms, at 640x480 with
+lightmaps: the hybrid build draws 320x200/240 in software. Opposing Force and Blue Shift are installed, not yet run.
+
+The hybrid build's MiSTer code runs on the library's Pinedra bridge (`--mister-hybrid`, `-DMISTER_PINEDRA`,
+`patch_pinedra.py`; the library is `libmh_pnd.so` beside the engine):
+
+- the pad's layout (3 on Pinedra): R3 levels the view, L4 quick save, R4 quick load (`MH_ReadPaddles`), the
+  flashlight on d-pad down. Seen with the virtual 8BitDo: fire, L4 "Saved...", R4 loads; R3 is bound, not seen.
+- rumble on shots, damage, explosions (seen: the hornet gun's pulses, `MISTER_HYBRID_RUMBLELOG=1`).
+- Pinedra Collection's Cheats page (the run script's bit map): God mode, No clipping, Give all. Seen with
+  `MISTER_HYBRID_PND_TESTPULSE`: "give all weapons", "god mode on". The page itself needs our patched Pinedra core.
+
+Open: the rest of `QOL.txt`, Opposing Force and Blue Shift runs, a hand test.
 
 This build was developed with the assistance of AI.
