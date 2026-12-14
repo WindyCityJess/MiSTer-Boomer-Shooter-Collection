@@ -92,6 +92,19 @@ index 58dec75..6c9e82c 100644
      {
          misterScreenSize(&gSetup.xdim, &gSetup.ydim);
          gSetup.bpp = 8;
+diff --git a/source/blood/src/mister_port.cpp b/source/blood/src/mister_port.cpp
+index 794f086..a7dd411 100644
+--- a/source/blood/src/mister_port.cpp
++++ b/source/blood/src/mister_port.cpp
+@@ -25,6 +25,8 @@ static void UpdateResolution(void)
+     int32_t x, y;
+ 
+     misterUpdateMenuMask();
++    if (!MISTER_SCREEN())
++        return; // Pinedra: Polymost at the size the run script set, not the hybrid core's 8-bit modes
+     misterScreenSize(&x, &y);
+     if (!in3dmode() || (x == xdim && y == ydim))
+         return;
 diff --git a/source/blood/src/mister_port.h b/source/blood/src/mister_port.h
 index 8ca5914..e0aba1c 100644
 --- a/source/blood/src/mister_port.h
@@ -243,9 +256,18 @@ index dff7397..292eea4 100644
  #endif
  
 diff --git a/source/build/src/engine.cpp b/source/build/src/engine.cpp
-index d253f19..6faa8cf 100644
+index d253f19..dc0f402 100644
 --- a/source/build/src/engine.cpp
 +++ b/source/build/src/engine.cpp
+@@ -7814,7 +7814,7 @@ void dorotspr_handle_bit2(int32_t *sxptr, int32_t *syptr, int32_t *z, int32_t da
+                           int32_t *ret_yxaspect, int32_t *ret_xyaspect)
+ {
+ #ifdef MISTER_HYBRID
+-    if (MH_IsOpen())
++    if (MISTER_SCREEN())
+     {
+         dorotspr_mister(sxptr, syptr, z, dastat, cx1_plus_cx2, cy1_plus_cy2, ret_yxaspect, ret_xyaspect);
+         return;
 @@ -12032,6 +12032,11 @@ static void PolymostProcessVoxels(void)
  
      g_haveVoxels = 2;
@@ -1495,6 +1517,19 @@ index d41cdd5..1027857 100644
      {
          misterScreenSize(&gSetup.xdim, &gSetup.ydim);
          gSetup.bpp = 8;
+diff --git a/source/exhumed/src/mister_port.cpp b/source/exhumed/src/mister_port.cpp
+index 762c933..c7988bb 100644
+--- a/source/exhumed/src/mister_port.cpp
++++ b/source/exhumed/src/mister_port.cpp
+@@ -32,6 +32,8 @@ static void UpdateResolution(void)
+     int32_t x, y;
+ 
+     misterUpdateMenuMask();
++    if (!MISTER_SCREEN())
++        return; // Pinedra: Polymost at the size the run script set, not the hybrid core's 8-bit modes
+     misterScreenSize(&x, &y);
+     if (!in3dmode() || (x == xdim && y == ydim))
+         return;
 diff --git a/source/exhumed/src/object.cpp b/source/exhumed/src/object.cpp
 new file mode 100644
 index 0000000..9fc9c40
@@ -4422,7 +4457,7 @@ index 04dc2cc..d233174 100644
  #endif
  
 diff --git a/source/rr/src/mister_port.cpp b/source/rr/src/mister_port.cpp
-index 51ccb0f..78a7d26 100644
+index 51ccb0f..b99926d 100644
 --- a/source/rr/src/mister_port.cpp
 +++ b/source/rr/src/mister_port.cpp
 @@ -11,7 +11,7 @@
@@ -4434,6 +4469,36 @@ index 51ccb0f..78a7d26 100644
  }
  
  // The resolution, when the player changed it in the OSD
+@@ -20,6 +20,8 @@ static void UpdateResolution(void)
+     int32_t x, y;
+ 
+     misterUpdateMenuMask();
++    if (!MISTER_SCREEN())
++        return; // Pinedra: Polymost at the size the run script set, not the hybrid core's 8-bit modes
+     misterScreenSize(&x, &y);
+     if (!in3dmode() || (x == xdim && y == ydim))
+         return;
+diff --git a/source/rr/src/premap.cpp b/source/rr/src/premap.cpp
+index ccca613..1d9d8fc 100644
+--- a/source/rr/src/premap.cpp
++++ b/source/rr/src/premap.cpp
+@@ -684,8 +684,16 @@ void G_CacheMapData(void)
+             while (percentage > lpc)
+             {
+                 G_HandleAsync();
++#ifdef MISTER_PINEDRA
++                // Pinedra: a loading screen costs about a tenth of a second here (its palette is set anew, which
++                // makes the picture's texture again), and one for each percent made E1L1 take more than a minute
++                // (2026-12-13): every tenth
++                if (lpc % 10 == 0)
++#endif
++                {
+                 Bsprintf(tempbuf, "Loaded %d%% (%d/%d textures)\n", lpc, pc, g_precacheCount);
+                 G_DoLoadScreen(tempbuf, lpc);
++                }
+ 
+                 if (totalclock - tc >= 1)
+                 {
 diff --git a/source/witchaven/src/objects.cpp b/source/witchaven/src/objects.cpp
 new file mode 100644
 index 0000000..585c404

@@ -1,0 +1,24 @@
+#!/bin/sh
+# Half-Life, Opposing Force and Blue Shift on the Pinedra GPU core: Xash3D FWGS with its OpenGL renderer (ref_gl,
+# build.sh), started by Pinedra Collection's daemon through pinedra/cores.d/boomer_shooter_collection.txt and a
+# one-line script per game (sets/<game>.sh). Installed as games/dnk/Xash3D_PND/run.sh next to the program (xash3d).
+#   run.sh <valve|gearbox|bshift> [engine arguments]
+# The games' data and libraries are the hybrid set's (games/dnk/Xash3D, or a USB drive's copy), read-only through
+# XASH3D_RODIR; this build's own settings and saved games are in games/dnk/Xash3D_PND/data/<game>.
+# WindyCityJess, 2026-12-13.
+GAME=${1:-valve}; shift
+B=/media/fat/games/dnk/Xash3D_PND
+G=/media/fat/games/dnk/Xash3D
+D=$(for d in /media/usb[0-7]/games/dnk/Xash3D "$G"; do [ -d "$d/$GAME" ] && { echo "$d"; break; }; done)
+[ -n "$D" ] || exit 1
+mkdir -p "$B/data" && cd "$B/data" || exit 1
+export LD_LIBRARY_PATH=/media/fat/pinedra/lib
+[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh xash3d 2> /dev/null
+W=${pnd_w:-640}; H=${pnd_h:-480}
+export PND_MODE=${PND_MODE:-${W}x$H}
+# the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
+export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# switches for a test: PND_HUD=1, PND_STATS=60, XASH_PND_ARGS (+map c1a0 ...)
+[ -f "$B/env.sh" ] && . "$B/env.sh"
+XASH3D_BASEDIR="$B/data" XASH3D_RODIR="$D" exec nice -n ${XASH_PND_NICE:-0} taskset 0x03 "$B/xash3d" -ref gl -game "$GAME" \
+    -fullscreen -width "$W" -height "$H" ${XASH_PND_ARGS:-} "$@" > /tmp/xash3d_pinedra.log 2>&1

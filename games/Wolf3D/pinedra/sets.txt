@@ -1,0 +1,5 @@
+# ECWolf games with a Pinedra menu entry: data id | menu name
+wl6|Wolfenstein 3D
+sod|Spear of Destiny
+sd2|SoD Return to Danger
+sd3|SoD Ultimate

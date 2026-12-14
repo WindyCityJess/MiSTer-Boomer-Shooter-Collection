@@ -60,6 +60,7 @@ r_texcache 0
 r_detailmapping 0
 r_glowmapping 0
 r_voxels ${NBLOOD_PND_VOXELS:-0}
+r_useindexedcolortextures 0
 EOF
 [ -z "$pnd_fps" ] || echo "r_showfps $pnd_fps" >> autoexec.cfg
 [ -z "$PND_VSYNC" ] || echo "r_swapinterval $PND_VSYNC" >> autoexec.cfg

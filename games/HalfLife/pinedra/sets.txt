@@ -1,0 +1,4 @@
+# Xash3D games with a Pinedra menu entry: game folder | menu name
+valve|Half-Life
+gearbox|Opposing Force
+bshift|Blue Shift
