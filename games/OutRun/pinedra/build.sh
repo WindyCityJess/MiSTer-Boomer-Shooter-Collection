@@ -1,10 +1,9 @@
 #!/bin/bash
-# OutRun (CannonBall) for the Pinedra GPU core: the upstream snapshot (games/OutRun/source, SDL's renderer path, no
-# hybrid library; the pad through the runtime's PND_PAD_KEYS: run.sh), against the Pinedra runtime's SDL2.
-# CANNONBALL_PND_HYBRID=1: the hybrid build's tree instead (~/ionfury/third/cannonball: its RGB565 window surface,
-# the pad as the hybrid core's joystick, rumble) on the hybrid SDL shim and the library's Pinedra bridge, started
-# by run_hybrid.sh: 60 fps on the SS1, but its Start button did nothing there (2026-12-14; the shim's joystick
-# does send the button, seen with a test program), so the installed program is the upstream one.
+# OutRun (CannonBall) for the Pinedra GPU core. CANNONBALL_PND_HYBRID=1 (the installed build): the hybrid build's
+# tree (~/ionfury/third/cannonball: its RGB565 window surface, the pad as the hybrid core's joystick, analog
+# steering and pedals, rumble) on the hybrid SDL shim and the library's Pinedra bridge, started by run_hybrid.sh:
+# 60 fps on the SS1. Without it: the upstream snapshot (games/OutRun/source, SDL's renderer path, no hybrid
+# library; the pad through the runtime's PND_PAD_KEYS: run.sh), against the Pinedra runtime's SDL2.
 # Boost headers: ~/ionfury/third/dl/boost (header-only use). WindyCityJess, 2026-12-14; written with the
 # assistance of AI.
 # usage: build.sh    -> ~/cannonball-pinedra/out/cannonball (stripped)
@@ -23,6 +22,7 @@ else
     FLAGS=; LIBS="$SDLSO pthread dl m rt"
 fi
 rsync -a --delete --exclude build --exclude '*.log' "$SRC/" "$W/src/"
+[ -n "$CANNONBALL_PND_HYBRID" ] && python3 "$HERE/patch_pedal_buttons.py" "$W/src"
 cat > "$W/src/cmake/pinedra.cmake" <<EOT
 # CannonBall on the Pinedra GPU core (ARM, the Pinedra runtime's SDL2; no OpenGL of its own)
 set(boost_dir $HOME/ionfury/third/dl/boost)

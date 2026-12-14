@@ -36,6 +36,7 @@ void MH_PndSDL_MixLibrary(Uint8* stream, int len, int rate, int channels, SDL_Au
 int MH_PndSDL_NumJoysticks(void);
 SDL_Joystick* MH_PndSDL_JoystickOpen(int device_index);
 const char* MH_PndSDL_JoystickNameForIndex(int device_index);
+SDL_JoystickID MH_PndSDL_JoystickInstanceID(SDL_Joystick* joystick);
 SDL_bool MH_PndSDL_IsGameController(int device_index);
 int MH_PndSDL_OpenAudio(SDL_AudioSpec* desired, SDL_AudioSpec* obtained);
 SDL_AudioDeviceID MH_PndSDL_OpenAudioDevice(const char* device, int iscapture, const SDL_AudioSpec* desired,
@@ -389,6 +390,54 @@ __attribute__((constructor)) static void only_our_joysticks(void) {
     setenv("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1", 0);
 }
 
+// A hybrid game knows its two joysticks by the instance ids 0 and 1 (Dune II drops a button event whose `which`
+// is not 0). SDL gave ours later ids when the runtime's own pad device came first: the events of ours are
+// renumbered before they are queued, and those of any other joystick are not queued at all.
+static SDL_JoystickID our_id[NUM_JOYSTICKS] = { -1, -1 };
+
+static int our_player(SDL_JoystickID id) {
+    int i;
+
+    for (i = 0; i < NUM_JOYSTICKS; i++) {
+        if (joysticks[i] && our_id[i] == id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static int SDLCALL joystick_filter(void* userdata, SDL_Event* event) {
+    int player;
+
+    (void)userdata;
+    switch (event->type) {
+    case SDL_JOYAXISMOTION:
+        player = our_player(event->jaxis.which);
+        event->jaxis.which = player;
+        return player >= 0;
+    case SDL_JOYBALLMOTION:
+        return 0;
+    case SDL_JOYHATMOTION:
+        player = our_player(event->jhat.which);
+        event->jhat.which = player;
+        return player >= 0;
+    case SDL_JOYBUTTONDOWN:
+    case SDL_JOYBUTTONUP:
+        player = our_player(event->jbutton.which);
+        event->jbutton.which = player;
+        return player >= 0;
+    default:
+        return 1;
+    }
+}
+
+SDL_JoystickID MH_PndSDL_JoystickInstanceID(SDL_Joystick* joystick) {
+    SDL_JoystickID id = SDL_JoystickInstanceID(joystick);
+    int player = our_player(id);
+
+    return player >= 0 ? player : id;
+}
+
 static void make_joysticks(void) {
     static const char* const names[NUM_JOYSTICKS] = { "MiSTer Joystick 1", "MiSTer Joystick 2" };
     SDL_VirtualJoystickDesc desc;
@@ -416,14 +465,14 @@ static void make_joysticks(void) {
         if (joystick_index[i] >= 0) {
             // kept open: the virtual joystick is fed through this handle
             joysticks[i] = SDL_JoystickOpen(joystick_index[i]);
-            if (joysticks[i] && SDL_JoystickInstanceID(joysticks[i]) != i) {
-                fprintf(stderr, "mister pinedra sdl: joystick %d has the instance id %d (a hybrid game expects %d)\n", i + 1,
-                        (int)SDL_JoystickInstanceID(joysticks[i]), i);
+            if (joysticks[i]) {
+                our_id[i] = SDL_JoystickInstanceID(joysticks[i]);
             }
         } else {
             fprintf(stderr, "mister pinedra sdl: no virtual joystick: %s\n", SDL_GetError());
         }
     }
+    SDL_SetEventFilter(joystick_filter, NULL);
 }
 
 int MH_PndSDL_NumJoysticks(void) {
