@@ -7,7 +7,7 @@ Started 2026-12-13; update it with every change.
 
 ## Ports on the Pinedra core
 
-All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 55 entries).
+All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 57 entries).
 
 | Port | Engine | Where | State on the SS1 |
 |---|---|---|---|
@@ -31,6 +31,7 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 55 e
 | Witchaven II, Corridor 8, Rock'n Shaolin, Skilander, Fate | the hybrid builds' own trees on JonoF's Build (8-bit picture through SDL's renderer on the GPU, the pad, rumble, FM music and OSD code through the bridge) | shared/jf-mister-tools/pinedra | Witchaven II and Shaolin in a level at 60 fps with the pad (rumble asked for); Corridor 8 its menus (a picture every 45-67 ms there: the menu loop's own pace, not a slow renderer: profiled 2026-12-14, after the pad's ioctl() reads, a third of its CPU time, were cached in the library); Skilander its menu; Fate its story screens at 60 fps |
 | Terminator: SkyNET, Future Shock | xnengine as it is; its frames through the runtime's SDL2 (pinedra/mister_pinedra_present.h), pad, sound and music through the bridge | games/Terminator/pinedra | both in a level with the pad at 54-59 fps |
 | Moto Racer, The Need for Speed SE | ItsDanik's hybrid ports as they are, on the hybrid SDL shim (pinedra/mister_pinedra_sdl.h) and the bridge | games/MotoRacer/pinedra, games/NeedForSpeed/pinedra | Moto Racer: its name screen with the pad, 22 ms a frame; Need for Speed: its intro films at 60 fps; neither seen in a race |
+| Screamer, Screamer 2 | ItsDanik's OpenScreamer as it is, on the hybrid SDL shim and the library presenter together (an SDL window, frames with MH_Present) | games/Screamer/pinedra | both show their attract races and credits (17 and 20 ms a frame), text readable; the pad not confirmed, no race seen |
 
 Not ported yet: Doom's Master Levels, SiN, Alien Resurrection, Alien Trilogy (their own sessions' work), Diablo (no
 hybrid set here). (Capcom vs SNK 2 is on Pinedra already: gibletto's port.)
