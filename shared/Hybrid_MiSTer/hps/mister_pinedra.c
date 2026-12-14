@@ -198,6 +198,10 @@ static uint32_t field = 1000; // the core's intro is over (mister_hybrid.c LOGO_
 static int ctrl_valid, fb_index, fb_format, fb_mode, resets, msg_shown;
 static int ovl_on, ovl_t, ovl_fade, ovl_gone, game_on;
 static unsigned hide_written;
+// MISTER_HYBRID_PND_HIDE=<mask>: the hidden-lines mask written whatever the game's menu mask is. On Pinedra
+// Collection's core mask bit 0 shows its Cheats page (h0 lines), which its daemon sets for its own games only:
+// a cores.d program asks for it with 1 (WindyCityJess, 2026-12-13)
+static int hide_force = -1;
 static uint32_t pulses_seen;
 static uint64_t options_now, pulses_now;
 static uint32_t in_pos = UINT32_MAX, in_events, in_lost;
@@ -769,8 +773,12 @@ static void tick(void) {
         }
     }
     // the menu mask (w0[63:60]) into Pinedra's hidden lines, H0..H3 = 0..3
-    if (((c1 >> 28) & 15) != hide_written) {
-        hide_write((c1 >> 28) & 15);
+    {
+        unsigned want = hide_force >= 0 ? (unsigned)hide_force & 15 : (c1 >> 28) & 15;
+
+        if (want != hide_written) {
+            hide_write(want);
+        }
     }
     virtual_status(options, pulses, v);
 
@@ -1065,6 +1073,8 @@ const char* mh_pnd_attach(void) {
     }
 #endif
     log_on = getenv("MISTER_HYBRID_PND_LOG") != NULL && atoi(getenv("MISTER_HYBRID_PND_LOG")) != 0;
+    env = getenv("MISTER_HYBRID_PND_HIDE");
+    hide_force = env != NULL && env[0] != 0 ? atoi(env) : -1;
     any_pad = getenv("MISTER_HYBRID_PND_ANYPAD") != NULL && atoi(getenv("MISTER_HYBRID_PND_ANYPAD")) != 0;
     env = getenv("MISTER_HYBRID_BITMAP");
     bitmap_parse(env != NULL && env[0] != 0 ? env : MH_PND_DEFAULT_BITMAP);
