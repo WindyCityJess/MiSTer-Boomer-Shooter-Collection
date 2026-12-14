@@ -1,9 +1,10 @@
 #!/bin/bash
-# OutRun (CannonBall) for the Pinedra GPU core: the hybrid build's tree as it is (~/ionfury/third/cannonball: the
-# upstream snapshot with patch_cannonball_mister.py and patch_cannonball_logo.py, its RGB565 window surface, the pad
-# as the hybrid core's joystick, rumble) on the hybrid SDL shim (shared/Hybrid_MiSTer/pinedra/mister_pinedra_sdl.h)
-# and the library's Pinedra bridge, against the Pinedra runtime's SDL2. CANNONBALL_PND_PLAIN=1: the upstream
-# snapshot alone (games/OutRun/source, SDL's renderer path, no hybrid library) as on 2026-12-14 morning.
+# OutRun (CannonBall) for the Pinedra GPU core: the upstream snapshot (games/OutRun/source, SDL's renderer path, no
+# hybrid library; the pad through the runtime's PND_PAD_KEYS: run.sh), against the Pinedra runtime's SDL2.
+# CANNONBALL_PND_HYBRID=1: the hybrid build's tree instead (~/ionfury/third/cannonball: its RGB565 window surface,
+# the pad as the hybrid core's joystick, rumble) on the hybrid SDL shim and the library's Pinedra bridge, started
+# by run_hybrid.sh: 60 fps on the SS1, but its Start button did nothing there (2026-12-14; the shim's joystick
+# does send the button, seen with a test program), so the installed program is the upstream one.
 # Boost headers: ~/ionfury/third/dl/boost (header-only use). WindyCityJess, 2026-12-14; written with the
 # assistance of AI.
 # usage: build.sh    -> ~/cannonball-pinedra/out/cannonball (stripped)
@@ -14,7 +15,7 @@ REPO=$(cd "$HERE/../../.." && pwd)
 TC=$HOME/ionfury/ECWolf_MiSTer/hybrid/toolchain/mister.cmake
 mkdir -p "$W/out"
 . "$REPO/shared/Hybrid_MiSTer/pinedra/hybrid_sdl_kit.sh"
-if [ -z "$CANNONBALL_PND_PLAIN" ]; then
+if [ -n "$CANNONBALL_PND_HYBRID" ]; then
     SRC=${SRC:-$HOME/ionfury/third/cannonball}
     FLAGS="$PND_CFLAGS"; LIBS="$PND_LIBS"
 else
