@@ -633,7 +633,7 @@ index df6d4ba..1b0b7e2 100644
          {
              if (textureID == 0)
 diff --git a/source/build/src/polymost.cpp b/source/build/src/polymost.cpp
-index 693ccc4..defcb5a 100644
+index 693ccc4..edf3366 100644
 --- a/source/build/src/polymost.cpp
 +++ b/source/build/src/polymost.cpp
 @@ -21,6 +21,27 @@ Ken Silverman's official web site: http://www.advsys.net/ken
@@ -826,7 +826,26 @@ index 693ccc4..defcb5a 100644
  
      glEnableClientState(GL_VERTEX_ARRAY);
      glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-@@ -1887,6 +1996,11 @@ void uploadtextureindexed(int32_t doalloc, vec2_t offset, vec2_t siz, intptr_t t
+@@ -1460,6 +1569,18 @@ static void resizeglcheck(void)
+     m[2][2] = (farclip + nearclip) / (farclip - nearclip);
+     m[2][3] = 1.f;
+     m[3][2] = -(2.f * farclip * nearclip) / (farclip - nearclip);
++#ifdef POLYMOST_GL1
++    // GL1 without GL_ARB_depth_clamp (Pinedra): the parallaxed sky lies past the far plane and was clipped away
++    // (black skies, 2026-12-13). The far plane at infinity instead (the limit of the two terms, a hair inside so
++    // that nothing lands on it): nothing is clipped by distance, and the depth buffer's use near the eye, where
++    // it matters, is the same. MISTER_GL1_FARPLANE=1 keeps the far plane.
++    static int const keepFar = getenv("MISTER_GL1_FARPLANE") && atoi(getenv("MISTER_GL1_FARPLANE")) != 0;
++    if (!glinfo.depthclamp && !keepFar)
++    {
++        m[2][2] = 1.f - 1.e-6f;
++        m[3][2] = -nearclip * (2.f - 1.e-6f);
++    }
++#endif
+     glLoadMatrixf(&m[0][0]);
+ 
+     glMatrixMode(GL_MODELVIEW);
+@@ -1887,6 +2008,11 @@ void uploadtextureindexed(int32_t doalloc, vec2_t offset, vec2_t siz, intptr_t t
  
  void uploadbasepalette(int32_t basepalnum)
  {
@@ -838,7 +857,7 @@ index 693ccc4..defcb5a 100644
      if (!polymost1BasicShaderProgramID)
      {
          //POGO: if we haven't initialized properly yet, we shouldn't be uploading base palettes
-@@ -1932,6 +2046,11 @@ void uploadbasepalette(int32_t basepalnum)
+@@ -1932,6 +2058,11 @@ void uploadbasepalette(int32_t basepalnum)
  
  void uploadpalswap(int32_t palookupnum)
  {
@@ -850,7 +869,7 @@ index 693ccc4..defcb5a 100644
      if (!polymost1BasicShaderProgramID)
      {
          //POGO: if we haven't initialized properly yet, we shouldn't be uploading palette swap tables
-@@ -2010,6 +2129,15 @@ static void polymost_setuptexture(const int32_t dameth, int filter)
+@@ -2010,6 +2141,15 @@ static void polymost_setuptexture(const int32_t dameth, int filter)
          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
          glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
      }
@@ -866,7 +885,7 @@ index 693ccc4..defcb5a 100644
  }
  
  static void gloadtile_art_indexed(int32_t dapic, int32_t dameth, pthtyp *pth, int32_t doalloc)
-@@ -2746,13 +2874,13 @@ static inline bool polymost_spriteIsLegacyVoxel(tspritetype const * const tspr)
+@@ -2746,13 +2886,13 @@ static inline bool polymost_spriteIsLegacyVoxel(tspritetype const * const tspr)
  {
      auto const tsprflags = tspr->clipdist;
      auto const picnum = tspr->picnum;
@@ -882,7 +901,7 @@ index 693ccc4..defcb5a 100644
  }
  
  int32_t polymost_maskWallHasTranslucency(uwalltype const * const wall)
-@@ -3087,6 +3215,10 @@ static void polymost_updaterotmat(void)
+@@ -3087,6 +3227,10 @@ static void polymost_updaterotmat(void)
  #endif
          Bmemcpy(polymost1RotMatrix, matrix, sizeof(matrix));
          glUniformMatrix4fv(polymost1RotMatrixLoc, 1, false, polymost1RotMatrix);
@@ -893,7 +912,7 @@ index 693ccc4..defcb5a 100644
      }
  }
  
-@@ -3102,6 +3234,10 @@ static void polymost_identityrotmat(void)
+@@ -3102,6 +3246,10 @@ static void polymost_identityrotmat(void)
          };
          Bmemcpy(polymost1RotMatrix, matrix, sizeof(matrix));
          glUniformMatrix4fv(polymost1RotMatrixLoc, 1, false, polymost1RotMatrix);
@@ -904,7 +923,7 @@ index 693ccc4..defcb5a 100644
      }
  }
  
-@@ -3139,6 +3275,11 @@ static void polymost_flatskyrender(vec2f_t const* const dpxy, int32_t const n, i
+@@ -3139,6 +3287,11 @@ static void polymost_flatskyrender(vec2f_t const* const dpxy, int32_t const n, i
  
  void polymost_startBufferedDrawing(int nn)
  {
@@ -916,7 +935,7 @@ index 693ccc4..defcb5a 100644
      if (nn * 5 + drawpolyVertsOffset > (drawpolyVertsSubBufferIndex + 1) * drawpolyVertsBufferLength)
      {
          if (persistentStreamBuffer)
-@@ -3159,8 +3300,20 @@ void polymost_startBufferedDrawing(int nn)
+@@ -3159,8 +3312,20 @@ void polymost_startBufferedDrawing(int nn)
      }
  }
  
@@ -928,7 +947,7 @@ index 693ccc4..defcb5a 100644
 +    // 1 / almost nothing) was clipped away and the sky stayed black (NAM, WWII GI on the SS1, 2026-12-13). It is
 +    // drawn on the far plane instead: the same place on the screen (x and y scale with the depth), the depth
 +    // GL_DEPTH_CLAMP would have given. Far is 8 (polymost_setupWorld... farclip); MISTER_GL1_SKYFAR=0 turns it off.
-+    static int const skyFar = !getenv("MISTER_GL1_SKYFAR") || atoi(getenv("MISTER_GL1_SKYFAR")) != 0;
++    static int const skyFar = getenv("MISTER_GL1_SKYFAR") && atoi(getenv("MISTER_GL1_SKYFAR")) != 0; // off: the projection has no far plane (below)
 +    if (skyFar && !glinfo.depthclamp && !polymost2d && v.z > 7.96f)
 +    {
 +        float const s = 7.96f / v.z;
@@ -938,7 +957,7 @@ index 693ccc4..defcb5a 100644
      uint32_t const off = (persistentStreamBuffer * drawpolyVertsOffset + drawpolyVertsCnt++) * 5;
      *(vec3f_t *)(&drawpolyVerts[off]) = v;
      *(vec2f_t*)(&drawpolyVerts[off+3]) = t;
-@@ -3168,6 +3321,33 @@ void polymost_bufferVert(vec3f_t const v, vec2f_t const t)
+@@ -3168,6 +3333,33 @@ void polymost_bufferVert(vec3f_t const v, vec2f_t const t)
  
  void polymost_finishBufferedDrawing(int mode)
  {
@@ -972,7 +991,7 @@ index 693ccc4..defcb5a 100644
      if (!persistentStreamBuffer)
          glBufferSubData(GL_ARRAY_BUFFER, drawpolyVertsOffset * sizeof(float) * 5, drawpolyVertsCnt * sizeof(float) * 5, drawpolyVerts);
  
-@@ -3325,6 +3505,9 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
+@@ -3325,6 +3517,9 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
          else if (polymost_usetileshades() != TS_TEXTURE)
              polymost_setFogEnabled(false);
  
@@ -982,7 +1001,7 @@ index 693ccc4..defcb5a 100644
          if (!buildgl_samplerObjectsEnabled())
          {
              if (drawpoly_srepeat)
-@@ -3332,6 +3515,7 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
+@@ -3332,6 +3527,7 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
              if (drawpoly_trepeat)
                  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
          }
@@ -990,7 +1009,7 @@ index 693ccc4..defcb5a 100644
          else
          {
              int flags = pth->flags;
-@@ -3691,6 +3875,9 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
+@@ -3691,6 +3887,9 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
      else if (!nofog)
          polymost_setFogEnabled(true);
  
@@ -1000,7 +1019,7 @@ index 693ccc4..defcb5a 100644
      if (!buildgl_samplerObjectsEnabled())
      {
          if (drawpoly_srepeat)
-@@ -3699,6 +3886,7 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
+@@ -3699,6 +3898,7 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
          if (drawpoly_trepeat)
              glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
      }
@@ -1008,7 +1027,7 @@ index 693ccc4..defcb5a 100644
  
      if (fullbright_pass == 1)
      {
-@@ -6604,7 +6792,7 @@ void polymost_scansector(int32_t sectnum)
+@@ -6604,7 +6804,7 @@ void polymost_scansector(int32_t sectnum)
                  ((s.x * gcosang) + (s.y * gsinang) > 0))
              {
                  if ((spr->cstat & (CSTAT_SPRITE_ONE_SIDED|CSTAT_SPRITE_ALIGNMENT)) != (CSTAT_SPRITE_ONE_SIDED|CSTAT_SPRITE_ALIGNMENT_WALL) ||
@@ -1017,7 +1036,7 @@ index 693ccc4..defcb5a 100644
                      dmulscale6(sintable[(spr->ang+512)&2047],-s.x, sintable[spr->ang&2047],-s.y) > 0)
                  {
                      if (renderAddTsprite(z, sectnum))
-@@ -6839,6 +7027,9 @@ static void polymost_initmosts(const float * px, const float * py, int const n)
+@@ -6839,6 +7039,9 @@ static void polymost_initmosts(const float * px, const float * py, int const n)
  
  void polymost_drawrooms()
  {
@@ -1027,7 +1046,7 @@ index 693ccc4..defcb5a 100644
      MICROPROFILE_SCOPEI("Engine", EDUKE32_FUNCTION, MP_AUTO);
  
      if (videoGetRenderMode() == REND_CLASSIC) return;
-@@ -7620,7 +7811,7 @@ void polymost2_drawsprite(int32_t snum)
+@@ -7620,7 +7823,7 @@ void polymost2_drawsprite(int32_t snum)
  
          if (polymost_spriteIsModernVoxel(tspr))
          {
@@ -1036,7 +1055,7 @@ index 693ccc4..defcb5a 100644
              break;  // else, render as flat sprite
          }
  
-@@ -8213,7 +8404,7 @@ void polymost_drawsprite(int32_t snum)
+@@ -8213,7 +8416,7 @@ void polymost_drawsprite(int32_t snum)
  
          if (polymost_spriteIsModernVoxel(tspr))
          {
@@ -1045,7 +1064,7 @@ index 693ccc4..defcb5a 100644
              {
                  if (editstatus)
                      polymost_voxeditorfunc(voxmodels[tiletovox[tspr->picnum]], tspr);
-@@ -9135,6 +9326,9 @@ void polymost_dorotatesprite(int32_t sx, int32_t sy, int32_t z, int16_t a, int16
+@@ -9135,6 +9338,9 @@ void polymost_dorotatesprite(int32_t sx, int32_t sy, int32_t z, int16_t a, int16
                               int8_t dashade, char dapalnum, int32_t dastat, uint8_t daalpha, uint8_t dablend,
                               int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2, int32_t uniqid)
  {

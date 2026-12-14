@@ -7,19 +7,42 @@ Started 2026-12-13; update it with every change.
 
 ## Ports on the Pinedra core
 
-| Port | Engine | Menu entry | State |
-|---|---|---|---|
-| Turok | turok-port (Fast3D on GL 1.4) | Turok (Pinedra) | installed, 50 ms a frame |
-| Unreal Tournament | SurrealEngine, GL1 device | Unreal Tournament (Pinedra) | installed, 52-60 ms |
-| Carmageddon | Dethrace, BRender glrend GL1 | Carmageddon (Pinedra) | installed, 16.7 ms (60 fps) |
-| Ion Fury | EDuke32, POLYMOST_GL1 | Ion Fury (Pinedra) | installed, 84 ms in level 2 |
-| 12 EDuke32 sets (NAM, WWII GI, the mods) | the same, Duke game | `<name> (Pinedra)` | shared/EDuke32/pinedra; being tested |
-| Blood, Cryptic Passage, Redneck Rampage, Rides Again, PowerSlave, Shadow Warrior (+2 add-ons) | NBlood tree, POLYMOST_GL1 | `<name> (Pinedra)` | games/Blood/pinedra; compiles, not run yet |
+All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 34 entries).
 
-Not ported yet: Wolf3D family (ECWolf: Wolf3D, Corridor 7, Dune II), Rise of the Triad, Descent (DXX-Rebirth), Dark
-Forces (TFE), Half-Life (Xash3D), Doom family beyond Collection's (Crispy: Freedoom...), Quake/Quake II (Collection has
-them), jfSW-hosted games (Fate, Shaolin, Skilander, Corridor 8, TekWar, Witchaven 1/2, Terminator, SiN, Alien
-Resurrection, Alien Trilogy), Moto Racer, Need for Speed / OutRun, Diablo, Capcom vs SNK 2.
+| Port | Engine | Where | State on the SS1 |
+|---|---|---|---|
+| Turok | turok-port (Fast3D on GL 1.4) | games/Turok | in a level, 50 ms a frame |
+| Unreal Tournament | SurrealEngine, GL1 device | games/UnrealTournament | deathmatch, 52-60 ms |
+| Carmageddon | Dethrace, BRender glrend GL1 | games/Carmageddon | a race at 16.7 ms (60 fps) |
+| Ion Fury | EDuke32, POLYMOST_GL1 | games/IonFury | level 2 at 84 ms |
+| Age of Evil, AWOL, Borg Nukem, DukePlus, Electric Highways, Liquidator, NAM, Extreme Paintbrawl, Plunder and Pillage, WWII GI, Platoon Leader, Zombie Crisis | the same, Duke game | shared/EDuke32/pinedra | all start; most 60 fps, NAM 24 ms, WWII GI 31-41 ms |
+| Blood, Cryptic Passage, Redneck Rampage, Rides Again, PowerSlave | NBlood tree, POLYMOST_GL1 | games/Blood/pinedra | in levels: Blood 60 fps, Redneck 19 ms, PowerSlave 60 fps |
+| Shadow Warrior, Wanton Destruction, Twin Dragon | VoidSW (NBlood tree) | games/Blood/pinedra | in a level, 11 ms; no MiSTer code (rumble, L4/R4, OSD) |
+| Half-Life, Opposing Force, Blue Shift | Xash3D FWGS, ref_gl | games/HalfLife/pinedra | Half-Life maps at 14-26 ms; the others reach their menus |
+| Wolfenstein 3D, Spear of Destiny + 2 mission packs | ECWolf (SDL2 picture on the GPU) | games/Wolf3D/pinedra | menus and a level seen; SDL pad only |
+| Rise of the Triad | rottexpr (SDL2 picture on the GPU) | games/RiseoftheTriad/pinedra | title, credits, story screens (43 ms a frame); not seen in a level; SDL pad only |
+| Descent, Descent II | DXX-Rebirth, OpenGL 1.x | games/Descent/pinedra | menus and briefings; Descent II without its movies (they ended the program); SDL pad only |
+
+Not ported yet: Dark Forces (TFE), the Doom-engine sets beyond Pinedra Collection's (Freedoom, Strife...), the
+jfSW-hosted games (Fate, Shaolin, Skilander, Corridor 8, TekWar, Witchaven 1/2, Terminator, SiN, Alien Resurrection,
+Alien Trilogy), Corridor 7, Dune II, Moto Racer, Need for Speed / OutRun, Diablo, Capcom vs SNK 2.
+
+## Text on the screen (screenshot sweep of every entry, 2026-12-14, 640x480)
+
+Readable: Turok, Unreal Tournament, Ion Fury, Borg Nukem, DukePlus, Electric Highways, Liquidator, NAM, WWII GI,
+Platoon Leader, Zombie Crisis, Blood, Cryptic Passage, PowerSlave, Shadow Warrior, Wolfenstein 3D (large), Rise of
+the Triad, Descent (small but clear), Carmageddon (thin, legible).
+
+To look at:
+- AWOL: the main menu's entries are dim blue on dark grey and small; a black block at the menu's right edge.
+- Age of Evil, Plunder and Pillage, Redneck Rampage: menu text of low contrast (the games' own art).
+- Extreme Paintbrawl: the title logo is drawn twice over the menu, and the shop's text is cut off at the left edge.
+- Half-Life: the menu's hint column is small grey text (about 9 pixels).
+- Cryptic Passage: the loading screen says "LOADED -1%".
+
+Fixed on the way: a core name over 31 characters; black skies (no far plane now: a band across WWII GI's sky came
+from moving single vertices); Rise of the Triad letterboxed (stretched to 4:3 now); the Wolfenstein entries all
+started Spear of Destiny (`--data` wants the extension in the files' case).
 
 ## Checklist by port
 

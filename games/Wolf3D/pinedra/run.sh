@@ -13,6 +13,7 @@ D=$(for d in /media/usb[0-7]/games/dnk/ECWolf "$G"; do [ -d "$d" ] && { echo "$d
 [ -n "$D" ] || exit 1
 mkdir -p "$D/pinedra/saves-$DATA" && cd "$D" || exit 1
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
+export HOME="$D/pinedra"
 [ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh ecwolf 2> /dev/null
 W=${pnd_w:-640}; H=${pnd_h:-480}
 export PND_MODE=${PND_MODE:-${W}x$H}
@@ -21,5 +22,5 @@ export PND_MODE=${PND_MODE:-${W}x$H}
 set -- --res ${ECWOLF_PND_RES:-320 200} "$@"
 # switches for a test: PND_HUD=1, PND_STATS=60, ECWOLF_PND_ARGS (--warp 1 ...)
 [ -f "$B/env.sh" ] && . "$B/env.sh"
-exec nice -n ${ECWOLF_PND_NICE:-0} taskset 0x03 "$B/ecwolf" --data "$DATA" --config "$D/pinedra/ecwolf.cfg" \
+exec nice -n ${ECWOLF_PND_NICE:-0} taskset 0x03 "$B/ecwolf" --data "$(echo "$DATA" | tr a-z A-Z)" --config "$D/pinedra/ecwolf.cfg" \
     --savedir "$D/pinedra/saves-$DATA" --fullscreen ${ECWOLF_PND_ARGS:-} "$@" > /tmp/ecwolf_pinedra.log 2>&1

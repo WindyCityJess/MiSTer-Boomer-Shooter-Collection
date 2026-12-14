@@ -14,7 +14,7 @@ for f in d1x-rebirth d2x-rebirth; do cp -f "$HERE/$f" "$B/$f"; chmod +x "$B/$f";
 tr -d '\r' < "$HERE/run.sh" > "$B/run.sh" && chmod +x "$B/run.sh"
 tr -d '\r' < "$HERE/sets.txt" | grep -v '^#' | while IFS='|' read -r set name need; do
     [ -n "$set" ] || continue
-    [ -d "/media/fat/games/dnk/DXXRebirth/$need" ] || ls -d /media/usb[0-7]/games/dnk/DXXRebirth/$need > /dev/null 2>&1 || { echo "skipped (no $need): $name"; continue; }
+    [ -f "/media/fat/games/dnk/DXXRebirth/$need" ] || ls /media/usb[0-7]/games/dnk/DXXRebirth/$need > /dev/null 2>&1 || { echo "skipped (no $need): $name"; continue; }
     printf '#!/bin/sh\nexec %s/run.sh %s "$@"\n' "$B" "$set" > "$B/sets/$set.sh"; chmod +x "$B/sets/$set.sh"
     printf '<mistergamedescription>\n  <rbf>pinedra/config/Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
     grep -q "^$name (Pinedra)|" "$CORES" || echo "$name (Pinedra)|$B/sets/$set.sh" >> "$CORES"

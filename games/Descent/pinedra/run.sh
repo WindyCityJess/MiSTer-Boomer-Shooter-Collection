@@ -3,15 +3,17 @@
 # Collection's daemon through pinedra/cores.d/boomer_shooter_collection.txt and a one-line script per game.
 # Installed as games/dnk/DXX_PND/run.sh next to the programs (d1x-rebirth, d2x-rebirth).
 #   run.sh <d1|d2> [engine arguments]
-# The game's data is the hybrid set's (games/dnk/DXXRebirth/descent, descent2, or a USB drive's copy); this build's
+# The game's data is the hybrid set's (games/dnk/DXXRebirth, or a USB drive's copy); this build's
 # own pilots, settings and saved games are under games/dnk/DXX_PND/home. WindyCityJess, 2026-12-14.
 GAME=${1:-d1}; shift
 B=/media/fat/games/dnk/DXX_PND
 G=/media/fat/games/dnk/DXXRebirth
 D=$(for d in /media/usb[0-7]/games/dnk/DXXRebirth "$G"; do [ -d "$d" ] && { echo "$d"; break; }; done)
 [ -n "$D" ] || exit 1
-case "$GAME" in d2) PROG=d2x-rebirth; DATA=$D/descent2 ;; *) PROG=d1x-rebirth; DATA=$D/descent ;; esac
-[ -d "$DATA" ] || exit 1
+# Descent II without its movies: the intro movie ended the program on the SS1 (2026-12-14)
+case "$GAME" in d2) PROG=d2x-rebirth; NEED=DESCENT2.HOG; set -- -nomovies "$@" ;; *) PROG=d1x-rebirth; NEED=DESCENT.HOG ;; esac
+DATA=$D   # both games' files lie in the set's folder itself
+[ -f "$DATA/$NEED" ] || [ -f "$DATA/$(echo $NEED | tr A-Z a-z)" ] || exit 1
 mkdir -p "$B/home" && cd "$DATA" || exit 1
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 export HOME="$B/home"
