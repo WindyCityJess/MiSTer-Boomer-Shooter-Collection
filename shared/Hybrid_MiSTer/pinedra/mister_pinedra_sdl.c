@@ -1,0 +1,457 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Part of Hybrid_MiSTer (hps/LICENSE).
+//
+// The hybrid core's SDL2 drivers, answered on the Pinedra GPU core's SDL2:
+// pinedra/mister_pinedra_sdl.h. Compiled without that header's macros (the
+// real SDL calls are made here).
+// WindyCityJess, 2026-12-14; written with the assistance of AI.
+
+#define MISTER_PINEDRA_SDL_IMPLEMENTATION 1
+
+#include <SDL.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "mister_hybrid.h"
+#include "mister_pinedra.h"
+
+// ---- the window and its surface ----
+
+static SDL_Window* real_window;
+static SDL_Renderer* renderer;
+static SDL_Texture* texture;
+static SDL_Surface* surface;
+static int logical_w = 320, logical_h = 240;
+static int tex_w, tex_h;
+static Uint32 tex_format;
+
+static Uint32 hint_format(void) {
+    const char* hint = SDL_GetHint("SDL_MISTER_VIDEO_FORMAT");
+
+    return hint && SDL_strcasecmp(hint, "INDEX8") == 0 ? SDL_PIXELFORMAT_INDEX8 : SDL_PIXELFORMAT_RGB565;
+}
+
+static void free_surface(void) {
+    if (surface) {
+        SDL_FreeSurface(surface);
+        surface = NULL;
+    }
+}
+
+SDL_Window* MH_PndSDL_CreateWindow(const char* title, int x, int y, int w, int h, Uint32 flags) {
+    (void)x;
+    (void)y;
+    (void)flags;
+    if (w > 0 && h > 0) {
+        logical_w = w;
+        logical_h = h;
+    }
+    free_surface();
+    if (real_window) {
+        return real_window; // the screen is one
+    }
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+    real_window =
+        SDL_CreateWindow(title ? title : "", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 640, 480, SDL_WINDOW_FULLSCREEN_DESKTOP);
+    if (!real_window) {
+        return NULL;
+    }
+    renderer = SDL_CreateRenderer(real_window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!renderer) {
+        fprintf(stderr, "mister pinedra sdl: no renderer: %s\n", SDL_GetError());
+    }
+    SDL_ShowCursor(SDL_DISABLE);
+    return real_window;
+}
+
+void MH_PndSDL_DestroyWindow(SDL_Window* window) {
+    if (window != real_window) {
+        SDL_DestroyWindow(window);
+        return;
+    }
+    // kept: the game's next window is the same screen (a change of its size goes through MH_PndSDL_CreateWindow())
+    free_surface();
+}
+
+void MH_PndSDL_GetWindowSize(SDL_Window* window, int* w, int* h) {
+    if (window != real_window) {
+        SDL_GetWindowSize(window, w, h);
+        return;
+    }
+    if (w) {
+        *w = logical_w;
+    }
+    if (h) {
+        *h = logical_h;
+    }
+}
+
+void MH_PndSDL_SetWindowSize(SDL_Window* window, int w, int h) {
+    if (window != real_window) {
+        SDL_SetWindowSize(window, w, h);
+        return;
+    }
+    if (w > 0 && h > 0 && (w != logical_w || h != logical_h)) {
+        logical_w = w;
+        logical_h = h;
+        free_surface();
+    }
+}
+
+SDL_Surface* MH_PndSDL_GetWindowSurface(SDL_Window* window) {
+    Uint32 format = hint_format();
+
+    if (window != real_window) {
+        return SDL_GetWindowSurface(window);
+    }
+    if (surface && (surface->w != logical_w || surface->h != logical_h || surface->format->format != format)) {
+        free_surface();
+    }
+    if (!surface) {
+        surface = SDL_CreateRGBSurfaceWithFormat(0, logical_w, logical_h, 0, format);
+    }
+    return surface;
+}
+
+int MH_PndSDL_UpdateWindowSurface(SDL_Window* window) {
+    void* out = NULL;
+    int out_pitch = 0, x, y;
+    Uint32 want;
+
+    if (window != real_window) {
+        return SDL_UpdateWindowSurface(window);
+    }
+    if (!surface || !renderer) {
+        return SDL_SetError("mister pinedra sdl: no surface for the window");
+    }
+    want = surface->format->format == SDL_PIXELFORMAT_INDEX8 ? SDL_PIXELFORMAT_ARGB8888 : SDL_PIXELFORMAT_RGB565;
+    if (!texture || tex_w != surface->w || tex_h != surface->h || tex_format != want) {
+        if (texture) {
+            SDL_DestroyTexture(texture);
+        }
+        texture = SDL_CreateTexture(renderer, want, SDL_TEXTUREACCESS_STREAMING, surface->w, surface->h);
+        tex_w = surface->w;
+        tex_h = surface->h;
+        tex_format = want;
+        if (!texture) {
+            return -1;
+        }
+    }
+    if (SDL_LockTexture(texture, NULL, &out, &out_pitch) != 0) {
+        return -1;
+    }
+    if (want == SDL_PIXELFORMAT_ARGB8888) {
+        const SDL_Palette* palette = surface->format->palette;
+        Uint32 lut[256];
+
+        for (x = 0; x < 256; x++) {
+            lut[x] = 0xff000000u;
+            if (palette && x < palette->ncolors) {
+                lut[x] |= ((Uint32)palette->colors[x].r << 16) | ((Uint32)palette->colors[x].g << 8) | palette->colors[x].b;
+            }
+        }
+        for (y = 0; y < surface->h; y++) {
+            const Uint8* src = (const Uint8*)surface->pixels + (size_t)y * (size_t)surface->pitch;
+            Uint32* dst = (Uint32*)((Uint8*)out + (size_t)y * (size_t)out_pitch);
+
+            for (x = 0; x < surface->w; x++) {
+                dst[x] = lut[src[x]];
+            }
+        }
+    } else {
+        for (y = 0; y < surface->h; y++) {
+            memcpy((Uint8*)out + (size_t)y * (size_t)out_pitch, (const Uint8*)surface->pixels + (size_t)y * (size_t)surface->pitch,
+                   (size_t)surface->w * 2);
+        }
+    }
+    SDL_UnlockTexture(texture);
+    SDL_RenderCopy(renderer, texture, NULL, NULL);
+    SDL_RenderPresent(renderer);
+    return 0;
+}
+
+int MH_PndSDL_UpdateWindowSurfaceRects(SDL_Window* window, const SDL_Rect* rects, int numrects) {
+    if (window != real_window) {
+        return SDL_UpdateWindowSurfaceRects(window, rects, numrects);
+    }
+    return MH_PndSDL_UpdateWindowSurface(window);
+}
+
+// ---- the joysticks: the library's players 1 and 2 (sdl2/SDL_mistervideo.c) ----
+
+#define NUM_JOYSTICKS 2
+#define NUM_BUTTONS 32
+#define BUTTON_MENU_OK 28
+#define BUTTON_MENU_BACK 29
+#define BUTTON_L3 30
+#define BUTTON_R3 31
+
+static SDL_Joystick* joysticks[NUM_JOYSTICKS];
+static int joystick_index[NUM_JOYSTICKS] = { -1, -1 };
+static int joysticks_made;
+
+static int any_pad(void) {
+    static int known = -1;
+
+    if (known < 0) {
+        const char* e = getenv("MISTER_HYBRID_PND_ANYPAD");
+
+        known = e && atoi(e) != 0;
+    }
+    return known;
+}
+
+static void SDLCALL joystick_update(void* userdata) {
+    const int player = (int)(intptr_t)userdata;
+    SDL_Joystick* joystick = joysticks[player];
+    mh_input input;
+    Uint32 joy;
+    int menu_ok = 0, menu_back = 0, i;
+    Uint8 hat = SDL_HAT_CENTERED;
+
+    if (!joystick || !MH_IsOpen()) {
+        return;
+    }
+    MH_ReadInput(&input);
+    joy = input.joystick[player];
+    if (player == 0 && any_pad()) {
+        // a game played alone (MISTER_HYBRID_PND_ANYPAD=1): player 2's pad as well (Main_MiSTer makes a pad
+        // player 2 when another came first), each stick the one pushed further
+        joy |= input.joystick[1];
+        if (abs(input.analog_lx[1]) > abs(input.analog_lx[0])) input.analog_lx[0] = input.analog_lx[1];
+        if (abs(input.analog_ly[1]) > abs(input.analog_ly[0])) input.analog_ly[0] = input.analog_ly[1];
+        if (abs(input.analog_rx[1]) > abs(input.analog_rx[0])) input.analog_rx[0] = input.analog_rx[1];
+        if (abs(input.analog_ry[1]) > abs(input.analog_ry[0])) input.analog_ry[0] = input.analog_ry[1];
+    }
+    SDL_JoystickSetVirtualAxis(joystick, 0, (Sint16)(input.analog_lx[player] * 256));
+    SDL_JoystickSetVirtualAxis(joystick, 1, (Sint16)(input.analog_ly[player] * 256));
+    if (player == 0) {
+        int left = 0, right = 0, rx = 0, ry = 0;
+
+        // the right stick from Linux when the core passes none (an 8BitDo pad in D-input)
+        if (!MH_ReadRightStick(&rx, &ry) || (abs(input.analog_rx[0]) > abs(rx) || abs(input.analog_ry[0]) > abs(ry))) {
+            rx = input.analog_rx[0];
+            ry = input.analog_ry[0];
+        }
+        SDL_JoystickSetVirtualAxis(joystick, 2, (Sint16)(rx * 256));
+        SDL_JoystickSetVirtualAxis(joystick, 3, (Sint16)(ry * 256));
+        MH_ReadTriggers(&left, &right);
+        SDL_JoystickSetVirtualAxis(joystick, 4, (Sint16)(left * 32767 / 255));
+        SDL_JoystickSetVirtualAxis(joystick, 5, (Sint16)(right * 32767 / 255));
+    } else {
+        SDL_JoystickSetVirtualAxis(joystick, 2, (Sint16)(input.analog_rx[player] * 256));
+        SDL_JoystickSetVirtualAxis(joystick, 3, (Sint16)(input.analog_ry[player] * 256));
+    }
+    if (joy & MH_JOY_UP) {
+        hat |= SDL_HAT_UP;
+    }
+    if (joy & MH_JOY_DOWN) {
+        hat |= SDL_HAT_DOWN;
+    }
+    if (joy & MH_JOY_LEFT) {
+        hat |= SDL_HAT_LEFT;
+    }
+    if (joy & MH_JOY_RIGHT) {
+        hat |= SDL_HAT_RIGHT;
+    }
+    SDL_JoystickSetVirtualHat(joystick, 0, hat);
+    for (i = 0; i < BUTTON_MENU_OK; i++) {
+        SDL_JoystickSetVirtualButton(joystick, i, (joy & MH_JOY_BUTTON(i)) ? SDL_PRESSED : SDL_RELEASED);
+    }
+    if (player == 0) {
+        int l3 = 0, r3 = 0;
+
+        MH_MenuButtonsPressed(input.osd_status, joy, &menu_ok, &menu_back);
+        MH_ReadStickButtons(&l3, &r3);
+        SDL_JoystickSetVirtualButton(joystick, BUTTON_L3, l3 ? SDL_PRESSED : SDL_RELEASED);
+        SDL_JoystickSetVirtualButton(joystick, BUTTON_R3, r3 ? SDL_PRESSED : SDL_RELEASED);
+    }
+    SDL_JoystickSetVirtualButton(joystick, BUTTON_MENU_OK, menu_ok ? SDL_PRESSED : SDL_RELEASED);
+    SDL_JoystickSetVirtualButton(joystick, BUTTON_MENU_BACK, menu_back ? SDL_PRESSED : SDL_RELEASED);
+}
+
+static int SDLCALL joystick_rumble(void* userdata, Uint16 low_frequency_rumble, Uint16 high_frequency_rumble) {
+    if ((int)(intptr_t)userdata != 0) {
+        return SDL_Unsupported();
+    }
+    MH_Rumble(low_frequency_rumble >> 8, high_frequency_rumble >> 8);
+    return 0;
+}
+
+static void make_joysticks(void) {
+    static const char* const names[NUM_JOYSTICKS] = { "MiSTer Joystick 1", "MiSTer Joystick 2" };
+    SDL_VirtualJoystickDesc desc;
+    int i;
+
+    if (joysticks_made) {
+        return;
+    }
+    joysticks_made = 1;
+    if (SDL_InitSubSystem(SDL_INIT_JOYSTICK) < 0) {
+        return;
+    }
+    for (i = 0; i < NUM_JOYSTICKS; i++) {
+        SDL_zero(desc);
+        desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
+        desc.type = SDL_JOYSTICK_TYPE_UNKNOWN;
+        desc.naxes = 6;
+        desc.nbuttons = NUM_BUTTONS;
+        desc.nhats = 1;
+        desc.name = names[i];
+        desc.userdata = (void*)(intptr_t)i;
+        desc.Update = joystick_update;
+        desc.Rumble = joystick_rumble;
+        joystick_index[i] = SDL_JoystickAttachVirtualEx(&desc);
+        if (joystick_index[i] >= 0) {
+            // kept open: the virtual joystick is fed through this handle
+            joysticks[i] = SDL_JoystickOpen(joystick_index[i]);
+        } else {
+            fprintf(stderr, "mister pinedra sdl: no virtual joystick: %s\n", SDL_GetError());
+        }
+    }
+}
+
+int MH_PndSDL_NumJoysticks(void) {
+    make_joysticks();
+    return joysticks[1] ? 2 : joysticks[0] ? 1 : 0;
+}
+
+SDL_Joystick* MH_PndSDL_JoystickOpen(int device_index) {
+    make_joysticks();
+    if (device_index < 0 || device_index >= NUM_JOYSTICKS || !joysticks[device_index]) {
+        SDL_SetError("mister pinedra sdl: no joystick %d", device_index);
+        return NULL;
+    }
+    // the device's index may have moved (a pad plugged in): the handle kept open tells
+    {
+        int n = SDL_NumJoysticks(), i;
+        SDL_JoystickID id = SDL_JoystickInstanceID(joysticks[device_index]);
+
+        for (i = 0; i < n; i++) {
+            if (SDL_JoystickGetDeviceInstanceID(i) == id) {
+                return SDL_JoystickOpen(i);
+            }
+        }
+    }
+    return SDL_JoystickOpen(joystick_index[device_index]);
+}
+
+const char* MH_PndSDL_JoystickNameForIndex(int device_index) {
+    make_joysticks();
+    if (device_index < 0 || device_index >= NUM_JOYSTICKS || !joysticks[device_index]) {
+        return NULL;
+    }
+    return SDL_JoystickName(joysticks[device_index]);
+}
+
+SDL_bool MH_PndSDL_IsGameController(int device_index) {
+    (void)device_index;
+    return SDL_FALSE;
+}
+
+// ---- the audio callback: the library's sound added ----
+
+static SDL_AudioCallback user_callback;
+static void* user_data;
+static int audio_rate = 48000, audio_channels = 2;
+static SDL_AudioFormat audio_format = AUDIO_S16SYS;
+
+static void SDLCALL audio_callback(void* userdata, Uint8* stream, int len) {
+    static int16_t lib[2 * 4096];
+    static unsigned rem;
+    int16_t* out = (int16_t*)stream;
+    int frames, want, got, i, c;
+
+    (void)userdata;
+    if (user_callback) {
+        user_callback(user_data, stream, len);
+    } else {
+        memset(stream, 0, (size_t)len);
+    }
+    if (audio_format != AUDIO_S16SYS || audio_channels < 1 || audio_channels > 2 || audio_rate <= 0) {
+        return;
+    }
+    frames = len / (2 * audio_channels);
+    // as many of the library's 48 kHz frames as this block lasts, the fraction carried to the next
+    want = (int)(((unsigned)frames * 48000u + rem) / (unsigned)audio_rate);
+    rem = ((unsigned)frames * 48000u + rem) % (unsigned)audio_rate;
+    if (want > 4096) {
+        want = 4096;
+    }
+    if (frames <= 0 || want <= 0) {
+        return;
+    }
+    got = MH_PndAudioPull(lib, want);
+    if (got <= 0) {
+        return;
+    }
+    for (i = 0; i < frames; i++) {
+        int j = (int)((long long)i * got / frames);
+        int l = lib[2 * j], r = lib[2 * j + 1];
+
+        if (audio_channels == 1) {
+            c = out[i] + (l + r) / 2;
+            out[i] = (int16_t)(c > 32767 ? 32767 : c < -32768 ? -32768 : c);
+        } else {
+            c = out[2 * i] + l;
+            out[2 * i] = (int16_t)(c > 32767 ? 32767 : c < -32768 ? -32768 : c);
+            c = out[2 * i + 1] + r;
+            out[2 * i + 1] = (int16_t)(c > 32767 ? 32767 : c < -32768 ? -32768 : c);
+        }
+    }
+}
+
+static void audio_opened(const SDL_AudioSpec* desired, const SDL_AudioSpec* obtained) {
+    const SDL_AudioSpec* spec = obtained ? obtained : desired;
+
+    audio_rate = spec->freq;
+    audio_channels = spec->channels;
+    audio_format = spec->format;
+}
+
+int MH_PndSDL_OpenAudio(SDL_AudioSpec* desired, SDL_AudioSpec* obtained) {
+    SDL_AudioSpec want = *desired;
+    int r;
+
+    if (!desired->callback) {
+        return SDL_OpenAudio(desired, obtained); // queued audio: the game's alone
+    }
+    user_callback = desired->callback;
+    user_data = desired->userdata;
+    want.callback = audio_callback;
+    want.userdata = NULL;
+    r = SDL_OpenAudio(&want, obtained);
+    if (r == 0) {
+        if (obtained) {
+            obtained->callback = desired->callback;
+            obtained->userdata = desired->userdata;
+        }
+        audio_opened(&want, obtained);
+    }
+    return r;
+}
+
+SDL_AudioDeviceID MH_PndSDL_OpenAudioDevice(const char* device, int iscapture, const SDL_AudioSpec* desired, SDL_AudioSpec* obtained,
+                                            int allowed_changes) {
+    SDL_AudioSpec want = *desired;
+    SDL_AudioDeviceID id;
+
+    if (iscapture || !desired->callback) {
+        return SDL_OpenAudioDevice(device, iscapture, desired, obtained, allowed_changes);
+    }
+    user_callback = desired->callback;
+    user_data = desired->userdata;
+    want.callback = audio_callback;
+    want.userdata = NULL;
+    id = SDL_OpenAudioDevice(device, 0, &want, obtained, allowed_changes);
+    if (id) {
+        if (obtained) {
+            obtained->callback = desired->callback;
+            obtained->userdata = desired->userdata;
+        }
+        audio_opened(&want, obtained);
+    }
+    return id;
+}
