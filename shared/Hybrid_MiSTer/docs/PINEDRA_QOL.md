@@ -27,11 +27,11 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 57 e
 | Strife | Crispy Strife: the hybrid build on the hybrid SDL shim since 2026-12-14 (pad layout, rumble, L4 / R4, OSD) | games/Doom/pinedra | a new game with the pad, the first level at 60 fps |
 | OutRun | CannonBall upstream (SDL2 picture on the GPU), the pad as keys through Pinedra's SDL; a hybrid build on the shim is an option (`CANNONBALL_PND_HYBRID=1`: 60 fps, but its Start did nothing on the SS1) | games/OutRun/pinedra | a race at 60 fps: Start, accelerate and brake with the pad; the stick steers as a wheel (not seen) |
 | TekWar, Witchaven, Shadow Warrior + Wanton Destruction, Twin Dragon | since 2026-12-14 the hybrid builds' trees on JonoF's Build (as the tier-2 row below: pad layout, rumble, L4 / R4, crosshair, help pages, OSD); NBlood's etekwar, ewitchaven, voidsw stay installed (games/dnk/NBlood_PND, `run.sh TW / WH / SW / WT / TD`) | shared/jf-mister-tools/pinedra | TekWar and Witchaven in their first level at 60 fps with the pad (rumble asked for); Shadow Warrior's menus, Wanton Destruction and Twin Dragon in a level (their own GRP files) at 60 fps |
-| Dune II | OpenDUNE upstream (SDL2 picture on the GPU), the pad as mouse and keys through Pinedra's SDL; a hybrid build on the shim is an option (`OPENDUNE_PND_HYBRID=1`: picture right, no pad button seen to act) | games/Dune2/pinedra | intro skipped, a house picked and its mentat's briefing with the pad; text readable; not seen in a battle; effects only, no music |
+| Dune II | OpenDUNE upstream (SDL2 picture on the GPU), the pad as mouse and keys through Pinedra's SDL; since 2026-12-14 the hybrid build on the shim (`OPENDUNE_PND_HYBRID=1`, the installed one: the pad as on the hybrid core, the OSD's cheats) | games/Dune2/pinedra | intro skipped, a house picked and its mentat's briefing with the pad; text readable; not seen in a battle; effects only, no music |
 | Witchaven II, Corridor 8, Rock'n Shaolin, Skilander, Fate | the hybrid builds' own trees on JonoF's Build (8-bit picture through SDL's renderer on the GPU, the pad, rumble, FM music and OSD code through the bridge) | shared/jf-mister-tools/pinedra | Witchaven II and Shaolin in a level at 60 fps with the pad (rumble asked for); Corridor 8 its menus (a picture every 45-67 ms there: the menu loop's own pace, not a slow renderer: profiled 2026-12-14, after the pad's ioctl() reads, a third of its CPU time, were cached in the library); Skilander its menu; Fate its story screens at 60 fps |
 | Terminator: SkyNET, Future Shock | xnengine as it is; its frames through the runtime's SDL2 (pinedra/mister_pinedra_present.h), pad, sound and music through the bridge | games/Terminator/pinedra | both in a level with the pad at 54-59 fps |
 | Moto Racer, The Need for Speed SE | ItsDanik's hybrid ports as they are, on the hybrid SDL shim (pinedra/mister_pinedra_sdl.h) and the bridge | games/MotoRacer/pinedra, games/NeedForSpeed/pinedra | Moto Racer: its name screen with the pad, 22 ms a frame; Need for Speed: its intro films at 60 fps; neither seen in a race |
-| Screamer, Screamer 2 | ItsDanik's OpenScreamer as it is, on the hybrid SDL shim and the library presenter together (an SDL window, frames with MH_Present) | games/Screamer/pinedra | both show their attract races and credits (17 and 20 ms a frame), text readable; the pad not confirmed, no race seen |
+| Screamer, Screamer 2 | ItsDanik's OpenScreamer as it is, on the hybrid SDL shim and the library presenter together (an SDL window, frames with MH_Present) | games/Screamer/pinedra | both show their attract races and credits (17 and 20 ms a frame), text readable; a race driven with the pad in both (2026-12-14, after the shim took the game's own controller mapping) |
 
 Not ported yet: Doom's Master Levels, SiN, Alien Resurrection, Alien Trilogy (their own sessions' work), Diablo (no
 hybrid set here). (Capcom vs SNK 2 is on Pinedra already: gibletto's port.)
@@ -54,16 +54,43 @@ the Triad, Descent (small but clear), Carmageddon (thin, legible).
 
 To look at:
 - Witchaven: a black strip at the right of the 3D view when standing against a wall (two screenshots).
-- AWOL: the main menu's entries are dim blue on dark grey and small; a black block at the menu's right edge.
+- AWOL: the comic captions ran off the right edge (the 2D clamp was in the software path only): fixed 2026-12-14 (`patch_gl_2dclamp.py`). The main menu's entries stay dim blue on dark grey (the game's art; a brighter shade for unselected entries changed nothing); a black block at the menu's right edge.
 - Age of Evil, Plunder and Pillage, Redneck Rampage: menu text of low contrast (the games' own art).
 - Extreme Paintbrawl: fixed 2026-12-14 (its scripts see a 320-wide screen, `MISTER_PND_CONSCREEN320=1`): the shop's
   text is whole; its last hint line still ends at the right edge.
-- Half-Life: the menu's hint column is small grey text (about 9 pixels).
+- Half-Life: fixed 2026-12-14: the menu's hint column is 14 pixels (`patch_pinedra.py`), and the menu's entries are chosen with the pad (A Enter, B Escape; the engine dropped both outside the game).
 - Cryptic Passage: the loading screen says "LOADED -1%".
 
 Fixed on the way: a core name over 31 characters; black skies (no far plane now: a band across WWII GI's sky came
 from moving single vertices); Rise of the Triad letterboxed (stretched to 4:3 now); the Wolfenstein entries all
 started Spear of Destiny (`--data` wants the extension in the files' case).
+
+## Pad, display and ports, 2026-12-14 (afternoon)
+
+- **The pad's buttons were in Pinedra's order, not the game's.** On the stock Pinedra core the pad word comes as A, B,
+  X, Y, L, R, Select, Start; a hybrid game expects its own core's order (`MISTER_HYBRID_JN`). The bridge now reorders
+  the eight (`hps/mister_pinedra.c`), and Main's mapping file is looked up under the menu entry's name
+  (`/tmp/CORENAME`), not the hybrid set's: before, one press could be both Menu OK and Back (OutRun opened its menu
+  on A). Every library port was rebuilt; `MISTER_HYBRID_PND_OWNCORE=1` is for a core built with the game's string.
+- **The SDL shim's joysticks answer as instance 0 and 1** (the runtime's own "MiSTer gamepad" took id 0, and Dune II
+  dropped every button), events of other joysticks are not queued, and a controller mapping the game adds for the
+  shim's joysticks works (Screamer). OutRun, Dune II and both Screamers are driven with the pad now; OutRun's and
+  Dune II's installed builds are the hybrid ones.
+- **Full screen.** A cores.d program has the Pinedra core's own Video page (Aspect ratio: Original, Full screen),
+  saved per menu entry; the library ports hide that page with the Cheats mask and had no aspect setting at all.
+  `pinedra/pnd_fullscreen.py` sets Full screen in every entry's saved state (58 entries on the SS1), and the bridge
+  holds Pinedra Collection's display settings (Settings, Display: `settings/all.cfg`) for a game that hides the
+  page, as the daemon does for Collection's own games (`MISTER_HYBRID_PND_FILL=0|1` goes over it).
+- **HQ2x** is the hybrid framework's scandoubler effect; the Pinedra core has no scandoubler, so there is nothing to
+  switch on there. Every hybrid entry on the SS1 has Full Screen and HQ2x saved (checked 2026-12-14; Dark Forces,
+  Moto Racer and Need for Speed had no HQ2x and got it).
+- **Doom II Master Levels**: Crispy Doom (the hybrid build on the shim, `games/Doom/pinedra`, key `master`), which
+  makes the episode of the 20 WADs itself; Attack (MAP01M) played with the pad. Its top status lines are cut by a
+  few pixels at 640x480 (open).
+- Played on the rebuilt programs with the scripted pad: Wolfenstein 3D and Corridor 7 in a level (Corridor 7 at
+  17.8 ms a frame), Screamer and Screamer 2 in a race, OutRun driven and steered, Dune II to the house choice;
+  to their menus only: Corridor 8, Skilander, Fate, Shadow Warrior, Need for Speed, Moto Racer, Rise of the Triad
+  (its difficulty list moves but was not confirmed by the script: a hand test).
 
 ## Speed (profiled on the SS1 with PND_PROF and profsym.py)
 
