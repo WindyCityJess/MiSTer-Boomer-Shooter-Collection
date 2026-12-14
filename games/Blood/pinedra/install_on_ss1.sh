@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs the NBlood games' Pinedra build on the MiSTer (run there, from a folder holding nblood, rednukem, pcexhumed, voidsw, run.sh and
+# Installs the NBlood games' Pinedra build on the MiSTer (run there, from a folder holding nblood, rednukem, pcexhumed, voidsw, etekwar, ewitchaven, run.sh and
 # sets.txt): the program and run.sh in games/dnk/NBlood_PND, a one-line script per set, a menu entry per set in
 # _Other ("<name> (Pinedra).mgl"), the cores.d lines, and the 8BitDo (D-input) pad map copied from Ion Fury's.
 # Only sets whose hybrid folder exists get an entry. Only at the menu, with no update running.
@@ -11,7 +11,8 @@ B=/media/fat/games/dnk/NBlood_PND
 CORES=/media/fat/pinedra/cores.d/boomer_shooter_collection.txt
 MAP="/media/fat/config/inputs/Ion Fury (Pinedra)_input_2dc8_6006_v3.map"
 mkdir -p "$B/sets"
-for f in nblood rednukem pcexhumed voidsw; do
+for f in nblood rednukem pcexhumed voidsw etekwar ewitchaven; do
+    [ -f "$HERE/$f" ] || continue
     [ -f "$B/$f" ] && cp -f "$B/$f" "$B/$f.prev"
     cp -f "$HERE/$f" "$B/$f" && chmod +x "$B/$f"
 done

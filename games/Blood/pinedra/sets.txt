@@ -7,3 +7,5 @@ EX|PowerSlave|NBloodD/PowerSlave
 SW|Shadow Warrior|jfSW
 WT|Wanton Destruction|jfSW
 TD|Twin Dragon|jfSW
+TW|TekWar|jfSW_TEKWAR
+WH|Witchaven|jfSW_WHAVEN

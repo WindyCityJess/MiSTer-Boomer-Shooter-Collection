@@ -7,7 +7,7 @@ Started 2026-12-13; update it with every change.
 
 ## Ports on the Pinedra core
 
-All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 43 entries).
+All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 45 entries).
 
 | Port | Engine | Where | State on the SS1 |
 |---|---|---|---|
@@ -27,9 +27,10 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 43 e
 | Corridor 7: Alien Invasion | EC7Wolf (SDL2 picture on the GPU) | games/Corridor7AlienInvasion/pinedra | level 1 with the pad, 15-32 ms a frame; SDL pad only |
 | Strife | Crispy Strife (SDL2 picture on the GPU), the pad as keys through Pinedra's SDL | games/Doom/pinedra | a level with the pad at the game's 35 fps; inventory keys moved for the pad |
 | OutRun | CannonBall (SDL2 picture on the GPU), the pad as keys through Pinedra's SDL | games/OutRun/pinedra | a race at 60 fps: Start, accelerate and brake with the pad; the stick steers as a wheel (not seen) |
+| TekWar, Witchaven | NBlood tree (etekwar, ewitchaven), POLYMOST_GL1, the pad as keys through Pinedra's SDL | games/Blood/pinedra | both in their first level with the pad: TekWar 15 ms a frame, Witchaven 6 ms; Witchaven II: this engine does not run it |
 
 Not ported yet: the Master Levels, the
-jfSW-hosted games (Fate, Shaolin, Skilander, Corridor 8, TekWar, Witchaven 1/2, Terminator, SiN, Alien Resurrection,
+jfSW-hosted games (Fate, Shaolin, Skilander, Corridor 8, Witchaven II, Terminator, SiN, Alien Resurrection,
 Alien Trilogy), Dune II, Moto Racer, Need for Speed, Diablo. (Capcom vs SNK 2 is on Pinedra
 already: gibletto's port.)
 
@@ -40,6 +41,7 @@ Platoon Leader, Zombie Crisis, Blood, Cryptic Passage, PowerSlave, Shadow Warrio
 the Triad, Descent (small but clear), Carmageddon (thin, legible).
 
 To look at:
+- Witchaven: a black strip at the right of the 3D view when standing against a wall (two screenshots).
 - AWOL: the main menu's entries are dim blue on dark grey and small; a black block at the menu's right edge.
 - Age of Evil, Plunder and Pillage, Redneck Rampage: menu text of low contrast (the games' own art).
 - Extreme Paintbrawl: fixed 2026-12-14 (its scripts see a 320-wide screen, `MISTER_PND_CONSCREEN320=1`): the shop's

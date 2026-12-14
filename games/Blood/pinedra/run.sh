@@ -4,7 +4,8 @@
 # games/IonFury/PINEDRA.md; games/Blood/PINEDRA.md), started by Pinedra Collection's daemon through
 # pinedra/cores.d/boomer_shooter_collection.txt and a one-line script per game (sets/<KEY>.sh). Installed as
 # games/dnk/NBlood_PND/run.sh next to the programs.
-#   run.sh <KEY> [engine arguments]   KEY: BLOOD, CP (Cryptic Passage), RR, RRRA, EX (PowerSlave), SW, WT, TD
+#   run.sh <KEY> [engine arguments]   KEY: BLOOD, CP (Cryptic Passage), RR, RRRA, EX (PowerSlave), SW, WT, TD,
+#                                     TW (TekWar), WH (Witchaven; this engine does not run Witchaven II)
 # The game's data is the hybrid set's (games/dnk/NBloodD: Blood/, Redneck/, PowerSlave/; games/dnk/jfSW for Shadow
 # Warrior), or a USB drive's copy, through search paths; a pinedra/ folder beside the data keeps this build's own
 # settings and saved games. WindyCityJess, 2026-12-13.
@@ -27,6 +28,10 @@ case "$KEY" in
     SW)    PROG=voidsw;    DATA=$S;            P=$DATA/pinedra;      PATHS="-j$DATA" ;;
     WT)    PROG=voidsw;    DATA=$S;            P=$DATA/pinedra-wt;   PATHS="-j$DATA"; EXTRA="-addon1" ;;
     TD)    PROG=voidsw;    DATA=$S;            P=$DATA/pinedra-td;   PATHS="-j$DATA"; EXTRA="-addon2" ;;
+    # TekWar and Witchaven (NBlood's etekwar, ewitchaven) find their files in the current folder only: they run in
+    # the hybrid set's own folder; their settings have their own names there, TekWar's saved games too (pndsave*.tek)
+    TW)    PROG=etekwar;    DATA=$(first /media/usb[0-7]/games/dnk/jfSW_TEKWAR /media/fat/games/dnk/jfSW_TEKWAR);   P=$DATA; PATHS= ;;
+    WH)    PROG=ewitchaven; DATA=$(first /media/usb[0-7]/games/dnk/jfSW_WHAVEN /media/fat/games/dnk/jfSW_WHAVEN);   P=$DATA; PATHS= ;;
     *) exit 1 ;;
 esac
 [ -d "$DATA" ] || exit 1
@@ -50,6 +55,21 @@ CFG=$PROG.cfg
 [ -f $CFG ] || printf '[Screen Setup]\nScreenBPP = 32\nScreenHeight = %s\nScreenMode = 0\nScreenWidth = %s\n' "$H" "$W" > $CFG
 sed -i -e "s/^ScreenWidth = .*/ScreenWidth = $W/" -e "s/^ScreenHeight = .*/ScreenHeight = $H/" \
     -e "s/^ScreenBPP = .*/ScreenBPP = 32/" -e "s/^ScreenMode = .*/ScreenMode = 0/" $CFG
+# TekWar and Witchaven have no pad code of their own in their menus: the runtime's SDL presses keys and moves the
+# mouse for the pad (PND_PAD_KEYS, PND_PAD_MOUSE, as in Pinedra Collection's Doom).
+#   left stick  move, strafe (W S A D)   right stick  turn      d-pad  turn; through the menus
+#   A  open, in a menu Enter   B  jump   R2  fire   L2  run   Select  the map   Start  the menu (Escape)
+#   Witchaven: X  use the potion (P: moved off Enter for the pad)   L, R  potion left, right   Y  cast the spell
+#   TekWar:    X  inventory   Y  conceal the weapon   L, R  weapons 1 and 2
+case "$KEY" in
+WH) grep -q '^.KeyDefinitions.$' $CFG || { echo; echo '[KeyDefinitions]'; echo 'Use_Potion = "P" ""'; echo 'Cast_Spell = "C" ""';
+        echo 'Potion_Left = "Z" ""'; echo 'Potion_Right = "X" ""'; } >> $CFG
+    sed -i -e 's/^Use_Potion = "Enter"/Use_Potion = "P"/' -e 's/^Cast_Spell = "." ""/Cast_Spell = "C" ""/' -e 's/^Potion_Left = "[[]"/Potion_Left = "Z"/' -e 's/^Potion_Right = "[]]"/Potion_Right = "X"/' $CFG
+    export PND_PAD_KEYS="${PND_PAD_KEYS-a=e+enter,b=space,x=p,y=c,l=z,r=x,r2=rctrl,l2=rshift,select=tab,start=esc,up=up,down=down,left=left,right=right,lsup=w,lsdown=s,lsleft=a,lsright=d}"
+    export PND_PAD_MOUSE="${PND_PAD_MOUSE-${NBLOOD_PND_TURN:-1200},0}" ;;
+TW) export PND_PAD_KEYS="${PND_PAD_KEYS-a=e+enter,b=space,x=i,y=/,l=1,r=2,r2=rctrl,l2=rshift,select=tab,start=esc,up=up,down=down,left=left,right=right,lsup=w,lsdown=s,lsleft=a,lsright=d}"
+    export PND_PAD_MOUSE="${PND_PAD_MOUSE-${NBLOOD_PND_TURN:-1200},0}" ;;
+esac
 # the renderer's settings, every start, as Ion Fury's: nearest texels, no precache (memory), no texture cache, no
 # voxel models unless NBLOOD_PND_VOXELS=1
 cat > autoexec.cfg << EOF

@@ -4567,6 +4567,70 @@ index ccca613..1d9d8fc 100644
  
                  if (totalclock - tc >= 1)
                  {
+diff --git a/source/tekwar/src/tekldsv.cpp b/source/tekwar/src/tekldsv.cpp
+index 3796418..7f38763 100644
+--- a/source/tekwar/src/tekldsv.cpp
++++ b/source/tekwar/src/tekldsv.cpp
+@@ -74,7 +74,7 @@ loadgame(int loadno)
+      intptr_t tmpanimates[MAXANIMATES];
+      char filename[BMAX_PATH];
+ 
+-     sprintf(filename, "savegam%d.tek", loadno);
++     sprintf(filename, MISTER_SAVENAME, loadno);
+      if ((fil = open(filename, O_BINARY | O_RDWR, S_IREAD)) == -1)
+      {
+          return -1;
+@@ -295,7 +295,7 @@ savegame(int saveno)
+      int       rv;
+      intptr_t tmpanimates[MAXANIMATES];
+ 
+-     sprintf(tempbuf,"savegam%d.tek",saveno);
++     sprintf(tempbuf,MISTER_SAVENAME,saveno);
+    
+      if( (fil = open(tempbuf,O_BINARY|O_TRUNC|O_CREAT|O_WRONLY,S_IWRITE)) == -1 ) {
+           return(-1);
+diff --git a/source/tekwar/src/tekmsc.cpp b/source/tekwar/src/tekmsc.cpp
+index 27b2f63..e15c882 100644
+--- a/source/tekwar/src/tekmsc.cpp
++++ b/source/tekwar/src/tekmsc.cpp
+@@ -1612,7 +1612,7 @@ getloadsavenames(void)
+      int  fil,i;
+ 
+      for (i=0 ; i < MAXLOADSAVEOPTS ; i++) {
+-          sprintf(tempbuf,"savegam%d.tek",i+1);
++          sprintf(tempbuf,MISTER_SAVENAME,i+1);
+           if (access(tempbuf,F_OK) == 0) {
+                fil=open(tempbuf,O_BINARY|O_RDONLY,S_IREAD);
+                read(fil,&loadsavenames[i],MAXLOADSAVESIZE);
+@@ -2285,6 +2285,10 @@ tekargv(int argc, char const * const argv[])
+           }
+      }
+ 
++#ifdef MISTER_PINEDRA
++     // the engine switches (-usecwd...) are no unknown game options (WindyCityJess, 2026-12-14)
++     for (p = 1; p < argc; p++) if (argv[p][0] == 0x2d) argmatch++;
++#endif
+      if( (argmatch == 0) && (singlemapmode != 1) && (argc > 1) ) {
+           usage();
+           exit(-1);
+diff --git a/source/tekwar/src/tekwar.h b/source/tekwar/src/tekwar.h
+index d8143a4..d612c96 100644
+--- a/source/tekwar/src/tekwar.h
++++ b/source/tekwar/src/tekwar.h
+@@ -4,6 +4,13 @@
+  *                                                                         *
+  ***************************************************************************/
+ 
++// Pinedra build (WindyCityJess, 2026-12-14): the game runs in the hybrid set (jftekwar) own folder, whose saved games
++// have the same names and another layout: this build keeps its own
++#ifdef MISTER_PINEDRA
++#define MISTER_SAVENAME "pndsave%d.tek"
++#else
++#define MISTER_SAVENAME "savegam%d.tek"
++#endif
+ #include "common_game.h"
+ 
+ #define TEKWAR 
 diff --git a/source/witchaven/src/objects.cpp b/source/witchaven/src/objects.cpp
 new file mode 100644
 index 0000000..585c404
