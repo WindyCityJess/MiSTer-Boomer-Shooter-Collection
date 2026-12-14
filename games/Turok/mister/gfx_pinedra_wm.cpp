@@ -66,7 +66,8 @@ extern "C" { extern float g_cfg_mouse_sens; extern int g_cfg_mouse_invert, g_cfg
 extern "C" { extern int g_turok_req_win_w, g_turok_req_win_h, g_turok_req_fullscreen, g_turok_req_dirty; }
 extern "C" { extern int g_turok_internal_w, g_turok_internal_h; }
 extern "C" { extern int g_turok_walk_mode; extern float g_look_yaw, g_look_pitch; extern int g_weapon_cycle;
-             extern int g_quicksave_req, g_quickload_req; extern float g_turok_look_sens; }
+             extern int g_quicksave_req, g_quickload_req; extern float g_turok_look_sens;
+             extern int g_look_center; /* Center View (mister/patch_turok_centerview.py) */ }
 
 /* ---- the pad --------------------------------------------------------------------------------------- */
 
@@ -345,6 +346,11 @@ static void turok_pinedra_update_input(void) {
     if (g_pad && gamepad_on()) {
         int lx = paxis(SDL_CONTROLLER_AXIS_LEFTX), ly = paxis(SDL_CONTROLLER_AXIS_LEFTY);
         int rx = paxis(SDL_CONTROLLER_AXIS_RIGHTX), ry = paxis(SDL_CONTROLLER_AXIS_RIGHTY);
+#ifdef TUROK_PINEDRA_MH
+        /* a right stick the core did not pass on (a pad Main_MiSTer made player 2 or later, or a pad without a map
+         * for its right stick): read from Linux by the hybrid library, as the other Pinedra ports do (2026-12-13) */
+        if (!rx && !ry && MH_IsOpen()) { int x = 0, y = 0; if (MH_ReadRightStick(&x, &y)) { rx = x >= 127 ? 32767 : x * 256; ry = y >= 127 ? 32767 : y * 256; } }
+#endif
         const int DZ_CENTER = 7000;
         static bool lAct = false, rAct = false;
         #define ABSI(x) ((x) < 0 ? -(x) : (x))
@@ -393,7 +399,12 @@ static void turok_pinedra_update_input(void) {
         }
         /* Start + L3 is the quick save, Start + R3 the quick load; Start alone pauses on its release (gfx_mister.cpp) */
         { static int startWas = 0, combo = 0, pulse = 0, l3Was = 0, r3Was = 0;
-          const int start = pbtn(SDL_CONTROLLER_BUTTON_START), l3 = pbtn(SDL_CONTROLLER_BUTTON_LEFTSTICK), r3 = pbtn(SDL_CONTROLLER_BUTTON_RIGHTSTICK);
+          int l3 = pbtn(SDL_CONTROLLER_BUTTON_LEFTSTICK), r3 = pbtn(SDL_CONTROLLER_BUTTON_RIGHTSTICK);
+          const int start = pbtn(SDL_CONTROLLER_BUTTON_START);
+#ifdef TUROK_PINEDRA_MH
+          /* the stick clicks from Linux too (any pad), as L4 / R4 below */
+          { int ml3 = 0, mr3 = 0; if (MH_IsOpen()) { MH_ReadStickButtons(&ml3, &mr3); l3 = l3 || ml3; r3 = r3 || mr3; } }
+#endif
           if (start) {
               if (l3 && !l3Was) { g_quicksave_req = 1; combo = 1; }
               if (r3 && !r3Was) { g_quickload_req = 1; combo = 1; }
@@ -401,8 +412,20 @@ static void turok_pinedra_update_input(void) {
               if (startWas && !combo) pulse = 2;
               combo = 0;
           }
+          /* R3 alone: the view level again (the house layout's Center View, 2026-12-13): tengine.c's held pitch
+           * is cleared (mister/patch_turok_centerview.py) */
+          if (!start && r3 && !r3Was) { g_look_center = 1; if (getenv("TUROK_PADLOG")) fprintf(stderr, "[pnd] R3: center view\n"); }
           if (pulse) { btn |= N64_START; pulse--; }
           startWas = start; l3Was = l3; r3Was = r3; }
+#ifdef TUROK_PINEDRA_MH
+        /* L4 the quick save, R4 the quick load: an 8BitDo pad's back buttons, which Main_MiSTer does not pass on;
+         * the hybrid library reads them from Linux (MH_ReadPaddles, 2026-12-13) */
+        { static int l4Was = 0, r4Was = 0; int l4 = 0, r4 = 0;
+          if (MH_IsOpen()) MH_ReadPaddles(&l4, &r4);
+          if (l4 && !l4Was) { g_quicksave_req = 1; if (getenv("TUROK_PADLOG")) fprintf(stderr, "[pnd] L4: quick save\n"); }
+          if (r4 && !r4Was) { g_quickload_req = 1; if (getenv("TUROK_PADLOG")) fprintf(stderr, "[pnd] R4: quick load\n"); }
+          l4Was = l4; r4Was = r4; }
+#endif
         /* the raw N64 A and B only while a menu is up or the game is not in play (gfx_mister.cpp: in play Turok
          * reads A / B as next / previous weapon); B backs out of the pause and options screens */
         { extern int g_turok_menu_cancel;

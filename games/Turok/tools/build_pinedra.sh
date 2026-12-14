@@ -37,6 +37,7 @@ rsync -a --delete --exclude .git "$SRC/" "$TREE/"
 python3 "$HERE/../mister/patch_turok_mister.py" "$TREE" >/dev/null
 python3 "$HERE/../mister/patch_turok_rumble.py" "$TREE" >/dev/null
 python3 "$HERE/../mister/patch_turok_cheats.py" "$TREE" >/dev/null
+python3 "$HERE/../mister/patch_turok_centerview.py" "$TREE" >/dev/null
 python3 "$HERE/../mister/patch_turok_pinedra.py" "$TREE"
 
 OBJ=$OUT/obj
@@ -139,6 +140,11 @@ export TUROK_CFG=${TUROK_CFG:-$DATA/turok_pnd.cfg}
 [ -f "$TUROK_CFG" ] || [ ! -f "$DATA/turok.cfg" ] || cp "$DATA/turok.cfg" "$TUROK_CFG"
 # the hybrid library (a PINEDRA_MH build) leaves the sound to the game's own SDL audio
 export MISTER_HYBRID_PND_AUDIO=${MISTER_HYBRID_PND_AUDIO:-off}
+# Pinedra Collection's Cheats page (the OSD): shown with mask bit 0 (the daemon sets it for its own games only); its
+# lines onto the bits turok_osd_cheats() reads: God mode 33 (invincibility), No clipping 34 (fly mode), Infinite
+# ammo 36 (each press flips them), Give all 56 (all weapons and keys), Next level 57 (2026-12-13)
+export MISTER_HYBRID_PND_HIDE=1
+export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33:62t,34:61t,36:58t,56:60t,57:57t"
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end): on the SS1 5 minutes of level 1 at
 # 59-63 ms a frame against 74-79 at 800, stable; 1200 crashed the game and Main_MiSTer (2026-12-08/09)
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
