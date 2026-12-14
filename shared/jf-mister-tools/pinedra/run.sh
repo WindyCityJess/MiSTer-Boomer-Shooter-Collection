@@ -1,0 +1,36 @@
+#!/bin/sh
+# The tier-2 games on JonoF's Build on the Pinedra GPU core (build_tier2.sh): Witchaven II, Corridor 8, Rock'n
+# Shaolin, Skilander, Fate. Started by Pinedra Collection's daemon through
+# pinedra/cores.d/boomer_shooter_collection.txt and a one-line script per game (sets/<program>.sh). Installed as
+# games/dnk/Tier2_PND/run.sh next to the programs.   run.sh <program> [arguments]
+# A game runs in its hybrid set's folder (games/dnk/jfSW_<SET>, or a USB drive's copy) with that set's settings and
+# saved games: the same game code, another picture path. WindyCityJess, 2026-12-14.
+PROG=$1; shift
+B=/media/fat/games/dnk/Tier2_PND
+case "$PROG" in
+jfwhaven2)   SET=jfSW_WHAVEN2 ;;
+jfcorr8)     SET=jfSW_CORR8 ;;
+jfshaolin)   SET=jfSW_SHAOLIN ;;
+jfskilander) SET=jfSW_SKILANDER; set -- -e engine/ top.lua "$@" ;;
+jffate)      SET=jfSW_FATE ;;
+*) exit 1 ;;
+esac
+D=$(for d in /media/usb[0-7]/games/dnk/$SET /media/fat/games/dnk/$SET; do [ -d "$d" ] && { echo "$d"; break; }; done)
+[ -n "$D" ] && [ -x "$B/$PROG" ] || exit 1
+cd "$D" || exit 1
+export LD_LIBRARY_PATH=/media/fat/pinedra/lib
+export HOME="$D" XDG_CONFIG_HOME="$D/config" XDG_DATA_HOME="$D/config"
+[ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh tier2 2> /dev/null
+export PND_MODE=${PND_MODE:-640x480}
+export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# the hybrid set's own switches (its eduke32_env.sh), then the library on its Pinedra bridge: the hybrid core's
+# buttons by name, any pad, the game's audio callback takes the library's sound (the FM music), the OSD's pages
+[ -f "$D/eduke32_env.sh" ] && . "$D/eduke32_env.sh"
+export MISTER_HYBRID_SET="$SET"
+export MISTER_HYBRID_JN="R,B,A,L,Y,X,Select,Start"
+export MISTER_HYBRID_PND_ANYPAD=1
+export MISTER_HYBRID_PND_AUDIO=pull
+export MISTER_HYBRID_PND_HIDE=1
+# switches for a test: PND_HUD=1, PND_STATS=60, TIER2_PND_ARGS
+[ -f "$B/env.sh" ] && . "$B/env.sh"
+exec nice -n ${TIER2_PND_NICE:-0} taskset 0x03 "$B/$PROG" ${TIER2_PND_ARGS:-} "$@" > /tmp/tier2_pinedra.log 2>&1

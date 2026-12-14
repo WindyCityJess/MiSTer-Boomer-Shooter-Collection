@@ -7,7 +7,7 @@ Started 2026-12-13; update it with every change.
 
 ## Ports on the Pinedra core
 
-All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 46 entries).
+All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 51 entries).
 
 | Port | Engine | Where | State on the SS1 |
 |---|---|---|---|
@@ -29,11 +29,10 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 46 e
 | OutRun | CannonBall (SDL2 picture on the GPU), the pad as keys through Pinedra's SDL | games/OutRun/pinedra | a race at 60 fps: Start, accelerate and brake with the pad; the stick steers as a wheel (not seen) |
 | TekWar, Witchaven | NBlood tree (etekwar, ewitchaven), POLYMOST_GL1, the pad as keys through Pinedra's SDL | games/Blood/pinedra | both in their first level with the pad: TekWar 15 ms a frame, Witchaven 6 ms; Witchaven II: this engine does not run it |
 | Dune II | OpenDUNE upstream (SDL2 picture on the GPU), the pad as mouse and keys through Pinedra's SDL | games/Dune2/pinedra | intro skipped, a house picked and its mentat's briefing with the pad; text readable; not seen in a battle; effects only, no music |
+| Witchaven II, Corridor 8, Rock'n Shaolin, Skilander, Fate | the hybrid builds' own trees on JonoF's Build (8-bit picture through SDL's renderer on the GPU, the pad, rumble, FM music and OSD code through the bridge) | shared/jf-mister-tools/pinedra | Witchaven II and Shaolin in a level at 60 fps with the pad (rumble asked for); Corridor 8 its menus (44-67 ms a frame there); Skilander its menu; Fate its story screens at 60 fps |
 
-Not ported yet: the Master Levels, the
-jfSW-hosted games (Fate, Shaolin, Skilander, Corridor 8, Witchaven II, Terminator, SiN, Alien Resurrection,
-Alien Trilogy), Moto Racer, Need for Speed, Diablo. (Capcom vs SNK 2 is on Pinedra
-already: gibletto's port.)
+Not ported yet: Doom's Master Levels, Terminator (SkyNET / Future Shock), SiN, Alien Resurrection, Alien Trilogy,
+Moto Racer, Need for Speed, Diablo. (Capcom vs SNK 2 is on Pinedra already: gibletto's port.)
 
 ## Text on the screen (screenshot sweep of every entry, 2026-12-14, 640x480)
 

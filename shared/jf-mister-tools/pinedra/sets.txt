@@ -1,0 +1,6 @@
+# The tier-2 games with a Pinedra menu entry: the program | the menu name (" (Pinedra)" is added) | the hybrid set's folder
+jfwhaven2|Witchaven II|jfSW_WHAVEN2
+jfcorr8|Corridor 8|jfSW_CORR8
+jfshaolin|Rock n Shaolin|jfSW_SHAOLIN
+jfskilander|Skilander|jfSW_SKILANDER
+jffate|Fate|jfSW_FATE
