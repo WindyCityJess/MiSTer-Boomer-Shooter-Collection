@@ -24,9 +24,9 @@ case "$KEY" in
            want=141174222; [ "$KEY" = RRRA ] && want=191798609
            for f in "$DATA"/*.[gG][rR][pP]; do [ "$(stat -c %s "$f" 2> /dev/null)" = "$want" ] && export DUKE3DGRP=$(basename "$f"); done ;;
     EX)    PROG=pcexhumed; DATA=$N/PowerSlave; P=$DATA/pinedra;      PATHS="-j $DATA -j $A" ;;
-    SW)    PROG=voidsw;    DATA=$S;            P=$DATA/pinedra;      PATHS="-j $DATA" ;;
-    WT)    PROG=voidsw;    DATA=$S;            P=$DATA/pinedra-wt;   PATHS="-j $DATA"; EXTRA="-addon1" ;;
-    TD)    PROG=voidsw;    DATA=$S;            P=$DATA/pinedra-td;   PATHS="-j $DATA"; EXTRA="-addon2" ;;
+    SW)    PROG=voidsw;    DATA=$S;            P=$DATA/pinedra;      PATHS="-j$DATA" ;;
+    WT)    PROG=voidsw;    DATA=$S;            P=$DATA/pinedra-wt;   PATHS="-j$DATA"; EXTRA="-addon1" ;;
+    TD)    PROG=voidsw;    DATA=$S;            P=$DATA/pinedra-td;   PATHS="-j$DATA"; EXTRA="-addon2" ;;
     *) exit 1 ;;
 esac
 [ -d "$DATA" ] || exit 1
@@ -63,6 +63,8 @@ r_voxels ${NBLOOD_PND_VOXELS:-0}
 EOF
 [ -z "$pnd_fps" ] || echo "r_showfps $pnd_fps" >> autoexec.cfg
 [ -z "$PND_VSYNC" ] || echo "r_swapinterval $PND_VSYNC" >> autoexec.cfg
+# PowerSlave and Shadow Warrior read <program>_autoexec.cfg
+cp -f autoexec.cfg ${PROG}_autoexec.cfg
 # switches for a test: PND_HUD=1, PND_STATS=60, NBLOOD_PND_ARGS (a start level)
 [ -f "$B/env.sh" ] && . "$B/env.sh"
 exec nice -n ${NBLOOD_PND_NICE:-0} taskset 0x03 env -u HOME -u XDG_DATA_HOME "$B/$PROG" -usecwd $PATHS $EXTRA \

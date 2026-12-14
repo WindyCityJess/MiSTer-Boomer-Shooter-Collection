@@ -18,7 +18,7 @@ export PATH=$HOME/ionfury/bin:$PATH
 OUT=$W/out/$TARGET
 [ "$KIND" = pgo ] && OUT=$W/out/$TARGET-pgo
 GAME=${GAME:-fury}
-case $GAME in rr) BIN=rednukem; TGT=rr ;; exhumed) BIN=pcexhumed; TGT=exhumed ;; sw) BIN=voidsw; TGT=sw ;; *) BIN=nblood; TGT=blood ;; esac; GAMEOPT=; OUT=$OUT-$TGT
+case $GAME in rr) BIN=rednukem; TGT=rr ;; exhumed) BIN=pcexhumed; TGT=exhumed ;; sw) BIN=voidsw; TGT=sw ;; tekwar) BIN=etekwar; TGT=tekwar ;; witchaven) BIN=ewitchaven; TGT=witchaven ;; *) BIN=nblood; TGT=blood ;; esac; GAMEOPT=; OUT=$OUT-$TGT
 mkdir -p "$OUT"
 
 # the hybrid library at HEAD (other sessions' uncommitted work stays out)
