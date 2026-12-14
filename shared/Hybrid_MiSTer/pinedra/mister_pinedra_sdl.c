@@ -26,6 +26,8 @@ int MH_PndSDL_UpdateWindowSurfaceRects(SDL_Window* window, const SDL_Rect* rects
 void MH_PndSDL_GetWindowSize(SDL_Window* window, int* w, int* h);
 void MH_PndSDL_GetWindowSizeInPixels(SDL_Window* window, int* w, int* h);
 void MH_PndSDL_SetWindowSize(SDL_Window* window, int w, int h);
+SDL_Renderer* MH_PndSDL_Renderer(void);
+void MH_PndSDL_LogicalSize(int* w, int* h);
 SDL_Renderer* MH_PndSDL_CreateRenderer(SDL_Window* window, int index, Uint32 flags);
 void MH_PndSDL_DestroyRenderer(SDL_Renderer* r);
 int MH_PndSDL_RenderSetLogicalSize(SDL_Renderer* r, int w, int h);
@@ -209,6 +211,21 @@ int MH_PndSDL_UpdateWindowSurfaceRects(SDL_Window* window, const SDL_Rect* rects
         return SDL_UpdateWindowSurfaceRects(window, rects, numrects);
     }
     return MH_PndSDL_UpdateWindowSurface(window);
+}
+
+// ---- for pinedra/mister_pinedra_present.c, when a game uses both (its window from SDL, its frames with MH_Present()):
+// the one screen's renderer, and the size the game gave its window ----
+
+SDL_Renderer* MH_PndSDL_Renderer(void) {
+    if (!real_window) {
+        MH_PndSDL_CreateWindow("", 0, 0, logical_w, logical_h, 0);
+    }
+    return renderer;
+}
+
+void MH_PndSDL_LogicalSize(int* w, int* h) {
+    *w = logical_w;
+    *h = logical_h;
 }
 
 // ---- a game that draws with SDL's renderer itself (the hybrid SDL had the software one only) ----

@@ -24,11 +24,18 @@ static int tex_w, tex_h, tex_format = -1;
 static int frame_w = 320, frame_h = 240, frame_format = FORMAT_INDEX8;
 static uint32_t palette[256];
 static int failed;
+static int shared_screen; // the window is the hybrid SDL shim's (pinedra/mister_pinedra_sdl.c, linked into the game too)
+static int size_given;
+
+// the shim's, when the game is built with both
+SDL_Renderer* MH_PndSDL_Renderer(void) __attribute__((weak));
+void MH_PndSDL_LogicalSize(int* w, int* h) __attribute__((weak));
 
 void MH_PndPresentSize(int width, int height) {
     if (width > 0 && height > 0) {
         frame_w = width;
         frame_h = height;
+        size_given = 1;
     }
 }
 
@@ -45,6 +52,24 @@ void MH_PndSetPalette(const uint32_t* rgb) {
 }
 
 static int open_screen(void) {
+    if (MH_PndSDL_Renderer) {
+        // the game has its window from SDL (the shim's): its renderer, and the frame is the window's size unless
+        // the game or the environment said another
+        renderer = MH_PndSDL_Renderer();
+        shared_screen = 1;
+        if (renderer && !size_given && MH_PndSDL_LogicalSize) {
+            const char* e = getenv("MISTER_HYBRID_PND_FRAME");
+            int w = 0, h = 0;
+
+            if (e && sscanf(e, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) {
+                frame_w = w;
+                frame_h = h;
+            } else {
+                MH_PndSDL_LogicalSize(&frame_w, &frame_h);
+            }
+        }
+        return renderer != NULL;
+    }
     if (window) {
         return 1;
     }
@@ -120,9 +145,11 @@ void MH_PndPresent(const void* pixels, int pitch) {
     SDL_UnlockTexture(texture);
     SDL_RenderCopy(renderer, texture, NULL, NULL);
     SDL_RenderPresent(renderer);
-    // the driver's upkeep; the game takes its input from the library
-    SDL_PumpEvents();
-    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    if (!shared_screen) {
+        // the driver's upkeep; the game takes its input from the library
+        SDL_PumpEvents();
+        SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    }
 }
 
 void MH_PndPresentClose(void) {
