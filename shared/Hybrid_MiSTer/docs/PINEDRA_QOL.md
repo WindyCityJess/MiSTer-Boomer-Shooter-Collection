@@ -19,7 +19,7 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 55 e
 | Blood, Cryptic Passage, Redneck Rampage, Rides Again, PowerSlave | NBlood tree, POLYMOST_GL1 | games/Blood/pinedra | in levels: Blood 60 fps, Redneck 19 ms, PowerSlave 60 fps |
 | Shadow Warrior, Wanton Destruction, Twin Dragon | VoidSW (NBlood tree) | games/Blood/pinedra | in a level, 11 ms; no MiSTer code (rumble, L4/R4, OSD) |
 | Half-Life, Opposing Force, Blue Shift | Xash3D FWGS, ref_gl | games/HalfLife/pinedra | Half-Life maps at 14-26 ms; the others reach their menus |
-| Wolfenstein 3D, Spear of Destiny + 2 mission packs | ECWolf (SDL2 picture on the GPU) | games/Wolf3D/pinedra | menus and a level seen; SDL pad only |
+| Wolfenstein 3D, Spear of Destiny + 2 mission packs | ECWolf: the hybrid build on the hybrid SDL shim since 2026-12-14 (pad layout, rumble, L4 / R4, FM music, OSD) | games/Wolf3D/pinedra | Wolfenstein's title and menu at 60 fps with the new build; a level seen with the plain build before |
 | Rise of the Triad | rottexpr (SDL2 picture on the GPU) | games/RiseoftheTriad/pinedra | title, credits, story screens (43 ms a frame); not seen in a level; SDL pad only |
 | Descent, Descent II | DXX-Rebirth, OpenGL 1.x | games/Descent/pinedra | menus and briefings; Descent II without its movies (they ended the program); SDL pad only |
 | Dark Forces | The Force Engine (its 8-bit picture on the GPU), the hybrid MiSTer code on the bridge | games/DarkForces/pinedra | first mission at 60 fps; L4 quick save seen ("GAME SAVED [QUICKSAVE.TFE]"); the briefing's OK was given by a keyboard Enter in the test |
@@ -41,7 +41,7 @@ Three ways a hybrid game gets to Pinedra with its MiSTer code (pad layout, rumbl
   (`pinedra/hybrid_sdl_kit.sh`: Moto Racer, Need for Speed);
 - a game that draws with the library alone: `-include mister_pinedra_present.h` (Terminator);
 - JonoF's Build (tier 2): `shared/jf-mister-tools/pinedra/patch_pinedra_jfbuild.py`.
-The first ports of 2026-12-13/14 (Wolfenstein, Rise of the Triad, Descent, Corridor 7, Strife, OutRun, Dune II,
+The first ports of 2026-12-13/14 (Rise of the Triad, Descent, Corridor 7, Strife, OutRun, Dune II,
 Shadow Warrior, TekWar, Witchaven) are plain engines without that code: candidates for a rebuild on the shim.
 
 ## Text on the screen (screenshot sweep of every entry, 2026-12-14, 640x480)
