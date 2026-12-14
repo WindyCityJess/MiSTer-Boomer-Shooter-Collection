@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installs Half-Life's Pinedra build on the MiSTer (run there, from a folder holding xash3d, libxash.so, libref_gl.so, libmenu.so, filesystem_stdio.so, run.sh and sets.txt):
+# Installs Half-Life's Pinedra build on the MiSTer (run there, from a folder holding xash3d, libxash.so, libref_gl.so, libmenu.so, filesystem_stdio.so, libmh_pnd.so, run.sh and sets.txt):
 # the program and run.sh in games/dnk/Xash3D_PND, a one-line script and a menu entry in _Other per game whose folder
 # exists in games/dnk/Xash3D, the cores.d lines, the 8BitDo (D-input) pad map copied from Ion Fury's.
 # Only at the menu, with no update running. WindyCityJess, 2026-12-13.
@@ -10,7 +10,7 @@ B=/media/fat/games/dnk/Xash3D_PND
 CORES=/media/fat/pinedra/cores.d/boomer_shooter_collection.txt
 MAP="/media/fat/config/inputs/Ion Fury (Pinedra)_input_2dc8_6006_v3.map"
 mkdir -p "$B/sets"
-for f in xash3d libxash.so libref_gl.so libmenu.so filesystem_stdio.so; do cp -f "$HERE/$f" "$B/$f"; done
+for f in xash3d libxash.so libref_gl.so libmenu.so filesystem_stdio.so libmh_pnd.so; do cp -f "$HERE/$f" "$B/$f"; done
 chmod +x "$B/xash3d"
 tr -d '\r' < "$HERE/run.sh" > "$B/run.sh" && chmod +x "$B/run.sh"
 tr -d '\r' < "$HERE/sets.txt" | grep -v '^#' | while IFS='|' read -r set name; do

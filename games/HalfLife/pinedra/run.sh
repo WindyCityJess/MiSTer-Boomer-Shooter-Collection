@@ -28,6 +28,15 @@ W=${pnd_w:-640}; H=${pnd_h:-480}
 export PND_MODE=${PND_MODE:-${W}x$H}
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# the hybrid library on its Pinedra bridge (the pad's house layout, rumble, the OSD cheats): the game is this entry's
+# (no list), the engine's own SDL sound stays, a pad Main_MiSTer made player 2 to 6 plays too
+export XASH3D_GAME=$GAME
+export MISTER_HYBRID_PND_AUDIO=off
+export MISTER_HYBRID_PND_ANYPAD=1
+# Pinedra Collection's Cheats page (shown with mask bit 0) onto the bits MiSTer_Cheats() reads: God mode 27,
+# No clipping 28 (each press flips them), Give all 56 (all weapons)
+export MISTER_HYBRID_PND_HIDE=1
+export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,27:62t,28:61t,56:60t"
 # switches for a test: PND_HUD=1, PND_STATS=60, XASH_PND_ARGS (+map c1a0 ...)
 [ -f "$B/env.sh" ] && . "$B/env.sh"
 XASH3D_BASEDIR="$B/data" XASH3D_RODIR="$D" exec nice -n ${XASH_PND_NICE:-0} taskset 0x03 "$B/xash3d" -ref gl -game "$GAME" \
