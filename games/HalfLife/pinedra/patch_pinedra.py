@@ -117,3 +117,24 @@ rep("engine/client/input/in_keys.c",
 rep("3rdparty/mainui/font/FontManager.cpp",
     "CFontBuilder( DEFAULT_CONFONT, UI_CONSOLE_CHAR_HEIGHT * scale, 500 )",
     "CFontBuilder( DEFAULT_CONFONT, ( UI_CONSOLE_CHAR_HEIGHT * scale < 14.0f ? 14.0f : UI_CONSOLE_CHAR_HEIGHT * scale ), 500 )")
+# the menus with the pad: on Pinedra the pad is the runtime's "MiSTer gamepad", without the hybrid joystick's Menu
+# OK / Back buttons, and the engine dropped A and B outside the game: no menu entry could be chosen (Jess,
+# 2026-12-14). A is Enter and B Escape there; a key that went down in a menu comes up as that key
+rep("engine/platform/sdl2/joy_sdl2.c",
+    "\tdefault:\n\t\t// the buttons of the game's actions: released wherever they were pressed\n",
+    "#ifdef MISTER_PINEDRA\n"
+    "\tcase SDL_CONTROLLER_BUTTON_A:\n"
+    "\tcase SDL_CONTROLLER_BUTTON_B:\n"
+    "\t{\n"
+    "\t\tstatic qboolean menuDown[2];\n"
+    "\t\tconst int n = button == SDL_CONTROLLER_BUTTON_B;\n"
+    "\n"
+    "\t\tif( down ? !game : menuDown[n] )\n"
+    "\t\t{\n"
+    "\t\t\t*key = n ? K_ESCAPE : K_ENTER;\n"
+    "\t\t\tmenuDown[n] = down != 0;\n"
+    "\t\t}\n"
+    "\t\treturn true;\n"
+    "\t}\n"
+    "#endif\n"
+    "\tdefault:\n\t\t// the buttons of the game's actions: released wherever they were pressed\n")
