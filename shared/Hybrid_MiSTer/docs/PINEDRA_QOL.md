@@ -7,7 +7,7 @@ Started 2026-12-13; update it with every change.
 
 ## Ports on the Pinedra core
 
-All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 34 entries).
+All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 35 entries).
 
 | Port | Engine | Where | State on the SS1 |
 |---|---|---|---|
@@ -22,8 +22,9 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 34 e
 | Wolfenstein 3D, Spear of Destiny + 2 mission packs | ECWolf (SDL2 picture on the GPU) | games/Wolf3D/pinedra | menus and a level seen; SDL pad only |
 | Rise of the Triad | rottexpr (SDL2 picture on the GPU) | games/RiseoftheTriad/pinedra | title, credits, story screens (43 ms a frame); not seen in a level; SDL pad only |
 | Descent, Descent II | DXX-Rebirth, OpenGL 1.x | games/Descent/pinedra | menus and briefings; Descent II without its movies (they ended the program); SDL pad only |
+| Dark Forces | The Force Engine (its 8-bit picture on the GPU), the hybrid MiSTer code on the bridge | games/DarkForces/pinedra | intro and the agent menu at 60 fps; not seen in a mission |
 
-Not ported yet: Dark Forces (TFE), the Doom-engine sets beyond Pinedra Collection's (Freedoom, Strife...), the
+Not ported yet: the Doom-engine sets beyond Pinedra Collection's (Freedoom, Strife...), the
 jfSW-hosted games (Fate, Shaolin, Skilander, Corridor 8, TekWar, Witchaven 1/2, Terminator, SiN, Alien Resurrection,
 Alien Trilogy), Corridor 7, Dune II, Moto Racer, Need for Speed / OutRun, Diablo, Capcom vs SNK 2.
 

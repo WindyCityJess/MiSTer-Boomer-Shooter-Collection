@@ -230,3 +230,8 @@ This build was developed with the assistance of AI.
   game's full-screen mask stays on). Likely the hand-over makes each thread wait for Pinedra's driver thread. Not
   for use; a version with all OpenGL calls on one thread would be the next try.
 - Turok at `-O3` against `-O2`: the same 50-51 ms.
+
+- Link-time optimization (`LTO=1`): 86.8 ms a frame against 86.0 without, level 2 (2026-12-14): nothing. With PGO,
+  the render thread and `-O3` (Turok) that makes four build-level tries without a gain: what is left is in the
+  work itself (the CON scripts' tics, about 1,800 draws a frame), and the GPU's own 39 ms a frame is the next wall.
+- The first quick save (L4) with no saved game yet saves at once instead of opening the Save menu.

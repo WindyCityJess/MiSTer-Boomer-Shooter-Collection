@@ -1,0 +1,20 @@
+#!/bin/sh
+# Installs Dark Forces' Pinedra build on the MiSTer (run there, from a folder holding theforceengine and run.sh): the
+# program and run.sh in games/dnk/TFE_PND, a menu entry in _Other, the cores.d line, the 8BitDo (D-input) pad map
+# copied from Ion Fury's. Only at the menu, with no update running. WindyCityJess, 2026-12-14.
+HERE=$(cd "$(dirname "$0")" && pwd)
+grep -qx MENU /tmp/CORENAME || { echo "not at the menu"; exit 1; }
+ps | grep -v grep | grep -q -e update_all -e downloader -e ucf.py -e pinedra_setup && { echo "an update is running"; exit 1; }
+B=/media/fat/games/dnk/TFE_PND
+CORES=/media/fat/pinedra/cores.d/boomer_shooter_collection.txt
+MAP="/media/fat/config/inputs/Ion Fury (Pinedra)_input_2dc8_6006_v3.map"
+name="Dark Forces"
+[ -d /media/fat/games/dnk/TheForceEngine ] || { echo "no games/dnk/TheForceEngine"; exit 1; }
+mkdir -p "$B"
+P=/media/fat/games/dnk/TheForceEngine/theforceengine_pnd; [ -f "$P" ] && cp -f "$P" "$P.prev"
+cp -f "$HERE/theforceengine" "$P" && chmod +x "$P"
+tr -d '\r' < "$HERE/run.sh" > "$B/run.sh" && chmod +x "$B/run.sh"
+printf '<mistergamedescription>\n  <rbf>pinedra/config/Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
+grep -q "^$name (Pinedra)|" "$CORES" || echo "$name (Pinedra)|$B/run.sh" >> "$CORES"
+[ -f "$MAP" ] && [ ! -e "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map" ] && cp "$MAP" "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map"
+echo "installed: $name (Pinedra)"
