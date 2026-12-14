@@ -13,6 +13,11 @@ export XDG_CONFIG_HOME="$D/config"
 # the Dethrace core's default buttons, by name (the program moves Pinedra's A, B, X, Y... onto them)
 export MISTER_HYBRID_JN="B,Y,A,X,L,Select,R,Start"
 export DETHRACE_PND_GAME=${DETHRACE_PND_GAME:-CARMA}
+# Pinedra Collection's Cheats page (the OSD): shown with mask bit 0 (the daemon sets it for its own games only); its
+# lines onto the bits the game reads: God mode 29 (invulnerable; each press flips it), Full health 56 (instant
+# repair), Give all 57 (10000 credits), Next level 58 (the lap finished) (2026-12-13)
+export MISTER_HYBRID_PND_HIDE=1
+export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,29:62t,56:59t,57:60t,58:57t"
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # the 2D (HUD, pratcam, menus) with the 320x200 art over the 640x480 3D: 60 fps in a race instead of ~55 (Jess, 2026-12-10)

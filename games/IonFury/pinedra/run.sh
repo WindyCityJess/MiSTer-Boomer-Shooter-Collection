@@ -27,6 +27,8 @@ export MISTER_HYBRID_PND_ANYPAD=1
 # OSD: the framework's lines (Reset, FPS) and Pinedra Collection's Cheats page onto the EDuke32 build's
 # cheat bits (God mode 35, No clipping 36: on/off by each press; Give all = Everything 56, Next level 59)
 export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,35:62t,36:61t,56:60t,59:57t"
+# the Cheats page shows with mask bit 0, which Collection's daemon sets for its own games only (2026-12-13)
+export MISTER_HYBRID_PND_HIDE=1
 # the size Polymost draws at, every start (a window: on the Pinedra GPU a window is the screen)
 [ -f fury.cfg ] || printf '[Screen Setup]\nScreenBPP = 32\nScreenHeight = %s\nScreenMode = 0\nScreenWidth = %s\n' "$H" "$W" > fury.cfg
 sed -i -e "s/^ScreenWidth = .*/ScreenWidth = $W/" -e "s/^ScreenHeight = .*/ScreenHeight = $H/" \
@@ -35,7 +37,8 @@ sed -i -e "s/^ScreenWidth = .*/ScreenWidth = $W/" -e "s/^ScreenHeight = .*/Scree
 # (the Build look, and no mipmap work for the GPU), no precache (every texture of a level made at its load took
 # the SS1's memory past its 491 MB: OOM, 2026-12-12; a texture is made when first drawn instead), the shade as
 # the vertex colour, no compressed texture cache, no voxel models (their meshes came to ~657,000 vertices a frame in
-# level 2, most of a second of the driver's time: sprites, as in the hybrid build; FURY_PND_VOXELS=1 draws them)
+# level 2, most of a second of the driver's time: sprites, as in the hybrid build; FURY_PND_VOXELS=1 draws them);
+# auto aim on for the pad (cl_autoaim; FURY_PND_AUTOAIM=0 turns it off, 2026-12-13)
 cat > autoexec.cfg << EOF
 r_texfilter 0
 r_precache 0
@@ -45,6 +48,7 @@ r_detailmapping 0
 r_glowmapping 0
 r_voxels ${FURY_PND_VOXELS:-0}
 r_camrefreshdelay 60
+cl_autoaim ${FURY_PND_AUTOAIM:-1}
 EOF
 [ -z "$pnd_fps" ] || echo "r_showfps $pnd_fps" >> autoexec.cfg
 [ -z "$PND_VSYNC" ] || echo "r_swapinterval $PND_VSYNC" >> autoexec.cfg

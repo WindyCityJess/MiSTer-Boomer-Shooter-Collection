@@ -1009,29 +1009,28 @@ namespace
 		uint64_t status = MH_OSDStatus();
 		int triggers = MH_OSDTriggers();
 		bool god = ((status >> 33) & 1) != 0, ghost = ((status >> 34) & 1) != 0;
-		static bool godBit = false, ghostBit = false;
-		bool godFlip = god != godBit, ghostFlip = ghost != ghostBit;
-		godBit = god;
-		ghostBit = ghost;
+		// the test's presses flip what the OSD's bits say; a press while the player is dead takes effect at the
+		// respawn (the wanted state against the one last set)
+		static bool testGod = false, testGhost = false;
 		cheatFrame++;
 		for (auto& step : cheatTest)
 		{
 			if (step.first != cheatFrame)
 				continue;
-			if (step.second == "god") godFlip = true;
-			else if (step.second == "ghost") ghostFlip = true;
+			if (step.second == "god") testGod = !testGod;
+			else if (step.second == "ghost") testGhost = !testGhost;
 			else if (step.second == "give") triggers |= 1;
 			else if (step.second == "health") triggers |= 2;
 			else if (step.second == "ammo") triggers |= 4;
 		}
 		if (player->Health() <= 0)
 			return;
-		if (godFlip)
+		if ((god != testGod) != cheatGod)
 		{
 			cheatGod = !cheatGod;
 			CheatCommand(engine, player, "God"); // UT's God turns itself off when called again
 		}
-		if (ghostFlip)
+		if ((ghost != testGhost) != cheatGhost)
 		{
 			cheatGhost = !cheatGhost;
 			CheatCommand(engine, player, cheatGhost ? "Ghost" : "Walk");
