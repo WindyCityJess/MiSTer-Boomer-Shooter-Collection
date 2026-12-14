@@ -130,6 +130,29 @@ started Spear of Destiny (`--data` wants the extension in the files' case).
 | Audio sliders | game | game | game | game |
 | Per-game settings kept | yes | yes | yes | yes |
 
+### By family (2026-12-14)
+
+The ports fall into families that share their QoL code. "hybrid" = what the hybrid core's build of the game has,
+carried over because the port runs that build's sources (shim, presenter or tier-2 script); "not checked" = not
+looked at on Pinedra yet.
+
+| Item (QOL.txt) | Hybrid-code ports (Wolf3D sets, Corridor 7, Strife, Master Levels, ROTT, the eight jfbuild games, Terminator, Dark Forces, OutRun, Dune II, Screamer, Moto Racer, Need for Speed, Descent) | EDuke32 sets (AWOL, NAM, WWII GI, DukePlus...) | NBlood sets (Blood, PowerSlave, Redneck, TekWar, Witchaven) | Half-Life sets | Doom sets on Pinedra's PrBoom (Freedoom, SIGIL, No Rest) |
+|---|---|---|---|---|---|
+| Twin-stick layout, strafing | hybrid (house layout, in the game's own button order since the bridge reorders) | yes | yes | yes | Pinedra Collection's |
+| View centering | hybrid (R3 where the game looks up and down) | yes (R3) | not checked | yes (R3) | - |
+| Rumble + intensity + off | hybrid (through the bridge; strength = OSD line) | yes | not checked | yes | no |
+| Quick save / quick load | hybrid (L4 / R4 where the hybrid build has it) | yes (L4 / R4) | TekWar (pndsave); the others not checked | yes (L4 / R4) | game keys |
+| Menus with the pad | yes (Menu OK / Back) | yes | yes | yes since 2026-12-14 | Pinedra Collection's |
+| Full screen by default | yes (saved state + Collection's setting held) | yes (saved state) | yes (saved state) | yes (saved state) | yes (saved state; OSD Video page) |
+| HQ2x | not on the Pinedra core (no scandoubler) | - | - | - | - |
+| OSD cheat menu | mapped, needs the patched core | mapped, needs the patched core | mapped, needs the patched core | mapped, needs the patched core | no |
+| Launcher thumbnail, color logo | no (not in Pinedra Collection's list) | no | no | no | no |
+| Skippable intros | game | env (NOINTRO) | game | game | game |
+| Button remapping, inversion, sensitivity, audio sliders, HUD options, automap, autosaves, difficulty | the game's own menus, not checked item by item | game | game | game | game |
+
+Not in any family's code: target lock-on, input buffering, save states and rewind, level select beyond the games'
+own, point-of-no-return warnings, fast-forward. These are engine features nobody has written for these ports.
+
 **The OSD cheat menu** needs Pinedra's core with our Cheats page (MiSTer_Tools `tools/pinedra_repatch`; the page is
 in `pinedra-gpu` branch `windycityjess/cheats`). The SS1 runs Pinedra's stock core. Until the patched core is on it,
 the ports' maps are tested with the bridge's `MISTER_HYBRID_PND_TESTPULSE`.
