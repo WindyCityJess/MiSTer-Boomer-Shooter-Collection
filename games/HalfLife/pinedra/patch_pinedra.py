@@ -112,3 +112,8 @@ rep("engine/client/input/in_keys.c",
     "\tKey_Event( which ? K_PADDLE2_BUTTON : K_PADDLE1_BUTTON, down != 0 );\n"
     "}\n\n"
     "void Key_MiSTerPadLayout( void )\n{\n")
+# the menu's hint column (the menu's console font: 18 * 480 / 768 = 11 pixels at 640x480) no smaller than 14 pixels:
+# it was the one small text in the menu on the SS1 (2026-12-14); the longest hint still ends inside the screen
+rep("3rdparty/mainui/font/FontManager.cpp",
+    "CFontBuilder( DEFAULT_CONFONT, UI_CONSOLE_CHAR_HEIGHT * scale, 500 )",
+    "CFontBuilder( DEFAULT_CONFONT, ( UI_CONSOLE_CHAR_HEIGHT * scale < 14.0f ? 14.0f : UI_CONSOLE_CHAR_HEIGHT * scale ), 500 )")
