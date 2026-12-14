@@ -16,6 +16,13 @@ export SURREAL_CLIPRES=${SURREAL_CLIPRES:-$SURREAL_MISTER_MODE}
 # /dev/MrAudio, so the library's audio thread stays off; a pad Main_MiSTer made player 2 to 6 plays too
 export MISTER_HYBRID_PND_AUDIO=off
 export MISTER_HYBRID_PND_ANYPAD=1
+# Pinedra Collection's Cheats page (the OSD): shown with mask bit 0, which the daemon sets for its own games only;
+# its lines onto the status bits MisterGamepad.cpp reads (God mode 33 and No clipping 34 flip at each press; Give
+# all 56, Full health 57, Infinite ammo 58; UT has no next level) (2026-12-13)
+export MISTER_HYBRID_PND_HIDE=1
+export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33:62t,34:61t,56:60t,57:59t,58:58t"
+# aim assist for the pad: an enemy within this many degrees of the crosshair pulls the view (0: off)
+export SURREAL_PAD_AUTOAIM=${SURREAL_PAD_AUTOAIM:-6}
 # switches for a test (PINEDRA.md): SURREAL_PADLOG=1, MISTER_HYBRID_RUMBLELOG=1, PND_STATS=60, SURREAL_PROF=120
 [ -f "$G/pinedra/env.sh" ] && . "$G/pinedra/env.sh"
 # normal priority (SURREAL_PND_NICE): the game never waits for the screen (it is CPU-bound), and at -20 a CPU-bound

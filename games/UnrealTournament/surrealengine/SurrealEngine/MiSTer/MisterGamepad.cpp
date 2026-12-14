@@ -10,6 +10,9 @@
 #include "Packages/Engine/UViewport.h"
 #include "Packages/Engine/Actors/Pawn/UPlayerPawn.h"
 #include "Packages/Engine/Actors/Inventory/UWeapon.h"
+#include "Packages/Engine/Actors/Info/ULevelInfo.h"
+#include "Packages/Engine/Actors/Info/UGameInfo.h"
+#include "Packages/Engine/Actors/Info/UPlayerReplicationInfo.h"
 #include "VM/ScriptCall.h"
 #include <SDL2/SDL.h>
 #ifdef MISTER_PINEDRA
@@ -959,10 +962,173 @@ namespace
 	}
 #endif
 
+#ifdef MISTER_PINEDRA
+	// Pinedra Collection's Cheats page (the OSD; 2026-12-13), through the hybrid library's status word as the run
+	// script's MISTER_HYBRID_BITMAP maps it: bit 33 God mode and 34 No clipping (each press flips them), the
+	// triggers 56 Give all, 57 Full health, 58 Infinite ammo. UT's own cheats, which want bCheatsEnabled: God,
+	// Ghost / Walk, Loaded, AllAmmo; full health sets 199. SURREAL_CHEATTEST="<frame>:<god|ghost|give|health|ammo> ..."
+	// presses one without the OSD.
+	bool cheatGod = false, cheatGhost = false, cheatTestParsed = false;
+	int cheatFrame = 0, cheatReport = 0;
+	std::vector<std::pair<int, std::string>> cheatTest;
+
+	void CheatCommand(Engine* engine, UPlayerPawn* player, const char* command)
+	{
+		if (Has(player, "bCheatsEnabled"))
+			player->bCheatsEnabled() = true;
+		engine->InputCommand(command, IK_None, 0);
+		std::fprintf(stderr, "mister: cheat %s\n", command);
+		cheatReport = 10;
+	}
+
+	void CheatsTick(Engine* engine)
+	{
+		UPlayerPawn* player = engine->viewport ? engine->viewport->Actor() : nullptr;
+		if (!player || !MH_IsOpen())
+			return;
+		if (!cheatTestParsed)
+		{
+			cheatTestParsed = true;
+			if (const char* test = std::getenv("SURREAL_CHEATTEST"))
+			{
+				std::string list = test;
+				size_t pos = 0;
+				while (pos < list.size())
+				{
+					size_t end = list.find(' ', pos);
+					if (end == std::string::npos)
+						end = list.size();
+					std::string item = list.substr(pos, end - pos);
+					size_t colon = item.find(':');
+					if (colon != std::string::npos)
+						cheatTest.push_back({ std::atoi(item.c_str()), item.substr(colon + 1) });
+					pos = end + 1;
+				}
+			}
+		}
+		uint64_t status = MH_OSDStatus();
+		int triggers = MH_OSDTriggers();
+		bool god = ((status >> 33) & 1) != 0, ghost = ((status >> 34) & 1) != 0;
+		static bool godBit = false, ghostBit = false;
+		bool godFlip = god != godBit, ghostFlip = ghost != ghostBit;
+		godBit = god;
+		ghostBit = ghost;
+		cheatFrame++;
+		for (auto& step : cheatTest)
+		{
+			if (step.first != cheatFrame)
+				continue;
+			if (step.second == "god") godFlip = true;
+			else if (step.second == "ghost") ghostFlip = true;
+			else if (step.second == "give") triggers |= 1;
+			else if (step.second == "health") triggers |= 2;
+			else if (step.second == "ammo") triggers |= 4;
+		}
+		if (player->Health() <= 0)
+			return;
+		if (godFlip)
+		{
+			cheatGod = !cheatGod;
+			CheatCommand(engine, player, "God"); // UT's God turns itself off when called again
+		}
+		if (ghostFlip)
+		{
+			cheatGhost = !cheatGhost;
+			CheatCommand(engine, player, cheatGhost ? "Ghost" : "Walk");
+		}
+		if (triggers & 1)
+			CheatCommand(engine, player, "Loaded");
+		if (triggers & 2)
+		{
+			player->Health() = std::max(player->Health(), 199);
+			std::fprintf(stderr, "mister: cheat full health\n");
+			cheatReport = 10;
+		}
+		if (triggers & 4)
+			CheatCommand(engine, player, "AllAmmo");
+		if (cheatReport > 0 && --cheatReport == 0)
+		{
+			int items = 0;
+			for (UObject* i = Obj(player, "Inventory"); i && items < 200; i = Obj(i, "Inventory"))
+				items++;
+			UObject* weapon = player->Weapon();
+			std::fprintf(stderr, "mister: cheats now: health %d, ReducedDamageType %s, state %s, %d inventory items, ammo %d\n", player->Health(),
+				Has(player, "ReducedDamageType") ? player->GetPropertyAsString("ReducedDamageType").c_str() : "-",
+				player->GetStateName().ToString().c_str(), items, (int)Num(Obj(weapon, "AmmoType"), "AmmoAmount"));
+		}
+	}
+
+	// Aim assist for the pad (2026-12-13; SURREAL_PAD_AUTOAIM=<degrees>, 0 off; the run script's default 6): UT's own
+	// auto aim does nothing with mouse look on, which a pad always has. An enemy within that many degrees of the
+	// crosshair (yaw and pitch each), alive, shown, not on the player's team, within 4000 units and in sight pulls
+	// the view toward itself, gently: most of the rest of the way in a third of a second, and a stick moved further
+	// than the pull wins. SURREAL_AIMLOG=1 names the target when it changes.
+	float aimCone = -1.0f;
+	uint32_t aimLast = 0;
+	UPawn* aimTarget = nullptr;
+
+	void AimAssistTick(Engine* engine)
+	{
+		if (aimCone < 0.0f)
+		{
+			const char* env = std::getenv("SURREAL_PAD_AUTOAIM");
+			aimCone = env ? (float)std::atof(env) : 0.0f;
+		}
+		uint32_t now = SDL_GetTicks();
+		float dt = std::min((now - aimLast) * 0.001f, 0.25f);
+		aimLast = now;
+		UPlayerPawn* player = engine->viewport ? engine->viewport->Actor() : nullptr;
+		if (aimCone <= 0.0f || !player || !engine->LevelInfo || player->Health() <= 0)
+			return;
+		static bool aimLog = std::getenv("SURREAL_AIMLOG") != nullptr;
+		UPlayerReplicationInfo* mine = player->PlayerReplicationInfo();
+		bool teams = engine->GameInfo && engine->GameInfo->bTeamGame();
+		vec3 eye = player->Location() + vec3(0.0f, 0.0f, player->EyeHeight());
+		Rotator view = player->ViewRotation();
+		int cone = (int)(aimCone * 65536.0f / 360.0f);
+		UPawn* best = nullptr;
+		int bestOff = cone, bestYaw = 0, bestPitch = 0;
+		for (UPawn* p = engine->LevelInfo->PawnList(); p; p = p->nextPawn())
+		{
+			if (p == player || p->Health() <= 0 || p->bHidden())
+				continue;
+			UPlayerReplicationInfo* theirs = p->PlayerReplicationInfo();
+			if (theirs && theirs->bIsSpectator())
+				continue;
+			if (teams && mine && theirs && mine->Team() == theirs->Team())
+				continue;
+			vec3 to = p->Location() - eye;
+			float dist2 = to.x * to.x + to.y * to.y + to.z * to.z;
+			if (dist2 > 4000.0f * 4000.0f || dist2 < 16.0f)
+				continue;
+			Rotator want = Rotator::FromVector(to);
+			int dyaw = (int16_t)(want.Yaw - view.Yaw), dpitch = (int16_t)(want.Pitch - view.Pitch);
+			int off = std::max(std::abs(dyaw), std::abs(dpitch));
+			if (off >= bestOff || !player->FastTrace(p->Location(), eye))
+				continue;
+			best = p;
+			bestOff = off;
+			bestYaw = dyaw;
+			bestPitch = dpitch;
+		}
+		if (aimLog && best != aimTarget)
+			std::fprintf(stderr, "mister: aim assist: %s\n", best ? best->Name.ToString().c_str() : "no target");
+		aimTarget = best;
+		if (!best)
+			return;
+		float part = 1.0f - std::exp(-dt * 9.0f);
+		view.Yaw = (view.Yaw + (int)std::lround(bestYaw * part)) & 0xffff;
+		view.Pitch = (view.Pitch + (int)std::lround(bestPitch * part)) & 0xffff;
+		player->ViewRotation() = view;
+	}
+#endif
+
 	void GamePoll(Engine* engine, const PadState& pad)
 	{
 #ifdef MISTER_PINEDRA
 		RumbleTick(engine);
+		CheatsTick(engine);
+		AimAssistTick(engine);
 #endif
 		// the triggers: R2 fires as R does, L2 alt-fires as B does
 		bool down[NumButtons];
