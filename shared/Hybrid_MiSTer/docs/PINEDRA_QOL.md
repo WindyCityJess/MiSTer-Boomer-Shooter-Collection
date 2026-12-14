@@ -7,7 +7,7 @@ Started 2026-12-13; update it with every change.
 
 ## Ports on the Pinedra core
 
-All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 45 entries).
+All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 46 entries).
 
 | Port | Engine | Where | State on the SS1 |
 |---|---|---|---|
@@ -28,10 +28,11 @@ All have a menu entry `_Other/<name> (Pinedra).mgl` on the SS1 (2026-12-14: 45 e
 | Strife | Crispy Strife (SDL2 picture on the GPU), the pad as keys through Pinedra's SDL | games/Doom/pinedra | a level with the pad at the game's 35 fps; inventory keys moved for the pad |
 | OutRun | CannonBall (SDL2 picture on the GPU), the pad as keys through Pinedra's SDL | games/OutRun/pinedra | a race at 60 fps: Start, accelerate and brake with the pad; the stick steers as a wheel (not seen) |
 | TekWar, Witchaven | NBlood tree (etekwar, ewitchaven), POLYMOST_GL1, the pad as keys through Pinedra's SDL | games/Blood/pinedra | both in their first level with the pad: TekWar 15 ms a frame, Witchaven 6 ms; Witchaven II: this engine does not run it |
+| Dune II | OpenDUNE upstream (SDL2 picture on the GPU), the pad as mouse and keys through Pinedra's SDL | games/Dune2/pinedra | intro skipped, a house picked and its mentat's briefing with the pad; text readable; not seen in a battle; effects only, no music |
 
 Not ported yet: the Master Levels, the
 jfSW-hosted games (Fate, Shaolin, Skilander, Corridor 8, Witchaven II, Terminator, SiN, Alien Resurrection,
-Alien Trilogy), Dune II, Moto Racer, Need for Speed, Diablo. (Capcom vs SNK 2 is on Pinedra
+Alien Trilogy), Moto Racer, Need for Speed, Diablo. (Capcom vs SNK 2 is on Pinedra
 already: gibletto's port.)
 
 ## Text on the screen (screenshot sweep of every entry, 2026-12-14, 640x480)
