@@ -16,7 +16,10 @@ export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 [ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh ecwolf 2> /dev/null
 W=${pnd_w:-640}; H=${pnd_h:-480}
 export PND_MODE=${PND_MODE:-${W}x$H}
+# the game draws 320x200 (its software renderer took 130 ms a frame at 640x480 on the SS1, 2026-12-14) and
+# SDL scales it on the GPU; ECWOLF_PND_RES="640 480" for the larger picture
+set -- --res ${ECWOLF_PND_RES:-320 200} "$@"
 # switches for a test: PND_HUD=1, PND_STATS=60, ECWOLF_PND_ARGS (--warp 1 ...)
 [ -f "$B/env.sh" ] && . "$B/env.sh"
 exec nice -n ${ECWOLF_PND_NICE:-0} taskset 0x03 "$B/ecwolf" --data "$DATA" --config "$D/pinedra/ecwolf.cfg" \
-    --savedir "$D/pinedra/saves-$DATA" --res "$W" "$H" --fullscreen ${ECWOLF_PND_ARGS:-} "$@" > /tmp/ecwolf_pinedra.log 2>&1
+    --savedir "$D/pinedra/saves-$DATA" --fullscreen ${ECWOLF_PND_ARGS:-} "$@" > /tmp/ecwolf_pinedra.log 2>&1

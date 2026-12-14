@@ -22,11 +22,13 @@ cd "$W/xash3d"
 env CC=$X-gcc CXX=$X-g++ AR=$X-ar LD=$X-ld OBJCOPY=$X-objcopy STRIP=$X-strip \
     CFLAGS="$FLAGS" CXXFLAGS="$FLAGS" LINKFLAGS="$LINK" \
     PKG_CONFIG_PATH=$W/pc PKG_CONFIG_LIBDIR=$W/pc PKG_CONFIG_SYSROOT_DIR= \
-    ./waf configure -o "$W/build" -T release --enable-stbtt --sdl-use-pkgconfig --disable-werror \
-        --static-linking=filesystem_stdio,ref_gl,menu > "$W/out/configure.log" 2>&1 \
-    || { tail -30 "$W/out/configure.log"; exit 1; }
+    ./waf configure -o "$W/build" -T release --enable-stbtt --sdl-use-pkgconfig --disable-werror         > "$W/out/configure.log" 2>&1     || { tail -30 "$W/out/configure.log"; exit 1; }
 ./waf build > "$W/out/build.log" 2>&1 || { grep -E "error|undefined" "$W/out/build.log" | head -30; tail -15 "$W/out/build.log"; exit 1; }
-cp "$W/build/engine/xash" "$W/out/xash3d.debug"
-$X-strip -o "$W/out/xash3d" "$W/out/xash3d.debug"
-$X-readelf -d "$W/out/xash3d" | grep NEEDED
-ls -la "$W/out/xash3d"; md5sum "$W/out/xash3d"
+# not a static build (--static-linking makes the engine look for the games' libraries in its own table too, and it
+# found none: "can't initialize client", 2026-12-14): the launcher, the engine and its libraries side by side
+rm -rf "$W/out/pkg" && mkdir -p "$W/out/pkg"
+./waf install --destdir="$W/out/inst" > "$W/out/install.log" 2>&1 || true
+for f in $(find "$W/build" -maxdepth 3 \( -name "xash3d" -o -name "xash" -o -name "*.so" \) -type f); do
+    $X-strip -o "$W/out/pkg/$(basename "$f")" "$f"
+done
+ls -la "$W/out/pkg"

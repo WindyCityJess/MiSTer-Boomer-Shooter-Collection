@@ -12,7 +12,17 @@ G=/media/fat/games/dnk/Xash3D
 D=$(for d in /media/usb[0-7]/games/dnk/Xash3D "$G"; do [ -d "$d/$GAME" ] && { echo "$d"; break; }; done)
 [ -n "$D" ] || exit 1
 mkdir -p "$B/data" && cd "$B/data" || exit 1
-export LD_LIBRARY_PATH=/media/fat/pinedra/lib
+# the game's libraries beside this build's own files: the engine did not load them through XASH3D_RODIR
+# ("can't initialize client", 2026-12-14); copied when missing or changed in size
+for sub in cl_dlls dlls; do
+    mkdir -p "$B/data/$GAME/$sub"
+    for f in "$D/$GAME/$sub"/*.so; do
+        [ -f "$f" ] || continue
+        t="$B/data/$GAME/$sub/$(basename "$f")"
+        [ -f "$t" ] && [ "$(stat -c %s "$f")" = "$(stat -c %s "$t")" ] || cp -f "$f" "$t"
+    done
+done
+export LD_LIBRARY_PATH=$B:/media/fat/pinedra/lib
 [ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh xash3d 2> /dev/null
 W=${pnd_w:-640}; H=${pnd_h:-480}
 export PND_MODE=${PND_MODE:-${W}x$H}
