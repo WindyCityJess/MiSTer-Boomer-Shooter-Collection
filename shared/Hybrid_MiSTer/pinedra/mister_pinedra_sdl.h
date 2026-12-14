@@ -42,6 +42,7 @@
 #define SDL_CreateRenderer MH_PndSDL_CreateRenderer
 #define SDL_DestroyRenderer MH_PndSDL_DestroyRenderer
 #define SDL_RenderSetLogicalSize MH_PndSDL_RenderSetLogicalSize
+#define SDL_RenderPresent MH_PndSDL_RenderPresent
 #define SDL_NumJoysticks MH_PndSDL_NumJoysticks
 #define SDL_JoystickOpen MH_PndSDL_JoystickOpen
 #define SDL_JoystickNameForIndex MH_PndSDL_JoystickNameForIndex

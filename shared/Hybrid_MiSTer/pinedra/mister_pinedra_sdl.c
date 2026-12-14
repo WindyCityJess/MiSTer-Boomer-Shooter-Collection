@@ -29,6 +29,7 @@ void MH_PndSDL_SetWindowSize(SDL_Window* window, int w, int h);
 SDL_Renderer* MH_PndSDL_CreateRenderer(SDL_Window* window, int index, Uint32 flags);
 void MH_PndSDL_DestroyRenderer(SDL_Renderer* r);
 int MH_PndSDL_RenderSetLogicalSize(SDL_Renderer* r, int w, int h);
+void MH_PndSDL_RenderPresent(SDL_Renderer* r);
 void MH_PndSDL_MixLibrary(Uint8* stream, int len, int rate, int channels, SDL_AudioFormat format);
 int MH_PndSDL_NumJoysticks(void);
 SDL_Joystick* MH_PndSDL_JoystickOpen(int device_index);
@@ -47,6 +48,7 @@ static SDL_Surface* surface;
 static int logical_w = 320, logical_h = 240;
 static int tex_w, tex_h;
 static Uint32 tex_format;
+static int surface_asked; // since the last present
 
 static Uint32 hint_format(void) {
     const char* hint = SDL_GetHint("SDL_MISTER_VIDEO_FORMAT");
@@ -141,6 +143,7 @@ SDL_Surface* MH_PndSDL_GetWindowSurface(SDL_Window* window) {
     if (!surface) {
         surface = SDL_CreateRGBSurfaceWithFormat(0, logical_w, logical_h, 0, format);
     }
+    surface_asked = 1;
     return surface;
 }
 
@@ -221,6 +224,17 @@ void MH_PndSDL_DestroyRenderer(SDL_Renderer* r) {
     if (r != renderer) {
         SDL_DestroyRenderer(r);
     }
+}
+
+// A game that draws into the window surface and presents with the (software) renderer, which on the hybrid SDL
+// handed that surface to the core (OpenDUNE's direct draw): the surface it asked for since the last present is shown
+void MH_PndSDL_RenderPresent(SDL_Renderer* r) {
+    if (r == renderer && surface_asked && surface) {
+        surface_asked = 0;
+        MH_PndSDL_UpdateWindowSurface(real_window);
+        return;
+    }
+    SDL_RenderPresent(r);
 }
 
 // the game's picture over the whole 4:3 screen (SDL's logical size would keep 320x200 at 16:10, with bars)
