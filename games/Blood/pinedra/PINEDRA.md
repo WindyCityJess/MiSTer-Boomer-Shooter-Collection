@@ -13,15 +13,22 @@ fixed-function OpenGL 1.x, `POLYMOST_GL1`; `games/IonFury/PINEDRA.md` has how it
 On the SS1: programs in `games/dnk/NBlood_PND/`, data from the hybrid sets (`games/dnk/NBloodD`, `games/dnk/jfSW`),
 each game's own settings and saves in a `pinedra*/` folder beside its data, menu entries `_Other/<name> (Pinedra).mgl`.
 
-## State (2026-12-13, the SS1, first runs from the menu entries)
+## State (2026-12-14, the SS1, from the menu entries with the virtual 8BitDo)
 
 | Game | State |
 |---|---|
-| Blood | runs: the demo behind the menu at 60 fps (16.7 ms a frame) |
-| Cryptic Passage | starts (the logo; 22 ms a frame); not seen further |
-| Redneck Rampage, Rides Again | start and load E1L1, but the loading screen takes more than a minute (80-140 ms a frame while it loads) and the 2D is letterboxed: open |
-| PowerSlave | starts, the screen stays black (71-100 ms a frame): open |
-| Shadow Warrior, Wanton Destruction, Twin Dragon | the menu shows at 180 fps but in red only (the palette): open. VoidSW has no MiSTer pad code: open |
+| Blood | in a level at 60 fps (16.7 ms a frame); the pad works in the menus |
+| Cryptic Passage | starts (22 ms a frame); not seen in a level |
+| Redneck Rampage | E1L1 at 18.9 ms a frame (53 fps); Rides Again not rerun since the fix |
+| PowerSlave | in a level at 60 fps |
+| Shadow Warrior | in a level at 11 ms a frame; Wanton Destruction and Twin Dragon reach the menu. VoidSW has no MiSTer code (no rumble, L4/R4, OSD lines) |
+
+What was wrong at first: the games' per-frame resolution update (`mister_port.cpp`, `UpdateResolution`) set the hybrid
+core's 8-bit mode again, so Redneck Rampage and PowerSlave ran the software renderer (90 % of the time in palette
+searches); the engine's 2D scaling for 240 lines letterboxed the picture; VoidSW takes `-j<dir>` without a space.
+
+Open: the checklist of `QOL.txt` for each game, the cheat maps (`NBLOOD_PND_BITMAP`), Redneck Rampage's music
+(track02.ogg not found), a hand test.
 
 A core name longer than 31 characters is cut by Main_MiSTer (the daemon then finds no program): the menu names are short.
 
