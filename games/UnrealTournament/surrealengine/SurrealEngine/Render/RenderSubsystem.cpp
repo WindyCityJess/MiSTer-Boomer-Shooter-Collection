@@ -19,6 +19,8 @@
 #include "Packages/Core/UClass.h"
 #include "Packages/Engine/Actors/Info/UGameInfo.h"
 #include "Packages/Engine/Actors/Info/UPlayerReplicationInfo.h"
+#include "Packages/Engine/Actors/Inventory/UInventory.h"
+#include "Package/PackageManager.h"
 #include <cstdio>
 #include <cstdlib>
 #ifdef SURREAL_CALLGRIND
@@ -67,6 +69,41 @@ static void RunTestHooks()
 					size_t space = rest.find(' ');
 					if (space != std::string::npos)
 						engine->LevelInfo->Game()->SetPropertyFromString(NameString(rest.substr(0, space)), rest.substr(space + 1));
+				}
+				else if (command.rfind("!ladder ", 0) == 0)
+				{
+					// "!ladder <ladder class> <url>" (2026-12-13): what UT's ladder window does on Fight - the
+					// player's LadderInventory gets CurrentLadder, then a travel that keeps the items. Tests
+					// that a class<> travel property arrives (ObjectTravelInfo) without the menus.
+					std::string rest = command.substr(8);
+					size_t space = rest.find(' ');
+					UPlayerPawn* player = engine->viewport ? engine->viewport->Actor() : nullptr;
+					UClass* ladder = space != std::string::npos ? engine->packages->FindClass(rest.substr(0, space)) : nullptr;
+					UInventory* item = player ? player->Inventory() : nullptr;
+					while (item && item->Class->Name != "LadderInventory")
+						item = item->Inventory();
+					static bool traveled = false;
+					if (!item && player && !traveled)
+					{
+						// what NewGameInterimObject does after New Game: a LadderInventory in the player's chain
+						if (UClass* cls = engine->packages->FindClass("Botpack.LadderInventory"))
+						{
+							item = UObject::TryCast<UInventory>(player->Spawn(cls, player, NameString(), {}, {}));
+							if (item)
+							{
+								item->Inventory() = player->Inventory();
+								player->Inventory() = item;
+							}
+						}
+					}
+					// list it at several frames: the first that finds the item travels
+					fprintf(stderr, "ladder test: player %d ladder class %d LadderInventory %d%s\n", player != nullptr, ladder != nullptr, item != nullptr, traveled ? " (traveled before)" : "");
+					if (item && ladder && !traveled)
+					{
+						traveled = true;
+						*static_cast<UObject**>(item->GetProperty(NameString("CurrentLadder"))) = ladder;
+						engine->ClientTravel(rest.substr(space + 1), ETravelType::TRAVEL_Absolute, true);
+					}
 				}
 				else if (command.rfind("!con ", 0) == 0)
 				{

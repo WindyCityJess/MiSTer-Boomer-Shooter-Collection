@@ -39,6 +39,7 @@ SurrealEngine/MiSTer/mister_port_pinedra.c
 SurrealEngine/MiSTer/MisterGamepad.cpp
 SurrealEngine/Engine.cpp
 SurrealEngine/ObjectTravelInfo.cpp
+SurrealEngine/Render/RenderSubsystem.cpp
 SurrealEngine/RenderDevice/OpenGL1/GL1Api.h
 SurrealEngine/RenderDevice/OpenGL1/GL1RenderDevice.cpp
 SurrealEngine/RenderDevice/OpenGL1/GL1RenderDevice.h
