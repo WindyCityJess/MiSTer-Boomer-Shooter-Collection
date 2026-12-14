@@ -17,6 +17,7 @@ python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7text.py $R
 python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7menutext.py $R   # hard-edged larger menu text, brighter dim lines (2026-12-07)
 python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7cheats.py $R
 python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7aim.py $R
+python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7filtercache.py $R   # the Corridor 7 check without a name lookup per texel: 64-158 -> 23-27 ms a frame on Pinedra (2026-12-14)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecmenuquit.py $R   # Abort / Exit greyed out in a running mission (2026-12-02)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecquicksave.py $R   # Start + L3 / R3 quick save and load (2026-12-03)
 python3 $EDUKE32/tools/patch_paddle_quicksave.py ec7wolf $R || exit 1   # L4 / R4 quick save and load (2026-12-08)

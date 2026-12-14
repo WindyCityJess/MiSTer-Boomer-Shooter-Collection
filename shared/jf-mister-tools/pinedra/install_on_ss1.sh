@@ -13,12 +13,14 @@ mkdir -p "$B/sets"
 tr -d '\r' < "$HERE/run.sh" > "$B/run.sh" && chmod +x "$B/run.sh"
 tr -d '\r' < "$HERE/sets.txt" | grep -v '^#' | while IFS='|' read -r prog name need; do
     [ -n "$prog" ] || continue
-    [ -f "$HERE/$prog" ] && { [ -f "$B/$prog" ] && cp -f "$B/$prog" "$B/$prog.prev"; cp -f "$HERE/$prog" "$B/$prog"; chmod +x "$B/$prog"; }
-    [ -x "$B/$prog" ] || { echo "skipped (no program $prog): $name"; continue; }
+    bin=${prog%%-*}   # jfsw-wt: the program jfsw
+    [ -f "$HERE/$bin" ] && ! cmp -s "$HERE/$bin" "$B/$bin" && { [ -f "$B/$bin" ] && cp -f "$B/$bin" "$B/$bin.prev"; cp -f "$HERE/$bin" "$B/$bin"; chmod +x "$B/$bin"; }
+    [ -x "$B/$bin" ] || { echo "skipped (no program $bin): $name"; continue; }
     [ -d "/media/fat/games/dnk/$need" ] || ls -d /media/usb[0-7]/games/dnk/$need > /dev/null 2>&1 || { echo "skipped (no $need): $name"; continue; }
     printf '#!/bin/sh\nexec %s/run.sh %s "$@"\n' "$B" "$prog" > "$B/sets/$prog.sh"; chmod +x "$B/sets/$prog.sh"
     printf '<mistergamedescription>\n  <rbf>pinedra/config/Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
-    grep -q "^$name (Pinedra)|" "$CORES" || echo "$name (Pinedra)|$B/sets/$prog.sh" >> "$CORES"
+    # the entry of that name, also one of another installer, starts this program
+    grep -v "^$name (Pinedra)|" "$CORES" > "$CORES.new"; echo "$name (Pinedra)|$B/sets/$prog.sh" >> "$CORES.new"; mv -f "$CORES.new" "$CORES"
     [ -f "$MAP" ] && [ ! -e "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map" ] && cp "$MAP" "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map"
     echo "installed: $name (Pinedra) -> $prog"
 done

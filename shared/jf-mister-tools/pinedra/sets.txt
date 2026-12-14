@@ -1,6 +1,13 @@
-# The tier-2 games with a Pinedra menu entry: the program | the menu name (" (Pinedra)" is added) | the hybrid set's folder
+# The games on JonoF's Build with a Pinedra menu entry: the key of run.sh (the program, or program-game) | the menu
+# name (" (Pinedra)" is added) | the hybrid set's folder. An entry of that name made by another installer (NBlood's
+# TekWar, Witchaven, Shadow Warrior) is pointed here.
 jfwhaven2|Witchaven II|jfSW_WHAVEN2
 jfcorr8|Corridor 8|jfSW_CORR8
 jfshaolin|Rock n Shaolin|jfSW_SHAOLIN
 jfskilander|Skilander|jfSW_SKILANDER
 jffate|Fate|jfSW_FATE
+jftekwar|TekWar|jfSW_TEKWAR
+jfwhaven|Witchaven|jfSW_WHAVEN
+jfsw|Shadow Warrior|jfSW
+jfsw-wt|Wanton Destruction|jfSW
+jfsw-td|Twin Dragon|jfSW

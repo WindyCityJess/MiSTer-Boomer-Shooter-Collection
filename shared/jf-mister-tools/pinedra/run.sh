@@ -1,6 +1,6 @@
 #!/bin/sh
 # The tier-2 games on JonoF's Build on the Pinedra GPU core (build_tier2.sh): Witchaven II, Corridor 8, Rock'n
-# Shaolin, Skilander, Fate. Started by Pinedra Collection's daemon through
+# Shaolin, Skilander, Fate, TekWar, Witchaven, Shadow Warrior. Started by Pinedra Collection's daemon through
 # pinedra/cores.d/boomer_shooter_collection.txt and a one-line script per game (sets/<program>.sh). Installed as
 # games/dnk/Tier2_PND/run.sh next to the programs.   run.sh <program> [arguments]
 # A game runs in its hybrid set's folder (games/dnk/jfSW_<SET>, or a USB drive's copy) with that set's settings and
@@ -13,6 +13,12 @@ jfcorr8)     SET=jfSW_CORR8 ;;
 jfshaolin)   SET=jfSW_SHAOLIN ;;
 jfskilander) SET=jfSW_SKILANDER; set -- -e engine/ top.lua "$@" ;;
 jffate)      SET=jfSW_FATE ;;
+jftekwar)    SET=jfSW_TEKWAR ;;
+jfwhaven)    SET=jfSW_WHAVEN ;;
+# Shadow Warrior and its two add-ons: one program, the game by the set's name (the library's MH_PickGame())
+jfsw)        SET=jfSW ;;
+jfsw-wt)     SET=jfSW; PICK=jfSW_WT; PROG=jfsw ;;
+jfsw-td)     SET=jfSW; PICK=jfSW_TD; PROG=jfsw ;;
 *) exit 1 ;;
 esac
 D=$(for d in /media/usb[0-7]/games/dnk/$SET /media/fat/games/dnk/$SET; do [ -d "$d" ] && { echo "$d"; break; }; done)
@@ -26,7 +32,7 @@ export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # the hybrid set's own switches (its eduke32_env.sh), then the library on its Pinedra bridge: the hybrid core's
 # buttons by name, any pad, the game's audio callback takes the library's sound (the FM music), the OSD's pages
 [ -f "$D/eduke32_env.sh" ] && . "$D/eduke32_env.sh"
-export MISTER_HYBRID_SET="$SET"
+export MISTER_HYBRID_SET="${PICK:-$SET}"
 export MISTER_HYBRID_JN="R,B,A,L,Y,X,Select,Start"
 export MISTER_HYBRID_PND_ANYPAD=1
 export MISTER_HYBRID_PND_AUDIO=pull
