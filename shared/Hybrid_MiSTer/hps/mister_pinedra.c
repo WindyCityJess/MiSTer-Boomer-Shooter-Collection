@@ -240,6 +240,32 @@ static uint32_t rd32(uint32_t off) {
     return ((volatile uint32_t*)(pnd + off))[0];
 }
 
+// MISTER_HYBRID_PND_TESTPULSE="<seconds>:<bit> ...": a pulsed OSD line pressed without the OSD, for tests
+// (a core whose string lacks the line, or nobody at the MiSTer): from <seconds> after the open on, bit <bit>
+// of the pulse word reads flipped (WindyCityJess, 2026-12-13)
+static struct { double at; int bit; } test_pulse[16];
+static int test_pulse_n;
+static struct timespec test_pulse_t0;
+
+static uint64_t test_pulses(void) {
+    struct timespec t;
+    uint64_t x = 0;
+    double s;
+    int i;
+
+    if (test_pulse_n == 0) {
+        return 0;
+    }
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    s = (double)(t.tv_sec - test_pulse_t0.tv_sec) + (t.tv_nsec - test_pulse_t0.tv_nsec) * 1e-9;
+    for (i = 0; i < test_pulse_n; i++) {
+        if (s >= test_pulse[i].at) {
+            x ^= 1ULL << test_pulse[i].bit;
+        }
+    }
+    return x;
+}
+
 static uint64_t rd64(uint32_t off) {
     uint32_t hi, lo;
 
@@ -684,7 +710,7 @@ static void hide_write(unsigned mask) {
 
 static void tick(void) {
     uint32_t c0 = ctrl[0], c1 = ctrl[1], c3 = ctrl[3], c4 = ctrl[4], c5 = ctrl[5];
-    uint64_t options = rd64(PND_OPTIONS), pulses = rd64(PND_PULSES);
+    uint64_t options = rd64(PND_OPTIONS), pulses = rd64(PND_PULSES) ^ test_pulses();
     uint32_t v[4];
     int audio_en, fm_en, midi_en;
 
@@ -1073,6 +1099,23 @@ const char* mh_pnd_attach(void) {
     }
 #endif
     log_on = getenv("MISTER_HYBRID_PND_LOG") != NULL && atoi(getenv("MISTER_HYBRID_PND_LOG")) != 0;
+    env = getenv("MISTER_HYBRID_PND_TESTPULSE");
+    test_pulse_n = 0;
+    clock_gettime(CLOCK_MONOTONIC, &test_pulse_t0);
+    while (env != NULL && *env != 0 && test_pulse_n < 16) {
+        double at = 0;
+        int bit = -1;
+
+        if (sscanf(env, "%lf:%d", &at, &bit) == 2 && bit >= 0 && bit < 64) {
+            test_pulse[test_pulse_n].at = at;
+            test_pulse[test_pulse_n].bit = bit;
+            test_pulse_n++;
+        }
+        env = strchr(env, ' ');
+        if (env != NULL) {
+            env++;
+        }
+    }
     env = getenv("MISTER_HYBRID_PND_HIDE");
     hide_force = env != NULL && env[0] != 0 ? atoi(env) : -1;
     any_pad = getenv("MISTER_HYBRID_PND_ANYPAD") != NULL && atoi(getenv("MISTER_HYBRID_PND_ANYPAD")) != 0;
