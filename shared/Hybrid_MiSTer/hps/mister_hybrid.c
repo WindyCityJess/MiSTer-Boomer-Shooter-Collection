@@ -656,6 +656,27 @@ static void corename_set(char* out, size_t size) {
 const char* MH_MappingName(void) {
     static char name[64];
 
+#ifdef MISTER_PINEDRA
+    // On the Pinedra core the mapping files are Main_MiSTer's for the menu entry's set name ("OutRun (Pinedra)"),
+    // whatever hybrid set the game was built for (MISTER_HYBRID_SET): with the hybrid set's name no mapping was
+    // found, the core's buttons were guessed, and one press was both Menu OK and Back (OutRun, 2026-12-14)
+    {
+        FILE* f = fopen("/tmp/CORENAME", "r");
+
+        name[0] = 0;
+        if (f != NULL) {
+            if (fgets(name, sizeof(name), f) != NULL) {
+                name[strcspn(name, "\r\n")] = 0;
+            } else {
+                name[0] = 0;
+            }
+            fclose(f);
+        }
+        if (name[0] != 0 && strcmp(name, "MENU") != 0) {
+            return name;
+        }
+    }
+#endif
     corename_set(name, sizeof(name));
     return name[0] != 0 ? name : MH_SetName();
 }

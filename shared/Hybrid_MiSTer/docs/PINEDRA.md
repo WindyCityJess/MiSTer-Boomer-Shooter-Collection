@@ -65,6 +65,8 @@ the payload.
 | 2: mouse | PS/2 status (buttons, X/Y sign), dx, dy (up positive), wheel | `mouse_x/y` accumulated as 9-bit values, `mouse_buttons`, `mouse_wheel` |
 | 7..14: players 3..6 | | dropped (the hybrid core has two players) |
 
+On the stock Pinedra core the buttons arrive in Pinedra's order (A, B, X, Y, L, R, Select, Start): the bridge puts the first eight in the order of `MISTER_HYBRID_JN` (the game's own `J1` order), and `mister_joymap.c` reads Main's mapping file for the menu entry's set name (`/tmp/CORENAME`, not `MISTER_HYBRID_SET`) the same way. `MISTER_HYBRID_PND_OWNCORE=1` says the core was built with the game's own string, and nothing is reordered.
+
 The game's string keeps its own `J1` and `jn` lines, and the ring passes all 32 bits in position.
 So `MISTER_HYBRID_JN`, `mister_joymap.c` (Menu OK / Back, pad families) and `MH_StickDpad()`
 work unchanged. L2/R2 as axes, L3/R3, rumble and force feedback come from evdev

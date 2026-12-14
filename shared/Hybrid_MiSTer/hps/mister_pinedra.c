@@ -171,6 +171,21 @@ static int log_on;
 // MISTER_HYBRID_PND_ANYPAD=1: players 3 to 6 as pad 1 (input_poll); pad 1's own word and theirs, kept apart
 static int any_pad;
 static uint32_t pad1_buttons, any_buttons[4];
+
+// A pad's buttons from Pinedra's order (A, B, X, Y, L, R, Select, Start from bit 4) into the game's
+// (MISTER_HYBRID_JN: mister_joymap.c); the d-pad and the buttons after those eight stay
+int mh_pnd_jn_index(int i);
+static uint32_t game_order(uint32_t w) {
+    uint32_t out = w & ~0xff0u;
+    int i;
+
+    for (i = 0; i < 8; i++) {
+        if (w & (1u << (4 + mh_pnd_jn_index(i)))) {
+            out |= 1u << (4 + i);
+        }
+    }
+    return out;
+}
 static volatile int gone; // the Pinedra core went away: nothing is touched any more
 static pthread_t bridge_thread;
 
@@ -421,14 +436,14 @@ static void input_poll(void) {
             break;
         }
         case 3: // pad 0's buttons: the same word as the hybrid core's joystick_0
-            status[4] = payload;
+            status[4] = game_order(payload);
             break;
         case 4: // pad 0's sticks: lx, ly, rx, ry, as the hybrid core's word 3 low half
             status[6] = payload;
             break;
         case 5: // pad 1's buttons (core 1.6.0)
-            pad1_buttons = payload;
-            status[5] = payload | (any_pad ? any_buttons[0] | any_buttons[1] | any_buttons[2] | any_buttons[3] : 0);
+            pad1_buttons = game_order(payload);
+            status[5] = pad1_buttons | (any_pad ? any_buttons[0] | any_buttons[1] | any_buttons[2] | any_buttons[3] : 0);
             break;
         case 6: { // one stick of pad 1: [16] the right one
             uint32_t xy = payload & 0xffff;
@@ -443,7 +458,7 @@ static void input_poll(void) {
             if (any_pad && type >= 7 && type <= 14) {
                 unsigned p = (type - 7) / 2; // players 3..6 as 0..3
                 if (type & 1) {
-                    any_buttons[p] = payload;
+                    any_buttons[p] = game_order(payload);
                     status[5] = pad1_buttons | any_buttons[0] | any_buttons[1] | any_buttons[2] | any_buttons[3];
                 } else {
                     uint32_t xy = payload & 0xffff;

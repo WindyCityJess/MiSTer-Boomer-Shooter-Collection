@@ -75,6 +75,35 @@ static void load_core_default(void) {
     core_default_loaded = 1;
 }
 
+// On the Pinedra core (the stock one: its own string) the pad's buttons come in Pinedra's order, A, B, X, Y, L, R,
+// Select, Start, whatever MISTER_HYBRID_JN lists: the bridge puts them in the game's order (mister_pinedra.c), and
+// so is a mapping file of Main_MiSTer's read here. Position i of the game's order = position mh_pnd_jn_index(i)
+// of Pinedra's; as it is when the list is not the eight names once each.
+int mh_pnd_jn_index(int i) {
+    int seen = 0, k;
+    static int own = -1;
+
+    // MISTER_HYBRID_PND_OWNCORE=1: a Pinedra core built with the game's own string (its J1 line): nothing to reorder
+    if (own < 0) {
+        const char* e = getenv("MISTER_HYBRID_PND_OWNCORE");
+
+        own = e != NULL && atoi(e) != 0;
+    }
+    if (own) {
+        return i;
+    }
+    if (!core_default_loaded) {
+        load_core_default();
+    }
+    for (k = 0; k < NUM_NAMED; k++) {
+        if (core_default[k] < 0 || core_default[k] >= NUM_NAMED) {
+            return i;
+        }
+        seen |= 1 << core_default[k];
+    }
+    return seen == (1 << NUM_NAMED) - 1 && i >= 0 && i < NUM_NAMED ? core_default[i] : i;
+}
+
 #define MAX_DEVICES 8
 
 typedef struct {
@@ -354,7 +383,25 @@ static void resolve(void) {
             }
             menu[i][SYS_BTN_MENU_FUNC] = convention_codes(&devices[i]);
         }
+#ifdef MISTER_PINEDRA
+        // Pinedra's order (its mapping file, or its default: the menu's buttons in their order), then the game's
+        {
+            uint32_t pnd[NUM_NAMED];
+
+            for (k = 0; k < NUM_NAMED; k++) {
+                pnd[k] = has_core ? core[i][CORE_FIRST + k] : menu[i][SYS_BTN_A + k];
+            }
+            if (!has_core) {
+                memset(core[i], 0, sizeof(core[i]));
+            }
+            for (k = 0; k < NUM_NAMED; k++) {
+                core[i][CORE_FIRST + k] = pnd[mh_pnd_jn_index(k)];
+            }
+        }
+        if (0) {
+#else
         if (!has_core) {
+#endif
             // what Main_MiSTer derives from the core's default ("jn") mapping
             memset(core[i], 0, sizeof(core[i]));
             for (k = CORE_FIRST; k <= CORE_LAST; k++) {
