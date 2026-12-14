@@ -11,7 +11,8 @@ CORES=/media/fat/pinedra/cores.d/boomer_shooter_collection.txt
 MAP="/media/fat/config/inputs/Ion Fury (Pinedra)_input_2dc8_6006_v3.map"
 mkdir -p "$B/sets"
 for f in d1x-rebirth d2x-rebirth; do cp -f "$HERE/$f" "$B/$f"; chmod +x "$B/$f"; done
-tr -d '\r' < "$HERE/run.sh" > "$B/run.sh" && chmod +x "$B/run.sh"
+RUN=run.sh; [ -f "$HERE/run_hybrid.sh" ] && RUN=run_hybrid.sh   # the hybrid build when the package holds it
+tr -d '\r' < "$HERE/$RUN" > "$B/run.sh" && chmod +x "$B/run.sh"
 tr -d '\r' < "$HERE/sets.txt" | grep -v '^#' | while IFS='|' read -r set name need; do
     [ -n "$set" ] || continue
     [ -f "/media/fat/games/dnk/DXXRebirth/$need" ] || ls /media/usb[0-7]/games/dnk/DXXRebirth/$need > /dev/null 2>&1 || { echo "skipped (no $need): $name"; continue; }

@@ -80,6 +80,11 @@ SDL_Window* MH_PndSDL_CreateWindow(const char* title, int x, int y, int w, int h
         logical_w = w;
         logical_h = h;
     }
+    // The hybrid SDL's video driver attached to the core itself: a game whose launcher opened the library and
+    // then started the game's program (Descent) never calls MH_Open(), and had no pad and no FM music here
+    if (!MH_IsOpen()) {
+        MH_Open();
+    }
     free_surface();
     if (real_window) {
         return real_window; // the screen is one

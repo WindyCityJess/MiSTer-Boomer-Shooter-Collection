@@ -1,0 +1,32 @@
+#!/bin/sh
+# Descent and Descent II on the Pinedra GPU core, the hybrid build (the installed one: build_hybrid.sh): ItsDanik's
+# DXXRebirth_MiSTer game programs on the hybrid SDL shim and the library's Pinedra bridge: the pad's layout, the
+# OSD's options and cheats and the music of the hybrid core, its pilots, settings and saved games (the game runs
+# in the hybrid set's folder, games/dnk/DXXRebirth or a USB drive's copy). Started by Pinedra Collection's daemon
+# through pinedra/cores.d/boomer_shooter_collection.txt. Installed as games/dnk/DXX_PND/run.sh next to the programs.
+# WindyCityJess, 2026-12-14.
+# usage: run.sh d1|d2 [the game's arguments]
+GAME=${1:-d1}; shift
+B=/media/fat/games/dnk/DXX_PND
+G=/media/fat/games/dnk/DXXRebirth
+D=$(for d in /media/usb[0-7]/games/dnk/DXXRebirth "$G"; do [ -d "$d" ] && { echo "$d"; break; }; done)
+[ -n "$D" ] || exit 1
+case "$GAME" in d2) PROG=d2x-rebirth; NEED=DESCENT2.HOG ;; *) GAME=d1; PROG=d1x-rebirth; NEED=DESCENT.HOG ;; esac
+[ -f "$D/$NEED" ] || [ -f "$D/$(echo $NEED | tr A-Z a-z)" ] || exit 1
+cd "$D" || exit 1
+export LD_LIBRARY_PATH=/media/fat/pinedra/lib:$D   # the set's libADLMIDI.so (the music), loaded by the game at run time
+# everything the game writes stays in the hybrid set's folder, as its launcher has it
+export HOME="$D" XDG_CONFIG_HOME="$D/config" XDG_DATA_HOME="$D/config"
+export D1X_REBIRTH_HOME="$D/descent" D2X_REBIRTH_HOME="$D/descent2"
+[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh dxx 2> /dev/null
+export PND_MODE=${PND_MODE:-640x480}
+export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# the library on its Pinedra bridge: the game is this entry's (no list), the hybrid core's button order
+export MISTER_HYBRID_SET=DXXRebirth
+export MISTER_HYBRID_GAME="$GAME"
+export MISTER_HYBRID_JN="Y,X,B,A,L,R,Select,Start"
+export MISTER_HYBRID_PND_ANYPAD=1
+export MISTER_HYBRID_PND_HIDE=1
+# switches for a test: PND_HUD=1, PND_STATS=60, DXX_PND_ARGS
+[ -f "$B/env.sh" ] && . "$B/env.sh"
+exec nice -n ${DXX_PND_NICE:-0} taskset 0x03 "$B/$PROG" -hogdir "$D" ${DXX_PND_ARGS:-} "$@" > /tmp/dxx_pinedra.log 2>&1
