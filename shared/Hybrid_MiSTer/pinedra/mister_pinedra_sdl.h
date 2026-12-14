@@ -48,6 +48,10 @@
 #define SDL_JoystickOpen MH_PndSDL_JoystickOpen
 #define SDL_JoystickNameForIndex MH_PndSDL_JoystickNameForIndex
 #define SDL_JoystickInstanceID MH_PndSDL_JoystickInstanceID
+#define SDL_PollEvent MH_PndSDL_PollEvent
+#define SDL_WaitEvent MH_PndSDL_WaitEvent
+#define SDL_WaitEventTimeout MH_PndSDL_WaitEventTimeout
+#define SDL_PeepEvents MH_PndSDL_PeepEvents
 #define SDL_IsGameController MH_PndSDL_IsGameController
 #define SDL_GameControllerOpen MH_PndSDL_GameControllerOpen
 #define SDL_JoystickGetDeviceGUID MH_PndSDL_JoystickGetDeviceGUID

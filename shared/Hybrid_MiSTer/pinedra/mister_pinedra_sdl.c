@@ -37,6 +37,10 @@ int MH_PndSDL_NumJoysticks(void);
 SDL_Joystick* MH_PndSDL_JoystickOpen(int device_index);
 const char* MH_PndSDL_JoystickNameForIndex(int device_index);
 SDL_JoystickID MH_PndSDL_JoystickInstanceID(SDL_Joystick* joystick);
+int MH_PndSDL_PollEvent(SDL_Event* event);
+int MH_PndSDL_WaitEvent(SDL_Event* event);
+int MH_PndSDL_WaitEventTimeout(SDL_Event* event, int timeout);
+int MH_PndSDL_PeepEvents(SDL_Event* events, int numevents, SDL_eventaction action, Uint32 minType, Uint32 maxType);
 SDL_GameController* MH_PndSDL_GameControllerOpen(int device_index);
 SDL_JoystickGUID MH_PndSDL_JoystickGetDeviceGUID(int device_index);
 SDL_bool MH_PndSDL_IsGameController(int device_index);
@@ -428,56 +432,117 @@ static int player_of_index(int index) {
     return our_player(SDL_JoystickGetDeviceInstanceID(index));
 }
 
+// Whether the event is one the game gets: those of other joysticks are not queued (SDL_SetEventFilter())
 static int SDLCALL joystick_filter(void* userdata, SDL_Event* event) {
-    int player;
-
     (void)userdata;
     switch (event->type) {
     case SDL_JOYAXISMOTION:
-        player = our_player(event->jaxis.which);
-        event->jaxis.which = player;
-        return player >= 0;
+        return our_player(event->jaxis.which) >= 0;
     case SDL_JOYBALLMOTION:
         return 0;
     case SDL_JOYHATMOTION:
-        player = our_player(event->jhat.which);
-        event->jhat.which = player;
-        return player >= 0;
+        return our_player(event->jhat.which) >= 0;
     case SDL_JOYBUTTONDOWN:
     case SDL_JOYBUTTONUP:
-        player = our_player(event->jbutton.which);
-        event->jbutton.which = player;
-        return player >= 0;
-    case SDL_JOYDEVICEADDED: // a device index: the game opens it through the shim, by the player's number
-        player = player_of_index(event->jdevice.which);
-        event->jdevice.which = player;
-        return player >= 0;
+        return our_player(event->jbutton.which) >= 0;
+    case SDL_JOYDEVICEADDED: // a device index
+        return player_of_index(event->jdevice.which) >= 0;
     case SDL_JOYDEVICEREMOVED:
-        player = our_player(event->jdevice.which);
-        event->jdevice.which = player;
-        return player >= 0;
+        return our_player(event->jdevice.which) >= 0;
     // a game that gave the joysticks a controller mapping (Screamer: SDL_GameControllerAddMapping() for their GUID)
     case SDL_CONTROLLERAXISMOTION:
-        player = our_player(event->caxis.which);
-        event->caxis.which = player;
-        return player >= 0;
+        return our_player(event->caxis.which) >= 0;
     case SDL_CONTROLLERBUTTONDOWN:
     case SDL_CONTROLLERBUTTONUP:
-        player = our_player(event->cbutton.which);
-        event->cbutton.which = player;
-        return player >= 0;
+        return our_player(event->cbutton.which) >= 0;
     case SDL_CONTROLLERDEVICEADDED:
-        player = player_of_index(event->cdevice.which);
-        event->cdevice.which = player;
-        return player >= 0;
+        return player_of_index(event->cdevice.which) >= 0;
     case SDL_CONTROLLERDEVICEREMOVED:
     case SDL_CONTROLLERDEVICEREMAPPED:
-        player = our_player(event->cdevice.which);
-        event->cdevice.which = player;
-        return player >= 0;
+        return our_player(event->cdevice.which) >= 0;
     default:
         return 1;
     }
+}
+
+// The event as the game gets it: the player's number for SDL's instance id or device index. Done when the game
+// takes the event, not in the filter: SDL's own watcher makes the controller events from the joystick's, by
+// the real ids.
+static void renumber(SDL_Event* event) {
+    int player;
+
+    switch (event->type) {
+    case SDL_JOYAXISMOTION:
+        if ((player = our_player(event->jaxis.which)) >= 0) event->jaxis.which = player;
+        break;
+    case SDL_JOYHATMOTION:
+        if ((player = our_player(event->jhat.which)) >= 0) event->jhat.which = player;
+        break;
+    case SDL_JOYBUTTONDOWN:
+    case SDL_JOYBUTTONUP:
+        if ((player = our_player(event->jbutton.which)) >= 0) event->jbutton.which = player;
+        break;
+    case SDL_JOYDEVICEADDED: // the game opens it through the shim, by the player's number
+        if ((player = player_of_index(event->jdevice.which)) >= 0) event->jdevice.which = player;
+        break;
+    case SDL_JOYDEVICEREMOVED:
+        if ((player = our_player(event->jdevice.which)) >= 0) event->jdevice.which = player;
+        break;
+    case SDL_CONTROLLERAXISMOTION:
+        if ((player = our_player(event->caxis.which)) >= 0) event->caxis.which = player;
+        break;
+    case SDL_CONTROLLERBUTTONDOWN:
+    case SDL_CONTROLLERBUTTONUP:
+        if ((player = our_player(event->cbutton.which)) >= 0) event->cbutton.which = player;
+        break;
+    case SDL_CONTROLLERDEVICEADDED:
+        if ((player = player_of_index(event->cdevice.which)) >= 0) event->cdevice.which = player;
+        break;
+    case SDL_CONTROLLERDEVICEREMOVED:
+    case SDL_CONTROLLERDEVICEREMAPPED:
+        if ((player = our_player(event->cdevice.which)) >= 0) event->cdevice.which = player;
+        break;
+    default:
+        break;
+    }
+}
+
+int MH_PndSDL_PollEvent(SDL_Event* event) {
+    int got = SDL_PollEvent(event);
+
+    if (got && event) {
+        renumber(event);
+    }
+    return got;
+}
+
+int MH_PndSDL_WaitEvent(SDL_Event* event) {
+    int got = SDL_WaitEvent(event);
+
+    if (got && event) {
+        renumber(event);
+    }
+    return got;
+}
+
+int MH_PndSDL_WaitEventTimeout(SDL_Event* event, int timeout) {
+    int got = SDL_WaitEventTimeout(event, timeout);
+
+    if (got && event) {
+        renumber(event);
+    }
+    return got;
+}
+
+int MH_PndSDL_PeepEvents(SDL_Event* events, int numevents, SDL_eventaction action, Uint32 minType, Uint32 maxType) {
+    int got = SDL_PeepEvents(events, numevents, action, minType, maxType), i;
+
+    if (events && action != SDL_ADDEVENT) {
+        for (i = 0; i < got; i++) {
+            renumber(&events[i]);
+        }
+    }
+    return got;
 }
 
 SDL_JoystickID MH_PndSDL_JoystickInstanceID(SDL_Joystick* joystick) {
@@ -523,7 +588,19 @@ static void make_joysticks(void) {
             fprintf(stderr, "mister pinedra sdl: no virtual joystick: %s\n", SDL_GetError());
         }
     }
-    SDL_SetEventFilter(joystick_filter, NULL);
+    // SDL_SetEventFilter() empties the queue: what waits there (the joysticks' "added" events, the window's) is
+    // taken out before and put back through the filter
+    {
+        SDL_Event waiting[64];
+        int n, k;
+
+        SDL_PumpEvents();
+        n = SDL_PeepEvents(waiting, 64, SDL_GETEVENT, SDL_FIRSTEVENT, SDL_LASTEVENT);
+        SDL_SetEventFilter(joystick_filter, NULL);
+        for (k = 0; k < n; k++) {
+            SDL_PushEvent(&waiting[k]);
+        }
+    }
 }
 
 int MH_PndSDL_NumJoysticks(void) {
