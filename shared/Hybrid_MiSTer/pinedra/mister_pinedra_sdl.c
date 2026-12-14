@@ -356,6 +356,9 @@ static int SDLCALL joystick_rumble(void* userdata, Uint16 low_frequency_rumble, 
 // find first would take those ids. The pad's own buttons still reach the game through the library.
 __attribute__((constructor)) static void only_our_joysticks(void) {
     setenv("SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "0xffff/0xffff", 0);
+    // and its joystick events are wanted whatever window SDL thinks has the keyboard: a press is dropped without
+    // that focus, and the Pinedra screen is given none (OutRun and Dune II saw no button, 2026-12-14)
+    setenv("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1", 0);
 }
 
 static void make_joysticks(void) {
