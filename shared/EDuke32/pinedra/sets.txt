@@ -8,7 +8,7 @@ EDuke32_EHIGHWAYS|Electric Highways
 EDuke32_LIQUIDATOR|Liquidator
 EDuke32_NAM|NAM
 EDuke32_PAINTBRAWL|Extreme Paintbrawl
-EDuke32_PLATOONL|WWII GI Platoon Leader
+EDuke32_PLATOONL|WWII GI Platoon
 EDuke32_PLUNDER|Plunder and Pillage
 EDuke32_WW2GI|WWII GI
 EDuke32_ZOMBIECRISIS|Zombie Crisis

@@ -10,17 +10,22 @@
 SET=$1; shift
 [ -n "$SET" ] || exit 1
 B=/media/fat/games/dnk/EDuke32_PND
-G=/media/fat/games/dnk/$SET
-D=$(for d in /media/usb[0-7]/games/dnk/$SET "$G"; do [ -d "$d" ] && { echo "$d"; break; }; done)
+# Platoon Leader is an add-on in WWII GI's folder (its hybrid launcher runs there too)
+DS=$SET; [ "$SET" = EDuke32_PLATOONL ] && DS=EDuke32_WW2GI
+G=/media/fat/games/dnk/$DS
+D=$(for d in /media/usb[0-7]/games/dnk/$DS "$G"; do [ -d "$d" ] && { echo "$d"; break; }; done)
 [ -n "$D" ] || exit 1
-P=$G/pinedra
+P=$G/pinedra; [ "$DS" = "$SET" ] || P=$G/pinedra-$SET
 mkdir -p "$P" && cd "$P" || exit 1
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
+# the game of this set by its name, as on the hybrid core (the library reads the set name from the core's name
+# there; here the core is Pinedra Collection's): MiSTer_SelectGroup() picks Platoon Leader, an add-on, by it
+export MISTER_HYBRID_CORE=EDuke32 MISTER_HYBRID_SET=$SET
 # the set's own switches (no intro, cheats at every skill, a mod's 2D clamp...), without the software renderer's
 [ -f "$G/eduke32_env.sh" ] && . "$G/eduke32_env.sh"
 unset MISTER_HYBRID_RENDERTHREAD MISTER_HYBRID_MAXTICS MISTER_HYBRID_PACE
 # the hybrid launcher's arguments after -nosetup; a mod's folder by its full path (this folder is not the data's)
-ARGS=$(grep -v '^ *#' "$G/danik_hybrid_launch.sh" 2> /dev/null | grep -m1 '/eduke32" .*-nosetup' | sed -e 's/.*-nosetup//' -e 's/>>.*//')
+ARGS=$(grep -v '^ *#' "/media/fat/games/dnk/$SET/danik_hybrid_launch.sh" 2> /dev/null | grep -m1 '/eduke32" .*-nosetup' | sed -e 's/.*-nosetup//' -e 's/>>.*//')
 ARGS=$(echo "$ARGS" | sed "s#-game_dir \([^ /][^ ]*\)#-game_dir $D/\1#")
 # Pinedra Collection's settings (the size and refresh it shows, Show FPS, VSync)
 [ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh eduke32 2> /dev/null
