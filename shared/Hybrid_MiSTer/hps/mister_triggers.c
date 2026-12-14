@@ -793,7 +793,7 @@ int mh_osd_hold(int* held, int pressed); // mister_hybrid.c
 // How far a trigger is still let go, of 255
 #define TRIGGER_REST 16
 
-int MH_ReadStickButtons(int* left, int* right) {
+static int MH_ReadStickButtons_now(int* left, int* right) {
     static int left_held, right_held;
     const char* fixed = getenv("MISTER_HYBRID_STICKBUTTONS"); // "left,right": for tests without a controller
     unsigned long keys[KEY_MAX / (8 * sizeof(long)) + 1];
@@ -835,7 +835,7 @@ int MH_ReadStickButtons(int* left, int* right) {
 // The back buttons L4 / R4 of an 8BitDo pad in D-input mode (the Pro 2: BTN_Z and BTN_C, measured on the SS1,
 // WindyCityJess 2026-12-08), 1 while pressed; only on 8BitDo pads, where those codes are no face buttons (a
 // Saturn-style pad's C and Z are). Held back while the OSD is open. Returns 0 while no such pad is connected.
-int MH_ReadPaddles(int* left, int* right) {
+static int MH_ReadPaddles_now(int* left, int* right) {
     static int left_held, right_held;
     unsigned long keys[KEY_MAX / (8 * sizeof(long)) + 1];
     int found = 0;
@@ -862,7 +862,7 @@ int MH_ReadPaddles(int* left, int* right) {
     return found;
 }
 
-int MH_ReadTriggerButtons(int* left, int* right) {
+static int MH_ReadTriggerButtons_now(int* left, int* right) {
     static int left_held, right_held;
     const char* fixed = getenv("MISTER_HYBRID_TRIGGERBUTTONS"); // "left,right": for tests without a controller
     unsigned long keys[KEY_MAX / (8 * sizeof(long)) + 1];
@@ -990,7 +990,7 @@ static int centred(const struct input_absinfo* a) {
     return v < -128 ? -128 : v > 127 ? 127 : v;
 }
 
-int MH_ReadRightStick(int* x, int* y) {
+static int MH_ReadRightStick_now(int* x, int* y) {
     int bx = 0, by = 0, found = 0, i;
 
     *x = *y = 0;
@@ -1037,7 +1037,7 @@ int MH_ReadRightStick(int* x, int* y) {
     return found;
 }
 
-int MH_ReadTriggers(int* left, int* right) {
+static int MH_ReadTriggers_now(int* left, int* right) {
     static int left_held, right_held;
     const char* fixed = getenv("MISTER_HYBRID_TRIGGERS"); // "left,right": for tests without a controller
     int l = 0, r = 0, found = 0, wheel = 0;
@@ -1103,4 +1103,110 @@ int MH_ReadTriggers(int* left, int* right) {
     *left = mh_osd_hold(&left_held, l > TRIGGER_REST) ? l : 0;
     *right = mh_osd_hold(&right_held, r > TRIGGER_REST) ? r : 0;
     return found;
+}
+
+// The five reads above ask Linux with ioctl() at every call. A game may call them far more often than a pad's state
+// can change (Corridor 8 asked at every key query of its menu loop: ioctl() was a third of its CPU time on the
+// MiSTer, 2026-12-14), so an answer is kept for 2 ms.
+static int pad_read_fresh(uint64_t* when) {
+    struct timespec ts;
+    uint64_t now;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    now = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+    if (*when != 0 && now - *when < 2000000ull) {
+        return 1;
+    }
+    *when = now ? now : 1;
+    return 0;
+}
+
+int MH_ReadStickButtons(int* first, int* second) {
+    static uint64_t when;
+    static int a, b, result;
+
+    if (!pad_read_fresh(&when)) {
+        a = first ? *first : 0;
+        b = second ? *second : 0;
+        result = MH_ReadStickButtons_now(&a, &b);
+    }
+    if (first) {
+        *first = a;
+    }
+    if (second) {
+        *second = b;
+    }
+    return result;
+}
+
+int MH_ReadPaddles(int* first, int* second) {
+    static uint64_t when;
+    static int a, b, result;
+
+    if (!pad_read_fresh(&when)) {
+        a = first ? *first : 0;
+        b = second ? *second : 0;
+        result = MH_ReadPaddles_now(&a, &b);
+    }
+    if (first) {
+        *first = a;
+    }
+    if (second) {
+        *second = b;
+    }
+    return result;
+}
+
+int MH_ReadTriggerButtons(int* first, int* second) {
+    static uint64_t when;
+    static int a, b, result;
+
+    if (!pad_read_fresh(&when)) {
+        a = first ? *first : 0;
+        b = second ? *second : 0;
+        result = MH_ReadTriggerButtons_now(&a, &b);
+    }
+    if (first) {
+        *first = a;
+    }
+    if (second) {
+        *second = b;
+    }
+    return result;
+}
+
+int MH_ReadRightStick(int* first, int* second) {
+    static uint64_t when;
+    static int a, b, result;
+
+    if (!pad_read_fresh(&when)) {
+        a = first ? *first : 0;
+        b = second ? *second : 0;
+        result = MH_ReadRightStick_now(&a, &b);
+    }
+    if (first) {
+        *first = a;
+    }
+    if (second) {
+        *second = b;
+    }
+    return result;
+}
+
+int MH_ReadTriggers(int* first, int* second) {
+    static uint64_t when;
+    static int a, b, result;
+
+    if (!pad_read_fresh(&when)) {
+        a = first ? *first : 0;
+        b = second ? *second : 0;
+        result = MH_ReadTriggers_now(&a, &b);
+    }
+    if (first) {
+        *first = a;
+    }
+    if (second) {
+        *second = b;
+    }
+    return result;
 }
