@@ -1,0 +1,61 @@
+#!/bin/sh
+# An EDuke32 set (NAM, WWII GI, the Duke Nukem 3D mods...) on the Pinedra GPU core: the Duke game of the Ion Fury
+# Pinedra build (games/IonFury/PINEDRA.md; "GAME=duke build.sh arm": Polymost on fixed-function OpenGL 1.x), started
+# by Pinedra Collection's daemon through pinedra/cores.d/boomer_shooter_collection.txt and a one-line script per set
+# (sets/<SET>.sh). Installed as games/dnk/EDuke32_PND/run.sh next to the program (eduke32).
+#   run.sh <SET> [engine arguments]     SET: the hybrid set's folder name, e.g. EDuke32_NAM
+# The game's data is the hybrid set's folder (or a USB drive's copy), through a search path, and its arguments are the
+# hybrid launcher's (danik_hybrid_launch.sh's eduke32 line: -game_dir, -x, -h, -mh, a start level). The set's
+# pinedra/ folder keeps this build's own settings and saved games. WindyCityJess, 2026-12-13.
+SET=$1; shift
+[ -n "$SET" ] || exit 1
+B=/media/fat/games/dnk/EDuke32_PND
+G=/media/fat/games/dnk/$SET
+D=$(for d in /media/usb[0-7]/games/dnk/$SET "$G"; do [ -d "$d" ] && { echo "$d"; break; }; done)
+[ -n "$D" ] || exit 1
+P=$G/pinedra
+mkdir -p "$P" && cd "$P" || exit 1
+export LD_LIBRARY_PATH=/media/fat/pinedra/lib
+# the set's own switches (no intro, cheats at every skill, a mod's 2D clamp...), without the software renderer's
+[ -f "$G/eduke32_env.sh" ] && . "$G/eduke32_env.sh"
+unset MISTER_HYBRID_RENDERTHREAD MISTER_HYBRID_MAXTICS MISTER_HYBRID_PACE
+# the hybrid launcher's arguments after -nosetup; a mod's folder by its full path (this folder is not the data's)
+ARGS=$(grep -v '^ *#' "$G/danik_hybrid_launch.sh" 2> /dev/null | grep -m1 '/eduke32" .*-nosetup' | sed -e 's/.*-nosetup//' -e 's/>>.*//')
+ARGS=$(echo "$ARGS" | sed "s#-game_dir \([^ /][^ ]*\)#-game_dir $D/\1#")
+# Pinedra Collection's settings (the size and refresh it shows, Show FPS, VSync)
+[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh eduke32 2> /dev/null
+W=${pnd_w:-640}; H=${pnd_h:-480}
+export PND_MODE=${PND_MODE:-${W}x$H}
+# the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
+export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# the game writes its own sound (SDL's mraudio): the library's audio thread stays off
+export MISTER_HYBRID_PND_AUDIO=off
+# a pad Main_MiSTer made player 2 to 6 plays too
+export MISTER_HYBRID_PND_ANYPAD=1
+# OSD: the framework's lines and Pinedra Collection's Cheats page (shown with mask bit 0) onto the EDuke32 build's
+# cheat bits (God mode 35, No clipping 36: on/off by each press; Give all = Everything 56, Next level 59)
+export MISTER_HYBRID_PND_HIDE=1
+export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,35:62t,36:61t,56:60t,59:57t"
+# the size Polymost draws at, every start (a window: on the Pinedra GPU a window is the screen)
+[ -f eduke32.cfg ] || printf '[Screen Setup]\nScreenBPP = 32\nScreenHeight = %s\nScreenMode = 0\nScreenWidth = %s\n' "$H" "$W" > eduke32.cfg
+sed -i -e "s/^ScreenWidth = .*/ScreenWidth = $W/" -e "s/^ScreenHeight = .*/ScreenHeight = $H/" \
+    -e "s/^ScreenBPP = .*/ScreenBPP = 32/" -e "s/^ScreenMode = .*/ScreenMode = 0/" eduke32.cfg
+# the renderer's settings, every start, as Ion Fury's (games/IonFury/pinedra/run.sh): nearest texels, no precache
+# (memory), no texture cache, no voxel models unless EDUKE32_PND_VOXELS=1; auto aim on for the pad
+cat > autoexec.cfg << EOF
+r_texfilter 0
+r_precache 0
+r_usetileshades 0
+r_texcache 0
+r_detailmapping 0
+r_glowmapping 0
+r_voxels ${EDUKE32_PND_VOXELS:-0}
+r_camrefreshdelay 60
+cl_autoaim ${EDUKE32_PND_AUTOAIM:-1}
+EOF
+[ -z "$pnd_fps" ] || echo "r_showfps $pnd_fps" >> autoexec.cfg
+[ -z "$PND_VSYNC" ] || echo "r_swapinterval $PND_VSYNC" >> autoexec.cfg
+# switches for a test: MISTER_PND_SHOTS, MISTER_PND_QUIT, PND_HUD=1, PND_STATS=60
+[ -f "$B/env.sh" ] && . "$B/env.sh"
+exec nice -n ${EDUKE32_PND_NICE:-0} taskset 0x03 env -u HOME -u XDG_DATA_HOME "$B/eduke32" ${MISTER_HYBRID_ARGS:-} \
+    -usecwd -nosetup -j "$D" $ARGS "$@" > /tmp/eduke32_pinedra.log 2>&1

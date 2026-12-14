@@ -1,0 +1,14 @@
+# The EDuke32 sets with a Pinedra menu entry: the hybrid set's folder | the menu name (" (Pinedra)" is added).
+# Duke Nukem 3D itself is in Pinedra Collection; Ion Fury has its own build (games/IonFury/pinedra).
+EDuke32_AGEOFEVIL|Age of Evil
+EDuke32_AWOL|AWOL
+EDuke32_BORGNUKEM|Borg Nukem
+EDuke32_DUKEPLUS|DN3D DukePlus
+EDuke32_EHIGHWAYS|Electric Highways
+EDuke32_LIQUIDATOR|Liquidator
+EDuke32_NAM|NAM
+EDuke32_PAINTBRAWL|Extreme Paintbrawl
+EDuke32_PLATOONL|WWII GI Platoon Leader
+EDuke32_PLUNDER|Plunder and Pillage
+EDuke32_WW2GI|WWII GI
+EDuke32_ZOMBIECRISIS|Zombie Crisis
