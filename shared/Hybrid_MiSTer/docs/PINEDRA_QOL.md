@@ -92,6 +92,14 @@ started Spear of Destiny (`--data` wants the extension in the files' case).
   `*.plain`). Its launcher opened the library on the hybrid core, so the shim opens it now when the window is made.
   With the pad: pilot, New Game, mission, difficulty and the briefing (text readable, 16.7 to 20 ms a frame); no
   level flown yet by the script. The picture is the software renderer's 320 x 200, scaled.
+- **Evening runs (after the SS1's reboot)**: Descent flown in level 1 (shields dropping under fire, 16.7 ms a frame),
+  Fate walked through a level (rumble and the cheats' status logged), Shadow Warrior in its first level, Rise of the
+  Triad started with the pad alone (the earlier stop at its difficulty menu was the test's press count: the credits
+  eat presses, and the virtual pad loses some early ones) and played in E1A1. Skilander: its menu takes the fire
+  button (R), not A, as on the hybrid core; its menu lettering was about 5 pixels tall at 320 x 200 and is larger now
+  (`games/Skilander/build-tools/patch_menu_text.py` on the set's menu.lua, old file kept). Moto Racer: nothing is
+  highlighted in its main menu until a direction is pressed. Ion Fury, Unreal Tournament and Turok set no
+  `MISTER_HYBRID_JN`, so the bridge's reorder changes nothing for them.
 - Played on the rebuilt programs with the scripted pad: Wolfenstein 3D and Corridor 7 in a level (Corridor 7 at
   17.8 ms a frame), Screamer and Screamer 2 in a race, OutRun driven and steered, Dune II to the house choice;
   to their menus only: Corridor 8, Skilander, Fate, Shadow Warrior, Need for Speed, Moto Racer, Rise of the Triad
