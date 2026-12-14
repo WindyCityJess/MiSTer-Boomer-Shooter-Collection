@@ -723,6 +723,43 @@ static void hide_write(unsigned mask) {
     hide_written = mask;
 }
 
+// The display settings Pinedra Collection keeps for every game (settings/all.cfg: analog, crt_lines, crt_50hz,
+// vsync_analog, hdmi_fill = Full screen), held in the core as its daemon holds them for its own games: the option
+// word's bits 2:1, 4:3, 5, 6 and 7, the mask of the held bits above them, then the tag "HOLD".
+// MISTER_HYBRID_PND_FILL=0|1 goes over hdmi_fill.
+#define PND_HOLD 0x68
+#define PND_HOLD_TAG 0x444C4F48
+static void hold_write(void) {
+    volatile uint32_t* w = (volatile uint32_t*)(pnd + PND_HOLD);
+    unsigned an = 0, ln = 0, hz = 0, va = 0, fl = 0;
+    const char* env = getenv("MISTER_HYBRID_PND_FILL");
+    char line[128];
+    FILE* f = fopen("/media/fat/pinedra/settings/all.cfg", "r");
+
+    if (f != NULL) {
+        while (fgets(line, sizeof(line), f) != NULL) {
+            int v;
+
+            if (sscanf(line, "analog=%d", &v) == 1 && v >= 0 && v <= 2) an = (unsigned)v;
+            else if (sscanf(line, "crt_lines=%d", &v) == 1 && v >= 0 && v <= 2) ln = (unsigned)v;
+            else if (sscanf(line, "crt_50hz=%d", &v) == 1 && v >= 0 && v <= 1) hz = (unsigned)v;
+            else if (sscanf(line, "vsync_analog=%d", &v) == 1 && v >= 0 && v <= 1) va = (unsigned)v;
+            else if (sscanf(line, "hdmi_fill=%d", &v) == 1 && v >= 0 && v <= 1) fl = (unsigned)v;
+        }
+        fclose(f);
+    }
+    if (env != NULL && env[0] != 0) {
+        fl = atoi(env) != 0;
+    }
+    w[1] = 0;
+    __sync_synchronize();
+    w[0] = 0xFEu << 16 | fl << 7 | va << 6 | hz << 5 | ln << 3 | an << 1;
+    __sync_synchronize();
+    w[1] = PND_HOLD_TAG;
+    __sync_synchronize();
+    printf("mister pinedra: display settings held as Pinedra Collection's (full screen %u, analog %u)\n", fl, an);
+}
+
 static void tick(void) {
     uint32_t c0 = ctrl[0], c1 = ctrl[1], c3 = ctrl[3], c4 = ctrl[4], c5 = ctrl[5];
     uint64_t options = rd64(PND_OPTIONS), pulses = rd64(PND_PULSES) ^ test_pulses();
@@ -1146,6 +1183,12 @@ const char* mh_pnd_attach(void) {
     // the hidden lines as the core has them after its reset (none) unless
     // the tag says another program set some
     hide_written = rd32(PND_HIDE + 4) == PND_HIDE_TAG ? rd32(PND_HIDE) & 15 : 0;
+    // With mask bit 0 the OSD's Video page is hidden too, as for Pinedra Collection's own games, whose display
+    // settings its daemon holds (pinedrad.sh osd()): Collection's Settings, Display then stand for this game as
+    // well. Without this a cores.d game had no Aspect ratio line and stayed 4:3 on a 16:9 screen (Jess, 2026-12-14)
+    if (hide_force >= 0 && (hide_force & 1)) {
+        hold_write();
+    }
     input_poll();
     tick();
     if (pthread_create(&bridge_thread, NULL, bridge_main, NULL) != 0) {
