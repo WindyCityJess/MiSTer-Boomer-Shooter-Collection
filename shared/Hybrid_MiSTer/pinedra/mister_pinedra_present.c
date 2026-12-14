@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Part of Hybrid_MiSTer (hps/LICENSE).
+//
+// The frames of a game that draws with the library alone, on the Pinedra GPU
+// core: pinedra/mister_pinedra_present.h. One SDL window (the screen), one
+// streaming texture of the frame's size, a copy with the palette looked up
+// here (the hybrid core did that), one present a frame (vsync).
+// WindyCityJess, 2026-12-14; written with the assistance of AI.
+
+#include "mister_pinedra_present.h"
+
+#include <SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define FORMAT_INDEX8 0
+#define FORMAT_RGB565 1
+
+static SDL_Window* window;
+static SDL_Renderer* renderer;
+static SDL_Texture* texture;
+static int tex_w, tex_h, tex_format = -1;
+static int frame_w = 320, frame_h = 240, frame_format = FORMAT_INDEX8;
+static uint32_t palette[256];
+static int failed;
+
+void MH_PndPresentSize(int width, int height) {
+    if (width > 0 && height > 0) {
+        frame_w = width;
+        frame_h = height;
+    }
+}
+
+void MH_PndSetFormat(int format) {
+    frame_format = format;
+}
+
+void MH_PndSetPalette(const uint32_t* rgb) {
+    int i;
+
+    for (i = 0; i < 256; i++) {
+        palette[i] = 0xff000000u | (rgb[i] & 0x00ffffffu);
+    }
+}
+
+static int open_screen(void) {
+    if (window) {
+        return 1;
+    }
+    if (failed) {
+        return 0;
+    }
+    // MISTER_HYBRID_PND_FRAME=<width>x<height>: the frame's size, for a game built without a call of
+    // MH_PndPresentSize() (its sources as they are, the header given with -include)
+    {
+        const char* e = getenv("MISTER_HYBRID_PND_FRAME");
+        int w = 0, h = 0;
+
+        if (e && sscanf(e, "%dx%d", &w, &h) == 2) {
+            MH_PndPresentSize(w, h);
+        }
+    }
+    if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
+        fprintf(stderr, "mister pinedra present: SDL video: %s\n", SDL_GetError());
+        failed = 1;
+        return 0;
+    }
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+    window = SDL_CreateWindow("", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 640, 480, SDL_WINDOW_FULLSCREEN_DESKTOP);
+    if (window) {
+        renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    }
+    if (!window || !renderer) {
+        fprintf(stderr, "mister pinedra present: no window or renderer: %s\n", SDL_GetError());
+        failed = 1;
+        return 0;
+    }
+    SDL_ShowCursor(SDL_DISABLE);
+    return 1;
+}
+
+void MH_PndPresent(const void* pixels, int pitch) {
+    void* out = NULL;
+    int out_pitch = 0, x, y;
+
+    if (!pixels || !open_screen()) {
+        return;
+    }
+    if (!texture || tex_w != frame_w || tex_h != frame_h || tex_format != frame_format) {
+        if (texture) {
+            SDL_DestroyTexture(texture);
+        }
+        texture = SDL_CreateTexture(renderer, frame_format == FORMAT_RGB565 ? SDL_PIXELFORMAT_RGB565 : SDL_PIXELFORMAT_ARGB8888,
+                                    SDL_TEXTUREACCESS_STREAMING, frame_w, frame_h);
+        tex_w = frame_w;
+        tex_h = frame_h;
+        tex_format = frame_format;
+        if (!texture) {
+            fprintf(stderr, "mister pinedra present: no texture: %s\n", SDL_GetError());
+            return;
+        }
+    }
+    if (SDL_LockTexture(texture, NULL, &out, &out_pitch) != 0) {
+        return;
+    }
+    for (y = 0; y < frame_h; y++) {
+        const uint8_t* src = (const uint8_t*)pixels + (size_t)y * (size_t)pitch;
+
+        if (frame_format == FORMAT_RGB565) {
+            memcpy((uint8_t*)out + (size_t)y * (size_t)out_pitch, src, (size_t)frame_w * 2);
+        } else {
+            uint32_t* dst = (uint32_t*)((uint8_t*)out + (size_t)y * (size_t)out_pitch);
+
+            for (x = 0; x < frame_w; x++) {
+                dst[x] = palette[src[x]];
+            }
+        }
+    }
+    SDL_UnlockTexture(texture);
+    SDL_RenderCopy(renderer, texture, NULL, NULL);
+    SDL_RenderPresent(renderer);
+    // the driver's upkeep; the game takes its input from the library
+    SDL_PumpEvents();
+    SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+}
+
+void MH_PndPresentClose(void) {
+    if (texture) {
+        SDL_DestroyTexture(texture);
+    }
+    if (renderer) {
+        SDL_DestroyRenderer(renderer);
+    }
+    if (window) {
+        SDL_DestroyWindow(window);
+    }
+    texture = NULL;
+    renderer = NULL;
+    window = NULL;
+}

@@ -1,0 +1,3 @@
+# The XnGine games with a Pinedra menu entry: key | the menu name (" (Pinedra)" is added: 31 characters at most) | the hybrid set's folder
+skynet|Terminator SkyNET|jfSW_SKYNET
+fshock|Future Shock|jfSW_FSHOCK
