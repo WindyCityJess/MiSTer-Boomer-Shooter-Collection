@@ -7,6 +7,8 @@
 // here (the hybrid core did that), one present a frame (vsync).
 // WindyCityJess, 2026-12-14; written with the assistance of AI.
 
+#define MISTER_PINEDRA_PRESENT_API 1
+#define MISTER_PINEDRA_PRESENT_IMPLEMENTATION 1
 #include "mister_pinedra_present.h"
 
 #include <SDL.h>

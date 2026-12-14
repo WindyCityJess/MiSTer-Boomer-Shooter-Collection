@@ -8,8 +8,11 @@
 // texture, scaled by the GPU over the whole 4:3 screen).
 // pinedra/mister_pinedra_present.c, linked with the runtime's libSDL2.
 //
-// Include it after mister_hybrid.h in a build with -DMISTER_PINEDRA: the three
-// calls then go here. The frame is 320 x 240 unless MH_PndPresentSize() said
+// Given with the compiler's -include (or included before mister_hybrid.h) in a
+// build with -DMISTER_PINEDRA: the three calls then go here. The header only
+// renames and includes nothing (mister_hybrid.h declares the three, with the
+// same parameters); MISTER_PINEDRA_PRESENT_API defined before it gives the
+// declarations of the calls below too. The frame is 320 x 240 unless MH_PndPresentSize() said
 // otherwise, or MISTER_HYBRID_PND_FRAME=320x200 in the environment (a 320 x 200
 // game: its 200 rows fill the screen, as on a monitor). With the compiler's
 // -include the game's sources stay as they are.
@@ -17,6 +20,7 @@
 #ifndef MISTER_PINEDRA_PRESENT_H
 #define MISTER_PINEDRA_PRESENT_H
 
+#ifdef MISTER_PINEDRA_PRESENT_API
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -32,11 +36,12 @@ void MH_PndPresentClose(void);
 #ifdef __cplusplus
 }
 #endif
+#endif
 
-#ifdef MISTER_PINEDRA
-#define MH_SetFormat(f) MH_PndSetFormat(f)
-#define MH_SetPalette(p) MH_PndSetPalette(p)
-#define MH_Present(p, pitch) MH_PndPresent(p, pitch)
+#if defined(MISTER_PINEDRA) && !defined(MISTER_PINEDRA_PRESENT_IMPLEMENTATION)
+#define MH_SetFormat MH_PndSetFormat
+#define MH_SetPalette MH_PndSetPalette
+#define MH_Present MH_PndPresent
 #endif
 
 #endif

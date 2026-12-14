@@ -1,0 +1,3 @@
+# The OpenScreamer games with a Pinedra menu entry: the game's id | the menu name (" (Pinedra)" is added) | the hybrid set's folder
+S1|Screamer|OpenScreamer
+S2|Screamer 2|OpenScreamer
