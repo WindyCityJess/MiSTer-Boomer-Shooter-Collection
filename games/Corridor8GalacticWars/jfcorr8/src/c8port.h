@@ -5,6 +5,11 @@ void c8_misterinit(void);   // nothing: app_main did the port's init before ExtI
 int c8_setgamemode(void);   // the screen mode the OSD says (the DOS setgamemode())
 void keytimerstuff(void);   // the editor's (nothing in the game)
 void c8_nextpage(void);     // every frame flip pumps the engine's events (the DOS game had interrupts)
+void c8_music_play(const char *name);   // music/<name>.mid, looped (MiSTer: the prototype had no music)
+void c8_music_level(int mapNumber);     // music/levelNN.mid
+void c8_music_stop(void);
+int c8_music_getvolume(void);           // the Sound Options slider, 0..16
+void c8_music_setvolume(int v);
 #define nextpage() c8_nextpage()
 extern int qsetmode;        // 200 once the 3D mode is set (the DOS engine's)
 extern char tempbuf[8192];  // the DOS engine's scratch buffer the game uses

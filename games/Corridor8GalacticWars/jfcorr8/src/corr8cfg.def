@@ -1,0 +1,4 @@
+//#line "corr8cfg.c" 11
+extern void CFG_readConfigFile(void );
+//#line "corr8cfg.c" 22
+extern void CFG_writeConfigFile(char *configName);

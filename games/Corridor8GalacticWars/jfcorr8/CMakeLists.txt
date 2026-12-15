@@ -58,21 +58,22 @@ add_executable(jfcorr8
 
 	src/b5compat.c
 	src/c8port.c
-	src/corr7.c
-	src/corr7act.c
-	src/corr7cfg.c
-	src/corr7eff.c
-	src/corr7eng.c
-	src/corr7gam.c
-	src/corr7gfx.c
-	src/corr7kbd.c
-	src/corr7men.c
-	src/corr7mul.c
-	src/corr7plr.c
-	src/corr7smk.c
-	src/corr7snd.c
-	src/corr7tmr.c
-	src/corr7wep.c
+	src/c8design.c
+	src/corr8.c
+	src/corr8act.c
+	src/corr8cfg.c
+	src/corr8eff.c
+	src/corr8eng.c
+	src/corr8gam.c
+	src/corr8gfx.c
+	src/corr8kbd.c
+	src/corr8men.c
+	src/corr8mul.c
+	src/corr8plr.c
+	src/corr8smk.c
+	src/corr8snd.c
+	src/corr8tmr.c
+	src/corr8wep.c
 	src/mister_port.c
 	src/mister_crash.c
 	src/profile.c

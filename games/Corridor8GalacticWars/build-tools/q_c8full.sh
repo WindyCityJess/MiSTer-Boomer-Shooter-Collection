@@ -5,7 +5,8 @@
 # the port's own modules and patch scripts live in this folder (they were in a session scratchpad before 2026-12-03)
 B=$EDUKE32/games/Corridor8GalacticWars/build-tools
 export PATH=~/ionfury/bin:$PATH
-T=~/ionfury/tier2/jfcorr8; C="$EDUKE32/games/Corridor8GalacticWars/data/CORR8 SRC"; JF=~/ionfury/tier2/jfwhaven/src
+T=${C8TREE:-$HOME/ionfury/tier2/jfcorr8};   # C8TREE: another tree (a debug build beside the shared one)
+ C="$EDUKE32/games/Corridor8GalacticWars/data/CORR8 SRC"; JF=~/ionfury/tier2/jfwhaven/src
 rm -rf $T && cp -r ~/ionfury/tier2/jfwhaven $T && rm -rf $T/build $T/src
 mkdir -p $T/src
 # the modules the makefile builds (the upper-case files are the newest)
@@ -63,10 +64,19 @@ python3 "$EDUKE32/games/Witchaven/build-tools/patch_dpadstrafe.py" $T/jfbuild ||
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_dpadstrafe_game.py" $T corr8 || exit 1
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_stickdpad.py" $T corr8 || exit 1   # the left stick is not the d-pad in play (2026-12-02)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padads.py" $T || exit 1   # R3: aim down the barrel (2026-12-04)
+python3 "$EDUKE32/games/Witchaven/build-tools/patch_r3center_jf.py" $T || exit 1   # R3 centers the view (c8design.c takes the tap), L3 + R3 aim down the barrel (2026-12-15)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggers.py" $T || exit 1   # R2 fires like R (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggerl.py" $T || exit 1   # L2 as a pad bit / key (2026-12-04)
 python3 "$EDUKE32/games/Corridor8GalacticWars/build-tools/patch_c8triggerl.py" $T || exit 1   # L2 = next weapon (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_tier2crosshair.py" $T c8 || exit 1   # the cross where the shot lands (2026-12-04)
+python3 "$B/patch_c8design.py" $T || exit 1   # the design packet: missions, characters, power-ups, cards, wall units, objectives, Camera Eye (2026-12-14)
+python3 "$B/patch_c8quicksave.py" $T || exit 1   # quick save before the save menu crashed (2026-12-14)
+python3 "$B/patch_c8sndbuf.py" $T || exit 1   # sound buffers 128 KB, no WAV past its buffer (2026-12-14)
+python3 "$B/patch_c8voxguard.py" $T || exit 1   # no voxel drawing without a model (2026-12-14)
+python3 "$B/patch_c8gore.py" $T || exit 1   # reused gore chunks start with clean flags (2026-12-15)
+python3 "$B/patch_c8sectguard.py" $T || exit 1   # a move into no sector no longer crashes (2026-12-15)
+python3 "$B/patch_c8rename.py" $T || exit 1   # the files and texts take the name Corridor 8 (last: the patches find the original names) (2026-12-15)
+[ -n "$C8DEBUG" ] && { python3 "$B/patch_c8mvtrap.py" $T || exit 1; }   # debug builds: the voice list trap (2026-12-14)
 # the crash reporter (mister_crash.c, 2026-11-19)
 cp "$EDUKE32/shared/jf-mister-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
 R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix

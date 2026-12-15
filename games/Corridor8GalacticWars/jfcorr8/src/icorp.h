@@ -1,5 +1,5 @@
 /***************************************************************************
- *   ICORP.H   - main include file for Corridor 7                          *
+ *   ICORP.H   - main include file for Corridor 8                          *
  *                                                                         *
  *                                                     02/27/96  Les Bird  *
  ***************************************************************************/
@@ -35,6 +35,7 @@
 //** SCITECH PMODE.LIB includes
 // #include "pmpro.h"  /* not in the port */
 
-//** Corridor 7 includes
-#include "corr7.h"
+//** Corridor 8 includes
+#include "corr8.h"
 #include "c8port.h"
+#include "c8design.h"   /* the design packet features (2026-12-14) */

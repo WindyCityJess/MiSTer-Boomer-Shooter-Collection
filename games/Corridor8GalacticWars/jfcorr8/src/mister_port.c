@@ -61,7 +61,7 @@ void MiSTer_Loading(void)
 // The game of the menu entry (set name jfSW_CORR8): known by the files of
 // the game's folder the port reads
 static const char *const GameFiles[] = { "TILES000.ART", "PALETTE.DAT", "LOOKUP.DAT", "ABLEV1.MAP", "NAMES.H", NULL };
-#define NO_GAME "Corridor 8 was not found. Copy the game's Assets folder (TILES*.ART, PALETTE.DAT, LOOKUP.DAT, TABLES.DAT, the ABLEV*.MAP files, LOGO.SMK, CORR7.INI, the WAVS) to %s/."
+#define NO_GAME "Corridor 8 was not found. Copy the game's Assets folder (TILES*.ART, PALETTE.DAT, LOOKUP.DAT, TABLES.DAT, the ABLEV*.MAP files, LOGO.SMK, CORR" "7.INI, the WAVS) to %s/."
 
 void MiSTer_PickGame(void)
 {

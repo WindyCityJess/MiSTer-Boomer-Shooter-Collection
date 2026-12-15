@@ -12,7 +12,8 @@ the menu screens. Ten maps (ablev1..10), menus Choose a Side / Mission /
 Difficulty / Character, all weapons from the start, unlimited ammo cheat on by
 default in the prototype (the game's own debug setting, left as is).
 
-jfcorr8 is the prototype's game modules (CORR7*.C, the newest upper-case set)
+jfcorr8 is the prototype's game modules (the newest upper-case set; the build
+renames the source's Corridor 7 file names to corr8*.c)
 on JonoF's jfwhaven tree (its MiSTer branches of the Build engine and sound
 library). The port's transformations are scripts, run on fresh copies of the
 DOS sources by build-tools/q_c8full.sh (WSL ~/ionfury/tier2/jfcorr8):
@@ -38,7 +39,7 @@ L4 = quick save (F6), R4 = quick load (F9): the back buttons of an 8BitDo pad in
 D-input mode (2026-12-09).
 
 Game data (in this folder, lower-case): tiles000-015.art, palette.dat,
-lookup.dat, tables.dat, names.h, the ablev*.map files, corr7.ini, capfil.txt,
+lookup.dat, tables.dat, names.h, the ablev*.map files, corr8.ini, capfil.txt,
 the ds*.wav sounds in wavs/ and next to them, logo.smk. Settings and saves are
 written to config/ and saves/ next to the data.
 
@@ -50,7 +51,7 @@ own lettering on a starfield; the status bar (3830) a plain metal bar with the
 same fields; the menu background (3831) a starfield; the enemies that were
 DOOM's troopers (HUMAN1 3832-3882, ENEMY1 3883-3931) are now the game's own
 probe drone frames (ENEMY2 1786-1815), role by role; the weapons that showed
-DOOM's chaingun and rocket launcher point in corr7.ini to the game's own laser
+DOOM's chaingun and rocket launcher point in corr8.ini to the game's own laser
 guns (Pistol and Chain Gun -> GGG 1295-1304, Missile Launcher and BFG -> G
 1305-1307; the shotguns already used the M12 rifle); the DOOM gun tiles
 (3942-3950) are blanked; the 67 ds*.wav sounds are Freedoom 0.13.0's (BSD
@@ -62,7 +63,7 @@ Smacker logo plays through the engine's player.
 
 2026-11-17 (late): the status bar (tile 3830, build-tools/replace_doom.py) is
 redrawn so its labels sit under the three numbers the game prints on it
-(corr7plr.c: 14x16 digits centred on line 180, strings centred on x 23 ammo,
+(corr8plr.c: 14x16 digits centred on line 180, strings centred on x 23 ammo,
 73 health, 123 aliens left): AMMO / HEALTH / ALIENS cells, a plain panel on the
 right. Engine text in the 640-wide modes is drawn two pixels a column
 (build-tools/patch_text.py).
@@ -74,7 +75,7 @@ and writes tile 3829 into tiles015.art; CORR8_title_source.png is the result.
 
 2026-11-18: Options > Controller Options > Joysticks is a real page now
 (build-tools/patch_c8joy.py; the prototype left it a stub): INVERT LOOK flips
-the right stick's up/down, kept in corr7.ini under [MISTER]. WindyCityJess's crashes
+the right stick's up/down, kept in corr8.ini under [MISTER]. WindyCityJess's crashes
 in the options menus (exit 139 on entering Controller Options, and after
 flipping through menus then starting a campaign) are under investigation: the
 key-name lookup is bounds-checked (patch_c8menu.py), the launcher raises
@@ -108,3 +109,56 @@ left/right (Witchaven/build-tools/patch_dpadstrafe.py, patch_dpadstrafe_game.py)
 
 Feedback and bug reports: the port now lives in the MiSTer Boomer Shooter Collection,
 https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection (folder Corridor8GalacticWars/jfcorr8); use its Issues.
+
+Design packet features (2026-12-14, build-tools/c8/c8design.c, patch_c8design.py,
+make_design_art.py, populate_maps.py; ideas from manual/Documents c8doc1a):
+- Missions: Allied ALIEN OUTPOST / ALIEN SPACESTATION / ALIEN SKYCITY, Axis
+  ALPHA BASE / HUMAN SPACESTATION / HUMAN SPACESHIP, four maps each:
+  ablev1 ablev2 ablev3 les, ablev4 testa ablev6 les2, ablev7-10 (ablev5 is
+  left out: its start drops into an untagged lift pit). A report after every
+  map (kills, secret rooms, objectives, score), MISSION COMPLETE at the end.
+- Characters: Allied CYBORG (fast), ASSAULT ROBOT, DEVASTATOR XPA (strong,
+  slow); Axis ONE EYE (fast), ALIEN POWER ARMOR, DOMINATOR (strong, slow).
+- Power-ups: invulnerability sphere 30 s, adrenaline boost 15 s, cloaking
+  device 30 s (enemies do not see you), personal security shield (takes hits
+  first), body armor (takes half), surface area mapper (whole map), night
+  vision battery 60 s, proximity map (enemies on the map). Picked up by
+  walking over them.
+- Pass cards blue, red, gold, green, silver; a locked door says which card.
+- Wall units (press Use): FIRST AID heals, AMMO BAY refills the weapon in
+  hand, until their charge runs out.
+- Secondary objectives in secret rooms and far corners, by mission: MIA
+  soldiers, shield generators, computer uploads; artifact fragments,
+  prisoners, virus uploads. The exit warns once while enemies are left.
+- Camera Eye: a probe that patrols, lights the rooms it passes and calls the
+  enemies when it sees you. Alien levels (Allied side) fade to purple.
+- Status bar: AMMO HEALTH ARMOR ENEMIES, then kills, score, shield, the pass
+  cards held and the power-ups with their seconds.
+- Weapon names of the packet: Semi-Auto Handgun, M-12 Pump Blaster, M-343
+  Tribarrel Blaster, M-25 Machine Gun, M-120 Mini Missile Launcher, Lazer
+  Rifle, Photon Cannon, Reflex Particle Launcher, Cosmic Ray Gun, M-40
+  Proximity Mines. The prototype's maps stay next to the new ones as *.orig.
+  On the Axis side the weapons carry the packet's alien names (Ion Pistol,
+  Particle Beam Dual Blaster, Particle Stream Cannon, Gravatonic Gatling Gun,
+  Plasma Rocket Gun, Phonon Pistol, Ion Assault Cannon; the mines keep theirs).
+- Difficulty as in the packet: EASY, MEDIUM (the default), HARD (the game's
+  Corporal, Captain and Major).
+- R3 centers the view; L3 + R3 aim down the barrel (the collection's layout).
+- les: a door locked with the green pass card, a power-up behind it.
+- Settings file: corr8.ini (named after Corridor 7 in the prototype's data;
+  a CORR7.INI is still read when there is no corr8.ini). corr7.map is corr8.map.
+- Sounds: the big Freedoom sounds brought to 11025 Hz and silence trimmed
+  (build-tools/shrink_sounds.py; the originals in wavs.orig/).
+- Fixed (2026-12-14/15, crashes the original code had or the port's bigger
+  sounds caused): quick save before the save menu was ever opened; sounds
+  over 32 KB overran their buffer (the buffers are 128 KB now, and a file never
+  fills more than its buffer); gore chunks reused with old flags became
+  "voxel" sprites (the engine also skips a voxel sprite with no model); a move
+  that ended in no sector; the original game deleted sprites of a new map by
+  the numbers of the last map's footprints, so items and enemies vanished.
+- Test tour (for testing only): "export C8_TEST=4" (and C8_TEST_MISSION=1-3,
+  C8_TEST_MAP=1-4) in eduke32_env.sh moves the player to every locked door,
+  power-up, card, objective, wall unit and Camera Eye in turn, in god mode, for
+  4 maps; each step goes to /tmp/c8test.log with a MiSTer screenshot.
+
+This project was developed with the assistance of AI.

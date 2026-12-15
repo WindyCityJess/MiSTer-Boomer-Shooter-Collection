@@ -3,7 +3,7 @@
 The 1996 prototype shipped with DOOM's sounds as placeholders (every ds*.wav) and no music.
 Freedoom (https://freedoom.github.io/) remakes every DOOM sound and music lump under the same
 names, so its sounds drop in file for file, and its Phase 2 level tracks (standard MIDI in the
-WAD) become the level music. The spreadsheet lists every sound the game refers to (corr7.ini
+WAD) become the level music. The spreadsheet lists every sound the game refers to (corr8.ini
 [SOUNDS] and the weapons' SAMPLE lines), every file in the set, and the music slots, with the
 Freedoom credits, so a better sound or track replaces a row by its file name.
 
@@ -31,8 +31,8 @@ FD2 = lumps('freedoom2.wad')
 credits = z.read(root + '/CREDITS-MUSIC.txt').decode('utf-8-sig', 'replace')
 copying = z.read(root + '/COPYING.txt').decode('utf-8-sig', 'replace')
 
-# ---- the game's sound references: corr7.ini [SOUNDS] (index -> file, role) and the weapons' SAMPLE
-ini = open(os.path.join(SET, 'corr7.ini'), encoding='latin1').read()
+# ---- the game's sound references: corr8.ini [SOUNDS] (index -> file, role) and the weapons' SAMPLE
+ini = open(os.path.join(SET, 'corr8.ini'), encoding='latin1').read()
 refs = {}   # upper file name -> list of (where, role)
 sec = ''
 desc = {}
@@ -130,7 +130,7 @@ def sheet(title, header, data, widths):
     for i, w in enumerate(widths, 1): ws.column_dimensions[get_column_letter(i)].width = w
     ws.freeze_panes = 'A2'
     return ws
-sheet('Sounds', ['File (set: wavs/ and the folder)', 'Referenced by the game', 'Where (corr7.ini)', 'Game role', 'Sound role (DOOM lump name)',
+sheet('Sounds', ['File (set: wavs/ and the folder)', 'Referenced by the game', 'Where (corr8.ini)', 'Game role', 'Sound role (DOOM lump name)',
                  'Was (prototype placeholder)', 'Filler now', 'Rate Hz', 'Length s', 'Filler license'],
       rows, [26, 11, 34, 28, 26, 30, 36, 9, 9, 22])
 mrows = []
@@ -142,7 +142,7 @@ sheet('Music', ['File (set: music/)', 'Where it plays', 'Was', 'Filler now', 'Tr
 notes = [
     ['Corridor 8: Galactic Wars (Capstone, 1996 prototype) audio assets on the MiSTer (jfSW_CORR8 set), 2026-11-24'],
     [''],
-    ['Sounds: the prototype played DOOM\'s sounds as placeholders (the ds*.wav files, loaded by corr7.ini [SOUNDS] and the weapons\' SAMPLE lines).'],
+    ['Sounds: the prototype played DOOM\'s sounds as placeholders (the ds*.wav files, loaded by corr8.ini [SOUNDS] and the weapons\' SAMPLE lines).'],
     ['They are replaced file for file by Freedoom\'s remakes of the same lumps (same roles, same names), license BSD-3-Clause (music/COPYING-freedoom.txt).'],
     ['Music: the prototype had none. The port (c8port.c) plays music/title.mid in the menus, music/levelNN.mid in mission NN and music/inter.mid'],
     ['between missions, through the engine\'s MIDI music driver; the game\'s own Music Volume slider sets the volume.'],

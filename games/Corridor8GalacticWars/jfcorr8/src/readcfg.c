@@ -1,5 +1,5 @@
 /***************************************************************************
- *   READCFG.C - Routines to read GAMEINIFILE file for Corridor 7
+ *   READCFG.C - Routines to read GAMEINIFILE file for Corridor 8
  *
  *                                                     02/27/96  Les Bird
  ***************************************************************************/
@@ -181,7 +181,7 @@ readHMICFGFile(PSTR szName,PSTR szDIGIName,PSTR szMIDIName)
      return(_TRUE);
 }
 
-// MiSTer (2026-11-18): the pad's settings, [MISTER] in corr7.ini
+// MiSTer (2026-11-18): the pad's settings, [MISTER] in corr8.ini
 int c8_invertlook = 0;
 
 void

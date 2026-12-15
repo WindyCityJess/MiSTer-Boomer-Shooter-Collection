@@ -9,9 +9,17 @@
 #include "sos.h"
 #ifdef MISTER_HYBRID
 #include "mister_port.h"
+#include "music.h"
+#include "cache1d.h"
+#include "baselayer.h"
+#include <stdlib.h>
+#include <string.h>
 #endif
 
 extern char tkeys[256];
+#ifdef MISTER_HYBRID
+int MH_ReadPaddles(int *left, int *right);   // hps/mister_triggers.c: L4 / R4 of an 8BitDo pad (2026-12-09)
+#endif
 int xdimgame = 320, ydimgame = 200, bppgame = 8, forcesetup = 1;
 char tempbuf[8192];
 // the BUILD editor's globals the game shares with it (Ken's build.c)
@@ -63,12 +71,12 @@ void keytimerstuff(void) { }
 // keys[] table alone). joyb (the engine's MiSTer joystick update): bits 2..9
 // are the core's eight buttons R B A L Y X Select Start; the d-pad, Menu OK
 // and Start are already the arrow keys, Enter and Escape there. Buttons:
-// R fire, B jump, A use, L run, Y crouch, X strafe, Select map. Sticks:
+// R fire, B use, A jump (2026-11-19: as the OSD labels), L run, Y crouch, X strafe, Select map. Sticks:
 // left moves and strafes, right turns and looks, as keys past a quarter.
 extern int c8_invertlook; // readcfg.c, [MISTER] INVERT LOOK
 static void c8_padkeys(void) {
     static const struct { int bit, key; } buttons[] = {
-        { 2, KEYFIRE }, { 3, KEYJUMP }, { 4, KEYUSE }, { 5, KEYRUN },
+        { 2, KEYFIRE }, { 3, KEYUSE }, { 4, KEYJUMP }, { 5, KEYRUN },
         { 6, KEYCROUCH }, { 7, KEYSTRAFE }, { 8, KEYMAP },
     };
     static const struct { int axis, sign, key; } sticks[] = {
@@ -76,11 +84,17 @@ static void c8_padkeys(void) {
         { 2, -1, KEYLEFT }, { 2, 1, KEYRIGHT }, { 3, -1, KEYLKUP }, { 3, 1, KEYLKDN },
     };
     static int lastb, stickdown[8];
+    { extern int misterjoydpadstrafekey; misterjoydpadstrafekey = (unsigned char)keys[KEYSTRAFE]; }   // MiSTer: d-pad left/right strafe (patch_dpadstrafe_game.py)
     int b = joyb, changed = b ^ lastb, k;
     for (k = 0; k < (int)(sizeof buttons / sizeof buttons[0]); k++) {
         if (changed & (1 << buttons[k].bit)) {
             keystatus[(unsigned char)keys[buttons[k].key]] = (b >> buttons[k].bit) & 1;
         }
+    }
+    // L2 (joyb bit 10, the engine's MISTERJOY_TRIGGERL): the next weapon (patch_c8triggerl.py, 2026-12-04)
+    if ((changed & (1 << 10)) && (b & (1 << 10))) {
+        int ps = PLR_getPlayerSprite(myconnectindex);
+        if (ps >= 0) WEP_changeWeapon((currentWeapon[ps] + 1) % MAXWEAPONS);
     }
     lastb = b;
     {
@@ -100,6 +114,19 @@ static void c8_padkeys(void) {
             stickdown[k] = down;
         }
     }
+#ifdef MISTER_HYBRID
+    {
+        // L4 alone is the quick save (F6), R4 the quick load (F9): the back buttons of an 8BitDo pad in D-input mode,
+        // as in the other ports (MH_ReadPaddles; WindyCityJess, 2026-12-09). Written only when they change, so the
+        // keyboard's F6 / F9 still work.
+        static int l4Was, r4Was;
+        int l4 = 0, r4 = 0;
+        MH_ReadPaddles(&l4, &r4);
+        if (l4 != l4Was) keystatus[K_F6] = l4;
+        if (r4 != r4Was) keystatus[K_F9] = r4;
+        l4Was = l4; r4Was = r4;
+    }
+#endif
 }
 
 void c8_nextpage(void) {
@@ -112,6 +139,51 @@ void c8_nextpage(void) {
 
 static void c8_tick(void) {
     sosemu_tick();
+}
+
+// MiSTer (2026-11-24): music. The prototype had none; standard MIDI files in music/ (Freedoom's
+// Phase 2 tracks, build-tools/c8_audio.py) through the engine's music driver: title.mid in the
+// menus, levelNN.mid in mission NN. The game's Music Volume slider is 0..16.
+static int c8_music_up, c8_music_vol = 12;
+static char *c8_music_data;
+static char c8_music_now[32];
+static void c8_music_apply(void) { MUSIC_SetVolume(c8_music_vol <= 0 ? 0 : (c8_music_vol << 4) - 1); }
+int c8_music_getvolume(void) { return c8_music_vol; }
+void c8_music_setvolume(int v) { c8_music_vol = v < 0 ? 0 : v > 16 ? 16 : v; if (c8_music_up > 0) c8_music_apply(); }
+void c8_music_stop(void) { if (c8_music_up > 0) { MUSIC_StopSong(); c8_music_now[0] = 0; } }
+void c8_music_play(const char *name) {
+    char path[64];
+    int fh, len;
+    if (!c8_music_up) {
+        if (MUSIC_Init(ASS_AutoDetect, "") != MUSIC_Ok) {
+            buildprintf("c8 music: MUSIC_Init: %s\n", MUSIC_ErrorString(MUSIC_ErrorCode));
+            c8_music_up = -1;
+        } else {
+            c8_music_up = 1;
+            c8_music_apply();
+        }
+    }
+    if (c8_music_up < 0 || strcmp(name, c8_music_now) == 0) return;
+    c8_music_stop();
+    if (c8_music_data) { free(c8_music_data); c8_music_data = NULL; }
+    snprintf(path, sizeof path, "music/%s.mid", name);
+    fh = kopen4load(path, 0);
+    if (fh < 0) { buildprintf("c8 music: %s not found\n", path); return; }
+    len = kfilelength(fh);
+    c8_music_data = (char *)malloc(len);
+    kread(fh, c8_music_data, len);
+    kclose(fh);
+    if (MUSIC_PlaySong(c8_music_data, len, 1) != MUSIC_Ok) {
+        buildprintf("c8 music: %s: %s\n", path, MUSIC_ErrorString(MUSIC_ErrorCode));
+        return;
+    }
+    strncpy(c8_music_now, name, sizeof c8_music_now - 1);
+    buildprintf("c8 music: %s\n", path);
+}
+void c8_music_level(int mapNumber) {
+    char nm[16];
+    snprintf(nm, sizeof nm, "level%02d", mapNumber);
+    c8_music_play(nm);
 }
 
 int c8_setgamemode(void) {

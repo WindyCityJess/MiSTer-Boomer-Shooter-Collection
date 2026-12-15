@@ -6,6 +6,17 @@ ENEMY2) and the weapon views (now the game's own laser guns via corr7.ini). Noth
 Software's is drawn any more; the font tile 3828 is the game's. Better enemy art than the
 probe for every alien would need new sprites (ideas 5).
 
+**Done 2026-12-14** (`build-tools/replace_doom_fx.py`, run on the set folder after
+`replace_doom.py`): the DOOM pictures still left in tiles015 are gone, replaced by the
+prototype's own art from `Misc Corridor 8 Tiles` (every tile there is one of the game's own
+ART tiles). Bullet puffs 3932-3935 = the game's sparks and smoke (1531-1535); the energy
+projectile 3936 = a small missile blast (1545); the explosion 3937-3941 = the MBLAST
+blasts and smoke (1540, 1541, 1543, 1536, 1537) instead of the imp fireball; the teleport
+3951-3960 = the game's smoke turned blue-white instead of DOOM's green fog; the status bar
+digits and % 4007-4017 = new steel-colored digits. corr7.ini: weapon 7 "BFG9000" is now
+"Plasma Cannon", and weapons 8-10 hold the G laser gun (they pointed at the blanked DOOM
+rocket launcher). Still only placeholders, not DOOM: every enemy is the probe drone.
+
 What the 1996 prototype borrows from DOOM (confirmed in the running port and in
 the design write-up `Documents\Corridor 8.docx`, which is the fan-site article
 that came with Les Bird's release):
@@ -43,8 +54,13 @@ never drawn.
    sheet (c8doc2a p8). Colorizing the marine-plus-aliens pair over a starfield
    with the game's own "CORRIDOR 8 / GALACTIC WARS" lettering (already made for
    the MiSTer logo, `build-tools\CORR8_logo_source.png`) gives a period-correct
-   320x200 title picture. The art is Capstone's own concept art for this game,
-   the best possible source.
+   320x200 title picture. **Caution (2026-12-14):** most of these sketches are
+   not Capstone's art. They are signed by other artists (Kevin Long, Kevin
+   Siembieda, one dated '90, another '92, years before this game) and look like
+   published RPG book art that the designers pasted in as reference; the packet
+   itself says "do not copy design". Use them only as loose inspiration, never
+   traced or colorized; the page numbers above are also off (c8doc3a p2 is the
+   reptile bounty hunter).
 4. **Side-select and mission screens from the same sketches**: the Allied marine
    for "Allied", the horned boss for "Axis"; the design document also planned a
    player-selectable boss character per side, which the sketches cover.

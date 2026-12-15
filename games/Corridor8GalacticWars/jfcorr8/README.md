@@ -8,7 +8,10 @@ the core's OSD Cheats page).
 
 `src/` and `CMakeLists.txt` are generated from the original DOS sources by the scripts in
 `build-tools/` (see the `q_*full.sh` driver there), so the port stays reproducible from the
-originals. The game data itself is not in this repository.
+originals. The prototype's source still used the names of Corridor 7, the game it grew out of
+(CORR7.C, corr7gam.c, CORR7.INI); the last build step (`patch_c8rename.py`) gives the files the
+name Corridor 8 (`corr8*.c`), and the game reads `CORR8.INI` (the original data's `CORR7.INI`
+when there is none). The game data itself is not in this repository.
 
 **Status:** playtesting and bug-fixing in progress, feedback welcome. This port now lives in the MiSTer Boomer Shooter Collection, https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection (folder `Corridor8GalacticWars/jfcorr8`): report problems and send feedback there, in its Issues, since the former repository WindyCityJess/jfcorr8 is gone.
 
@@ -19,4 +22,4 @@ originals. The game data itself is not in this repository.
 **Disclaimer:** I of course used AI. Most of the porting, building and log-level testing was done with
 Claude Code (Anthropic) under my direction; the games were played on the hardware by me.
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+This project was developed with the assistance of AI.
