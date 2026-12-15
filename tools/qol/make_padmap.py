@@ -8,7 +8,10 @@ slots in the core's order. The first eight J1 entries (each core's game actions,
 Select Start, as the J1 list's order means them; the core's Menu OK goes on A too and Menu Back on B, so a menu
 takes A / B as OK / Back while the game keeps its actions on them.
 
-  make_padmap.py OUT.map [--actions N] [--ok-slot K]
+  make_padmap.py OUT.map --jn LIST [--actions N] [--ok-slot K]
+    LIST: the core's "jn" line from its .sv, e.g. "A,B,R,L,X,Y,Select,Start": the button each J1 action is on by
+       default. REQUIRED: a fixed A,B,X,Y,... order scrambled the games' controls where the core's own order differs
+       (2026-12-15: NFS SE's R became Handbrake and the car never moved; Descent, Carmageddon, Dark Forces too)
     N: the J1 entries before Menu OK (8 on Danik's cores: "...,Menu,Menu OK,Menu Back")
     K: the J1 index of Menu OK (default N), Menu Back is K + 1
 Install as /media/fat/config/inputs/<set>_input_2dc8_6006_v3.map (the set name of the MGL, e.g. DXXRebirth_d1).
@@ -24,10 +27,12 @@ def hat(axis, positive):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('out')
+    ap.add_argument('--jn', required=True, help="the core's jn list, e.g. A,B,R,L,X,Y,Select,Start")
     ap.add_argument('--actions', type=int, default=8)
     ap.add_argument('--ok-slot', type=int, default=None)
     a = ap.parse_args()
-    order = [A, B, X, Y, L, R, SELECT, START]
+    names = {'A': A, 'B': B, 'X': X, 'Y': Y, 'L': L, 'R': R, 'SELECT': SELECT, 'START': START}
+    order = [names[n.strip().upper()] for n in a.jn.strip().strip(';').split(',') if n.strip() and n.strip() != 'jn']
     j1 = order[:a.actions] + [0] * max(0, a.actions - len(order))
     ok = a.actions if a.ok_slot is None else a.ok_slot
     while len(j1) < ok + 2:
