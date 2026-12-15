@@ -207,3 +207,13 @@ edit('client/input/in_keys.c', [
      "#endif\n"
      "\t\tUI_KeyEvent( key, down );\n\t\treturn;\n"),
 ])
+
+# MISTER_PADLOG=1: what the menu library does with a key (2026-12-15): the client and menu windows active
+edit('../3rdparty/mainui/BaseMenu.cpp', [
+    ("\tclientActive = uiStatic.client.IsActive();\n\tmenuActive = uiStatic.menu.IsActive();\n\n\tif( clientActive && !menuActive )\n\t\tdown ? uiStatic.client.KeyDownEvent( key ) :\n",
+     "\tclientActive = uiStatic.client.IsActive();\n\tmenuActive = uiStatic.menu.IsActive();\n\n"
+     "\tif( getenv( \"MISTER_PADLOG\" )) // MiSTer (patch_xash_qol.py, 2026-12-15)\n"
+     "\t\tfprintf( stderr, \"xash pad: mainui key %d %s, client active %d, menu active %d, menu windows %d\\n\", key, down ? \"down\" : \"up\", (int)clientActive, (int)menuActive, uiStatic.menu.Count( ));\n"
+     "\tif( clientActive && !menuActive )\n\t\tdown ? uiStatic.client.KeyDownEvent( key ) :\n"),
+])
+
