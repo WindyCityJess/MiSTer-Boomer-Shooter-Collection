@@ -204,6 +204,20 @@ static void change_level(void)
     load_level(next, gDestinationX, gDestinationY, gPlayer[0].ang, gDestinationEntry, 0);
 }
 
+// restart_level (MiSTer, 2026-12-15): after a death the board again as it was first entered, the player at its
+// start with full health and armor; what he carries stays
+void restart_level(void)
+{
+    short lvl = gCurrentLevel;
+    int i;
+    for (i = 0; i < MAXSPRITES; i++) if (sprite[i].statnum < MAXSTATUS) deletesprite((short)i);
+    gProjectileCount = 0;
+    gDestinationLevel = -1;
+    gSpecialCaseFlag = 0; gSpecialCaseCounter = 0; gRestartRequest = 0; gDeathSteps = 0;
+    gPlayer[0].health = 1000; gStatusLeft = 1000;
+    load_level(lvl, 0, 0, 0, 0, 0);
+}
+
 int gMisterNoClip;   // the OSD Cheats page's No Clipping, as it stands (fplayer.c reads it)
 
 // update_gameplay (0x14133)

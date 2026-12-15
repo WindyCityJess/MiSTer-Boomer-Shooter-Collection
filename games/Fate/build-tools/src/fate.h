@@ -114,6 +114,8 @@ extern short gButtonLatchDisabled, gMouseMotionDisabled;
 extern short gBrightness;
 extern short gGrenadeCharge;
 extern unsigned char gSpecialCaseFlag; extern int gSpecialCaseCounter;
+extern int gRestartRequest, gDeathSteps, gDeathWaitSteps;
+void restart_level(void);   // fboard.c: the board again from its start, full health (after a death)
 extern short gDifficultyDivisor;                  // difficulty_divisor (1 easy .. )
 extern short gAlternateFireRequested;
 extern short gPlayerAction;                      // player_action: 1 the player punched, 2 he shot (this step)

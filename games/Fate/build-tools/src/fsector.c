@@ -528,7 +528,7 @@ void check_teleport_terminals(void)
         gDestinationLevel = (short)t->level; gDestinationEntry = (short)t->entry;
         if (gCurrentLevel == 5 && i == 1) {
             gSpecialCaseFlag = 1;
-            gPlayer[0].health = 100;
+            if (gPlayer[0].health < 100) gPlayer[0].health = 100;   // MiSTer 2026-12-15: was a plain = 100, which took a healthy player down to a tenth (the scale runs to 1000)
             gSpecialCaseCounter = 0;
         }
     }

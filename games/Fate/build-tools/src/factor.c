@@ -176,7 +176,7 @@ static void move_sprite_toward_target(short s, int tx, int ty, int speed)
         yv = ((sintable[ang] * gTicksPerStep) << 2) * speed;
         if (klabs(xv >> 14) > klabs(tx - x)) xv = (tx - x) << 14;
         if (klabs(yv >> 14) > klabs(ty - y)) yv = (ty - y) << 14;
-        clipmove(&x, &y, &z, &sect, xv, yv, sp->clipdist << 2, 0x1c80, 0x3e8, 0);
+        clipmove(&x, &y, &z, &sect, xv, yv, sp->clipdist << 2, 0x1c80, 0x3e8, CLIPMASK0);
         if (klabs(x - sp->x) < gTicksPerStep * 8 && klabs(y - sp->y) < gTicksPerStep * 8) gBlockedSteps[a]++;
         else gBlockedSteps[a] = 0;
         if (gBlockedSteps[a] >= 2) {
@@ -203,7 +203,7 @@ static void move_sprite_toward_target(short s, int tx, int ty, int speed)
         ang = (sp->ang + gAvoidOffset[a]) & 2047;
         xv = ((sintable[(ang + 512) & 2047] * gTicksPerStep) << 2) * speed;
         yv = ((sintable[ang] * gTicksPerStep) << 2) * speed;
-        clipmove(&x, &y, &z, &sect, xv, yv, sp->clipdist << 2, 0x1c80, 0x3e8, 0);
+        clipmove(&x, &y, &z, &sect, xv, yv, sp->clipdist << 2, 0x1c80, 0x3e8, CLIPMASK0);
         if (sect >= 0 && (sector[sect].lotag == 4 || sector[sect].lotag == 0x100)) sect = -1;
     }
     if (sect < 0) return;

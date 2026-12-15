@@ -143,7 +143,10 @@ void draw_hud(void)
         draw_status_message(xdim / 2 - w, ydim - 24, 0x49, t);
     }
     // dead: the game over line
-    if (pl->health < 0)
+    if (pl->health < 0) {
         draw_status_message(xdim / 2 - 40, ydim / 2, 0x1f, "YOU HAVE DIED");
+        if (gDeathSteps > gDeathWaitSteps)
+            draw_status_message(xdim / 2 - 70, ydim / 2 + 14, 0x1f, "PRESS FIRE TO TRY AGAIN");
+    }
     (void)gStatusBuffer;
 }

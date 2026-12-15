@@ -36,6 +36,9 @@ int gSelection;            // selection: the weapon asked for (0..7)
 short gBrightness;         // brightness: 0..8
 short gGrenadeCharge;      // motion_state_12c28
 unsigned char gSpecialCaseFlag; int gSpecialCaseCounter;
+int gRestartRequest;          // set by the death sequence: the board starts again (fate.c)
+int gDeathSteps;              // simulation steps since the player died
+int gDeathWaitSteps = 80;     // ... before a button restarts the board (two seconds at 40 steps a second)
 
 static int kbTurn, kbStrafe, kbForward;    // keyboard_turn/strafe/forward
 static int strafeLimit = 0x7f, strafeStep = 6; // strafe_limit, strafe_step (CONFIG.DAT; the demo's)
@@ -231,7 +234,7 @@ void update_player_motion(short p)
 
     if (pl->knockback == 1) {
         // knocked back by a hit: the stored velocity moves the player
-        pl->attackframe = (short)clipmove(&pl->x, &pl->y, &pl->z, &pl->sect, pl->hitx, pl->hity, 128, 1024, 1024, 0);
+        pl->attackframe = (short)clipmove(&pl->x, &pl->y, &pl->z, &pl->sect, pl->hitx, pl->hity, 128, 1024, 1024, CLIPMASK0);
         pl->moved = 1;
         ps->xvel = ps->yvel = ps->zvel = 0;
     } else if (in->fwd || in->strafe) {
@@ -252,7 +255,7 @@ void update_player_motion(short p)
             { short ns = pl->sect; updatesector(pl->x, pl->y, &ns); if (ns >= 0) pl->sect = ns; }   // never a sector of -1 (the void)
             hit = 0;
         } else
-        hit = clipmove(&pl->x, &pl->y, &pl->z, &pl->sect, xvect, yvect, 128, 3000, 5000, 0);
+        hit = clipmove(&pl->x, &pl->y, &pl->z, &pl->sect, xvect, yvect, 128, 3000, 5000, CLIPMASK0);
         if ((short)hit == 0) { ps->xvel = (short)(xvect >> 12); ps->yvel = (short)(yvect >> 12); }
         else ps->xvel = ps->yvel = ps->zvel = 0;
         if ((hit & 0xffff) >= 0xc000)
@@ -264,8 +267,8 @@ void update_player_motion(short p)
     // the room around the player, the player's own sprite not blocking
     ps->cstat &= ~1;
     if (!gMisterNoClip)   // No Clipping: not pushed back out of the walls walked into
-    pushmove(&pl->x, &pl->y, &pl->z, &pl->sect, 128, 1024, 1024, 0);
-    getzrange(pl->x, pl->y, pl->z, pl->sect, &ceilz, &ceilhit, &florz, &florhit, 127, 0);
+    pushmove(&pl->x, &pl->y, &pl->z, &pl->sect, 128, 1024, 1024, CLIPMASK0);
+    getzrange(pl->x, pl->y, pl->z, pl->sect, &ceilz, &ceilhit, &florz, &florhit, 127, CLIPMASK0);
     ps->cstat |= 1;
 
     // turning: the keyboard through a 17-sample average, the mouse smoothed
@@ -281,11 +284,18 @@ void update_player_motion(short p)
     pl->ang = (short)((pl->ang + (smoothedMouseDx - (smoothedMouseDx >> 2))) & 2047);
 
     if (pl->health < 0) {
-        // dead: the special-case (death) sequence takes over
-        gSpecialCaseCounter = 0;
-        gSpecialCaseFlag = 1;
+        // dead: the death sequence (MiSTer, 2026-12-15; the demo only raised its special-case flag here and
+        // stood still for ever): the view sinks to the floor and tips up, the counter runs, and after two
+        // seconds fire, use or jump starts the board again (fate.c: gRestartRequest)
+        if (!gDeathSteps) { gSpecialCaseCounter = 0; gSpecialCaseFlag = 1; }
+        if (gDeathSteps < 0x7fff) gDeathSteps++;
+        if (pl->z < florz - 0x700) pl->z += 0x180;
+        if (pl->z > florz - 0x700) pl->z = florz - 0x700;
+        if (pl->horiz < 150) pl->horiz += 2;
+        if (gDeathSteps > gDeathWaitSteps && (actions & (INPUT_FIRE | INPUT_USE | INPUT_JUMP))) gRestartRequest = 1;
         return;
     }
+    gDeathSteps = 0;
     if ((actions & INPUT_LOOKDOWN) && pl->horiz > 0) pl->horiz -= 4;
     if ((actions & INPUT_LOOKUP) && pl->horiz < 200) pl->horiz += 4;
 
@@ -294,7 +304,7 @@ void update_player_motion(short p)
     if (sector[pl->sect].lotag == 4 && (florhit & 0xc000) != 0xc000) {
         // a crusher sector (lotag 4): once the floor is near the eye, pushed back and hurt
         if (florz - 0xa00 <= pl->z) {
-            clipmove(&pl->x, &pl->y, &pl->z, &pl->sect, -0xc000, -0xc000, 128, 1024, 1024, 0);
+            clipmove(&pl->x, &pl->y, &pl->z, &pl->sect, -0xc000, -0xc000, 128, 1024, 1024, CLIPMASK0);
             if (pl->pushcount >= 0) pl->pushcount -= 3;
             while (pl->pushcount < 0) {
                 int pos[2] = { pl->x, pl->y };

@@ -265,6 +265,9 @@ int app_main(int argc, char const * const argv[])
             continue;
         }
         inventory_input();
+        // FATE_TEST_DIE=<frame>: the player dies at that frame (the scripted tests of the death sequence)
+        { static int dieAt = -2; if (dieAt == -2) { const char *e = getenv("FATE_TEST_DIE"); dieAt = e ? atoi(e) : -1; }
+          if (dieAt >= 0 && frameNo == dieAt && gPlayer[0].health > 0) adjust_player_status(0, -100000); }
         // ticks_per_step is the demo's loop_updates: the count of the records consumed this frame so far
         // (1 for the first, usually the only one), not a fixed 3: at 3 the actors, the projectiles and the
         // pushed things ran three times too fast (Jess, 2026-12-04: "enemies move too quick")
@@ -275,6 +278,13 @@ int app_main(int argc, char const * const argv[])
             gTicksPerStep++;
             simulation_step_game();
             stepClock = lastInputTick - FATE_MOVETICS * ((queueWrite - queueRead) & 63);
+        }
+        if (gRestartRequest) {   // the death sequence's button: the board again
+            restart_level();
+            reset_player_input();
+            memset(keystatus, 0, sizeof keystatus);
+            fate_reset_loop();
+            continue;
         }
         render_frame((totalclock - stepClock) * 21845);
         capture_frame();
