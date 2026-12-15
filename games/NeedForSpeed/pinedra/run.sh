@@ -21,6 +21,8 @@ export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 export MISTER_HYBRID_JN="A,B,R,L,X,Y,Select,Start"
 export MISTER_HYBRID_PND_ANYPAD=1
 export MISTER_HYBRID_PND_HIDE=1
+# the core's stick sensitivity fields (the OSD's L. / R. Stick Sensitivity lines, or the launcher's values, go there)
+export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-41:39}
 # switches for a test: PND_HUD=1, PND_STATS=60, RENFS_PND_ARGS
 [ -f "$B/env.sh" ] && . "$B/env.sh"
 exec nice -n ${RENFS_PND_NICE:-0} taskset 0x03 "$B/ReNFS" -home saves ${RENFS_PND_ARGS:-} "$@" > /tmp/renfs_pinedra.log 2>&1

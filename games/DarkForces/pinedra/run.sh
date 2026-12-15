@@ -21,6 +21,8 @@ export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 export MISTER_HYBRID_JN="R,L,A,B,Y,X,Select,Start"
 export MISTER_HYBRID_PND_ANYPAD=1
 export MISTER_HYBRID_PND_HIDE=1
+# the core's stick sensitivity fields (the OSD's L. / R. Stick Sensitivity lines, or the launcher's values, go there)
+export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-49:47,27:25}
 # Pinedra's Cheats page (God mode 62, No clipping 61, Give all 60, Next level 57: pulses) onto the hybrid core's
 # cheat bits, which the game reads
 export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,32:62t,38:61t}"
