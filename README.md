@@ -141,6 +141,7 @@ The same layout on every core where the engine allows it (tested with an 8BitDo 
 | L3 + R3 | aim down the barrel (Build-engine games) |
 | L4 / R4 (back paddles) | quick save / quick load |
 | A / B | Menu OK / Menu Back in every menu, so a game can be started without a keyboard |
+| Start | opens the game's menu in play; on many screens it also activates the highlighted item, like A (it is the keyboard's Enter there: Dark Forces' Agent Menu needs it for Begin Mission, Screamer's name, track and car pages take it) |
 | OSD *Rumble* line | rumble strength (Off, On, Strong) for hits and recoil, in every core |
 | OSD *L. Stick* / *R. Stick* lines | stick sensitivity from 25% to 300% |
 | OSD *Cheats* page | per-cheat toggles (god, no clipping, full map, all weapons, keys, next level) instead of typed codes |
