@@ -16,6 +16,7 @@ python3 "$HERE/patch_nblood_mister.py" "$ROOT/nblood"
 python3 "$HERE/patch_crosshair_projected.py" "$ROOT/nblood"   # the crosshair where the shot lands (2026-12-04)
 python3 "$EDUKE32/shared/EDuke32/build-tools/patch_ads.py" "$ROOT/nblood"   # R3: aim down the barrel (2026-12-04)
 python3 "$EDUKE32/shared/EDuke32/build-tools/patch_r3center.py" "$ROOT/nblood"   # R3 centers the view, L3 + R3 aim down the barrel (2026-12-14)
+python3 "$HERE/patch_nbloodrumble.py" "$ROOT/nblood"   # the OSD rumble strength line (2026-12-14)
 python3 "$HERE/patch_nbloodhelp.py" "$ROOT/nblood"   # the RTCM help pages: Rides Again, Blood, PowerSlave (2026-12-04)
 cd "$ROOT"
 MAKEOPTS=(MISTER_HYBRID=1 PRETTY_OUTPUT=0 LTO=0 "obj=$ROOT/build/mister/obj" "SDLCONFIG=$PREFIX/bin/sdl2-config"

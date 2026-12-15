@@ -1,0 +1,13 @@
+diff --git a/core/NBlood.sv b/core/NBlood.sv
+index 6bbc3c7..5c12d13 100644
+--- a/core/NBlood.sv
++++ b/core/NBlood.sv
+@@ -98,7 +98,7 @@ localparam CONF_STR = {
+ 	"O[32],Limit Vertical Look,On,Off;",
+ 	// The controller's rumble (hybrid/README.md "Rumble"), Strong twice the
+ 	// game's; the game's own option is not in its menu. PowerSlave has none.
+-	"H3O[34:33],Rumble,On,Strong,Off;",
++	"H3O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
+ 	// Music and SoundFont (host version 16): Blood's MIDI songs as MIDI or on
+ 	// the FM chip (with the game's own AdLib timbres), and the synthesizer's
+ 	// SoundFont (Default: GeneralUser GS, 1..7 a player's own .sf2,
