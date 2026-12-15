@@ -9,50 +9,58 @@ src = os.path.join(sys.argv[1], 'source')
 TAG = 'patch_nbloodspeed.py'
 
 def patch(rel, edits):
+    # Each edit is skipped when its result ("done") is there already. Blood's Cheats block is rewritten by
+    # patch_nblood_mister.py at every build, so the function goes after it (before UpdateSticks), and a call or a
+    # line is never added twice (2026-12-15).
     p = os.path.join(src, rel)
     s = open(p, encoding='utf-8', errors='surrogateescape', newline='').read()
     nl = '\r\n' if '\r\n' in s else '\n'
-    if TAG in s:
-        print(rel, 'already'); return
-    for old, new in edits:
+    n = 0
+    for old, new, done in edits:
         old, new = old.replace('\n', nl), new.replace('\n', nl)
+        if done in s:
+            continue
         assert s.count(old) == 1, (rel, old[:60], s.count(old))
         s = s.replace(old, new)
-    open(p, 'w', encoding='utf-8', errors='surrogateescape', newline='').write(s)
-    print(rel, 'patched')
+        n += 1
+    if n:
+        open(p, 'w', encoding='utf-8', errors='surrogateescape', newline='').write(s)
+    print(rel, 'patched' if n else 'already')
 
 PCT = '    static int const percent[8] = { 100, 150, 200, 50, 75, 100, 100, 100 };\n'
+ANCHOR = 'static void UpdateSticks(void)\n'
+FN = 'static void UpdateSpeed(void)'
 
 def speed_fn(play, apply):
     return ('// Game Speed (' + TAG + '): the game\'s clock at 100, 150, 200, 50 or 75 % of 120 Hz while a level is\n'
             '// played alone; 120 Hz again in the menus, demos and the title\n'
-            'static void UpdateSpeed(void)\n{\n' + PCT +
+            + FN + '\n{\n' + PCT +
             '    static int applied = 120;\n'
             '    int const play = ' + play + ';\n'
             '    int const want = play ? 120 * percent[misterOption(MISTER_OPT_SPEED, 3)] / 100 : 120;\n'
             '    if (want == applied)\n        return;\n' + apply +
             '    applied = want;\n}\n\n')
 
+# after Blood's block, which patch_nblood_mister.py checks as one piece
+GIVE_END = '200% Armor (GRISWOLD), All Armor (CLARICE)\n'
 patch('build/include/mister.h', [(
-    '    MISTER_OPT_BLOOD_GIVE    = 44,',
-    '    MISTER_OPT_SPEED         = 47, // 3 bits, every game: Game Speed 100/150/200/50/75 % (' + TAG + ')\n'
-    '    MISTER_OPT_BLOOD_GIVE    = 44,')])
+    GIVE_END,
+    GIVE_END + '    MISTER_OPT_SPEED         = 47, // 3 bits, every game: Game Speed 100/150/200/50/75 % (' + TAG + ')\n',
+    'MISTER_OPT_SPEED')])
 patch('rr/src/mister_port.cpp', [
-    ('static void UpdateCheats(void)\n',
-     speed_fn('(g_player[myconnectindex].ps->gm & MODE_GAME)\n'
-              '                     && !(g_player[myconnectindex].ps->gm & (MODE_DEMO | MODE_MENU | MODE_EOL))\n'
-              '                     && numplayers < 2 && ud.recstat == 0',
-              '    G_InitTimer(want);\n') + 'static void UpdateCheats(void)\n'),
-    ('    UpdateCheats();\n', '    UpdateCheats();\n    UpdateSpeed();\n')])
+    (ANCHOR, speed_fn('(g_player[myconnectindex].ps->gm & MODE_GAME)\n'
+                      '                     && !(g_player[myconnectindex].ps->gm & (MODE_DEMO | MODE_MENU | MODE_EOL))\n'
+                      '                     && numplayers < 2 && ud.recstat == 0',
+                      '    G_InitTimer(want);\n') + ANCHOR, FN),
+    ('    UpdateCheats();\n', '    UpdateCheats();\n    UpdateSpeed();\n', '    UpdateSpeed();\n')])
 patch('blood/src/mister_port.cpp', [
-    ('static void UpdateCheats(void)\n',
-     speed_fn('gGameStarted && !gDemo.at1 && gGameOptions.nGameType == kGameTypeSinglePlayer\n'
-              '                     && gInputMode == INPUT_MODE_0 && !gGameMenuMgr.m_bActive',
-              '    timerInit(want);\n') + 'static void UpdateCheats(void)\n'),
-    ('    UpdateCheats();\n', '    UpdateCheats();\n    UpdateSpeed();\n')])
+    (ANCHOR, speed_fn('gGameStarted && !gDemo.at1 && gGameOptions.nGameType == kGameTypeSinglePlayer\n'
+                      '                     && gInputMode == INPUT_MODE_0 && !gGameMenuMgr.m_bActive',
+                      '    timerInit(want);\n') + ANCHOR, FN),
+    ('    UpdateCheats();\n', '    UpdateCheats();\n    UpdateSpeed();\n', '    UpdateSpeed();\n')])
 patch('exhumed/src/mister_port.cpp', [
-    ('static void UpdateCheats(void)\n',
-     'void timerhandler();\n\n' +
+    (ANCHOR, 'void timerhandler();\n\n' +
      speed_fn('PlayingSeen && !bInDemo && !nNetPlayerCount',
-              '    timerInit(want);\n    timerSetCallback(timerhandler);\n') + 'static void UpdateCheats(void)\n'),
-    ('    UpdateCheats();\n    UpdateMenuKeys();\n', '    UpdateCheats();\n    UpdateSpeed();\n    UpdateMenuKeys();\n')])
+              '    timerInit(want);\n    timerSetCallback(timerhandler);\n') + ANCHOR, FN),
+    ('    UpdateCheats();\n    UpdateMenuKeys();\n', '    UpdateCheats();\n    UpdateSpeed();\n    UpdateMenuKeys();\n',
+     '    UpdateSpeed();\n')])

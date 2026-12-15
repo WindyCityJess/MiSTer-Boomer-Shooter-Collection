@@ -21,6 +21,7 @@ python3 "$HERE/patch_nbloodhelp.py" "$ROOT/nblood"   # the RTCM help pages: Ride
 python3 "$HERE/patch_blooddmgdir.py" "$ROOT/nblood"   # damage direction indicators in Blood (2026-12-15)
 python3 "$HERE/patch_rrdmgdir.py" "$ROOT/nblood"   # damage direction indicators in Redneck Rampage (2026-12-15)
 python3 "$HERE/patch_nbloodspeed.py" "$ROOT/nblood"   # Game Speed line on the OSD Cheats page (2026-12-15)
+python3 "$HERE/patch_nblooddifficulty.py" "$ROOT/nblood"   # Difficulty line on the OSD Cheats page (2026-12-15)
 cd "$ROOT"
 MAKEOPTS=(MISTER_HYBRID=1 PRETTY_OUTPUT=0 LTO=0 "obj=$ROOT/build/mister/obj" "SDLCONFIG=$PREFIX/bin/sdl2-config"
           RELEASE=1 CROSS=arm-linux-gnueabihf- ARCH=armv7l

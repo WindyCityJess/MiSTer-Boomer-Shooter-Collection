@@ -136,6 +136,9 @@ localparam CONF_STR = {
 	// 2026-12-15): its clock at that share of 120 Hz, menus at 120 Hz (shared/EDuke32/build-tools/
 	// patch_gamespeed.py)
 	"P2O[44:42],Game Speed,100%,150%,200%,50%,75%;",
+	// Difficulty at any time (QOL.txt mid-game difficulty switching; 2026-12-15): a number picked in a game
+	// becomes its skill (patch_middifficulty.py); As chosen leaves it alone
+	"P2O[47:45],Difficulty,As chosen,1,2,3,4,5;",
 	// The last line of every core's menu (host version 16, docs/diagnostics.md):
 	// the library saves a report of the setup and the last 60 seconds in
 	// games/dnk/diagnostics/ (bit 16, flipped by hybrid_host at each pulse)
