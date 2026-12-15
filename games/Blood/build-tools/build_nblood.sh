@@ -18,6 +18,8 @@ python3 "$EDUKE32/shared/EDuke32/build-tools/patch_ads.py" "$ROOT/nblood"   # R3
 python3 "$EDUKE32/shared/EDuke32/build-tools/patch_r3center.py" "$ROOT/nblood"   # R3 centers the view, L3 + R3 aim down the barrel (2026-12-14)
 python3 "$HERE/patch_nbloodrumble.py" "$ROOT/nblood"   # the OSD rumble strength line (2026-12-14)
 python3 "$HERE/patch_nbloodhelp.py" "$ROOT/nblood"   # the RTCM help pages: Rides Again, Blood, PowerSlave (2026-12-04)
+python3 "$HERE/patch_blooddmgdir.py" "$ROOT/nblood"   # damage direction indicators in Blood (2026-12-15)
+python3 "$HERE/patch_rrdmgdir.py" "$ROOT/nblood"   # damage direction indicators in Redneck Rampage (2026-12-15)
 cd "$ROOT"
 MAKEOPTS=(MISTER_HYBRID=1 PRETTY_OUTPUT=0 LTO=0 "obj=$ROOT/build/mister/obj" "SDLCONFIG=$PREFIX/bin/sdl2-config"
           RELEASE=1 CROSS=arm-linux-gnueabihf- ARCH=armv7l
