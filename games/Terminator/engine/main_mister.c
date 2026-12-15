@@ -8,6 +8,7 @@
  * walk and strafe, right stick turn and look, d-pad walk and strafe. In a vehicle the left stick and the d-pad
  * steer. Menus: the MiSTer menu's OK and Back buttons, the d-pad or the left stick. */
 #include "xn.h"
+#include "tables.h"   /* T_POOLS: the Give All cheat */
 #include "mister_hybrid.h"
 #include <stdlib.h>
 #include <string.h>
@@ -147,6 +148,19 @@ int main(int argc, char **argv) {
             in.right = (edge & MH_JOY_RIGHT) != 0 || (sx > 0 && prev_sx <= 0);
             in.ok = ok && !prev_ok; in.back = back && !prev_back;
             prev = j; prev_l2 = l2; prev_l3 = l3; prev_ok = ok; prev_back = back; prev_sy = sy; prev_sx = sx;
+        }
+        {   /* the OSD's Cheats page, the jfSW core's bits (2026-12-15; the engine had the god and god_ammo flags,
+             * nothing set them): God Mode 33, Infinite Ammo 36, Give All (trigger 56: every weapon, full pools,
+             * full health), Next Level (trigger 57: the mission counted as won) */
+            int trig = MH_OSDTriggers(), i;
+            g_pl.god = (int)((mi.osd_status >> 33) & 1);
+            g_pl.god_ammo = (int)((mi.osd_status >> 36) & 1);
+            if ((trig & 1) && !g_pl.dead) {
+                for (i = 0; i < 26; i++) g_pl.owned[i] = 1;
+                for (i = 0; i < 13; i++) g_pl.pool[i] = T_POOLS[i].max;
+                g_pl.health = 1000.f;
+            }
+            if ((trig & 2) && !g_pl.dead && !g_mission.failed) g_mission.won = 1;
         }
         t = now();
         front_tick(&in, (float)(t - last));
