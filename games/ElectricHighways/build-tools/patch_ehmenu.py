@@ -130,3 +130,12 @@ edit('SCREEN.CON', [
      '\t\tgetinput[THISACTOR].bits EH_BITS\n\t\tsetvarvar EH_B EH_BITS\n\t\tandvar EH_B 1\n'
      '\t\tifvare EH_B 1 { orvar EH_BITS 536870912 setinput[THISACTOR].bits EH_BITS }\n'),
 ])
+
+# The opening's pages ("click to continue") also go on Use: with the pad, A turns them too. Seen 2026-12-15: New Game
+# started the opening but A did not turn its first page. (Jess, 2026-12-15)
+edit('SCREEN.CON', [
+    ('ifvarg MENU_VAR 0 state mousecontrol\n\nendevent',
+     'ifvarg MENU_VAR 0 state mousecontrol\n'
+     'ifvarg EH_INTRO 0 { getinput[THISACTOR].bits EH_BITS setvarvar EH_B EH_BITS andvar EH_B 1 ifvare EH_B 1 { orvar EH_BITS 536870912 setinput[THISACTOR].bits EH_BITS } }   // MiSTer (patch_ehmenu.py): A turns the opening\'s pages\n'
+     '\nendevent'),
+])
