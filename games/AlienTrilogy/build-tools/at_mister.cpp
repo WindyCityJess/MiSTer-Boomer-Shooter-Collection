@@ -304,6 +304,9 @@ int main(int argc, char** argv) {
         int mode = getenv("AT_640") ? MH_MODE_640x480 : MH_MODE_320x240;
         if (!MH_ModeAvailable(mode)) mode = MH_MODE_320x240;
         MH_SetFormat(MH_FORMAT_RGB565); MH_SetMode(mode); MH_AudioEnable(1);
+        // the game's logo over the core's picture until the first frame: logos/ALIENTRI.mhl next to the program
+        // (build-tools/make_atlogo.py; the game's own lettering, so it is not in the repo)
+        MH_GameLogoLoading("ALIENTRI", "Alien Trilogy");
         screenW = MH_Width(); screenH = MH_Height();
     } else if (getenv("AT_640")) { screenW = 640; screenH = 480; }
     compatSetScreen(screenW, screenH);
