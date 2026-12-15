@@ -987,6 +987,12 @@ static void tick(void) {
     if (log_on && (options != options_now || pulses != pulses_now)) {
         printf("mister pinedra: options %016llx, pulses %016llx\n", (unsigned long long)options,
             (unsigned long long)pulses);
+        {   // and the status the game reads from them (its own bit numbers)
+            uint32_t v[4];
+
+            virtual_status(options, pulses, v);
+            printf("mister pinedra: game status %08x %08x %08x %08x\n", v[3], v[2], v[1], v[0]);
+        }
     }
     options_now = options;
     pulses_now = pulses;
