@@ -1,0 +1,17 @@
+diff --git a/core/ChocolateQuake.sv b/core/ChocolateQuake.sv
+index 0c6d5a0..0d71791 100644
+--- a/core/ChocolateQuake.sv
++++ b/core/ChocolateQuake.sv
+@@ -90,7 +90,11 @@ localparam CONF_STR = {
+ 	"O[25:24],Resolution,320x200,640x200,320x240,640x240;",
+ 	// the controller's rumble for the player's hits, shots, hard landings
+ 	// and explosions nearby (MiSTer_Rumble())
+-	"O[27:26],Rumble,On,Strong,Off;",
++	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
++	// the sticks' sensitivity (mister_port.c, WindyCityJess 2026-12-15): the left
++	// stick moves and strafes, the right one turns and looks
++	"O[33:31],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	"O[36:34],R. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
+ 	// Quake's console cheats (Danik, 2026-10-24), in a single player game
+ 	// only: switches that stay on, and triggers (T[56]..T[59], read with
+ 	// MH_OSDTriggers()) that do something once

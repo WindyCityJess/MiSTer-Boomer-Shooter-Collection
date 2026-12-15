@@ -1,0 +1,17 @@
+diff --git a/core/YQuake2.sv b/core/YQuake2.sv
+index 041ff17..4e8da2b 100644
+--- a/core/YQuake2.sv
++++ b/core/YQuake2.sv
+@@ -94,7 +94,11 @@ localparam CONF_STR = {
+ 	// read by the game every frame (MiSTer_GameHeight())
+ 	"O[24],Resolution,320x200,320x240;",
+ 	// the strength of the game's own controller rumble (MiSTer_Rumble())
+-	"O[30:29],Rumble,On,Strong,Off;",
++	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
++	// the sticks' sensitivity (mister_port.c, WindyCityJess 2026-12-15): the left
++	// stick moves and strafes, the right one turns and looks
++	"O[33:31],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	"O[36:34],R. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
+ 	// Cheats, single player only (MiSTer_Cheats() in mister_port.c, applied
+ 	// by each game's library every frame, g_main.c): the switches hold while
+ 	// they are on, through saved games and level changes; the triggers are
