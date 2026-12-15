@@ -575,6 +575,64 @@ static void info_parse(const char* s) {
 
 // ---- input: Pinedra's ring into the hybrid core's input words ----
 
+// A pad button stays in the game's word from its press until it is let go AND the game has seen it: two reads
+// of the input (MH_ReadInput) and 40 ms, or one second without them. The ring's events are applied by this
+// thread, which shares its CPU with Main_MiSTer: after a wait it applied a press and its release in one pass,
+// and a game that reads the pad once a frame (UT's menus at 1 to 2 frames a second, Ion Fury at 10) saw no
+// press at all from a tap shorter than its frame (the confirm button "did nothing", 2026-12-15).
+// MISTER_HYBRID_PND_TAPHOLD=0: off, the words follow the ring's events as before.
+static int pad_latch = 1;
+static uint32_t pad_want[2], pad_shown[2], pad_new[2];
+static int64_t pad_since[2][32];
+static uint32_t pad_reads_at[2][32];
+static volatile uint32_t pad_reads;
+
+// the game read its input (MH_ReadInput)
+void mh_pnd_input_read(void) {
+    pad_reads++;
+}
+
+static void pad_set(int pad, uint32_t word) {
+    if (!pad_latch) {
+        status[4 + pad] = word;
+        return;
+    }
+    pad_new[pad] |= word & ~pad_want[pad];
+    pad_want[pad] = word;
+}
+
+static void pad_apply(void) {
+    int64_t t;
+    uint32_t reads;
+    int pad, b;
+
+    if (!pad_latch || (!(pad_new[0] | pad_new[1]) && pad_shown[0] == pad_want[0] && pad_shown[1] == pad_want[1])) {
+        return;
+    }
+    t = now_ns();
+    reads = pad_reads;
+    for (pad = 0; pad < 2; pad++) {
+        uint32_t rise = (pad_want[pad] | pad_new[pad]) & ~pad_shown[pad];
+        uint32_t fall = pad_shown[pad] & ~pad_want[pad];
+
+        pad_new[pad] = 0;
+        for (b = 0; b < 32 && (rise | fall) >> b; b++) {
+            if (rise >> b & 1) {
+                pad_shown[pad] |= 1u << b;
+                pad_since[pad][b] = t;
+                pad_reads_at[pad][b] = reads;
+            } else if (fall >> b & 1) {
+                int64_t held = t - pad_since[pad][b];
+
+                if ((held >= 40000000 && (uint32_t)(reads - pad_reads_at[pad][b]) >= 2) || held >= 1000000000) {
+                    pad_shown[pad] &= ~(1u << b);
+                }
+            }
+        }
+        status[4 + pad] = pad_shown[pad];
+    }
+}
+
 static void key_set(int index, int down) {
     volatile uint32_t* w = &status[16 + ((index & 0x1ff) >> 5)];
 
@@ -626,14 +684,14 @@ static void input_poll(void) {
             break;
         }
         case 3: // pad 0's buttons: the same word as the hybrid core's joystick_0
-            status[4] = game_order(payload);
+            pad_set(0, game_order(payload));
             break;
         case 4: // pad 0's sticks: lx, ly, rx, ry, as the hybrid core's word 3 low half
             status[6] = payload;
             break;
         case 5: // pad 1's buttons (core 1.6.0)
             pad1_buttons = game_order(payload);
-            status[5] = pad1_buttons | (any_pad ? any_buttons[0] | any_buttons[1] | any_buttons[2] | any_buttons[3] : 0);
+            pad_set(1, pad1_buttons | (any_pad ? any_buttons[0] | any_buttons[1] | any_buttons[2] | any_buttons[3] : 0));
             break;
         case 6: { // one stick of pad 1: [16] the right one
             uint32_t xy = payload & 0xffff;
@@ -649,7 +707,7 @@ static void input_poll(void) {
                 unsigned p = (type - 7) / 2; // players 3..6 as 0..3
                 if (type & 1) {
                     any_buttons[p] = game_order(payload);
-                    status[5] = pad1_buttons | any_buttons[0] | any_buttons[1] | any_buttons[2] | any_buttons[3];
+                    pad_set(1, pad1_buttons | any_buttons[0] | any_buttons[1] | any_buttons[2] | any_buttons[3]);
                 } else {
                     uint32_t xy = payload & 0xffff;
                     status[7] = (payload >> 16) & 1 ? (status[7] & 0xffff) | xy << 16 : (status[7] & 0xffff0000u) | xy;
@@ -661,6 +719,7 @@ static void input_poll(void) {
             printf("mister pinedra: input type %u, %08x\n", type, payload);
         }
     }
+    pad_apply();
 }
 
 // ---- sound ----
@@ -1364,6 +1423,7 @@ const char* mh_pnd_attach(void) {
     }
 #endif
     log_on = getenv("MISTER_HYBRID_PND_LOG") != NULL && atoi(getenv("MISTER_HYBRID_PND_LOG")) != 0;
+    pad_latch = getenv("MISTER_HYBRID_PND_TAPHOLD") == NULL || atoi(getenv("MISTER_HYBRID_PND_TAPHOLD")) != 0;
     env = getenv("MISTER_HYBRID_PND_TESTPULSE");
     test_pulse_n = 0;
     clock_gettime(CLOCK_MONOTONIC, &test_pulse_t0);

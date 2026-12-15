@@ -2198,6 +2198,13 @@ void MH_ReadInput(mh_input* input) {
         return;
     }
     open = MH_OSDOpen();
+#ifdef MISTER_PINEDRA
+    {
+        void mh_pnd_input_read(void); // mister_pinedra.c: a pressed button stays until it was read
+
+        mh_pnd_input_read();
+    }
+#endif
     input->frame = status[1];
     input->joystick[0] = status[4];
     input->joystick[1] = status[5];
