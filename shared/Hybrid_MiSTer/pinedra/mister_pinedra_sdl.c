@@ -610,13 +610,19 @@ static void make_joysticks(void) {
 }
 
 // A game that warps the mouse to its own pointer's place (Need for Speed's menus: the pointer follows the
-// selection) did so in the pixels of the hybrid SDL's picture-sized window. Pinedra's window is the screen: the
-// motion event that came back put the pointer near the top left, and the menu took its selection from there
-// again (Control Central never left the Player car, 2026-12-15). There is no mouse to move here: nothing.
+// selection, and A is a click where the pointer is) does so in the pixels of the hybrid SDL's picture-sized
+// window. Pinedra's window is the screen: SDL's own warp came back as a motion event in other pixels, which put
+// the pointer near the top left (Control Central never left the Player car, 2026-12-15); and with no event at
+// all the page stood still. So the motion event the game expects is made here, with the place it asked for.
 void MH_PndSDL_WarpMouseInWindow(SDL_Window* window, int x, int y) {
-    (void)window;
-    (void)x;
-    (void)y;
+    SDL_Event event;
+
+    SDL_zero(event);
+    event.type = SDL_MOUSEMOTION;
+    event.motion.windowID = window ? SDL_GetWindowID(window) : 0;
+    event.motion.x = x;
+    event.motion.y = y;
+    SDL_PushEvent(&event);
 }
 
 int MH_PndSDL_NumJoysticks(void) {
