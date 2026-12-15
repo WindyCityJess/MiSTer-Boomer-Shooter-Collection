@@ -83,8 +83,11 @@ edit('client/input/in_keys.c', [
     ('#define MISTER_PAD_LAYOUT 2 // 2: d-pad weapons and spray, stick clicks walk and flashlight (2026-10-14)',
      '#define MISTER_PAD_LAYOUT 3 // 2: d-pad weapons and spray, stick clicks walk and flashlight (2026-10-14); 3: R3 centers the view (2026-12-14)'),
 ])
-edit('platform/mister/mister_port.c', [
-    ('unsigned MiSTer_WaitFrame(void)\n{\n', PADDLES),
+# the paddle block once only: later edits (MiSTer_StickScale) change the text right after it, so its own text
+# no longer shows it is in; its function name does
+_mp = open(os.path.join(root, 'platform/mister/mister_port.c'), encoding='utf-8', errors='surrogateescape').read()
+edit('platform/mister/mister_port.c', ([] if 'MiSTer_ReadPaddles' in _mp else [
+    ('unsigned MiSTer_WaitFrame(void)\n{\n', PADDLES)]) + [
     ('#include "mister_port.h"\n',
      '#include "mister_port.h"\n#include "keydefs.h"   // K_F6, K_F7 (the paddles)\n#include <fcntl.h>\n#include <linux/input.h>\n#include <sys/ioctl.h>\n'),
 ])
@@ -154,4 +157,30 @@ edit('client/input/in_joy.c', [
      '\t*dpitch += joy_pitch.value * (float)joyaxis[JOY_AXIS_PITCH].val/(float)SHRT_MAX * host.realframetime;\n'
      '\t*dyaw   -= joy_yaw.value   * (float)joyaxis[JOY_AXIS_YAW  ].val/(float)SHRT_MAX * host.realframetime;\n'
      '#endif\n'),
+])
+
+# MISTER_PADLOG=1 (tests): each controller button event to stderr (the launcher's /tmp/xash3d.log) with the key it
+# becomes and whether the MiSTer filter lets it through, and the controller's mapping at open (2026-12-15)
+edit('platform/sdl2/joy_sdl2.c', [
+    ("\t\t\tint key = g_button_mapping[x];\n#ifdef MISTER_HYBRID\n\t\t\tif( !MiSTer_ButtonEvent( ev->cbutton.which, x, ev->cbutton.state, &key ))\n\t\t\t\tbreak;\n#endif\n",
+     "\t\t\tint key = g_button_mapping[x];\n#ifdef MISTER_HYBRID\n"
+     "\t\t\t{\n\t\t\t\tstatic int padlog = -1;\n\t\t\t\tint k0 = key, pass;\n"
+     "\t\t\t\tif( padlog < 0 ) padlog = getenv( \"MISTER_PADLOG\" ) != NULL;\n"
+     "\t\t\t\tpass = MiSTer_ButtonEvent( ev->cbutton.which, x, ev->cbutton.state, &key );\n"
+     "\t\t\t\tif( padlog ) fprintf( stderr, \"xash pad: button %d %s key %d -> %d %s, key_dest %d\\n\", x, ev->cbutton.state ? \"down\" : \"up\", k0, key, pass ? \"passed\" : \"dropped\", (int)cls.key_dest );\n"
+     "\t\t\t\tif( !pass )\n\t\t\t\t\tbreak;\n"
+     # one press of A arrives as up to three buttons (A, the J1 Menu OK, the core's own OK: the SS1 log of
+     # 2026-12-15), each made Enter: the menu took three Enters and chose on through the next page. Enter and
+     # Escape go down with the first button that gives them and up with the last (2026-12-15)
+     "\t\t\t\tif( key == K_ENTER || key == K_ESCAPE )\n\t\t\t\t{\n"
+     "\t\t\t\t\tstatic int held[2];\n\t\t\t\t\tint *h = &held[key == K_ESCAPE];\n"
+     "\t\t\t\t\tif( ev->cbutton.state ? (*h)++ > 0 : (*h > 0 && --(*h) > 0))\n\t\t\t\t\t\tbreak;\n"
+     "\t\t\t\t}\n"
+     "\t\t\t}\n#endif\n"),
+    ("\tSDL_GameController *gc = SDL_GameControllerOpen( device_index );\n",
+     "\tSDL_GameController *gc = SDL_GameControllerOpen( device_index );\n"
+     "#ifdef MISTER_HYBRID\n"
+     "\tif( getenv( \"MISTER_PADLOG\" ))\n"
+     "\t\tfprintf( stderr, \"xash pad: open %d '%s' controller %p mapping %s\\n\", device_index, SDL_JoystickNameForIndex( device_index ), (void *)gc, gc ? SDL_GameControllerMapping( gc ) : \"-\" );\n"
+     "#endif\n"),
 ])
