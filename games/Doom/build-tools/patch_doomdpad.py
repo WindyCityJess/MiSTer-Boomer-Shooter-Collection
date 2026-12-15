@@ -8,7 +8,8 @@ root = sys.argv[1]
 def edit(rel, pairs):
     p = os.path.join(root, rel); s = open(p, encoding='utf-8', errors='replace').read(); n = 0
     for old, new in pairs:
-        if new in s: continue
+        # done already, or done and changed later (patch_doomsticks.py scales the sticks there; 2026-12-15)
+        if new in s or '(the d-pad strafes instead of turning, Jess, 2026-11-19)' in s: continue
         assert s.count(old) == 1, (rel, old[:60], s.count(old))
         s = s.replace(old, new); n += 1
     if n: open(p, 'w', encoding='utf-8', newline='\n').write(s)

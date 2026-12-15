@@ -146,6 +146,10 @@ localparam CONF_STR = {
 	"P2T[57],Kill All Monsters;",
 	"P2T[58],Next Level;",
 	"P2T[59],Full Map (IDDT);",
+	"P2-;",
+	// The game's speed (QOL.txt fast-forward / slower game speed; WindyCityJess, 2026-12-15): its clock at
+	// that share of the fields' time (build-tools/patch_doomspeed.py)
+	"P2O[45:43],Game Speed,100%,150%,200%,50%,75%;",
 	// The game's reset, as in every other MiSTer core (host version 18; the
 	// USER button does the same): hybrid_host shows its picture at once and
 	// the library ends the game, which the launch script starts again. Bit 0
