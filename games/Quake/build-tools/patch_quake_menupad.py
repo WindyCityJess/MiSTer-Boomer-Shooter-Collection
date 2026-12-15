@@ -27,6 +27,42 @@ new = ('        default:\n'
        '            if (key_dest == key_menu && !bind_grab) {\n'
        '                return 0;\n'
        '            }\n')
+# The pad log of 2026-12-15 (SS1): one press of A came as A plus the OSD's Menu OK (PADDLE3, Enter) and Menu Back
+# (PADDLE4, Escape) in the same frame, so Single Player opened and closed again. A Menu Back that comes while A is
+# held is dropped.
+eold = ('        case K_ESCAPE:\n'
+        '            if (button == &buttons[SDL_CONTROLLER_BUTTON_START]) {\n')
+enew = ('        case K_ESCAPE:\n'
+        '            // MiSTer (patch_quake_menupad.py, 2026-12-15): not the Menu Back that comes with A\n'
+        '            if (button->key == K_ESCAPE && button != &buttons[SDL_CONTROLLER_BUTTON_START]\n'
+        '                && buttons[SDL_CONTROLLER_BUTTON_A].pressed) {\n'
+        '                return 0;\n'
+        '            }\n'
+        '            if (button == &buttons[SDL_CONTROLLER_BUTTON_START]) {\n')
+eold, enew = eold.replace('\n', nl), enew.replace('\n', nl)
+if enew not in s:
+    assert s.count(eold) == 1, 'escape anchor not found'
+    s = s.replace(eold, enew)
+    open(p, 'w', encoding='utf-8', newline='').write(s)
+    print('in_gamepad.c escape patched')
+
+# MISTER_PADLOG=1 (tests): each controller button event to stderr with the pad it came from, the one the game reads,
+# the menu state and the key it became (2026-12-15)
+lold = ('static void IN_ButtonEvent(const SDL_ControllerButtonEvent* event) {\n'
+        '    if (event->which != gamepad_id) {\n')
+lnew = ('static void IN_ButtonEvent(const SDL_ControllerButtonEvent* event) {\n'
+        '    if (getenv("MISTER_PADLOG")) // MiSTer (patch_quake_menupad.py, 2026-12-15)\n'
+        '        fprintf(stderr, "quake pad: button %d %s from %d, the game reads %d, key_dest %d\\n", event->button,\n'
+        '                event->state == SDL_PRESSED ? "down" : "up", (int) event->which, (int) gamepad_id, (int) key_dest);\n'
+        '    if (event->which != gamepad_id) {\n')
+lold, lnew = lold.replace('\n', nl), lnew.replace('\n', nl)
+if lnew not in s:
+    assert s.count(lold) == 1, 'log anchor not found'
+    s = s.replace(lold, lnew)
+    if '#include <stdlib.h>' not in s:
+        s = '#include <stdlib.h>' + nl + '#include <stdio.h>' + nl + s
+    open(p, 'w', encoding='utf-8', newline='').write(s)
+    print('in_gamepad.c log patched')
 old, new = old.replace('\n', nl), new.replace('\n', nl)
 if new in s:
     print('in_gamepad.c already')
