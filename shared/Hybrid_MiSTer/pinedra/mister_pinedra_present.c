@@ -28,6 +28,12 @@ static uint32_t palette[256];
 static int failed;
 static int shared_screen; // the window is the hybrid SDL shim's (pinedra/mister_pinedra_sdl.c, linked into the game too)
 static int size_given;
+static int size_from_env;
+
+// the library's video mode (MH_SetMode()): a game that switches it (Alien Trilogy: 640 x 480 menus, 320 x 240 play)
+// and names no size here gets the mode's
+int MH_Width(void);
+int MH_Height(void);
 
 // the shim's, when the game is built with both
 SDL_Renderer* MH_PndSDL_Renderer(void) __attribute__((weak));
@@ -84,8 +90,10 @@ static int open_screen(void) {
         const char* e = getenv("MISTER_HYBRID_PND_FRAME");
         int w = 0, h = 0;
 
-        if (e && sscanf(e, "%dx%d", &w, &h) == 2) {
-            MH_PndPresentSize(w, h);
+        if (e && sscanf(e, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) {
+            frame_w = w;
+            frame_h = h;
+            size_from_env = 1;
         }
     }
     if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
@@ -113,6 +121,14 @@ void MH_PndPresent(const void* pixels, int pitch) {
 
     if (!pixels || !open_screen()) {
         return;
+    }
+    if (!size_given && !size_from_env && !shared_screen) {
+        int w = MH_Width(), h = MH_Height();
+
+        if (w > 0 && h > 0) {
+            frame_w = w;
+            frame_h = h;
+        }
     }
     if (!texture || tex_w != frame_w || tex_h != frame_h || tex_format != frame_format) {
         if (texture) {
@@ -151,6 +167,22 @@ void MH_PndPresent(const void* pixels, int pitch) {
         // the driver's upkeep; the game takes its input from the library
         SDL_PumpEvents();
         SDL_FlushEvents(SDL_FIRSTEVENT, SDL_LASTEVENT);
+    }
+}
+
+// MH_PresentBuffer(): the game drew into the library's frame buffer (MH_FrameBuffer(), the video mode's size and
+// the format given with MH_SetFormat())
+void* MH_FrameBuffer(void);
+
+void MH_PndPresentBuffer(void) {
+    void* pixels = MH_FrameBuffer();
+    int w = frame_w;
+
+    if (!size_given && !size_from_env && !shared_screen && MH_Width() > 0) {
+        w = MH_Width();
+    }
+    if (pixels) {
+        MH_PndPresent(pixels, w * (frame_format == FORMAT_RGB565 ? 2 : 1));
     }
 }
 

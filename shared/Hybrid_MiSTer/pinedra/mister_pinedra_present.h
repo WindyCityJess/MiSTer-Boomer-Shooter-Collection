@@ -31,6 +31,7 @@ void MH_PndPresentSize(int width, int height);
 void MH_PndSetFormat(int format);              // MH_FORMAT_INDEX8, MH_FORMAT_RGB565
 void MH_PndSetPalette(const uint32_t* rgb);    // 256 x 0x00RRGGBB, as MH_SetPalette()
 void MH_PndPresent(const void* pixels, int pitch);
+void MH_PndPresentBuffer(void);                 // MH_PresentBuffer(): the library's own frame buffer shown
 void MH_PndPresentClose(void);
 
 #ifdef __cplusplus
@@ -42,6 +43,7 @@ void MH_PndPresentClose(void);
 #define MH_SetFormat MH_PndSetFormat
 #define MH_SetPalette MH_PndSetPalette
 #define MH_Present MH_PndPresent
+#define MH_PresentBuffer MH_PndPresentBuffer // the frame drawn into MH_FrameBuffer() (Alien Trilogy)
 #endif
 
 #endif
