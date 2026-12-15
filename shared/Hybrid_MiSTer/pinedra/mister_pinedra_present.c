@@ -147,6 +147,15 @@ void MH_PndPresent(const void* pixels, int pitch) {
             fprintf(stderr, "mister pinedra present: no texture: %s\n", SDL_GetError());
             return;
         }
+        // 240p (the launcher's "640 x 240" for a 15 kHz CRT: the driver's PND_240P draws 240 lines): a frame of more
+        // lines is halved, and with the nearest row every other line of a 640 x 480 menu was lost (Alien Trilogy's
+        // small menu text, 2026-12-15); linear takes both rows of a pair
+        {
+            const char* p240 = getenv("PND_240P");
+            if (p240 && *p240 && *p240 != '0' && frame_h > 240) {
+                SDL_SetTextureScaleMode(texture, SDL_ScaleModeLinear);
+            }
+        }
     }
     if (SDL_LockTexture(texture, NULL, &out, &out_pitch) != 0) {
         return;
