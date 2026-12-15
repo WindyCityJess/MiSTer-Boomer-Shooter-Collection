@@ -1,0 +1,14 @@
+diff --git a/core/OpenMotoRacer.sv b/core/OpenMotoRacer.sv
+index 51eeff1..dc270b0 100644
+--- a/core/OpenMotoRacer.sv
++++ b/core/OpenMotoRacer.sv
+@@ -103,7 +103,8 @@ localparam CONF_STR = {
+ 	"O[26],Limit to 30 FPS,Off,On;",
+ 	"O[27],Smooth Motion,On,Off;",
+ 	"O[28],Analog,On,Off;",
+-	"O[29],Rumble,On,Off;",
++	"O[39:37],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
+ 	"-;",
+ 	"P2,Cheats;",
+ 	"P2-;",

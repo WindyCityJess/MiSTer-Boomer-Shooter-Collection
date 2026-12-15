@@ -1,0 +1,14 @@
+diff --git a/core/OpenScreamer.sv b/core/OpenScreamer.sv
+index 99f0f12..c1a7d91 100644
+--- a/core/OpenScreamer.sv
++++ b/core/OpenScreamer.sv
+@@ -94,7 +94,8 @@ localparam CONF_STR = {
+ 	// Screamer and Screamer 2
+ 	"O[25:24],Resolution,320x200,320x240,640x200,640x240;",
+ 	"O[28],Lock to 30 FPS,Off,On;",
+-	"O[27:26],Rumble,Off,On,Strong;",
++	"O[37:35],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
+ 	// Cheats, what the games' typed cheat words do. Screamer's lines are
+ 	// hidden in Screamer 2 (menu mask bit 1) and Screamer 2's in Screamer
+ 	// (bit 2); the two share the triggers (T, bits 56..59, MH_OSDTriggers()),

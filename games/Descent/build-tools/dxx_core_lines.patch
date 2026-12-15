@@ -1,0 +1,15 @@
+diff --git a/core/DXXRebirth.sv b/core/DXXRebirth.sv
+index b3e3dc4..493cf2a 100644
+--- a/core/DXXRebirth.sv
++++ b/core/DXXRebirth.sv
+@@ -116,7 +116,9 @@ localparam CONF_STR = {
+ 	"h6O[99:98],MT32-pi ROM,MT-32 v1,MT-32 v2,CM-32L;",
+ 	"h6O[103:100],MT32-pi SoundFont,Pi's own,0,1,2,3,4,5,6,7;",
+ 	"h6T[104],Reset Hanging Notes;",
+-	"O[25],Rumble,On,Off;",
++	"O[36:34],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	"O[39:37],R. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
+ 	// GAME: the cheats, for both games; D1: Descent II's own, greyed out
+ 	// while Descent runs. The triggers flip their bit (MH_OSDTriggers()).
+ 	"P2,Cheats;",
