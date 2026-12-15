@@ -1,0 +1,14 @@
+diff --git a/core/ReNFS.sv b/core/ReNFS.sv
+index b197a25..6207c55 100644
+--- a/core/ReNFS.sv
++++ b/core/ReNFS.sv
+@@ -98,7 +98,8 @@ localparam CONF_STR = {
+ 	// greyed while the races are 640x480 (mask bit 1: too slow for 60 there).
+ 	"O[26:24],Resolution,320x200,320x240,640x200,640x240,640x480;",
+ 	"D1O[27],Smooth Motion,On,Off;",
+-	"O[29:28],Rumble,On,Strong,Off;",
++	"O[41:39],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
+ 	// Cheats: each line does what typing its code in Control Central does
+ 	// (renfs/port/src/mainmenu.c), while it is on; not in a tournament, as
+ 	// the original. No Mercy: as End held when a head to head starts.
