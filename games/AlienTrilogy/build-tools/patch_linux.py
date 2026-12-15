@@ -248,4 +248,22 @@ edit('EnemyMovement.cpp',
      'std::memcpy(cells.data(),m.bytes.data()+m.d(0xa0c40),cells.size()*sizeof(LevelCell));',
      'if(m.d(0xa0c40)>m.bytes.size()||grid.cells.size()*sizeof(LevelCell)>m.bytes.size()-m.d(0xa0c40))throw std::out_of_range("Level grid outside buffer"); // MISTER-LINUX gridcheck',
      'MISTER-LINUX gridcheck')
-print('patched (18):', ', '.join(done))
+# 19. LevelExplorer.cpp: the frame's working copy of the level's vertices (24 bytes each, about 1.8 MB in level 1.1.1)
+# is copied only when the level's vertices changed (a level load, a loaded state: verticesGeneration); a frame only
+# appends its doors, models and effects behind them. It was 36 % of the bytes the game copied in play, and memcpy 16 %
+# of the game thread (profiled on the Pinedra build, 2026-12-15).
+edit('LevelExplorer.cpp', 'std::array<short,4096> sine{};std::vector<Point> vertices;std::vector<Face> faces;',
+     'std::array<short,4096> sine{};std::vector<Point> vertices;unsigned verticesGeneration=1; /* MISTER-LINUX vertsgen */ std::vector<Face> faces;', 'MISTER-LINUX vertsgen')
+edit('LevelExplorer.cpp', 'vertices.clear();faces.clear();spawns.clear();',
+     '++verticesGeneration; /* MISTER-LINUX vertsload */ vertices.clear();faces.clear();spawns.clear();', 'MISTER-LINUX vertsload')
+edit('LevelExplorer.cpp', 'std::copy(savedVertices.begin(),savedVertices.end(),vertices.begin());',
+     'std::copy(savedVertices.begin(),savedVertices.end(),vertices.begin());++verticesGeneration; /* MISTER-LINUX vertsstate */', 'MISTER-LINUX vertsstate')
+edit('LevelExplorer.cpp', 'drawVertices.assign(vertices.begin(),vertices.end());',
+     '{static const Point* keptData=nullptr;static size_t keptSize=0;static unsigned keptGeneration=0; /* MISTER-LINUX vertskeep */ '
+     'if(keptData==vertices.data()&&keptSize==vertices.size()&&keptGeneration==verticesGeneration&&drawVertices.size()>=keptSize)drawVertices.resize(keptSize);'
+     'else{drawVertices.assign(vertices.begin(),vertices.end());keptData=vertices.data();keptSize=vertices.size();keptGeneration=verticesGeneration;}}',
+     'MISTER-LINUX vertskeep')
+# 20. LevelExplorer.cpp: the sorted polygons' buffer kept between frames (it was allocated and freed every frame)
+edit('LevelExplorer.cpp', '         std::remove_reference_t<decltype(polygons)> sorted;sorted.reserve(polygons.size());',
+     '         static std::remove_reference_t<decltype(polygons)> sorted; /* MISTER-LINUX sortkeep */ sorted.clear();sorted.reserve(polygons.size());', 'MISTER-LINUX sortkeep')
+print('patched (20):', ', '.join(done))
