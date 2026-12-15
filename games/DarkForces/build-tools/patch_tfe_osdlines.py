@@ -27,3 +27,8 @@ rep('misterRumble.cpp', '\t\tstatic const s32 c_scale[4] = { 1, 2, 0, 0 };\n\t\t
     '\t\treturn active() ? c_percent[(MH_OSDStatusHigh() >> (107 - 64)) & 7] : 0;\n')
 rep('misterRumble.cpp', '\t\t\tconst s32 level = levels[m] * scale > 255 ? 255 : levels[m] * scale;\n',
     '\t\t\tconst s32 level = levels[m] * scale / 100 > 255 ? 255 : levels[m] * scale / 100;\n')
+# The build links the collection's hybrid library (the EDuke32 SDL prefix), whose MH_Rumble() already scales by the
+# same line (MH_RumbleStrength): the game keeps only Off (0) and otherwise its own 100 %, so not twice.
+rep('misterRumble.cpp', '\t\treturn active() ? c_percent[(MH_OSDStatusHigh() >> (107 - 64)) & 7] : 0;\n',
+    '\t\t// Off only: the library scales MH_Rumble() by the line itself (MH_RumbleStrength), so not twice here\n'
+    '\t\treturn active() && c_percent[(MH_OSDStatusHigh() >> (107 - 64)) & 7] ? 100 : 0;\n')
