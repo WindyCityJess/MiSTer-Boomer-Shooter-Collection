@@ -160,6 +160,8 @@ void game_tick(const input_t *in, float dt);
 void game_draw(void);
 const char *game_status(void);
 extern camera_t g_cam;
+/* the pad's rumble (main_mister.c; a no-op on the PC): strong / weak motor 0..255 for sec seconds (2026-12-14) */
+void xn_rumble(int strong, int weak, float sec);
 extern map_t *g_map;
 extern int g_mapnum;
 

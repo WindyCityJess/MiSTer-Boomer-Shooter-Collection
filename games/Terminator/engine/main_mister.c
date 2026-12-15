@@ -33,6 +33,24 @@ static void *audio_thread(void *arg) {
 
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
 
+/* the pad's rumble (2026-12-14): the strongest asked of a pulse that has not ended, told to the pad again every frame
+ * while it lasts (MH_Rumble wants a call every second or two) and stopped after; the OSD's strength line scales it */
+static double rumble_until; static int rumble_s, rumble_w;
+void xn_rumble(int strong, int weak, float sec) {
+    double t = now();
+    if (t >= rumble_until) rumble_s = rumble_w = 0;
+    if (strong > rumble_s) rumble_s = strong;
+    if (weak > rumble_w) rumble_w = weak;
+    if (t + sec > rumble_until) rumble_until = t + sec;
+    MH_Rumble(rumble_s, rumble_w);
+}
+static void rumble_tick(void) {
+    if (rumble_s || rumble_w) {
+        if (now() >= rumble_until) { rumble_s = rumble_w = 0; MH_Rumble(0, 0); }
+        else MH_Rumble(rumble_s, rumble_w);
+    }
+}
+
 static float axis(int v) {
     float f = v / 127.f;
     if (f > 1) f = 1;
@@ -98,7 +116,7 @@ int main(int argc, char **argv) {
         if (j & MH_JOY_LEFT) { in.strafe = -1; in.steer = -1; }
         if (j & MH_JOY_RIGHT) { in.strafe = 1; in.steer = 1; }
         {
-            static uint32_t prev; static int prev_l2, prev_l3, prev_ok, prev_back, prev_sy, prev_sx, run_on;
+            static uint32_t prev; static int prev_l2, prev_l3, prev_r3, prev_ok, prev_back, prev_sy, prev_sx, run_on;
             /* the jfSW core's buttons: R, B, A, L, Y, X, Select, Start (its CONF_STR's order; the OSD names them
              * Fire, Open, Jump, Crouch, Next Weapon, Use Item, Map, Menu) */
             enum { BR = 0, BB = 1, BA = 2, BL = 3, BY = 4, BX = 5, BSEL = 6, BSTART = 7 };
@@ -108,6 +126,8 @@ int main(int argc, char **argv) {
             MH_ReadStickButtons(&l3, &r3);
             MH_MenuButtonsPressed(mi.osd_status, j, &ok, &back);
             if (l3 && !prev_l3) run_on = !run_on;
+            if (r3 && !prev_r3) g_cam.pitch = 0;   /* R3 centers the view, the house layout (2026-12-14) */
+            prev_r3 = r3;
             in.fire = (j & MH_JOY_BUTTON(BR)) != 0 || r2;
             in.use = (edge & MH_JOY_BUTTON(BB)) != 0;
             in.jump = (j & MH_JOY_BUTTON(BA)) != 0;
@@ -130,6 +150,7 @@ int main(int argc, char **argv) {
         }
         t = now();
         front_tick(&in, (float)(t - last));
+        rumble_tick();
         if (front_quit()) { MH_Close(); return 0; }
         last = t;
         t0 = now();

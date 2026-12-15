@@ -644,6 +644,9 @@ void actor_hide(int i, int on) {
 
 /* damage-hud.md: 1000 points; armour A takes A' = max(0, A - 82/65536 D) and the loss is (1 - A') D; in a vehicle the hull
  * takes it 1:1 */
+/* the pad's rumble: nothing here; main_mister.c has the MiSTer one (2026-12-14) */
+__attribute__((weak)) void xn_rumble(int strong, int weak, float sec) { (void)strong; (void)weak; (void)sec; }
+
 void player_damage(float dmg, int direct) {
     float a;
     if (g_pl.god || g_pl.health <= 0) return;
@@ -654,6 +657,7 @@ void player_damage(float dmg, int direct) {
     g_pl.armour = a;
     g_pl.health -= (1.f - a) * dmg;
     g_pl.hurt_t = 0.2f;
+    { int s = 120 + (int)(dmg * 2.f); xn_rumble(s > 255 ? 255 : s, 80, 0.15f + (dmg > 60.f ? 0.25f : dmg / 240.f)); }   /* a hit: heavier with the damage */
     if (g_pl.health <= 0) { g_pl.health = 0; g_pl.dead = 1; sound_play(108, NULL); }
 }
 

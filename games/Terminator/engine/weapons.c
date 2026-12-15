@@ -189,6 +189,7 @@ static int try_fire(int rec, float *cool) {
     if (w->pool >= 0) {
         if (g_pl.pool[w->pool] < w->cost && !g_pl.god_ammo) { sound_play(w->dry_sound, NULL); return 0; }
         if (!g_pl.god_ammo) g_pl.pool[w->pool] -= w->cost;
+        xn_rumble(0, 140, 0.1f);   /* a shot: a light pulse */
     }
     muzzle(rec, o); view_dir(d);
     if (T_AMMO[w->ammo].family == AMMO_HITSCAN) { o[0] = g_cam.x; o[1] = g_cam.y; o[2] = g_cam.z; }
