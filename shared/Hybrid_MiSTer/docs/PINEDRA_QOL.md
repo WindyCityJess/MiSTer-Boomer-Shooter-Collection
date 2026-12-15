@@ -99,6 +99,14 @@ started Spear of Destiny (`--data` wants the extension in the files' case).
   (`games/Skilander/build-tools/patch_menu_text.py` on the set's menu.lua, old file kept). Moto Racer: nothing is
   highlighted in its main menu until a direction is pressed. Ion Fury, Unreal Tournament and Turok set no
   `MISTER_HYBRID_JN`, so the bridge's reorder changes nothing for them.
+- **Late evening**: Alien Trilogy joined (`games/AlienTrilogy/pinedra`: the hybrid port's program through the
+  presenter, which now takes the frame's size from the library's video mode and also shows the library's own frame
+  buffer, `MH_PresentBuffer`): title, logo, main menu and difficulty menu with the pad, the menus at 640 x 480.
+  Fate: flying shots hit sprites again (the 1996 clip type 1 is a mask in JonoF's engine; `fseq.c`, `fweapon.c`).
+  EDuke32 and Ion Fury: the per-frame walk over all sprite slots for model clocks only with a model loaded
+  (`patch_mdtims_loop.py`: 6.5 % of the game thread in NAM). Half-Life rebuilt on the hybrid tree's new layout.
+  CRT: a per-entry settings file with `analog_scan=15` and `crt_240p=1` reached the core as 15 kHz, progressive
+  (hold word 0x00FE0094) with `PND_240P=1` for the driver; no CRT was looked at.
 - Played on the rebuilt programs with the scripted pad: Wolfenstein 3D and Corridor 7 in a level (Corridor 7 at
   17.8 ms a frame), Screamer and Screamer 2 in a race, OutRun driven and steered, Dune II to the house choice;
   to their menus only: Corridor 8, Skilander, Fate, Shadow Warrior, Need for Speed, Moto Racer, Rise of the Triad
