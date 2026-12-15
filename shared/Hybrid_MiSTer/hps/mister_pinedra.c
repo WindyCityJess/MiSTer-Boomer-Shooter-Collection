@@ -358,6 +358,45 @@ static int stick_field_hi[2] = { -1, -1 }, stick_field_lo[2] = { -1, -1 };
 #define PND_STICK_L_BIT 32
 #define PND_STICK_R_BIT 35
 
+// The entry's settings file: /media/fat/pinedra/settings/<slug>.cfg, "" without a name
+static void entry_settings_path(char* path, size_t size) {
+    char name[80] = "", slug[80];
+    size_t n = 0, i;
+    FILE* f = fopen("/tmp/CORENAME", "r");
+
+    path[0] = 0;
+    if (f != NULL) {
+        if (fgets(name, sizeof(name), f) == NULL) {
+            name[0] = 0;
+        }
+        fclose(f);
+    }
+    name[strcspn(name, "\r\n")] = 0;
+    i = strlen(name);
+    if (i > 10 && strcmp(name + i - 10, " (Pinedra)") == 0) {
+        name[i - 10] = 0;
+    }
+    for (i = 0; name[i] != 0 && n < sizeof(slug) - 1; i++) {
+        char c = name[i];
+
+        if (c >= 'A' && c <= 'Z') {
+            c = (char)(c - 'A' + 'a');
+        }
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            slug[n++] = c;
+        } else if (n > 0 && slug[n - 1] != '_') {
+            slug[n++] = '_';
+        }
+    }
+    while (n > 0 && slug[n - 1] == '_') {
+        n--;
+    }
+    slug[n] = 0;
+    if (n > 0) {
+        snprintf(path, size, "/media/fat/pinedra/settings/%s.cfg", slug);
+    }
+}
+
 static void fixed_field(int hi, int lo, unsigned value) {
     int b;
 
@@ -901,6 +940,23 @@ static void hold_write(void) {
     }
     if (env != NULL && env[0] != 0) {
         fl = atoi(env) != 0;
+    }
+    // the entry's own analog video, as Pinedra Collection has it for its games (pinedrad.sh game_scan()): its
+    // settings file's analog_scan=15|31 (15 or 31 kHz over all.cfg's) and crt_240p=1 (progressive at 15 kHz)
+    {
+        char path[160];
+
+        entry_settings_path(path, sizeof(path));
+        f = path[0] != 0 ? fopen(path, "r") : NULL;
+        if (f != NULL) {
+            while (fgets(line, sizeof(line), f) != NULL) {
+                int v;
+
+                if (sscanf(line, "analog_scan=%d", &v) == 1 && (v == 15 || v == 31)) an = v == 15 ? 2 : 1;
+                else if (sscanf(line, "crt_240p=%d", &v) == 1 && v == 1) ln = 2;
+            }
+            fclose(f);
+        }
     }
     w[1] = 0;
     __sync_synchronize();
