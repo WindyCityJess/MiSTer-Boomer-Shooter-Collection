@@ -10,7 +10,10 @@ music, HUD margins...) is kept, and the player can still change and save them in
 /media/fat/config/<setname>.CFG, 16 bytes = the 128-bit status word, little-endian; the
 sets are the <setname> of every _Other/*.mgl of a dnk core. The bit layout of each core's
 game options is from its core/<Core>.sv CONF_STR (ItsDanik's repositories, 2026-11-19).
-usage: apply_defaults_v2.py [--dry-run] [--skip <setname running now>]
+An entry without a <setname> (SiN, Dark Forces, Moto Racer, NFS SE, the MIDI Player) is its core's own set: its
+state is config/<Core>.CFG (2026-12-14). --only limits the run to the sets named (the others keep whatever the
+player chose since).
+usage: apply_defaults_v2.py [--dry-run] [--skip <setname running now>] [--only <set>[,<set>...]]
 """
 import glob, os, re, sys
 
@@ -33,6 +36,8 @@ CORES = {
     'OpenMotoRacer':  ((24, 1, 1), []),                           # 320x240, 640x240
     'OpenScreamer':   ((24, 2, 2), []),                           # 320x200,320x240,640x200,640x240
     'ReNFS':          ((24, 3, 2), []),                           # ...,640x240,640x480
+    'SiN':            (None, []),                                 # its own core: no resolution or stick lines
+    'MIDIPlayer':     (None, []),
 }
 HDMIONLY = (1, 1, 0)         # O[1] HDMI Only No,Yes (2026-11-19: No)
 SCANDOUBLER = (2, 3, 1)      # O[4:2] None,HQ2x,...
@@ -52,16 +57,21 @@ def setnames():
         m = re.search(r'<rbf>_Other/dnk/dnk-(\w+)</rbf>', s); n = re.search(r'<setname[^>]*>([^<]+)</setname>', s)
         if m and n:
             names[n.group(1).strip()] = m.group(1)
+        elif m:   # no set name: the core's own (config/<Core>.CFG)
+            names[m.group(1)] = m.group(1)
     return names
 
 def main():
     dry = '--dry-run' in sys.argv
     skip = sys.argv[sys.argv.index('--skip') + 1] if '--skip' in sys.argv else None
+    only = set(sys.argv[sys.argv.index('--only') + 1].split(',')) if '--only' in sys.argv else None
     names = setnames()
     print('%d sets from the menu entries' % len(names))
     for setname, core in sorted(names.items()):
         if core not in CORES:
             print('%-26s core %s: no layout known, skipped' % (setname, core)); continue
+        if only is not None and setname not in only:
+            continue
         if setname == skip:
             print('%-26s running now, skipped' % setname); continue
         path = '%s/%s.CFG' % (CFG, setname)
@@ -72,7 +82,8 @@ def main():
         v = int.from_bytes(old, 'little')
         v = setbits(v, *HDMIONLY); v = setbits(v, *SCANDOUBLER); v = setbits(v, *ASPECT)
         res, sticks = CORES[core]
-        v = setbits(v, *res)
+        if res:
+            v = setbits(v, *res)
         for st in sticks:
             v = setbits(v, *st)
         new = v.to_bytes(16, 'little')
@@ -85,6 +96,8 @@ def main():
     # the EDuke32 games' own settings (settings.cfg of each set, DukePlus's in its mod folder)
     for d in sorted(glob.glob(GAMES + '/EDuke32*')):
         if skip and os.path.basename(d) == skip:
+            continue
+        if only is not None and os.path.basename(d) not in only:
             continue
         for f in [d + '/settings.cfg'] + ([d + '/DukePlus/settings.cfg'] if os.path.isdir(d + '/DukePlus') else []):
             lines = open(f, encoding='utf-8', errors='replace').read().splitlines() if os.path.exists(f) else []
