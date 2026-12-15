@@ -187,7 +187,7 @@ gamepad checks.
 | Detailed automap | keys, exits, objectives and found secrets marked | 16 | 27 | 5 | 8 |
 | Fast travel, loop-back levels | warps between found areas, or shortcuts back at the end of a level | 2 | 0 | 0 | 54 |
 | Objectives and mission log | the current goals and past instructions on demand | 6 | 4 | 2 | 44 |
-| Damage direction indicators | where incoming attacks come from | 13 | 0 | 31 | 12 |
+| Damage direction indicators | where incoming attacks come from | 15 | 0 | 29 | 12 |
 | End-of-level stats | kills, secrets and time at the end of a level | 33 | 3 | 14 | 6 |
 | Subtitles and message history | readable text for dialogue and a log of recent messages | 1 | 40 | 2 | 13 |
 
@@ -231,7 +231,7 @@ The same layout on every core where the engine allows it (tested with an 8BitDo 
 | L3 + R3 | aim down the barrel (Build-engine games) |
 | L4 / R4 (back paddles) | quick save / quick load |
 | A / B | Menu OK / Menu Back in every menu, so a game can be started without a keyboard |
-| Start | opens the game's menu in play. Known issue (2026-12-15): on some screens Start activates the highlighted item where A does not (Dark Forces' Agent Menu, Screamer's name, track and car pages); being fixed so A works everywhere |
+| Start | opens the game's menu in play. Known issue (2026-12-15): on some screens Start activated the highlighted item where A did not. Fixed so far in Dark Forces, Screamer and Moto Racer, where A alone now goes from the title to gameplay; the other games are being checked |
 | OSD *Rumble* line | rumble strength (Off, On, Strong) for hits and recoil, in every core |
 | OSD *L. Stick* / *R. Stick* lines | stick sensitivity from 25% to 300% |
 | OSD *Cheats* page | per-cheat toggles (god, no clipping, full map, all weapons, keys, next level) instead of typed codes |
