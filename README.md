@@ -129,6 +129,96 @@ is checked against each item, and the result is kept in one spreadsheet,
 per game and item (Yes / Partial / No / NA, with the evidence), *Matrix* the same as a colored grid, and *Tests*
 every gamepad check on the real hardware.
 
+### The checklist
+
+Every item, in brief, with how many of the 56 spreadsheet rows have it (Yes / Partial / No / NA, where NA is a
+game the item does not apply to: a racer has no free look, a music player no saves). The game-by-game answers,
+with the evidence for each, are in **[games/QOL_Status.xlsx](games/QOL_Status.xlsx)**: sheet *Matrix* is the
+checklist as a colored grid (games down, items across), *Details* the same with the evidence, *Tests* the
+gamepad checks.
+
+**Controls and input**
+
+| Item | What it asks for | Yes | Partial | No | NA |
+|---|---|---|---|---|---|
+| Full button remapping | rebind every input, on pads and keyboards, not fixed presets | 15 | 37 | 0 | 4 |
+| Twin-stick layout | move on the left stick, look on the right | 44 | 0 | 0 | 12 |
+| Dedicated strafing | sideways movement on the left stick or on buttons | 44 | 0 | 0 | 12 |
+| View centering | one button snaps the view back to the horizon (R3 here) | 35 | 4 | 2 | 15 |
+| Free look and aim assist | full 3D camera control, with optional auto-aim | 27 | 14 | 0 | 15 |
+| Inversion, sensitivity, dead zones | per-axis inversion and sensitivity, stick dead-zone tuning | 19 | 31 | 1 | 5 |
+| Toggle or hold, auto-run | hold or toggle for run, crouch and aim; auto-run against hand fatigue (L3 here) | 27 | 17 | 0 | 12 |
+| Rumble | feedback for hits, recoil and the world, with a strength setting and an off switch | 37 | 11 | 3 | 5 |
+| Rumble strength in the OSD | that strength setting on the core's OSD | 15 | 32 | 4 | 5 |
+| Stick sensitivity 25% to 300% | left and right stick sensitivity lines on the OSD, the same range in every core | 23 | 16 | 12 | 5 |
+| Weapon wheel and quick swap | radial weapon choice, next / previous, a "last weapon" button | 6 | 37 | 0 | 13 |
+| Target lock-on | the camera snaps to an enemy (3D action games) | 0 | 0 | 0 | 56 |
+| Input buffering, coyote time | a jump pressed a little early still counts; a jump just after a ledge still works | 0 | 0 | 8 | 48 |
+
+**Saving, loading and progression**
+
+| Item | What it asks for | Yes | Partial | No | NA |
+|---|---|---|---|---|---|
+| Quick save and quick load | one button each, no menus (L4 / R4 here) | 34 | 3 | 7 | 12 |
+| Autosaves and checkpoints | saves at level starts, after cutscenes, before bosses | 17 | 8 | 20 | 11 |
+| Save slots with details | plenty of slots, each with a screenshot and a time | 3 | 39 | 3 | 11 |
+| Save states and rewind | instant snapshots and a few seconds of rewind | 0 | 3 | 47 | 6 |
+| Instant restart | back to the last checkpoint at once, after a death or on demand | 11 | 39 | 0 | 6 |
+| Level select | replay any level already reached | 9 | 37 | 4 | 6 |
+| Point-of-no-return warnings | a prompt before an action locks out earlier areas | 0 | 0 | 0 | 56 |
+
+**Display and visuals**
+
+| Item | What it asks for | Yes | Partial | No | NA |
+|---|---|---|---|---|---|
+| Full screen and HQ2x by default | the OSD defaults of every set | 43 | 8 | 1 | 4 |
+| Launcher screenshot thumbnail | a picture of the game in the launcher | 14 | 0 | 38 | 4 |
+| Full-color logo at start | the game's logo while it loads | 50 | 1 | 1 | 4 |
+| True widescreen and FOV slider | a wider view, never stretched, and an adjustable field of view | 1 | 29 | 20 | 6 |
+| Uncapped or interpolated frame rate | smoother than the original's frame cap | 14 | 27 | 9 | 6 |
+| Custom HUD and crosshair | HUD elements switched on and off, HUD size, crosshair choices | 26 | 20 | 2 | 8 |
+| Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 2 | 30 | 12 | 12 |
+| Brightness, gamma, retro filters | calibration, CRT and scanline filters | 45 | 7 | 0 | 4 |
+
+**Navigation and information**
+
+| Item | What it asks for | Yes | Partial | No | NA |
+|---|---|---|---|---|---|
+| Detailed automap | keys, exits, objectives and found secrets marked | 16 | 27 | 5 | 8 |
+| Fast travel, loop-back levels | warps between found areas, or shortcuts back at the end of a level | 2 | 0 | 0 | 54 |
+| Objectives and mission log | the current goals and past instructions on demand | 6 | 4 | 2 | 44 |
+| Damage direction indicators | where incoming attacks come from | 2 | 0 | 41 | 13 |
+| End-of-level stats | kills, secrets and time at the end of a level | 33 | 3 | 14 | 6 |
+| Subtitles and message history | readable text for dialogue and a log of recent messages | 1 | 40 | 2 | 13 |
+
+**Inventory, loot and world interaction**
+
+| Item | What it asks for | Yes | Partial | No | NA |
+|---|---|---|---|---|---|
+| Auto-open doors, auto-use keys | doors open on contact, keys are used from the inventory | 5 | 33 | 5 | 13 |
+| Auto-pickup | ammo and items collected by walking over them | 46 | 0 | 0 | 10 |
+
+**Pacing**
+
+| Item | What it asks for | Yes | Partial | No | NA |
+|---|---|---|---|---|---|
+| Skippable cutscenes and logos | splash screens and cutscenes can be skipped | 46 | 5 | 0 | 5 |
+| Pause anywhere | in play, in boss fights, in cutscenes | 47 | 5 | 0 | 4 |
+| Fast-forward | a speed-up for slow travel, dialogue or repetitive scenes | 2 | 0 | 49 | 5 |
+| Mid-game difficulty switch | change the difficulty without restarting | 4 | 10 | 33 | 9 |
+
+**Cheats, accessibility, audio and settings**
+
+| Item | What it asks for | Yes | Partial | No | NA |
+|---|---|---|---|---|---|
+| Cheat menu in the OSD | per-cheat toggles (health, god, slower game, lives) instead of typed codes | 39 | 6 | 5 | 6 |
+| Separate audio sliders | music, effects and voices each with its own volume | 40 | 9 | 2 | 5 |
+| Persistent per-game settings | controls, display and audio kept per game | 45 | 7 | 0 | 4 |
+
+Counts as of 2026-12-15. The damage direction indicators count as Yes in Half-Life (its own HUD arcs) and NAM,
+where the new indicator was checked; the other EDuke32 games, Blood and Redneck Rampage follow once their builds
+are tested on the SS1.
+
 ### The gamepad standard
 
 The same layout on every core where the engine allows it (tested with an 8BitDo Pro 2 in D-input mode):
@@ -158,7 +248,7 @@ Counts are out of the 56 rows of the spreadsheet (some are NA: music players, ma
 | Controls | twin-stick layout and strafing (44 games), R3 view centering (35), rumble for hits and recoil (37), L3 auto-run (27), stick sensitivity lines (23) | full remapping, inversion and dead zones, weapon wheel | target lock-on, input buffering |
 | Saving | L4 / R4 quick save and load (34), autosaves at level starts (17) | save slots with thumbnails, instant restart, level select | save states and rewind |
 | Display | full screen + HQ2x defaults (43), full-color logos (50), brightness and filters (45), custom HUD and the projected crosshair (26) | widescreen and FOV, uncapped frame rates, motion-comfort toggles | |
-| Navigation | end-of-level stats (33), automaps (16), damage direction indicators (new: EDuke32's 13 games, Blood, Redneck Rampage) | subtitles and message history, objectives | |
+| Navigation | end-of-level stats (33), automaps (16), damage direction indicators (new: checked in NAM; built for the other EDuke32 games, Blood and Redneck Rampage) | subtitles and message history, objectives | |
 | Pacing | pause anywhere (47), skippable logos and cutscenes (46) | mid-game difficulty switch | fast-forward |
 | Cheats and audio | OSD cheat pages (39), separate music / effects volumes (40) | | |
 
