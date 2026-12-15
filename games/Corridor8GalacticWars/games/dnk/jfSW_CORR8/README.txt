@@ -114,9 +114,13 @@ Design packet features (2026-12-14, build-tools/c8/c8design.c, patch_c8design.py
 make_design_art.py, populate_maps.py; ideas from manual/Documents c8doc1a):
 - Missions: Allied ALIEN OUTPOST / ALIEN SPACESTATION / ALIEN SKYCITY, Axis
   ALPHA BASE / HUMAN SPACESTATION / HUMAN SPACESHIP, four maps each:
-  ablev1 ablev2 ablev3 les, ablev4 testa ablev6 les2, ablev7-10 (ablev5 is
-  left out: its start drops into an untagged lift pit). A report after every
+  ablev1 ablev2 ablev3 les, ablev4 ablev5 testa ablev6 les2, ablev7-10. A report after every
   map (kills, secret rooms, objectives, score), MISSION COMPLETE at the end.
+  Since 2026-12-15 ablev5 is back as map 2 of the second mission (five maps:
+  ablev4 ablev5 testa ablev6 les2): its start drops into a sunken hall whose
+  lifts the prototype never tagged. The four pads at the hall's edge are
+  platform lifts now (press Use: down, back up after 4 seconds), a fifth pad
+  rises to an alcove.
 - Characters: Allied CYBORG (fast), ASSAULT ROBOT, DEVASTATOR XPA (strong,
   slow); Axis ONE EYE (fast), ALIEN POWER ARMOR, DOMINATOR (strong, slow).
 - Power-ups: invulnerability sphere 30 s, adrenaline boost 15 s, cloaking
@@ -141,6 +145,13 @@ make_design_art.py, populate_maps.py; ideas from manual/Documents c8doc1a):
   On the Axis side the weapons carry the packet's alien names (Ion Pistol,
   Particle Beam Dual Blaster, Particle Stream Cannon, Gravatonic Gatling Gun,
   Plasma Rocket Gun, Phonon Pistol, Ion Assault Cannon; the mines keep theirs).
+  Since 2026-12-15 those are weapons of their own (corr8.ini [ALIENWEAPON1-7],
+  build-tools/patch_c8weapsets.py): the Ion Pistol fires faster and weaker,
+  the Dual Blaster two hard beams, the Stream Cannon eight, the Gatling Gun
+  two at a time, the Plasma Rocket Gun's rockets home in, the Phonon Pistol
+  is quicker, the Ion Assault Cannon fires three bolts. They share the human
+  weapons' ammo and are drawn green (a tinted palette of the game's own art).
+  The aliens carry them too: the Allied side's enemies, the Axis player.
 - Difficulty as in the packet: EASY, MEDIUM (the default), HARD (the game's
   Corporal, Captain and Major).
 - R3 centers the view; L3 + R3 aim down the barrel (the collection's layout).
@@ -157,7 +168,7 @@ make_design_art.py, populate_maps.py; ideas from manual/Documents c8doc1a):
   that ended in no sector; the original game deleted sprites of a new map by
   the numbers of the last map's footprints, so items and enemies vanished.
 - Test tour (for testing only): "export C8_TEST=4" (and C8_TEST_MISSION=1-3,
-  C8_TEST_MAP=1-4) in eduke32_env.sh moves the player to every locked door,
+  C8_TEST_MAP=1-5, C8_TEST_SIDE=1 Allied / 2 Axis) in eduke32_env.sh moves the player to every locked door,
   power-up, card, objective, wall unit and Camera Eye in turn, in god mode, for
   4 maps; each step goes to /tmp/c8test.log with a MiSTer screenshot.
 

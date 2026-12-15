@@ -2,9 +2,11 @@
 # Corridor 8: Galactic Wars on JonoF's jfbuild (MiSTer branch): fresh copies of
 # the DOS sources, the port's modules, the transformations, a build, and a
 # classification of what is left. Idempotent: run it after every script change.
-S=$SCRATCH
+# the port's own modules and patch scripts live in this folder (they were in a session scratchpad before 2026-12-03)
+B=$EDUKE32/games/Corridor8GalacticWars/build-tools
 export PATH=~/ionfury/bin:$PATH
-T=~/ionfury/tier2/jfcorr8; C="$EDUKE32/games/Corridor8GalacticWars/data/CORR8 SRC"; JF=~/ionfury/tier2/jfwhaven/src
+T=${C8TREE:-$HOME/ionfury/tier2/jfcorr8};   # C8TREE: another tree (a debug build beside the shared one)
+ C="$EDUKE32/games/Corridor8GalacticWars/data/CORR8 SRC"; JF=~/ionfury/tier2/jfwhaven/src
 rm -rf $T && cp -r ~/ionfury/tier2/jfwhaven $T && rm -rf $T/build $T/src
 mkdir -p $T/src
 # the modules the makefile builds (the upper-case files are the newest)
@@ -14,8 +16,8 @@ done
 for f in $(cd "$C" && ls | grep -i '\.h$\|\.def$'); do lc=$(echo $f | tr A-Z a-z); tr -d '\r' < "$C/$f" | expand -t 4 > $T/src/$lc; done
 # JonoF's modules that carry over, and the port's own
 for f in b5compat.c version.c version.h mister_port.c mister_port.h; do cp $JF/$f $T/src/$f; done
-cp "$S/tier2/c8/sos.h" "$S/tier2/c8/sosemu.c" "$S/tier2/c8/c8port.c" "$S/tier2/c8/c8port.h" $T/src/
-cp "$S/tier2/c8/sos.h" $T/src/sosm.h
+cp "$B/c8/sos.h" "$B/c8/sosemu.c" "$B/c8/c8port.c" "$B/c8/c8port.h" $T/src/
+cp "$B/c8/sos.h" $T/src/sosm.h
 # the DOS compiler's long is the engine's int
 for f in $T/src/corr7*.c $T/src/corr7*.def $T/src/corr7.h $T/src/icorp.h $T/src/c7cntrl.h $T/src/readcfg.c $T/src/readcfg.def $T/src/profile.c $T/src/profile.h; do [ -f $f ] && sed -i -E 's/\blong\b/int/g' $f; done
 # the DOS headers and the libraries the port does not have: their includes dropped
@@ -36,12 +38,15 @@ for f in glob.glob(t + '/src/*.[ch]') + glob.glob(t + '/src/*.def'):
     s = re.sub(r'(?m)^#include[ \t]*"([^"]+)"', keep, s)
     open(f, 'w', encoding='latin1', newline='').write(s)
 PY
-python3 "$S/tier2/c8/port_c8.py" $T || exit 1
-python3 "$S/tier2/patch_cheats.py" $T jfcorr8 || exit 1
-python3 "$S/tier2/patch_c8menu.py" $T || exit 1
-python3 "$S/tier2/patch_c8joy.py" $T || exit 1
-python3 "$S/tier2/patch_c8crash.py" $T || exit 1
-python3 "$S/tier2/patch_c8use.py" $T || exit 1
+python3 "$B/c8/port_c8.py" $T || exit 1
+python3 "$EDUKE32/shared/jf-mister-tools/patch_cheats.py" $T jfcorr8 || exit 1
+python3 "$B/patch_c8menu.py" $T || exit 1
+python3 "$EDUKE32/games/Corridor8GalacticWars/build-tools/patch_c8quit.py" $T || exit 1   # no QUIT in a running mission's menu (2026-12-02)
+python3 "$B/patch_c8joy.py" $T || exit 1
+python3 "$B/patch_c8crash.py" $T || exit 1
+python3 "$B/patch_c8use.py" $T || exit 1
+python3 "$B/patch_c8hitscan.py" $T || exit 1
+python3 "$B/patch_c8music.py" $T || exit 1
 python3 "$EDUKE32/games/Witchaven/build-tools/misterpad/unpatch_padnames.py" $T src/c8port.c || exit 1
 # CMake: the Witchaven list with the game's modules in place of Witchaven's
 python3 - $T <<'PY'
@@ -58,8 +63,23 @@ PY
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_dpadstrafe.py" $T/jfbuild || exit 1
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_dpadstrafe_game.py" $T corr8 || exit 1
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_stickdpad.py" $T corr8 || exit 1   # the left stick is not the d-pad in play (2026-12-02)
+python3 "$EDUKE32/games/Witchaven/build-tools/patch_padads.py" $T || exit 1   # R3: aim down the barrel (2026-12-04)
+python3 "$EDUKE32/games/Witchaven/build-tools/patch_r3center_jf.py" $T || exit 1   # R3 centers the view (c8design.c takes the tap), L3 + R3 aim down the barrel (2026-12-15)
+python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggers.py" $T || exit 1   # R2 fires like R (2026-12-04)
+python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggerl.py" $T || exit 1   # L2 as a pad bit / key (2026-12-04)
+python3 "$EDUKE32/games/Corridor8GalacticWars/build-tools/patch_c8triggerl.py" $T || exit 1   # L2 = next weapon (2026-12-04)
+python3 "$EDUKE32/games/Witchaven/build-tools/patch_tier2crosshair.py" $T c8 || exit 1   # the cross where the shot lands (2026-12-04)
+python3 "$B/patch_c8design.py" $T || exit 1   # the design packet: missions, characters, power-ups, cards, wall units, objectives, Camera Eye (2026-12-14)
+python3 "$B/patch_c8weapsets.py" $T || exit 1   # each side its own weapons: [ALIENWEAPONn] in corr8.ini (2026-12-15)
+python3 "$B/patch_c8quicksave.py" $T || exit 1   # quick save before the save menu crashed (2026-12-14)
+python3 "$B/patch_c8sndbuf.py" $T || exit 1   # sound buffers 128 KB, no WAV past its buffer (2026-12-14)
+python3 "$B/patch_c8voxguard.py" $T || exit 1   # no voxel drawing without a model (2026-12-14)
+python3 "$B/patch_c8gore.py" $T || exit 1   # reused gore chunks start with clean flags (2026-12-15)
+python3 "$B/patch_c8sectguard.py" $T || exit 1   # a move into no sector no longer crashes (2026-12-15)
+python3 "$B/patch_c8rename.py" $T || exit 1   # the files and texts take the name Corridor 8 (last: the patches find the original names) (2026-12-15)
+[ -n "$C8DEBUG" ] && { python3 "$B/patch_c8mvtrap.py" $T || exit 1; }   # debug builds: the voice list trap (2026-12-14)
 # the crash reporter (mister_crash.c, 2026-11-19)
-cp "$EDUKE32/games/Witchaven/build-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
+cp "$EDUKE32/shared/jf-mister-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
 R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix
 BT=Release; CF="-funwind-tables -fno-omit-frame-pointer"; [ -n "$C8DEBUG" ] && { BT=Debug; CF="-O0 -fno-omit-frame-pointer -funwind-tables -g"; }
 cmake -S $T -B $T/build -DCMAKE_BUILD_TYPE=$BT "-DCMAKE_C_FLAGS=$CF" -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake -DCMAKE_FIND_ROOT_PATH=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX -DMISTER_HYBRID=ON "-DCMAKE_EXE_LINKER_FLAGS=-no-pie -static-libgcc" > $T/cmake.log 2>&1 || { tail -5 $T/cmake.log; exit 1; }

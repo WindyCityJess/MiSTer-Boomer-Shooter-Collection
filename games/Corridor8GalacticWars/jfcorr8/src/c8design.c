@@ -44,12 +44,14 @@ enum {
 #define MAXEYEWALLS     48
 
 /* missions: the same maps on both sides, the enemies' side and the light change */
-static const char *dsnMaps[DSN_NUMMISSIONS][4]={
+#define MAXMAPSPERMISSION 5
+static const char *dsnMaps[DSN_NUMMISSIONS][MAXMAPSPERMISSION+1]={   /* NULL ends a mission */
      {"ABLEV1.MAP","ABLEV2.MAP","ABLEV3.MAP","LES.MAP"},
-     {"ABLEV4.MAP","TESTA.MAP","ABLEV6.MAP","LES2.MAP"},
+     {"ABLEV4.MAP","ABLEV5.MAP","TESTA.MAP","ABLEV6.MAP","LES2.MAP"},   /* ablev5 back with its lifts (2026-12-15) */
      {"ABLEV7.MAP","ABLEV8.MAP","ABLEV9.MAP","ABLEV10.MAP"}
 };
-#define MAPSPERMISSION 4
+static int mapsInMission(void);
+#define MAPSPERMISSION mapsInMission()   /* 4 maps, 5 in mission 2 */
 static const char *dsnMissionNames[2][DSN_NUMMISSIONS]={
      {"ALIEN OUTPOST","ALIEN SPACESTATION","ALIEN SKYCITY"},
      {"ALPHA BASE","HUMAN SPACESTATION","HUMAN SPACESHIP"}
@@ -142,6 +144,16 @@ static int mission(void)
      return(curMission >= 0 && curMission < DSN_NUMMISSIONS ? curMission : 0);
 }
 
+static int mapsInMission(void)
+{
+     int  n=0;
+
+     while (n < MAXMAPSPERMISSION && dsnMaps[mission()][n] != NULL) {
+          n++;
+     }
+     return(n);
+}
+
 static int powerActive(int p)
 {
      return(powerEnd[p] > totalclock);
@@ -202,7 +214,7 @@ const char *DSN_mapName(int mapNumber)
 
 int DSN_musicNumber(int mapNumber)
 {
-     return(((mission()*MAPSPERMISSION+mapNumber-1)%10)+1);
+     return(((mission()*4+mapNumber-1)%10)+1);   // 4: the same pieces as before mission 2 got its fifth map
 }
 
 /*-------------------------------------------------------------------------*/
@@ -216,6 +228,9 @@ void DSN_newGame(void)
           i=atoi(getenv("C8_TEST_MISSION"))-1;
           if (i >= 0 && i < DSN_NUMMISSIONS) {
                curMission=i;
+          }
+          if (getenv("C8_TEST_SIDE") != NULL) {   // 1 Allied, 2 Axis (2026-12-15)
+               curAlliance=atoi(getenv("C8_TEST_SIDE")) == 2 ? 1 : 0;
           }
      }
      a=actorIndex();
@@ -746,6 +761,71 @@ const char *DSN_weaponName(int w,const char *human)
           return(dsnAlienWeapons[w]);
      }
      return(human);
+}
+
+/* each side its own weapons (2026-12-15): corr8.ini [ALIENWEAPON1]-[ALIENWEAPON10] fill weaponPtr[MAXWEAPONS..],
+   a missing section copies the human weapon (patch_c8weapsets.py). The weapon numbers stay 0-9 for the keys,
+   the menus and the saved games; the alien entry is used where a weapon is shot or drawn: the player's on
+   the Axis side, the enemies' on the Allied side (their enemies are the aliens). Alien guns and their shots
+   are drawn in a green-tinted palette (WEAPONPAL), the art stays the game's own. */
+#define WEAPONPAL 61
+
+int DSN_weaponIndex(short s,short w)
+{
+     if (w >= 0 && w < MAXWEAPONS && side() == 1 && isLocal(s) && weaponPtr[w+MAXWEAPONS]->registered) {
+          return(w+MAXWEAPONS);
+     }
+     return(w);
+}
+
+int DSN_enemyWeapon(short s,short w)
+{
+     if (w >= 0 && w < MAXWEAPONS && side() == 0 && !isLocal(s) && weaponPtr[w+MAXWEAPONS]->registered) {
+          return(w+MAXWEAPONS);
+     }
+     return(w);
+}
+
+void DSN_copyWeapon(struct weaponData *d,const struct weaponData *s)
+{
+     *d=*s;
+     d->name=s->name != NULL ? strdup(s->name) : NULL;
+     d->sample=s->sample != NULL ? strdup(s->sample) : NULL;
+}
+
+int DSN_weaponPal(int w)
+{
+     static int made;
+     unsigned char remap[256];
+     int  i,j,r,g,b,d,best,bestd;
+
+     if (w < MAXWEAPONS) {
+          return(0);
+     }
+     if (!made) {                  /* each color to the nearest one of a green-tinted copy */
+          for (i=0 ; i < 256 ; i++) {
+               r=palette[i*3]*55/100;
+               g=palette[i*3+1]*110/100+6;
+               b=palette[i*3+2]*75/100;
+               if (g > 63) {
+                    g=63;
+               }
+               best=i;
+               bestd=0x7FFFFFFF;
+               for (j=0 ; j < 255 ; j++) {    /* 255: the transparent color stays out */
+                    d=(palette[j*3]-r)*(palette[j*3]-r)+(palette[j*3+1]-g)*(palette[j*3+1]-g)
+                     +(palette[j*3+2]-b)*(palette[j*3+2]-b);
+                    if (d < bestd) {
+                         bestd=d;
+                         best=j;
+                    }
+               }
+               remap[i]=(i == 255) ? 255 : best;
+          }
+          makepalookup(WEAPONPAL,remap,0,0,0,1);
+          made=1;
+     }
+     return(WEAPONPAL);
 }
 
 /* the difficulty menu of the packet: EASY MEDIUM HARD on the game's CORPORAL, CAPTAIN, MAJOR */
@@ -1284,6 +1364,21 @@ static void testBuild(void)
      tlog("map %d (%s) side %d mission %d actor %d: %d steps, %d enemies, %d objectives, %d secrets, %d eyes",
           currentMap,DSN_mapName(currentMap),side(),mission(),actorIndex(),testN,dsn.levelEnemies,
           dsn.levelObjectives,dsn.levelSecrets,dsn.numEyes);
+     {    /* the weapon set in use (2026-12-15): the player's slot 1-7 and what an enemy carries */
+          short i,e=-1;
+          for (i=0 ; i < MAXSPRITES && e < 0 ; i++) {
+               if (spritePtr[i]->statnum < MAXSTATUS && i != s && ACT_isActor(i)) {
+                    e=i;
+               }
+          }
+          for (i=0 ; i < 7 ; i++) {
+               tlog("weapon %d: %s (table %d, pal %d)",i+1,weaponPtr[DSN_weaponIndex(s,i)]->name,
+                    DSN_weaponIndex(s,i),DSN_weaponPal(DSN_weaponIndex(s,i)));
+          }
+          if (e >= 0) {
+               tlog("enemy %d carries table %d: %s",e,currentWeapon[e],weaponPtr[currentWeapon[e]]->name);
+          }
+     }
      testState(s,"start");
 }
 

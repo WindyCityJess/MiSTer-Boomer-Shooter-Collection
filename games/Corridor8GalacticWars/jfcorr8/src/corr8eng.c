@@ -690,7 +690,7 @@ ENG_drawScreen(short snum,int smoothRatio)
           ENG_analyzeSprites(renderX,renderY);
           drawmasks();
           DSN_postDraw();
-          WEP_drawWeapon(snum,currentWeapon[snum],fireFrame[snum]);
+          WEP_drawWeapon(snum,DSN_weaponIndex(snum,currentWeapon[snum]),fireFrame[snum]);
           {
               /* The projected crosshair (WindyCityJess, 2026-12-04): the cross where the shot would land, traced as the
                  guns trace theirs from the camera of this frame, projected as the renderer projects a point */

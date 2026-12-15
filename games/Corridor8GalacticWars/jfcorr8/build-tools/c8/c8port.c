@@ -12,6 +12,9 @@
 #endif
 
 extern char tkeys[256];
+#ifdef MISTER_HYBRID
+int MH_ReadPaddles(int *left, int *right);   // hps/mister_triggers.c: L4 / R4 of an 8BitDo pad (2026-12-09)
+#endif
 int xdimgame = 320, ydimgame = 200, bppgame = 8, forcesetup = 1;
 char tempbuf[8192];
 // the BUILD editor's globals the game shares with it (Ken's build.c)
@@ -36,11 +39,11 @@ void keytimerstuff(void) { }
 // keys[] table alone). joyb (the engine's MiSTer joystick update): bits 2..9
 // are the core's eight buttons R B A L Y X Select Start; the d-pad, Menu OK
 // and Start are already the arrow keys, Enter and Escape there. Buttons:
-// R fire, B jump, A use, L run, Y crouch, X strafe, Select map. Sticks:
+// R fire, B use, A jump (2026-11-19: as the OSD labels), L run, Y crouch, X strafe, Select map. Sticks:
 // left moves and strafes, right turns and looks, as keys past a quarter.
 static void c8_padkeys(void) {
     static const struct { int bit, key; } buttons[] = {
-        { 2, KEYFIRE }, { 3, KEYJUMP }, { 4, KEYUSE }, { 5, KEYRUN },
+        { 2, KEYFIRE }, { 3, KEYUSE }, { 4, KEYJUMP }, { 5, KEYRUN },
         { 6, KEYCROUCH }, { 7, KEYSTRAFE }, { 8, KEYMAP },
     };
     static const struct { int axis, sign, key; } sticks[] = {
@@ -70,6 +73,19 @@ static void c8_padkeys(void) {
             stickdown[k] = down;
         }
     }
+#ifdef MISTER_HYBRID
+    {
+        // L4 alone is the quick save (F6), R4 the quick load (F9): the back buttons of an 8BitDo pad in D-input mode,
+        // as in the other ports (MH_ReadPaddles; WindyCityJess, 2026-12-09). Written only when they change, so the
+        // keyboard's F6 / F9 still work.
+        static int l4Was, r4Was;
+        int l4 = 0, r4 = 0;
+        MH_ReadPaddles(&l4, &r4);
+        if (l4 != l4Was) keystatus[K_F6] = l4;
+        if (r4 != r4Was) keystatus[K_F9] = r4;
+        l4Was = l4; r4Was = r4;
+    }
+#endif
 }
 
 void c8_nextpage(void) {

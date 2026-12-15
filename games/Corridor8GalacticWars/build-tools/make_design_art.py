@@ -263,4 +263,32 @@ for k, v in names.items():
     m = re.search(r'(?s)(\[WEAPON%d\].*?)(?=\n\[|\Z)' % k, s); body = m.group(1)
     new = re.sub(r'(?m)^(WEAPNAME[ \t]*=[ \t]*)[^\r\n]*', lambda mm: mm.group(1) + v, body, count=1)
     s = s.replace(body, new)
-open(p, 'w', encoding='latin1', newline='').write(s); print('corr8.ini: weapon names')
+# the alien weapon set (2026-12-15, patch_c8weapsets.py): [ALIENWEAPONn] = [WEAPONn] with the packet's alien name
+# and its own handling. TYPE stays the human weapon's, so both sides share the ammo pickups; a bullet weapon
+# gets no PROJPIC (that would make it a missile, another ammo). Weapons 8-10 have no section: the human ones.
+ALIEN = {
+    1: {'WEAPNAME': 'Ion Pistol', 'FIRERATE': '6', 'MINDAMAGE': '40', 'MAXDAMAGE': '120', 'SAMPLE': 'DSFIRSHT.WAV'},
+    2: {'WEAPNAME': 'Particle Beam Dual Blaster', 'FIRERATE': '6', 'PROJECTILES': '2', 'DISPERSETYPE': 'FIXED',
+        'DISPERSEMENT': '4', 'MINDAMAGE': '200', 'MAXDAMAGE': '400', 'SAMPLE': 'DSPLASMA.WAV'},
+    3: {'WEAPNAME': 'Particle Stream Cannon', 'FIRERATE': '7', 'PROJECTILES': '8', 'MINDAMAGE': '90',
+        'MAXDAMAGE': '220', 'SAMPLE': 'DSPLASMA.WAV'},
+    4: {'WEAPNAME': 'Gravatonic Gatling Gun', 'FIRERATE': '10', 'PROJECTILES': '2', 'DISPERSEMENT': '6',
+        'MINDAMAGE': '30', 'MAXDAMAGE': '100', 'SAMPLE': 'DSFIRSHT.WAV'},
+    5: {'WEAPNAME': 'Plasma Rocket Gun', 'GUIDANCE': 'HEATSEEKER', 'TRACKERFREQ': '5', 'TRACKERFOV': '60',
+        'TRACKERTURN': '3', 'SAMPLE': 'DSFIRSHT.WAV'},
+    6: {'WEAPNAME': 'Phonon Pistol', 'FIRERATE': '8', 'MINDAMAGE': '120', 'MAXDAMAGE': '120', 'SAMPLE': 'DSFIRSHT.WAV'},
+    7: {'WEAPNAME': 'Ion Assault Cannon', 'FIRERATE': '2', 'PROJECTILES': '3', 'DISPERSETYPE': 'FIXED',
+        'DISPERSEMENT': '6', 'MINDAMAGE': '100', 'MAXDAMAGE': '150', 'SAMPLE': 'DSBFG.WAV'},
+}
+s = re.sub(r'(?s)\r?\n\[ALIENWEAPON\d+\].*?(?=\r?\n\[)', '', s)   # again from the human sections
+blocks = []
+for k, over in sorted(ALIEN.items()):
+    body = re.search(r'(?s)\[WEAPON%d\](.*?)(?=\r?\n\[|\Z)' % k, s).group(1)
+    nl = '\r\n' if '\r\n' in body else '\n'
+    for key, v in over.items():
+        body, n = re.subn(r'(?m)^(%s[ \t]*=[ \t]*)[^\r\n]*' % key, lambda mm, v=v: mm.group(1) + v, body, count=1)
+        if n != 1: raise SystemExit('corr8.ini: [WEAPON%d] has no %s' % (k, key))
+    blocks.append(nl + '[ALIENWEAPON%d]' % k + body)
+m = re.search(r'(?s)\[WEAPON10\].*?(?=\r?\n\[|\Z)', s)
+s = s[:m.end()] + ''.join(blocks) + s[m.end():]
+open(p, 'w', encoding='latin1', newline='').write(s); print('corr8.ini: weapon names, %d alien weapons' % len(ALIEN))

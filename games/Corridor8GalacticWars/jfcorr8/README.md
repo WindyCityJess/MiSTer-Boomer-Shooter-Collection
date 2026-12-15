@@ -8,7 +8,9 @@ the core's OSD Cheats page).
 
 `src/` and `CMakeLists.txt` are generated from the original DOS sources by the scripts in
 `build-tools/` (see the `q_*full.sh` driver there), so the port stays reproducible from the
-originals. The prototype's source still used the names of Corridor 7, the game it grew out of
+originals. `build-tools/` here is a copy of the scripts that made this `src/`, refreshed with it by
+`publish_port.py` after each build; the scripts shared with the collection's other ports are in
+`build-tools/shared/` (`SOURCES.txt` says where each one lives). The prototype's source still used the names of Corridor 7, the game it grew out of
 (CORR7.C, corr7gam.c, CORR7.INI); the last build step (`patch_c8rename.py`) gives the files the
 name Corridor 8 (`corr8*.c`), and the game reads `CORR8.INI` (the original data's `CORR7.INI`
 when there is none). The game data itself is not in this repository.

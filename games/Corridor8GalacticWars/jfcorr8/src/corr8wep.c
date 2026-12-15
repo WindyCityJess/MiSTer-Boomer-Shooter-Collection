@@ -31,8 +31,8 @@ short disperseCount;
 
 int disperseSteps;
 
-struct weaponData weaponParms[MAXWEAPONS],
-     *weaponPtr[MAXWEAPONS];
+struct weaponData weaponParms[MAXWEAPONS*2],   // the alien weapons after the human ones (2026-12-15)
+     *weaponPtr[MAXWEAPONS*2];
 
 short
 WEP_getNextHeatSource(void)
@@ -186,7 +186,7 @@ WEP_canSeeRange(spritetype *spr,spritetype *trg,short fov,int dx)
 struct weaponData *
 WEP_getSpriteWeaponPtr(short s)
 {
-     return(weaponPtr[currentWeapon[s]]);
+     return(weaponPtr[DSN_weaponIndex(s,currentWeapon[s])]);
 }
 
 short
@@ -201,7 +201,7 @@ WEP_getWeaponAmmoType(short w)
 short
 WEP_getSpriteAmmoType(short s)
 {
-     return(WEP_getWeaponAmmoType(currentWeapon[s]));
+     return(WEP_getWeaponAmmoType(DSN_weaponIndex(s,currentWeapon[s])));
 }
 
 void
@@ -343,8 +343,8 @@ WEP_projectileExplode(short snum)
      spr->ang=spr2->ang;
      spr->owner=spr2->owner;
      GAM_underWater(j,GAM_isUnderWater(snum));
-     w=currentWeapon[snum];
-     if (w >= 0 && w < MAXWEAPONS) {
+     w=DSN_weaponIndex(snum,currentWeapon[snum]);
+     if (w >= 0 && w < MAXWEAPONS*2) {
           weap=weaponPtr[w];
           spr->xrepeat=weap->explosionSize;
           spr->yrepeat=weap->explosionSize;
@@ -539,7 +539,7 @@ WEP_spawnProjectile(short owner,int z,int hor)
      spritetype *spr;
      struct weaponData *weapPtr;
 
-     weap=currentWeapon[owner];
+     weap=DSN_weaponIndex(owner,currentWeapon[owner]);   // the side's weapon; the shot keeps its number (2026-12-15)
      weapPtr=weaponPtr[weap];
      s=ENG_insertsprite(spritePtr[owner]->sectnum,weapPtr->detonation);
      spr=spritePtr[s];
@@ -547,6 +547,7 @@ WEP_spawnProjectile(short owner,int z,int hor)
      spr->y=spritePtr[owner]->y;
      spr->z=z;
      spr->picnum=weapPtr->projectilePic;
+     spr->pal=DSN_weaponPal(weap);   // alien shots green (2026-12-15)
      spr->cstat=SPRC_REALCENTERED|SPRC_BLOCKINGH;
      spr->xrepeat=weapPtr->projectileXSize;
      spr->yrepeat=weapPtr->projectileYSize;
@@ -901,7 +902,7 @@ WEP_spriteFireWeapon(short snum)
           fireFrame[snum]=0;
           return;
      }
-     weapon=currentWeapon[snum];
+     weapon=DSN_weaponIndex(snum,currentWeapon[snum]);
      weapPtr=weaponPtr[weapon];
      fire=WEP_readyToFire(snum);
      spr=spritePtr[snum];
@@ -1031,20 +1032,20 @@ WEP_drawWeapon(short s,short weapon,short frame)
      if (qsetmode == 200L && GAM_isViewSprite(s) && pic > 0) {
           if (weapPtr->autoCenterFlag) {
                rotatesprite(weaponx<<16,weapony<<16,65536L,0,pic+frame,
-                            0,0,2+16,windowx1,windowy1,windowx2,windowy2);
+                            0,DSN_weaponPal(weapon),2+16,windowx1,windowy1,windowx2,windowy2);
           }
           else {
                if (frame == weapPtr->weaponShootFrame) {
                     blastPic=MBLAST1APIC+((rand()&3)<<1);
                     rotatesprite(weaponx<<16,weapony<<16,65536L,0,blastPic,
-                                 0,0,2,windowx1,windowy1,windowx2,windowy2);
+                                 0,DSN_weaponPal(weapon),2,windowx1,windowy1,windowx2,windowy2);
                }
                else if (frame == weapPtr->weaponShootFrame+1) {
                     rotatesprite(weaponx<<16,weapony<<16,65536L,0,blastPic+1,
-                                 0,0,2,windowx1,windowy1,windowx2,windowy2);
+                                 0,DSN_weaponPal(weapon),2,windowx1,windowy1,windowx2,windowy2);
                }
                rotatesprite(weaponx<<16,weapony<<16,65536L,0,pic+frame,
-                            0,0,2,windowx1,windowy1,windowx2,windowy2);
+                            0,DSN_weaponPal(weapon),2,windowx1,windowy1,windowx2,windowy2);
           }
      }
      weaponChangeClock=fakeClock;

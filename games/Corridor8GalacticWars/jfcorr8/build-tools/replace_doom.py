@@ -1,8 +1,8 @@
 """Corridor 8: the DOOM placeholder sprites replaced by the game's own art, in
-the ART files and corr7.ini (no code change). usage: replace_doom.py <set folder>
+the ART files and corr8.ini (no code change). usage: replace_doom.py <set folder>
 - enemies HUMAN1 (3832-3882) and ENEMY1 (3883-3931): the frames of the game's
   own ENEMY2 probe drone (1786-1815), role by role (walk, fire, pain, die, gore)
-- weapons: corr7.ini Pistol / Chain Gun -> the GGG laser gun (1295-1304),
+- weapons: corr8.ini Pistol / Chain Gun -> the GGG laser gun (1295-1304),
   Missile Launcher / BFG9000 -> the G laser gun (1305-1307); the DOOM chaingun
   and rocket launcher tiles (3942-3950) are blanked
 - STATUSBARPIC 3830: a plain dark-metal bar with the same labels
@@ -97,8 +97,8 @@ for f, ts in byfile.items():
         fh.write(struct.pack('<iiii', ver, num, start, end)); fh.write(struct.pack('<%dh' % cnt, *xs)); fh.write(struct.pack('<%dh' % cnt, *ys)); fh.write(bytes(pa))
         for d in data: fh.write(d)
     print('tiles%03d.art: %d tiles replaced' % (f, len(ts)))
-# --- corr7.ini: the weapons
-p = os.path.join(c, 'corr7.ini'); s = open(p, encoding='latin1', newline='').read()
+# --- corr8.ini: the weapons
+p = os.path.join(c, 'corr8.ini'); s = open(p, encoding='latin1', newline='').read()
 import re
 def section(name, repl):
     global s
@@ -108,4 +108,4 @@ def section(name, repl):
 for w in ('WEAPON1', 'WEAPON4'): section(w, {'HOLDPIC1': 'GGGHOLDPIC', 'FIREPIC1': 'GGGFIREAPIC', 'FIREPIC2': 'GGGFIREBPIC'})
 for w in ('WEAPON5', 'WEAPON7'): section(w, {'HOLDPIC1': 'GHOLDPIC', 'FIREPIC1': 'GFIREAPIC', 'FIREPIC2': 'GFIREBPIC'})
 if not os.path.exists(p + '.doom.bak'): open(p + '.doom.bak', 'w', encoding='latin1', newline='').write(open(p, encoding='latin1', newline='').read())
-open(p, 'w', encoding='latin1', newline='').write(s); print('corr7.ini written')
+open(p, 'w', encoding='latin1', newline='').write(s); print('corr8.ini written')

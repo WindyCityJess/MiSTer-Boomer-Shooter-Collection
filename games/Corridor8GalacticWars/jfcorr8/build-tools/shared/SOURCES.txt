@@ -1,0 +1,17 @@
+Where each shared script lives in the collection (the build runs it from there):
+mister_crash.c                   shared/jf-mister-tools/mister_crash.c
+patch_cheats.py                  shared/jf-mister-tools/patch_cheats.py
+patch_dpadstrafe.py              games/Witchaven/build-tools/patch_dpadstrafe.py
+patch_dpadstrafe_game.py         games/Witchaven/build-tools/patch_dpadstrafe_game.py
+patch_osdres.py                  shared/jf-mister-tools/patch_osdres.py
+patch_padads.py                  games/Witchaven/build-tools/patch_padads.py
+patch_padtriggerl.py             games/Witchaven/build-tools/patch_padtriggerl.py
+patch_padtriggers.py             games/Witchaven/build-tools/patch_padtriggers.py
+patch_r3center_jf.py             games/Witchaven/build-tools/patch_r3center_jf.py
+patch_rumble.py                  shared/jf-mister-tools/patch_rumble.py
+patch_stickdpad.py               games/Witchaven/build-tools/patch_stickdpad.py
+patch_tier2crosshair.py          games/Witchaven/build-tools/patch_tier2crosshair.py
+patch_whpad.py                   shared/jf-mister-tools/patch_whpad.py
+patch_whrumble.py                shared/jf-mister-tools/patch_whrumble.py
+patch_wide.py                    shared/jf-mister-tools/patch_wide.py
+unpatch_padnames.py              games/Witchaven/build-tools/misterpad/unpatch_padnames.py

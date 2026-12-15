@@ -70,6 +70,7 @@ python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggerl.py" $T || exit 1
 python3 "$EDUKE32/games/Corridor8GalacticWars/build-tools/patch_c8triggerl.py" $T || exit 1   # L2 = next weapon (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_tier2crosshair.py" $T c8 || exit 1   # the cross where the shot lands (2026-12-04)
 python3 "$B/patch_c8design.py" $T || exit 1   # the design packet: missions, characters, power-ups, cards, wall units, objectives, Camera Eye (2026-12-14)
+python3 "$B/patch_c8weapsets.py" $T || exit 1   # each side its own weapons: [ALIENWEAPONn] in corr8.ini (2026-12-15)
 python3 "$B/patch_c8quicksave.py" $T || exit 1   # quick save before the save menu crashed (2026-12-14)
 python3 "$B/patch_c8sndbuf.py" $T || exit 1   # sound buffers 128 KB, no WAV past its buffer (2026-12-14)
 python3 "$B/patch_c8voxguard.py" $T || exit 1   # no voxel drawing without a model (2026-12-14)

@@ -656,6 +656,7 @@ ACT_setupActor(short s)
      else {
           currentWeapon[s]=w;
      }
+     currentWeapon[s]=DSN_enemyWeapon(s,currentWeapon[s]);   // alien enemies, alien weapons (2026-12-15)
      WEP_addHeatSource(s);
      WEP_defaultAmmo(s);
      attackers[s]=-1;

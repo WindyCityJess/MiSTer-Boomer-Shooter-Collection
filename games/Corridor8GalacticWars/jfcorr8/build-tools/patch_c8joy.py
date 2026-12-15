@@ -1,7 +1,7 @@
 """Corridor 8 (2026-11-18): a Joystick Options page. The prototype's Options >
 Controller Options > Joysticks entry is an empty stub, and Jess wants to
 invert the right stick's look axis. The page has one setting, INVERT LOOK,
-kept in corr7.ini under [MISTER] (read and written with the game's other
+kept in corr8.ini under [MISTER] (read and written with the game's other
 controller settings, readcfg.c); c8port.c applies it to the right stick's
 up/down (the look keys).
 usage: patch_c8joy.py <jfcorr8 tree>  (idempotent)"""
@@ -21,7 +21,7 @@ edit('src/readcfg.c', [
     ('''void
 readKeyboardConfig(_INI_INSTANCE *sInstance)
 {
-''', '''// MiSTer (2026-11-18): the pad's settings, [MISTER] in corr7.ini
+''', '''// MiSTer (2026-11-18): the pad's settings, [MISTER] in corr8.ini
 int c8_invertlook = 0;
 
 void
@@ -83,7 +83,7 @@ edit('src/corr7men.c', [
 ''', '''},*mouseNames[NUMMOUSEOPTIONS];
 
 // MiSTer (2026-11-18): the Joystick Options page, which the prototype left
-// as a stub; its one setting is kept in corr7.ini (readcfg.c)
+// as a stub; its one setting is kept in corr8.ini (readcfg.c)
 enum {
      JMENU_INVERTLOOK,
      JMENU_EXIT,

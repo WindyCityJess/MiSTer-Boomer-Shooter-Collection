@@ -1,8 +1,9 @@
 """Corridor 8: content for the mission maps (c8design.c plays ABLEV1-10, LES and
 LES2 as three missions of four maps). ablev2-10 of the prototype are bare
-geometry (no enemies, items, switches or exits) and no map has an exit. ablev5
-is left out: its start drops into an untagged lift pit with no way on, so the
-developers' big test map testa takes its place. This
+geometry (no enemies, items, switches or exits) and no map has an exit. ablev5's
+start drops into a sunken hall whose lifts were never tagged; they are tagged here
+(LIFTS) and ablev5 is the second map of mission 2, before the developers' big test
+map testa (2026-12-15). This
 script adds, by rule and the same way every time:
 - an exit switch (sprite switch, hitag 9999) in the room farthest from the start
 - enemies (ablev maps only: les and les2 have theirs), health, ammo, armor,
@@ -20,6 +21,14 @@ from c8map import Map
 
 MISSIONS = [['ablev1', 'ablev2', 'ablev3', 'les'], ['ablev4', 'testa', 'ablev6', 'les2'],
             ['ablev7', 'ablev8', 'ablev9', 'ablev10']]
+# maps played between the ones above: (name, mission, the map it follows); filled like that map's
+# successor, so the maps of MISSIONS keep the content they had (2026-12-15)
+EXTRA = [('ablev5', 1, 0)]
+# lifts the prototype left untagged: map -> {sector: lotag}. ablev5's start drops into a sunken hall whose
+# four small pads (sectors 1, 4, 24, 29) stand at the floor of the rooms around it: platform lifts (204),
+# down on Use and back up; sector 28, a pad at the hall's floor under an alcove, rises (221).
+LIFTS = {'ablev5': {1: 204, 4: 204, 24: 204, 29: 204, 28: 221}}
+LIFTTAGS = {204, 210, 221}
 DOORS = {200, 201, 202, 203, 205, 206, 207}
 AVOID = {4, 5, 7, 11, 16, 204, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221}
 ENEMYPIC = 3883
@@ -62,6 +71,8 @@ def graph(m, skip=None):
             if n < 0 or n == skip or s == skip: continue
             ns = m.sectors[n]
             door = sec['lotag'] in DOORS or ns['lotag'] in DOORS
+            if getattr(m, 'lifts', False) and (sec['lotag'] in LIFTTAGS or ns['lotag'] in LIFTTAGS):
+                door = True                # a lift reaches the floors on both sides
             up = sec['floorz'] - ns['floorz']
             gap = min(sec['floorz'], ns['floorz']) - max(sec['ceilingz'], ns['ceilingz'])
             if door or (up <= 40 << 8 and gap >= 40 << 8): g[s].add(n)
@@ -95,6 +106,12 @@ def tag_doors(m):
 def populate(m, name, mi, k, seed):
     rnd = random.Random(seed)
     doors = tag_doors(m) if name.startswith(('ablev', 'test')) else 0
+    if name in LIFTS:
+        for s, tag in LIFTS[name].items():
+            sec = m.sectors[s]
+            if sec['lotag'] or sec['hitag']: raise SystemExit('%s: sector %d is tagged already' % (name, s))
+            sec['lotag'] = tag; sec['extra'] = 25
+        m.lifts = True
     g = graph(m); depth = bfs(g, m.sect)
     used = collections.Counter()
     def ok(s):
@@ -241,15 +258,16 @@ def populate(m, name, mi, k, seed):
 
 def main():
     c = sys.argv[1]
-    for mi, maps in enumerate(MISSIONS):
-        for k, name in enumerate(maps):
-            p = os.path.join(c, name + '.map'); o = p + '.orig'
-            if not os.path.exists(o): shutil.copy(p, o)
-            m = Map(o)
-            added = populate(m, name, mi, k, zlib.crc32(name.encode()))
-            if len(m.sprites) > 4096: raise SystemExit('%s: too many sprites' % name)
-            m.save(p)
-            print('%-8s %s' % (name, dict(sorted(added.items(), key=lambda kv: str(kv[0])))))
+    order = [(mi, k, name) for mi, maps in enumerate(MISSIONS) for k, name in enumerate(maps)]
+    order += [(mi, k + 1, name) for name, mi, k in EXTRA]
+    for mi, k, name in order:
+        p = os.path.join(c, name + '.map'); o = p + '.orig'
+        if not os.path.exists(o): shutil.copy(p, o)
+        m = Map(o)
+        added = populate(m, name, mi, k, zlib.crc32(name.encode()))
+        if len(m.sprites) > 4096: raise SystemExit('%s: too many sprites' % name)
+        m.save(p)
+        print('%-8s %s' % (name, dict(sorted(added.items(), key=lambda kv: str(kv[0])))))
 
 if __name__ == '__main__':
     main()

@@ -1056,6 +1056,6 @@ struct weaponData {
 };
 
 extern
-struct weaponData weaponParms[MAXWEAPONS],
-     *weaponPtr[MAXWEAPONS];
+struct weaponData weaponParms[MAXWEAPONS*2],   // the alien weapons after the human ones (2026-12-15)
+     *weaponPtr[MAXWEAPONS*2];
 

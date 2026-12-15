@@ -131,17 +131,25 @@ GAM_initUniverse(void)
      _INI_INSTANCE weapIns;
 
      MEN_initMenus();
-     for (i=0 ; i < MAXWEAPONS ; i++) {
+     for (i=0 ; i < MAXWEAPONS*2 ; i++) {
           weaponPtr[i]=&weaponParms[i];
      }
      if (!hmiINIOpen(&weapIns,GAMEINIFILE)) {
           crash("GAM_initUniverse: %s FILE NOT FOUND!",GAMEINIFILE);
      }
      else {
-          for (i=0 ; i < MAXWEAPONS ; i++) {
+          for (i=0 ; i < MAXWEAPONS*2 ; i++) {
                memset(weaponPtr[i],0,sizeof(struct weaponData));
-               sprintf(tempbuf,"WEAPON%d",i+1);
+               if (i >= MAXWEAPONS) {   // the alien weapons (2026-12-15)
+                    sprintf(tempbuf,"ALIENWEAPON%d",i-MAXWEAPONS+1);
+               }
+               else {
+                    sprintf(tempbuf,"WEAPON%d",i+1);
+               }
                if (!hmiINILocateSection(&weapIns,tempbuf)) {
+                    if (i >= MAXWEAPONS) {
+                         DSN_copyWeapon(weaponPtr[i],weaponPtr[i-MAXWEAPONS]);
+                    }
                     continue;
                }
                hmiINIGetItemString(&weapIns,"WEAPNAME",tempbuf,128);
@@ -489,7 +497,7 @@ GAM_unInitPointers(void)
 {
      int  i;
 
-     for (i=0 ; i < MAXWEAPONS ; i++) {
+     for (i=0 ; i < MAXWEAPONS*2 ; i++) {
           if (weaponPtr[i]->name != NULL) {
                free(weaponPtr[i]->name);
           }
