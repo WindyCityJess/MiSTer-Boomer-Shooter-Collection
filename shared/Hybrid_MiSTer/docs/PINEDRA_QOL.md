@@ -85,8 +85,7 @@ started Spear of Destiny (`--data` wants the extension in the files' case).
   switch on there. Every hybrid entry on the SS1 has Full Screen and HQ2x saved (checked 2026-12-14; Dark Forces,
   Moto Racer and Need for Speed had no HQ2x and got it).
 - **Doom II Master Levels**: Crispy Doom (the hybrid build on the shim, `games/Doom/pinedra`, key `master`), which
-  makes the episode of the 20 WADs itself; Attack (MAP01M) played with the pad. Its top status lines are cut by a
-  few pixels at 640x480 (open).
+  makes the episode of the 20 WADs itself; Attack (MAP01M) played with the pad. Its top status lines are whole (an earlier note of a cut came from the label my contact sheets draw over a shot's top edge).
 - **Descent and Descent II with the hybrid core's game code**: ItsDanik's DXXRebirth_MiSTer on the shim
   (`games/Descent/pinedra/build_hybrid.sh`, `run_hybrid.sh`: the installed build; the upstream OpenGL build stays as
   `*.plain`). Its launcher opened the library on the hybrid core, so the shim opens it now when the window is made.
@@ -172,10 +171,16 @@ Through the OSD with a keyboard, Give all in NAM gave every weapon and God mode 
 entries and the other ports' maps are still to be walked through. Pinedra Collection's own games load the 125 MHz
 core file, which is not patched.
 
-**Rumble strength and stick sensitivity** cannot be OSD lines on the stock core (its text block has 6 bytes left
-with the Cheats page). They are rows of each entry's page in the forked Pinedra Config (collection branch
-`windycityjess/cores-d-entries-20261213f`: Resolution, Vertical sync, L. / R. Stick Sensitivity 25 to 300 %, Rumble
-Off to 200 %), saved in `pinedra/settings/<slug>.cfg`, which the bridge and the launch scripts read. The fork
-starts on the SS1; its new pages were not seen there yet (the launcher ignores a virtual pad and keyboard).
+**Rumble strength and stick sensitivity** are OSD lines of the collection's own copy of the core file
+(`pinedra/config/bsc/Pinedra Collection.rbf`: the released core with the text of `pinedra/corepatch/bsc_string.txt`,
+Cheats, Rumble O[29:27], L. / R. Stick Sensitivity O[34:32] / O[37:35], 25 to 300 %; every entry's shortcut loads it
+since 2026-12-14). The four CRT lines are not in that text: Pinedra's daemon applies Pinedra Collection's position
+and flicker filter at every load, and the visible area comes through the launch scripts (`settings.sh`). The same
+values can be set per entry in the forked Pinedra Config's page (a line there goes over the OSD's), which also has
+Resolution, Vertical sync, Analog video and 240p. Seen on the SS1 through the OSD with a keyboard: the Rumble line
+and the L. Stick line change the option word the game reads; Give all gave every weapon in NAM and in Shadow Warrior.
+The Cheats page is mapped for the EDuke32 sets, Ion Fury, the NBlood games, Half-Life, the jfSW-core ports (the
+Build-engine games, Rise of the Triad, the Terminator games) and the CrispyDoom-core ports (Strife, Master Levels);
+not yet for Wolfenstein 3D, Corridor 7, Dark Forces, Descent and the racers.
 
 This project was developed with the assistance of AI.
