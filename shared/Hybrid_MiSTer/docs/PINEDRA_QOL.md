@@ -107,6 +107,19 @@ started Spear of Destiny (`--data` wants the extension in the files' case).
   library is the hybrid's): logon and skill menus, the intro level, 26.6 ms a frame. Alien Trilogy played into level
   1.1.1 (moved, fired) at 13 to 15 fps: 28 % of the game thread in the game's `Scene::draw`, 22 % in libc's
   memset (buffers cleared every frame), 9 % in the host's AlphaBlend and blit; not yet sped up.
+  **2026-12-15**: Alien Trilogy in level 1.1.1 from 77 to 43 ms a frame (13 to 23 fps): enemy movement copied the
+  whole level grid at every call (found with a build that wraps memcpy and counts bytes by caller; now read in
+  place), and after the presenter's present the game still waited for the core's next frame (`MH_WaitFrame`, a
+  field in every frame; the presenter's header now makes it nothing; `PND_VSYNC=0` also drops the present's own
+  wait). The hybrid build shows 28 ms of work a frame, this one 36. Alien Resurrection: 44 ms, its GPU thread's
+  triangle loop 72 % of that thread, the two threads nearly one after the other. Fate got a death sequence (fire
+  starts the board again) and blocking sprites and walls for the player and the actors. The stick sensitivity
+  fields of the Descent, Dark Forces, Moto Racer, Need for Speed, Screamer, CrispyDoom and ECWolf cores are in the
+  run scripts. Moto Racer raced with the pad (a direction first, then A). Need for Speed: Game Mode, the name page
+  and Control Central with the pad; Race not reached (the d-pad does not leave the Player car there). Corridor 8
+  from the renamed tree: its pages open with A up to Choose a Character, which does not take A. Give all from the
+  Cheats page works in Doom II Master Levels. A test trap: a run that ends early leaves the test's menu timer,
+  which ends the next run (the runner now waits for it).
   Fate: flying shots hit sprites again (the 1996 clip type 1 is a mask in JonoF's engine; `fseq.c`, `fweapon.c`).
   EDuke32 and Ion Fury: the per-frame walk over all sprite slots for model clocks only with a model loaded
   (`patch_mdtims_loop.py`: 6.5 % of the game thread in NAM). Half-Life rebuilt on the hybrid tree's new layout.
