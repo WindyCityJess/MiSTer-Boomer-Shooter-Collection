@@ -426,6 +426,9 @@ static void turok_mister_update_input(void) {
           } else {
               if (startWas && !combo) pulse = 2;
               combo = 0;
+              /* R3 let go without Start centers the view, the house layout (patch_turok_centerview.py's
+               * g_look_center; WindyCityJess, 2026-12-14) */
+              if (r3Was && !r3) { extern int g_look_center; g_look_center = 1; }
           }
           if (pulse) { btn |= N64_START; pulse--; }
           startWas = start; l3Was = l3; r3Was = r3; }
