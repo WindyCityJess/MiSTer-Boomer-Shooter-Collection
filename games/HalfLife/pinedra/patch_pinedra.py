@@ -62,14 +62,25 @@ rep("engine/common/host.c",
     "#endif\n\n\tHost_InitCommon(")
 # the house layout (QOL.txt): R3 levels the view, L4 quick save, R4 quick load; the flashlight moves to d-pad down
 # (the spray logo's place). Layout 3, so that a config written with layout 2 gets it once.
-rep("engine/client/input/in_keys.c",
+# Since 2026-12-14 the hybrid tree has R3 = centerview itself (the flashlight on Y): a change of the table whose old
+# line is no longer there is left out (rep_if).
+def rep_if(rel, old, new):
+    t = (root / rel).read_bytes().decode("latin-1")
+    nl = "\r\n" if "\r\n" in t else "\n"
+    if old.replace("\n", nl) in t or new.replace("\n", nl) in t:
+        rep(rel, old, new)
+    else:
+        print("left as the tree has it", rel, old[:44])
+
+
+rep_if("engine/client/input/in_keys.c",
     '{ "STICK2",         K_RSTICK,              "impulse 100"     }, // flashlight\n',
     '#ifdef MISTER_PINEDRA\n'
     '{ "STICK2",         K_RSTICK,              "centerview"      }, // R3: the view level (the house layout)\n'
     '#else\n'
     '{ "STICK2",         K_RSTICK,              "impulse 100"     }, // flashlight\n'
     '#endif\n')
-rep("engine/client/input/in_keys.c",
+rep_if("engine/client/input/in_keys.c",
     '{ "DPAD_DOWN",      K_DPAD_DOWN,           "impulse 201"     }, // spray logo\n',
     '#ifdef MISTER_PINEDRA\n'
     '{ "DPAD_DOWN",      K_DPAD_DOWN,           "impulse 100"     }, // flashlight\n'
@@ -84,9 +95,12 @@ rep("engine/client/input/in_keys.c",
     '#else\n'
     '{ "PADDLE1",        K_PADDLE1_BUTTON,      ""                },\n{ "PADDLE2",        K_PADDLE2_BUTTON,      ""                },\n'
     '#endif\n')
+# the Pinedra layout's number is one above the hybrid tree's (2 until 2026-12-14, 3 since: its own R3 centerview)
+_keys = (root / "engine/client/input/in_keys.c").read_bytes().decode("latin-1")
+_hybrid = 3 if "#define MISTER_PAD_LAYOUT 3 //" in _keys else 2
 rep("engine/client/input/in_keys.c",
-    '#define MISTER_PAD_LAYOUT 2 //',
-    '#ifdef MISTER_PINEDRA\n#define MISTER_PAD_LAYOUT 3 // 3: R3 centerview, L4 / R4 quick save and load, flashlight d-pad down (2026-12-14)\n#else\n#define MISTER_PAD_LAYOUT 2 //')
+    '#define MISTER_PAD_LAYOUT %d //' % _hybrid,
+    '#ifdef MISTER_PINEDRA\n#define MISTER_PAD_LAYOUT %d // Pinedra: L4 / R4 quick save and load, flashlight d-pad down (2026-12-14)\n#else\n#define MISTER_PAD_LAYOUT %d //' % (_hybrid + 1, _hybrid))
 rep("engine/client/input/in_keys.c",
     'static CVAR_DEFINE_AUTO( mister_padlayout, "0", FCVAR_ARCHIVE,',
     '#endif\nstatic CVAR_DEFINE_AUTO( mister_padlayout, "0", FCVAR_ARCHIVE,')
@@ -119,8 +133,12 @@ rep("3rdparty/mainui/font/FontManager.cpp",
     "CFontBuilder( DEFAULT_CONFONT, ( UI_CONSOLE_CHAR_HEIGHT * scale < 14.0f ? 14.0f : UI_CONSOLE_CHAR_HEIGHT * scale ), 500 )")
 # the menus with the pad: on Pinedra the pad is the runtime's "MiSTer gamepad", without the hybrid joystick's Menu
 # OK / Back buttons, and the engine dropped A and B outside the game: no menu entry could be chosen (Jess,
-# 2026-12-14). A is Enter and B Escape there; a key that went down in a menu comes up as that key
-rep("engine/platform/sdl2/joy_sdl2.c",
+# 2026-12-14). A is Enter and B Escape there; a key that went down in a menu comes up as that key. The hybrid tree
+# took the same change over the same day (patch_xash_qol.py): then nothing is added here.
+if "case SDL_CONTROLLER_BUTTON_A:" in (root / "engine/platform/sdl2/joy_sdl2.c").read_bytes().decode("latin-1").split("MiSTer_ButtonEvent", 2)[-1].split("#endif // MISTER_HYBRID")[0]:
+    print("left as the tree has it engine/platform/sdl2/joy_sdl2.c (A / B in the menus)")
+else:
+  rep("engine/platform/sdl2/joy_sdl2.c",
     "\tdefault:\n\t\t// the buttons of the game's actions: released wherever they were pressed\n",
     "#ifdef MISTER_PINEDRA\n"
     "\tcase SDL_CONTROLLER_BUTTON_A:\n"

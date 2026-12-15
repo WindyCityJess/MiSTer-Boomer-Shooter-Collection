@@ -39,6 +39,9 @@ export MISTER_HYBRID_PND_ANYPAD=1
 # Pinedra Collection's Cheats page (shown with mask bit 0) onto the bits MiSTer_Cheats() reads: God mode 27,
 # No clipping 28 (each press flips them), Give all 56 (all weapons)
 export MISTER_HYBRID_PND_HIDE=1
+# L. / R. Stick Sensitivity of the hybrid Xash3D core since 2026-12-14 (status 35:33 and 38:36): from the OSD's lines
+# of the collection's core text, or the entry's settings file
+export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-35:33,38:36}
 export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,27:62t,28:61t,56:60t"
 # switches for a test: PND_HUD=1, PND_STATS=60, XASH_PND_ARGS (+map c1a0 ...)
 [ -f "$B/env.sh" ] && . "$B/env.sh"
