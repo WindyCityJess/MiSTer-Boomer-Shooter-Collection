@@ -1,0 +1,18 @@
+diff --git a/core/ECWolf.sv b/core/ECWolf.sv
+index 38508df..f472ff2 100644
+--- a/core/ECWolf.sv
++++ b/core/ECWolf.sv
+@@ -93,7 +93,12 @@ localparam CONF_STR = {
+ 	// the music's chip: the one in the core, or the game's own on the ARM
+ 	"O[34],FM Music,FPGA,Software;",
+ 	"O[27:24],Mouse Sensitivity,100%,125%,150%,200%,300%,400%,25%,50%,75%;",
+-	"O[31:28],Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	// the collection's stick lines (2026-12-14): R. Stick Sensitivity, the right
++	// stick's turn and look, is the old Stick Sensitivity's low 3 bits (its
++	// 8 entries never set bit 31), L. Stick Sensitivity, the left stick's move
++	// and strafe, is new on bits 40:38
++	"O[40:38],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	"O[30:28],R. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
+ 	// Cheats: God Mode stays on until switched off; the triggers (T, bits
+ 	// 56..59, MH_OSDTriggers()) do their thing once each time
+ 	"P2,Cheats;",

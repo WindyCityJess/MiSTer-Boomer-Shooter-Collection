@@ -19,6 +19,7 @@ python3 $EDUKE32/games/Wolf3D/build-tools/patch_eccrosshair.py $R   # the center
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ectriggers.py $R 0 2   # R2 attacks, L2 runs (2026-12-04)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecrumble.py $R || exit 1   # rumble on hits, shots, projectiles (2026-12-14)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecpadmenu.py $R || exit 1   # Options > Game Controller Setup (the README had it; never run)
+python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecsticks.py $R || exit 1   # L. / R. Stick Sensitivity, the collection's lines (2026-12-14)
 mkdir -p $B/mister/deps/gdtoa
 printf "#define IEEE_8087\n#define Arith_Kind_ASL 1\n" > $B/mister/deps/gdtoa/arith.h
 printf "#define f_QNAN 0x7fc00000\n#define d_QNAN0 0x0\n#define d_QNAN1 0x7ff80000\n" > $B/mister/deps/gdtoa/gd_qnan.h
