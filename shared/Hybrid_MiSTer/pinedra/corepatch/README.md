@@ -23,4 +23,14 @@ all) NAM on Pinedra got all weapons; God mode flips bit 62 of the trigger word. 
 `/media/fat/pinedra/config/Pinedra Collection.rbf` (stock kept as `.rbf.stock`). The 125 MHz core Pinedra
 Collection's own games load is not patched. A Pinedra update replaces the file: run the steps again on the new one.
 
+## The 125 MHz core (2026-12-15)
+
+The released `config/cores/Pinedra Collection 125 MHz.rbf` (core 1.6.3) holds the same OSD text in another block:
+`findstr2.py` finds it in M10K.038.069. The same stored rows go in (`bsc_values.txt`, made by `setstr.py` from
+`bsc_string.txt`): `rampatch 5CSEBA6U23I7 stock125.rbf bsc125.rbf 38 69 bsc_values.txt`. A decomposition of the
+result differs from the stock file in that block alone. On the SS1 it is `pinedra/config/bsc/Pinedra Collection
+125.rbf`, which all the collection's shortcuts in `_Other` load (the 100 MHz ones are kept in
+`config/bsc/mgl_backup_100`): the clock word 0x3100005C reads 0x007D0001, every entry ran, and Pinedra
+Collection's own 30-second trial of 125 MHz on this board passed.
+
 This project was developed with the assistance of AI.
