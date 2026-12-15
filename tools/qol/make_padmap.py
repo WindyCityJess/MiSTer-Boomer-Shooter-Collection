@@ -8,7 +8,7 @@ slots in the core's order. The first eight J1 entries (each core's game actions,
 Select Start, as the J1 list's order means them; the core's Menu OK goes on A too and Menu Back on B, so a menu
 takes A / B as OK / Back while the game keeps its actions on them.
 
-  make_padmap.py OUT.map --jn LIST [--actions N] [--ok-slot K]
+  make_padmap.py OUT.map --jn LIST [--actions N] [--ok-slot K] [--no-menu]
     LIST: the core's "jn" line from its .sv, e.g. "A,B,R,L,X,Y,Select,Start": the button each J1 action is on by
        default. REQUIRED: a fixed A,B,X,Y,... order scrambled the games' controls where the core's own order differs
        (2026-12-15: NFS SE's R became Handbrake and the car never moved; Descent, Carmageddon, Dark Forces too)
@@ -30,14 +30,17 @@ def main():
     ap.add_argument('--jn', required=True, help="the core's jn list, e.g. A,B,R,L,X,Y,Select,Start")
     ap.add_argument('--actions', type=int, default=8)
     ap.add_argument('--ok-slot', type=int, default=None)
+    ap.add_argument('--no-menu', action='store_true',
+                    help="the core's J1 list has no Menu OK / Menu Back (OpenMotoRacer): only its actions are mapped")
     a = ap.parse_args()
     names = {'A': A, 'B': B, 'X': X, 'Y': Y, 'L': L, 'R': R, 'SELECT': SELECT, 'START': START}
     order = [names[n.strip().upper()] for n in a.jn.strip().strip(';').split(',') if n.strip() and n.strip() != 'jn']
     j1 = order[:a.actions] + [0] * max(0, a.actions - len(order))
     ok = a.actions if a.ok_slot is None else a.ok_slot
-    while len(j1) < ok + 2:
-        j1.append(0)
-    j1[ok], j1[ok + 1] = A, B
+    if not a.no_menu:
+        while len(j1) < ok + 2:
+            j1.append(0)
+        j1[ok], j1[ok + 1] = A, B
     slots = [hat(HATX, 1), hat(HATX, 0), hat(HATY, 1), hat(HATY, 0)] + j1
     slots += [0] * (32 - len(slots))
     open(a.out, 'wb').write(struct.pack('<32I', *slots[:32]))
