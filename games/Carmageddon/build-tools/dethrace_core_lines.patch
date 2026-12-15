@@ -1,0 +1,14 @@
+diff --git a/core/Dethrace.sv b/core/Dethrace.sv
+index ffa8abb..f5a5c0e 100644
+--- a/core/Dethrace.sv
++++ b/core/Dethrace.sv
+@@ -93,7 +93,8 @@ localparam CONF_STR = {
+ 	"O[28],Cutscenes,On,Off;",
+ 	// the gamepad's rumble when the car is hit (and the analog gas and brake
+ 	// on the right and left triggers, which need no option)
+-	"O[30],Rumble,On,Off;",
++	"O[33:31],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
+ 	// Cheats: Invulnerability holds until switched off; the triggers (T, bits
+ 	// 56..59, MH_OSDTriggers()) do their thing once each time, in a race
+ 	"P2,Cheats;",
