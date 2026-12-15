@@ -104,7 +104,11 @@ static int open_screen(void) {
     SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
     window = SDL_CreateWindow("", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 640, 480, SDL_WINDOW_FULLSCREEN_DESKTOP);
     if (window) {
-        renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+        // PND_VSYNC=0 (the launcher's Vertical sync row, or the run script of a game that needs more than a field
+        // for a frame): no wait for the field at the present. With the wait a 34 ms frame takes three fields
+        // (20 fps) instead of two (Alien Trilogy, 2026-12-15).
+        const char* vs = getenv("PND_VSYNC");
+        renderer = SDL_CreateRenderer(window, -1, SDL_RENDERER_ACCELERATED | ((vs && vs[0] == '0') ? 0 : SDL_RENDERER_PRESENTVSYNC));
     }
     if (!window || !renderer) {
         fprintf(stderr, "mister pinedra present: no window or renderer: %s\n", SDL_GetError());

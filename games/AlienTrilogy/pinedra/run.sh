@@ -18,6 +18,9 @@ PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' 
 [ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh "${PND_SLUG:-alientrilogy}" 2> /dev/null
 export PND_MODE=${PND_MODE:-${pnd_w:-640}x${pnd_h:-480}}
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# no wait for the field at the present unless the launcher's Vertical sync row says so: a frame here takes more
+# than one field, and waiting rounds it up to the next (two fields become three)
+export PND_VSYNC=${PND_VSYNC:-0}
 # the hybrid set's own switches, then the library on its Pinedra bridge
 [ -f "$D/alientrilogy_env.sh" ] && . "$D/alientrilogy_env.sh"
 export MISTER_HYBRID_SET=jfSW_ALIENTRI
