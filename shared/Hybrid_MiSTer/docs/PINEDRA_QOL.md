@@ -96,8 +96,7 @@ started Spear of Destiny (`--data` wants the extension in the files' case).
   Triad started with the pad alone (the earlier stop at its difficulty menu was the test's press count: the credits
   eat presses, and the virtual pad loses some early ones) and played in E1A1. Skilander: its menu takes the fire
   button (R), not A, as on the hybrid core; its menu lettering was about 5 pixels tall at 320 x 200 and is larger now
-  (`games/Skilander/build-tools/patch_menu_text.py` on the set's menu.lua, old file kept). Moto Racer: nothing is
-  highlighted in its main menu until a direction is pressed. Ion Fury, Unreal Tournament and Turok set no
+  (`games/Skilander/build-tools/patch_menu_text.py` on the set's menu.lua, old file kept). Moto Racer: a page starts with no selection; a direction picks one and A presses it, and so the pad went from the name page into a race (200+ km/h, 16.7 ms a frame; the earlier stops were the test's timing). Ion Fury, Unreal Tournament and Turok set no
   `MISTER_HYBRID_JN`, so the bridge's reorder changes nothing for them.
 - **Late evening**: Alien Trilogy joined (`games/AlienTrilogy/pinedra`: the hybrid port's program through the
   presenter, which now takes the frame's size from the library's video mode and also shows the library's own frame
