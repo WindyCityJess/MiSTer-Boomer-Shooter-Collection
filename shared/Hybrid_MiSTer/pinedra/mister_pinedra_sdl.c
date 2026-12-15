@@ -34,6 +34,7 @@ int MH_PndSDL_RenderSetLogicalSize(SDL_Renderer* r, int w, int h);
 void MH_PndSDL_RenderPresent(SDL_Renderer* r);
 void MH_PndSDL_MixLibrary(Uint8* stream, int len, int rate, int channels, SDL_AudioFormat format);
 int MH_PndSDL_NumJoysticks(void);
+void MH_PndSDL_WarpMouseInWindow(SDL_Window* window, int x, int y);
 SDL_Joystick* MH_PndSDL_JoystickOpen(int device_index);
 const char* MH_PndSDL_JoystickNameForIndex(int device_index);
 SDL_JoystickID MH_PndSDL_JoystickInstanceID(SDL_Joystick* joystick);
@@ -606,6 +607,16 @@ static void make_joysticks(void) {
             SDL_PushEvent(&waiting[k]);
         }
     }
+}
+
+// A game that warps the mouse to its own pointer's place (Need for Speed's menus: the pointer follows the
+// selection) did so in the pixels of the hybrid SDL's picture-sized window. Pinedra's window is the screen: the
+// motion event that came back put the pointer near the top left, and the menu took its selection from there
+// again (Control Central never left the Player car, 2026-12-15). There is no mouse to move here: nothing.
+void MH_PndSDL_WarpMouseInWindow(SDL_Window* window, int x, int y) {
+    (void)window;
+    (void)x;
+    (void)y;
 }
 
 int MH_PndSDL_NumJoysticks(void) {

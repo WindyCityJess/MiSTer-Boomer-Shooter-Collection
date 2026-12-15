@@ -45,6 +45,7 @@
 #define SDL_RenderSetLogicalSize MH_PndSDL_RenderSetLogicalSize
 #define SDL_RenderPresent MH_PndSDL_RenderPresent
 #define SDL_NumJoysticks MH_PndSDL_NumJoysticks
+#define SDL_WarpMouseInWindow MH_PndSDL_WarpMouseInWindow // nothing: see mister_pinedra_sdl.c
 #define SDL_JoystickOpen MH_PndSDL_JoystickOpen
 #define SDL_JoystickNameForIndex MH_PndSDL_JoystickNameForIndex
 #define SDL_JoystickInstanceID MH_PndSDL_JoystickInstanceID
