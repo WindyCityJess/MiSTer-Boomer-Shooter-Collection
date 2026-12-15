@@ -53,7 +53,7 @@ export MISTER_HYBRID_NOINTRO=${MISTER_HYBRID_NOINTRO:-1}
 # Pinedra Collection's Cheats page (shown with mask bit 0)
 export MISTER_HYBRID_PND_HIDE=1
 # L. / R. Stick Sensitivity of the hybrid core (status 28:26 and 31:29), which Pinedra's OSD cannot show: from the
-# entry's settings file (pinedra/settings/<entry>.cfg: lstick=, rstick=, rumble=; 50 % sticks without a line)
+# entry's settings file (pinedra/settings/<entry>.cfg: lstick=, rstick=, rumble=; without a line the OSD's own lines count)
 export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-28:26,31:29}
 [ -n "$NBLOOD_PND_BITMAP" ] && export MISTER_HYBRID_BITMAP="$NBLOOD_PND_BITMAP"
 # the size Polymost draws at, every start (a window: on the Pinedra GPU a window is the screen)

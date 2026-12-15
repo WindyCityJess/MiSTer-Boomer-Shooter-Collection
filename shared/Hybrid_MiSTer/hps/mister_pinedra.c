@@ -349,8 +349,14 @@ static void bitmap_parse(const char* s) {
 //   /media/fat/pinedra/settings/<slug>.cfg      rumble=100|125|150|200|0|25|50|75 (0 off; status 109:107, every
 //                                               core's Rumble line), lstick= / rstick= the percentages above
 // <slug> is the menu entry's name (/tmp/CORENAME) without " (Pinedra)", in lower case, every run of other
-// characters than letters and digits one '_'. Sticks without a line in the file: 50 %.
+// characters than letters and digits one '_'. A stick without a line in the file follows the OSD's line.
 static uint32_t fixed_mask[4], fixed_value[4];
+// the game's stick sensitivity fields (MISTER_HYBRID_PND_STICKS) and the Pinedra option bits their OSD lines have in
+// the collection's own core text (pinedra/corepatch: "h0O[34:32],L. Stick Sensitivity", "h0O[37:35],R. ..."), which
+// are copied into them unless the settings file holds a value
+static int stick_field_hi[2] = { -1, -1 }, stick_field_lo[2] = { -1, -1 };
+#define PND_STICK_L_BIT 32
+#define PND_STICK_R_BIT 35
 
 static void fixed_field(int hi, int lo, unsigned value) {
     int b;
@@ -384,7 +390,7 @@ static void fixed_parse(void) {
     static const int rumble_list[8] = { 100, 125, 150, 200, 0, 25, 50, 75 };
     const char* env = getenv("MISTER_HYBRID_PND_FIXED");
     const char* sticks = getenv("MISTER_HYBRID_PND_STICKS");
-    int stick_hi[2] = { -1, -1 }, stick_lo[2] = { -1, -1 }, stick_pct[2] = { 50, 50 }, rumble = -1;
+    int stick_hi[2] = { -1, -1 }, stick_lo[2] = { -1, -1 }, stick_pct[2] = { -1, -1 }, rumble = -1;
     char name[80] = "", slug[80], path[160], line[128];
     size_t n = 0, i;
     FILE* f;
@@ -403,6 +409,12 @@ static void fixed_parse(void) {
     }
     if (sticks != NULL) {
         sscanf(sticks, "%d:%d,%d:%d", &stick_hi[0], &stick_lo[0], &stick_hi[1], &stick_lo[1]);
+        for (i = 0; i < 2; i++) {
+            if (stick_lo[i] >= 0 && stick_hi[i] - stick_lo[i] == 2 && stick_hi[i] <= 127) {
+                stick_field_hi[i] = stick_hi[i];
+                stick_field_lo[i] = stick_lo[i];
+            }
+        }
     }
     f = fopen("/tmp/CORENAME", "r");
     if (f != NULL) {
@@ -471,6 +483,23 @@ static void virtual_status(uint64_t options, uint64_t pulses, uint32_t v[4]) {
 
         if (e->h != 0 && ((w >> e->p) & 1)) {
             v[e->h >> 5] |= 1u << (e->h & 31);
+        }
+    }
+    // the OSD's stick sensitivity lines into the game's fields
+    for (i = 0; i < 2; i++) {
+        if (stick_field_lo[i] >= 0) {
+            unsigned value = (unsigned)(options >> (i ? PND_STICK_R_BIT : PND_STICK_L_BIT)) & 7;
+            int b;
+
+            for (b = 0; b < 3; b++) {
+                int h = stick_field_lo[i] + b;
+
+                if ((value >> b) & 1) {
+                    v[h >> 5] |= 1u << (h & 31);
+                } else {
+                    v[h >> 5] &= ~(1u << (h & 31));
+                }
+            }
         }
     }
     for (i = 0; i < 4; i++) {

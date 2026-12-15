@@ -42,7 +42,7 @@ export MISTER_HYBRID_PND_ANYPAD=1
 export MISTER_HYBRID_PND_AUDIO=pull
 export MISTER_HYBRID_PND_HIDE=1
 # L. / R. Stick Sensitivity of the hybrid core (status 28:26 and 31:29), which Pinedra's OSD cannot show: from the
-# entry's settings file (pinedra/settings/<entry>.cfg: lstick=, rstick=, rumble=; 50 % sticks without a line)
+# entry's settings file (pinedra/settings/<entry>.cfg: lstick=, rstick=, rumble=; without a line the OSD's own lines count)
 export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-28:26,31:29}
 # switches for a test: PND_HUD=1, PND_STATS=60, TIER2_PND_ARGS
 [ -f "$B/env.sh" ] && . "$B/env.sh"

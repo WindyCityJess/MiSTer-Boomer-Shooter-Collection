@@ -33,7 +33,7 @@ export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,35
 # the Cheats page shows with mask bit 0, which Collection's daemon sets for its own games only (2026-12-13)
 export MISTER_HYBRID_PND_HIDE=1
 # L. / R. Stick Sensitivity of the hybrid core (status 28:26 and 31:29), which Pinedra's OSD cannot show: from the
-# entry's settings file (pinedra/settings/<entry>.cfg: lstick=, rstick=, rumble=; 50 % sticks without a line)
+# entry's settings file (pinedra/settings/<entry>.cfg: lstick=, rstick=, rumble=; without a line the OSD's own lines count)
 export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-28:26,31:29}
 # the size Polymost draws at, every start (a window: on the Pinedra GPU a window is the screen)
 [ -f fury.cfg ] || printf '[Screen Setup]\nScreenBPP = 32\nScreenHeight = %s\nScreenMode = 0\nScreenWidth = %s\n' "$H" "$W" > fury.cfg
