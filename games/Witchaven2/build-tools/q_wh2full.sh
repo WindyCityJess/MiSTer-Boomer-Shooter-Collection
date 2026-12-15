@@ -54,6 +54,7 @@ python3 "$EDUKE32/games/Witchaven/build-tools/patch_stickdpad.py" $T whaven2 || 
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padads.py" $T || exit 1   # R3: aim down the barrel (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_r3center_jf.py" $T || exit 1   # R3 centers the view, L3 + R3 aim down the barrel (2026-12-14)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_l3run_jf.py" $T || exit 1   # L3 toggles running (2026-12-14)
+python3 "$EDUKE32/games/Witchaven2/build-tools/patch_wh2look.py" $T || exit 1   # the right stick looks up / down (2026-12-14)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggers.py" $T || exit 1   # R2 fires like R (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggerl.py" $T || exit 1   # L2 as a pad bit / key (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_whtriggerl.py" $T wh2 || exit 1   # L2 = next weapon (2026-12-04)
