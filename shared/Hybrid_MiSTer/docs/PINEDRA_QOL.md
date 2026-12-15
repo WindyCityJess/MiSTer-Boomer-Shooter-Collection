@@ -139,6 +139,29 @@ started Spear of Destiny (`--data` wants the extension in the files' case).
 | Corridor 8 menus | ioctl() 36 % of the CPU time | gone | the library keeps the pad's Linux reads for 2 ms (`hps/mister_triggers.c`); the frame pace is the menu's own |
 | Ion Fury, level 2 | 84 ms | 84-87 ms | no gain from PGO, link-time optimization, a render thread; the CON scripts' tics and about 1,800 draws a frame remain |
 | Turok | 50 ms | 50 ms | no gain from -O3 |
+| Alien Trilogy, level 1.1.1 | 77 ms | 38-40 ms (25-26 fps) | 2026-12-15: the enemy grid as a view of the game memory (it was copied, 31 % of the thread), no second wait for a field after the present, the frame's vertex copy only when the level's vertices change and the sorted polygons' buffer kept (`patch_linux.py` edits 18-20); the standing frame is pixel-identical |
+| Alien Trilogy, two render threads | 43.1 ms | 42.1 ms | not kept: Main_MiSTer keeps the board's second core busy (0 % idle), so a second game thread only helps by taking its time. A game has one core |
+| Alien Resurrection | 25-42 ms | the same | not a limit: the game's own 30 fps, emulation at 99-100 % |
+| GPU clock 125 MHz | Ion Fury title 78 frames/s, Half-Life menu 87 | 123, 97 | 2026-12-15: every entry loads `config/bsc/Pinedra Collection 125.rbf` (the released 125 MHz core with the collection's OSD text, written with Mistral as below; no compile). No gain where the CPU is the limit (Turok, Unreal Tournament) |
+
+## 2026-12-15: CRT, cheats, confirm button
+
+**240 lines (a 15 kHz CRT, the launcher's "640 x 240" row, `crt_240p=1`).** With the setting on the driver draws
+240 lines and a frame grab shows exactly that picture (every pair of lines equal), so the menus were read from grabs:
+Half-Life and its two add-ons (their hint column now in the bold menu face), Ion Fury, Descent, Descent II, SiN,
+Carmageddon, Turok, Unreal Tournament, Moto Racer, Screamer, Need for Speed and Alien Trilogy are readable. Alien
+Trilogy needed the presenter to take both lines of a pair (`mister_pinedra_present.c`: linear scaling when the frame
+has more than 240 lines); Turok, Unreal Tournament and Carmageddon needed their run scripts to read the entry's
+settings file at all. What a tube makes of the signal is not in a frame grab: that needs a look at a real CRT.
+
+**Cheats walked through the OSD:** Give all in NAM, Shadow Warrior, Wolfenstein 3D, Doom II Master Levels, Rise of
+the Triad, Corridor 7, Descent and Dark Forces (its "Use Cheat" held at LAMAXOUT); God mode, Give all, Next level
+and Infinite ammo in Terminator: SkyNET.
+
+**The confirm button.** Dark Forces on Pinedra read the runtime's SDL gamepad (Pinedra's button order, no Menu OK):
+A fired and confirmed nothing, Start (Enter) did. It reads the library's bridge now, and Menu OK is Enter until the
+cursor is moved. Known and open in the hybrid trees: Screamer's name, track and car pages, Moto Racer's title,
+Unreal Tournament's "Press Esc to begin", Corridor 8's character page.
 
 ## Checklist by port
 
@@ -164,7 +187,7 @@ started Spear of Destiny (`--data` wants the extension in the files' case).
 | Skippable intros | | | | env (NOINTRO) |
 | Pause anywhere | game | game | game | game |
 | Mid-game difficulty | | | | |
-| OSD cheat menu | mapped, needs the patched core | mapped, needs the patched core | mapped, needs the patched core | mapped, needs the patched core |
+| OSD cheat menu | yes (Cheats page of the collection's core file) | yes | yes | yes |
 | Audio sliders | game | game | game | game |
 | Per-game settings kept | yes | yes | yes | yes |
 
