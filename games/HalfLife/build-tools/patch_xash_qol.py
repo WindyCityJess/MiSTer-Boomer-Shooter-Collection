@@ -216,4 +216,15 @@ edit('../3rdparty/mainui/BaseMenu.cpp', [
      "\t\tfprintf( stderr, \"xash pad: mainui key %d %s, client active %d, menu active %d, menu windows %d\\n\", key, down ? \"down\" : \"up\", (int)clientActive, (int)menuActive, uiStatic.menu.Count( ));\n"
      "\tif( clientActive && !menuActive )\n\t\tdown ? uiStatic.client.KeyDownEvent( key ) :\n"),
 ])
+# MISTER_PADLOG=1: the menu window's items and keyboard cursor before and after a key (2026-12-15)
+edit('../3rdparty/mainui/controls/ItemsHolder.cpp', [
+    ("\t// only mouse keys can call key events for items that's not in focus\n",
+     "\tif( getenv( \"MISTER_PADLOG\" )) // MiSTer (patch_xash_qol.py, 2026-12-15)\n"
+     "\t\tfprintf( stderr, \"xash pad: items key %d %s, cursor %d of %d, item at cursor %p flags 0x%x\\n\", key, down ? \"down\" : \"up\", m_iCursor, m_pItems.Count( ), (void *)ItemAtCursor( ), ItemAtCursor( ) ? ItemAtCursor( )->iFlags : 0 );\n"
+     "\t// only mouse keys can call key events for items that's not in focus\n"),
+    ("\t\telse\n\t\t{\n\t\t\thandled = false;\n\t\t}\n\t}\n\n\treturn handled;\n}\n",
+     "\t\telse\n\t\t{\n\t\t\thandled = false;\n\t\t}\n\t\tif( getenv( \"MISTER_PADLOG\" )) // MiSTer (patch_xash_qol.py, 2026-12-15)\n"
+     "\t\t\tfprintf( stderr, \"xash pad: items navigation %d -> cursor %d, handled %d\\n\", key, m_iCursor, (int)handled );\n"
+     "\t}\n\n\treturn handled;\n}\n"),
+])
 
