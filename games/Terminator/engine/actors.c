@@ -538,6 +538,11 @@ void actors_push(float *x, float feet, float *z, float dt) {
         if (d >= r || d < 0.01f) continue;
         *x = a->wx + dx / d * r; *z = a->wz + dz / d * r;
         if (a->state != 11 && a->parent < 0) player_damage(4.f * 35.f * dt, 0);
+        if (getenv("XN_PUSHLOG")) {   /* testing: which actor the player touches */
+            static float since;
+            since += dt;
+            if (since > 1.f) { since = 0; fprintf(stderr, "push: actor %d type %d state %d parent %d hp %d at %.0f %.0f %.0f, d %.1f r %.1f\n", i, a->type, a->state, a->parent, (int)T_ENEMY[a->type].hp, a->wx, a->wy, a->wz, d, r); }
+        }
     }
 }
 
