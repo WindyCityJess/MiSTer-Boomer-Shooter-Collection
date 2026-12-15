@@ -13,16 +13,20 @@ old = ('        k = fe_read_keys();\n'
        '        if (k == 0x20 || k == 0x0d || (g_mouse_buttons == 1 && released)) {\n')
 new = ('        k = fe_read_keys();\n'
        '        {   /* MiSTer (patch_renfs_menulog.py, 2026-12-15): tests only, RENFS_PADLOG=1 */\n'
-       '            static int logk = -1, lastk = -1;\n'
+       '            static int logk = -1, lastk = -1, lasty = -1;\n'
        '            if (logk < 0)\n'
        '                logk = getenv("RENFS_PADLOG") != NULL;\n'
-       '            if (logk && k != lastk)\n'
-       '                printf("control central: key %04x ready %d sel %d\\n", k, ready, sel);\n'
+       '            if (logk && (k != lastk || g_joy.y != lasty))\n'
+       '                printf("control central: key %04x ready %d sel %d, joy on %d y %d (lo %d hi %d) x %d\\n", k, ready, sel,\n'
+       '                       g_joy.on, g_joy.y, g_joy.cal[JC_Y_LO], g_joy.cal[JC_Y_HI], g_joy.x);\n'
        '            lastk = k;\n'
+       '            lasty = g_joy.y;\n'
        '        }\n'
        '\n'
        '        if (k == 0x20 || k == 0x0d || (g_mouse_buttons == 1 && released)) {\n')
 old, new = old.replace('\n', nl), new.replace('\n', nl)
+if '#include "joystick.h"' not in s:
+    s = '#include "joystick.h"' + nl + s
 if new in s:
     print('mainmenu.c already')
 else:
