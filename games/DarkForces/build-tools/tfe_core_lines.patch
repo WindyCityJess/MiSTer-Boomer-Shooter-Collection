@@ -1,0 +1,20 @@
+diff --git a/core/TheForceEngine.sv b/core/TheForceEngine.sv
+index caf314c..e1a527c 100644
+--- a/core/TheForceEngine.sv
++++ b/core/TheForceEngine.sv
+@@ -97,12 +97,13 @@ localparam CONF_STR = {
+ 	// the Resolution of 320x200 / 320x240 alone, now unused).
+ 	"O[31:30],Resolution,320x200,640x200,320x240,640x240;",
+ 	// the right stick
+-	"O[27:25],Look Sensitivity,100%,125%,150%,200%,300%,50%,75%;",
++	"O[49:47],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	"O[27:25],R. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
+ 	"O[28],Invert Look,No,Yes;",
+ 	"O[29],Crouch,Hold,Toggle;",
+ 	// the gamepad's motors (TFE_MiSTer/misterRumble.cpp): hits, shots, hard
+ 	// landings, explosions nearby; Strong twice as strong
+-	"O[46:45],Rumble,On,Strong,Off;",
++	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
+ 	"-;",
+ 	// Triggers (T, bits 56..59, MH_OSDTriggers()) do their thing once each
+ 	// time; TFE's quick save slot, in the mission only
