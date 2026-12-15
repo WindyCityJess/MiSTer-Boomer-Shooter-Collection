@@ -15,7 +15,7 @@
 #include "Packages/Engine/Actors/Info/UPlayerReplicationInfo.h"
 #include "VM/ScriptCall.h"
 #include <SDL2/SDL.h>
-#ifdef MISTER_PINEDRA
+#if defined(MISTER_PINEDRA) || defined(MISTER_HYBRID)
 #include <mister_hybrid.h>
 #endif
 #include <cmath>
@@ -895,7 +895,7 @@ namespace
 		}
 	}
 
-#ifdef MISTER_PINEDRA
+#if defined(MISTER_PINEDRA) || defined(MISTER_HYBRID)   // the hybrid core too since 2026-12-14
 	// Rumble (the Pinedra build, through the hybrid library's MH_Rumble on its bridge; the OSD's Rumble line scales
 	// it): UT's scripts have no rumble of their own, so the player's state is watched every frame. A shot (the
 	// weapon's ammo went down) a short pulse, stronger for a bigger step; damage (health went down) a heavy one,
@@ -1057,6 +1057,8 @@ namespace
 		}
 	}
 
+#endif
+#if defined(MISTER_PINEDRA) || defined(MISTER_HYBRID)   // the hybrid core too since 2026-12-14
 	// Aim assist for the pad (2026-12-13; SURREAL_PAD_AUTOAIM=<degrees>, 0 off; the run script's default 6): UT's own
 	// auto aim does nothing with mouse look on, which a pad always has. An enemy within that many degrees of the
 	// crosshair (yaw and pitch each), alive, shown, not on the player's team, within 4000 units and in sight pulls
@@ -1071,7 +1073,11 @@ namespace
 		if (aimCone < 0.0f)
 		{
 			const char* env = std::getenv("SURREAL_PAD_AUTOAIM");
+#if defined(MISTER_HYBRID) && !defined(MISTER_PINEDRA)
+			aimCone = env ? (float)std::atof(env) : 6.0f;   // the hybrid core: Pinedra's run script default, 6 degrees
+#else
 			aimCone = env ? (float)std::atof(env) : 0.0f;
+#endif
 		}
 		uint32_t now = SDL_GetTicks();
 		float dt = std::min((now - aimLast) * 0.001f, 0.25f);
@@ -1124,10 +1130,12 @@ namespace
 
 	void GamePoll(Engine* engine, const PadState& pad)
 	{
-#ifdef MISTER_PINEDRA
+#if defined(MISTER_PINEDRA) || defined(MISTER_HYBRID)
 		RumbleTick(engine);
-		CheatsTick(engine);
 		AimAssistTick(engine);
+#endif
+#ifdef MISTER_PINEDRA
+		CheatsTick(engine);   // Pinedra Collection's Cheats page; the hybrid core has none
 #endif
 		// the triggers: R2 fires as R does, L2 alt-fires as B does
 		bool down[NumButtons];
@@ -1326,6 +1334,14 @@ void MisterGamepad::Poll(Engine* engine)
 		pad.menuBack = button(ButtonMenuBack);
 		pad.l3 = button(ButtonL3);
 		pad.r3 = button(ButtonR3);
+#ifdef MISTER_HYBRID
+		{   // L4 / R4 (the 8BitDo's back buttons) on the hybrid core too: read from Linux by the library (2026-12-14)
+			int l4 = 0, r4 = 0;
+			MH_ReadPaddles(&l4, &r4);
+			pad.l4 = l4 != 0;
+			pad.r4 = r4 != 0;
+		}
+#endif
 		Uint8 hat = SDL_JoystickNumHats(joystick) > 0 ? SDL_JoystickGetHat(joystick, 0) : 0;
 		pad.hat[0] = (hat & SDL_HAT_UP) != 0;
 		pad.hat[1] = (hat & SDL_HAT_DOWN) != 0;
