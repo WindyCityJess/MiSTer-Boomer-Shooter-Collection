@@ -190,6 +190,10 @@ void MH_PndPresentBuffer(void) {
     }
 }
 
+void MH_PndWaitFrame(unsigned field) {
+    (void)field;
+}
+
 void MH_PndPresentClose(void) {
     if (texture) {
         SDL_DestroyTexture(texture);

@@ -31,6 +31,10 @@ void MH_PndPresentSize(int width, int height);
 void MH_PndSetFormat(int format);              // MH_FORMAT_INDEX8, MH_FORMAT_RGB565
 void MH_PndSetPalette(const uint32_t* rgb);    // 256 x 0x00RRGGBB, as MH_SetPalette()
 void MH_PndPresent(const void* pixels, int pitch);
+// MH_WaitFrame(): on the hybrid core the wait for the vblank in which the core takes the frame. Here the present
+// itself hands the frame to the GPU (and waits for the field unless PND_VSYNC=0): a second wait cost a field in
+// every frame (Alien Trilogy: 36 ms of work shown every 53 ms, 2026-12-15).
+void MH_PndWaitFrame(unsigned field);
 void MH_PndPresentBuffer(void);                 // MH_PresentBuffer(): the library's own frame buffer shown
 void MH_PndPresentClose(void);
 
@@ -43,6 +47,7 @@ void MH_PndPresentClose(void);
 #define MH_SetFormat MH_PndSetFormat
 #define MH_SetPalette MH_PndSetPalette
 #define MH_Present MH_PndPresent
+#define MH_WaitFrame MH_PndWaitFrame // no second wait after the present (below)
 #define MH_PresentBuffer MH_PndPresentBuffer // the frame drawn into MH_FrameBuffer() (Alien Trilogy)
 #endif
 
