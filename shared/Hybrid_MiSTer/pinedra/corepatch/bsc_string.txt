@@ -1,0 +1,28 @@
+Pinedra Collection;;-;
+h0H1R[63],Quit to Pinedra Collection;
+h0H1P2,Cheats;
+P2R[62],God mode;
+P2R[61],No clipping;
+P2R[60],Give all;
+P2R[59],Full health;
+P2R[58],Infinite ammo;
+P2R[57],Next level;
+h0H1-;
+h0O[29:27],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;
+h0O[34:32],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;
+h0O[37:35],R. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;
+-;
+P1,Video;
+h0P1-,Set in Pinedra Collection;
+h0P1-,(Settings: Display);
+H0P1-;
+H0P1O[7],Aspect ratio,Original,Full screen;
+H0P1-;
+H0P1O[2:1],Analog video,Auto,31 kHz (480p),15 kHz;
+H0P1O[4:3],15 kHz lines,Auto,Interlaced,Progressive;
+H0P1O[5],15 kHz refresh,60 Hz,50 Hz;
+H0P1O[6],VSync follows,HDMI,Analog video;
+-;
+J,A,B,X,Y,L,R,Select,Start,L2,R2,L3,R3;
+jn,A,B,X,Y,L,R,Select,Start;
+V,v1.6.3
