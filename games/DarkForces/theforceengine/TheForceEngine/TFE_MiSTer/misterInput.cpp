@@ -102,6 +102,11 @@ namespace TFE_MiSTer
 	// The menus' cursor, in pixels of the frame, and the buttons it jumps between.
 	static f32  s_cursorX = 160.0f, s_cursorY = 100.0f;
 	static s32  s_lastButtonState = -1;
+	// The cursor was moved by a stick, or from button to button, since this screen came up: Menu OK then clicks at
+	// the cursor. Until then it is Enter, the highlighted choice, as Start is: the cursor of a screen without
+	// buttons of its own (the agent menu, a briefing) starts anywhere, and a click there did nothing (2026-12-15).
+	static bool s_cursorMoved = false;
+	static bool s_okWasDown = false;
 	static Vec2i s_lastFirstButton = { 0 };
 
 	static void setPadKey(s32 key, bool down)
@@ -279,13 +284,16 @@ namespace TFE_MiSTer
 			// A menu or a question came up: the cursor goes to its first choice.
 			s_cursorX = f32(centers[start].x);
 			s_cursorY = f32(centers[start].z);
+			s_cursorMoved = false;
 		}
+		if (buttonState != s_lastButtonState) { s_cursorMoved = false; }
 		s_lastButtonState = buttonState;
 		if (count) { s_lastFirstButton = centers[0]; }
 
 		// The sticks move the cursor, as fast on the screen in every mode.
 		s_cursorX += (stickValue(axes[0]) + stickValue(axes[2])) * 5.0f * f32(width) / 320.0f;
 		s_cursorY += (stickValue(axes[1]) + stickValue(axes[3])) * 5.0f * f32(height) / 200.0f;
+		if (stickValue(axes[0]) + stickValue(axes[2]) != 0.0f || stickValue(axes[1]) + stickValue(axes[3]) != 0.0f) { s_cursorMoved = true; }
 
 		// The d-pad: arrow keys, or from button to button.
 		for (s32 d = 0; d < 4; d++)
@@ -358,10 +366,15 @@ namespace TFE_MiSTer
 		}
 		else
 		{
+			// a screen without buttons to walk (count 0) and a cursor nobody moved: Menu OK is Enter, not a click
+			static bool okIsEnter = false;
+			if (!ok) { okIsEnter = false; }
+			else if (!s_okWasDown) { okIsEnter = !count && !s_cursorMoved && ui != UI_GAME_MENU; }
+			s_okWasDown = ok;
 			setPadKey(PK_SPACE, false);
-			setMouseButton(ok);
+			setMouseButton(ok && !okIsEnter);
 			setPadKey(PK_ESCAPE, back || (start_ && ui == UI_GAME_MENU));
-			setPadKey(PK_RETURN, start_ && ui != UI_GAME_MENU);
+			setPadKey(PK_RETURN, (start_ && ui != UI_GAME_MENU) || (ok && okIsEnter));
 		}
 	}
 
@@ -378,6 +391,37 @@ namespace TFE_MiSTer
 		const s32 axisCount = SDL_JoystickNumAxes(s_joystick);
 		for (s32 a = 0; a < 6 && a < axisCount; a++) { axes[a] = SDL_JoystickGetAxis(s_joystick, a); }
 		u8 dpad = readDpad(axes[0], axes[1]);
+#ifdef MISTER_PINEDRA // MISTER-PINEDRA pad
+		// Pinedra: the runtime's SDL gamepad has Pinedra's button order (A, B, X, Y, L, R...) and no Menu OK / Back
+		// buttons, so A fired instead of confirming and the menus' OK was L2. The pad is read from the hybrid
+		// library's bridge instead: the core's eight buttons in this game's order (MISTER_HYBRID_JN), Menu OK and
+		// Back as the MiSTer menu has them (A and B without a mapping), the sticks, L2 / R2, L3 / R3. 2026-12-15
+		{
+			mh_input in;
+			MH_ReadInput(&in);
+			const u32 j = in.joystick[0];
+			int ok = 0, back = 0, l2 = 0, r2 = 0, l3 = 0, r3 = 0, rx = in.analog_rx[0], ry = in.analog_ry[0];
+			memset(buttons, 0, sizeof(buttons));
+			for (s32 b = 0; b < 8; b++) { buttons[b] = (j & MH_JOY_BUTTON(b)) ? 1 : 0; }
+			MH_MenuButtonsPressed(in.osd_status, j, &ok, &back);
+			MH_ReadTriggerButtons(&l2, &r2);
+			MH_ReadStickButtons(&l3, &r3);
+			if (!rx && !ry) { MH_ReadRightStick(&rx, &ry); }
+			buttons[MISTER_JOY_MENU_OK] = ok ? 1 : 0;
+			buttons[MISTER_JOY_MENU_BACK] = back ? 1 : 0;
+			buttons[MISTER_JOY_L3] = l3 ? 1 : 0;
+			buttons[MISTER_JOY_R3] = r3 ? 1 : 0;
+			axes[0] = s32(in.analog_lx[0]) * 258;
+			axes[1] = s32(in.analog_ly[0]) * 258;
+			axes[2] = s32(s8(rx)) * 258;
+			axes[3] = s32(s8(ry)) * 258;
+			axes[4] = l2 ? 32767 : 0;
+			axes[5] = r2 ? 32767 : 0;
+			const u32 stick = MH_StickDpad(in.analog_lx[0], in.analog_ly[0]);
+			const u32 held = j & ~stick;
+			dpad = ((held & MH_JOY_UP) ? 1 : 0) | ((held & MH_JOY_DOWN) ? 2 : 0) | ((held & MH_JOY_LEFT) ? 4 : 0) | ((held & MH_JOY_RIGHT) ? 8 : 0);
+		}
+#endif
 
 		const s32 ui = TFE_DarkForces::mister_uiState();
 		if (ui != s_lastUi)
@@ -386,6 +430,7 @@ namespace TFE_MiSTer
 			// let go and pressed again (Start opens the escape menu and would
 			// close it again).
 			releaseAll();
+			s_cursorMoved = false;
 			s_lastUi = ui;
 			s_playMode = ui == UI_PLAY;
 			for (s32 b = 0; b < 32; b++) { s_blocked[b] = buttons[b] != 0; }
