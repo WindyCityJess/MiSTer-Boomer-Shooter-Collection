@@ -4,6 +4,9 @@
 # menu entry in _Other per game whose program is here and whose hybrid set exists, the cores.d lines, the 8BitDo
 # (D-input) pad map copied from Ion Fury's. Only at the menu, with no update running. WindyCityJess, 2026-12-14.
 HERE=$(cd "$(dirname "$0")" && pwd)
+# the collection's own copy of the Pinedra core (its OSD text has Cheats, Rumble and the stick sensitivity lines:
+# shared/Hybrid_MiSTer/pinedra/corepatch) when it is on the card, else Pinedra Collection's
+PND_RBFDIR=; [ -f "/media/fat/pinedra/config/bsc/Pinedra Collection.rbf" ] && PND_RBFDIR=bsc/
 grep -qx MENU /tmp/CORENAME || { echo "not at the menu"; exit 1; }
 ps | grep -v grep | grep -q -e update_all -e downloader -e ucf.py -e pinedra_setup && { echo "an update is running"; exit 1; }
 B=/media/fat/games/dnk/Tier2_PND
@@ -18,7 +21,7 @@ tr -d '\r' < "$HERE/sets.txt" | grep -v '^#' | while IFS='|' read -r prog name n
     [ -x "$B/$bin" ] || { echo "skipped (no program $bin): $name"; continue; }
     [ -d "/media/fat/games/dnk/$need" ] || ls -d /media/usb[0-7]/games/dnk/$need > /dev/null 2>&1 || { echo "skipped (no $need): $name"; continue; }
     printf '#!/bin/sh\nexec %s/run.sh %s "$@"\n' "$B" "$prog" > "$B/sets/$prog.sh"; chmod +x "$B/sets/$prog.sh"
-    printf '<mistergamedescription>\n  <rbf>pinedra/config/Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
+    printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
     # the entry of that name, also one of another installer, starts this program
     grep -v "^$name (Pinedra)|" "$CORES" > "$CORES.new"; echo "$name (Pinedra)|$B/sets/$prog.sh" >> "$CORES.new"; mv -f "$CORES.new" "$CORES"
     [ -f "$MAP" ] && [ ! -e "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map" ] && cp "$MAP" "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map"

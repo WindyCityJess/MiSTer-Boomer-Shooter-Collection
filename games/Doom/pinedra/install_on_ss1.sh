@@ -5,6 +5,9 @@
 # (crispy-strife, copied when it is in the folder), the Master Levels too (crispy-doom).
 # Only at the menu, with no update running. WindyCityJess, 2026-12-14.
 HERE=$(cd "$(dirname "$0")" && pwd)
+# the collection's own copy of the Pinedra core (its OSD text has Cheats, Rumble and the stick sensitivity lines:
+# shared/Hybrid_MiSTer/pinedra/corepatch) when it is on the card, else Pinedra Collection's
+PND_RBFDIR=; [ -f "/media/fat/pinedra/config/bsc/Pinedra Collection.rbf" ] && PND_RBFDIR=bsc/
 grep -qx MENU /tmp/CORENAME || { echo "not at the menu"; exit 1; }
 ps | grep -v grep | grep -q -e update_all -e downloader -e ucf.py -e pinedra_setup && { echo "an update is running"; exit 1; }
 [ -x /media/fat/pinedra/doom/run.sh ] || { echo "Pinedra Collection's Doom is not installed"; exit 1; }
@@ -18,7 +21,7 @@ tr -d '\r' < "$HERE/sets.txt" | grep -v '^#' | while IFS='|' read -r set name ne
     [ -n "$set" ] || continue
     [ -f "/media/fat/games/dnk/CrispyDoom/$need" ] || ls /media/usb[0-7]/games/dnk/CrispyDoom/$need > /dev/null 2>&1 || { echo "skipped (no $need): $name"; continue; }
     printf '#!/bin/sh\nexec %s/run.sh %s "$@"\n' "$B" "$set" > "$B/sets/$set.sh"; chmod +x "$B/sets/$set.sh"
-    printf '<mistergamedescription>\n  <rbf>pinedra/config/Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
+    printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
     [ "$set" = strife ] && [ ! -x "$B/crispy-strife" ] && { echo "skipped (no crispy-strife): $name"; continue; }
     [ "$set" = master ] && [ ! -x "$B/crispy-doom" ] && { echo "skipped (no crispy-doom): $name"; continue; }
     grep -q "^$name (Pinedra)|" "$CORES" || echo "$name (Pinedra)|$B/sets/$set.sh" >> "$CORES"

@@ -3,6 +3,9 @@
 # program and run.sh in games/dnk/ROTT_PND, a menu entry in _Other, the cores.d line, the 8BitDo (D-input) pad map
 # copied from Ion Fury's. Only at the menu, with no update running. WindyCityJess, 2026-12-14.
 HERE=$(cd "$(dirname "$0")" && pwd)
+# the collection's own copy of the Pinedra core (its OSD text has Cheats, Rumble and the stick sensitivity lines:
+# shared/Hybrid_MiSTer/pinedra/corepatch) when it is on the card, else Pinedra Collection's
+PND_RBFDIR=; [ -f "/media/fat/pinedra/config/bsc/Pinedra Collection.rbf" ] && PND_RBFDIR=bsc/
 grep -qx MENU /tmp/CORENAME || { echo "not at the menu"; exit 1; }
 ps | grep -v grep | grep -q -e update_all -e downloader -e ucf.py -e pinedra_setup && { echo "an update is running"; exit 1; }
 B=/media/fat/games/dnk/ROTT_PND
@@ -14,7 +17,7 @@ mkdir -p "$B"
 [ -f "$B/rott" ] && cp -f "$B/rott" "$B/rott.prev"
 cp -f "$HERE/rott" "$B/rott" && chmod +x "$B/rott"
 tr -d '\r' < "$HERE/run.sh" > "$B/run.sh" && chmod +x "$B/run.sh"
-printf '<mistergamedescription>\n  <rbf>pinedra/config/Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
+printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
 grep -q "^$name (Pinedra)|" "$CORES" || echo "$name (Pinedra)|$B/run.sh" >> "$CORES"
 [ -f "$MAP" ] && [ ! -e "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map" ] && cp "$MAP" "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map"
 echo "installed: $name (Pinedra)"
