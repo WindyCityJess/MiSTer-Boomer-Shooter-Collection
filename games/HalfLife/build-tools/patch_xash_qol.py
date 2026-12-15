@@ -184,3 +184,16 @@ edit('platform/sdl2/joy_sdl2.c', [
      "\t\tfprintf( stderr, \"xash pad: open %d '%s' controller %p mapping %s\\n\", device_index, SDL_JoystickNameForIndex( device_index ), (void *)gc, gc ? SDL_GameControllerMapping( gc ) : \"-\" );\n"
      "#endif\n"),
 ])
+
+# The d-pad in the menus: Danik's layer passes K_DPAD_UP..RIGHT (K_AUX16..19) to the menu, which did not move on them
+# (SS1 pad log 2026-12-15: d-pad down then A left the main menu unchanged); outside the game they are now the
+# arrow keys the menu walks with (2026-12-15)
+edit('platform/sdl2/joy_sdl2.c', [
+    ("\t\treturn !game || !down || !MiSTer_StickHoldsDpad( which, button );\n",
+     "\t\tif( !game )\n\t\t{\n"
+     "\t\t\t// MiSTer (patch_xash_qol.py, 2026-12-15): the arrow keys in the menus\n"
+     "\t\t\t*key = button == SDL_CONTROLLER_BUTTON_DPAD_UP ? K_UPARROW : button == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? K_DOWNARROW :\n"
+     "\t\t\t\tbutton == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? K_LEFTARROW : K_RIGHTARROW;\n"
+     "\t\t\treturn true;\n\t\t}\n"
+     "\t\treturn !game || !down || !MiSTer_StickHoldsDpad( which, button );\n"),
+])

@@ -112,3 +112,21 @@ edit('SCREEN.CON', [
     ('onevent EVENT_PROCESSINPUT\n\nifvarg MENU_VAR 0 state mousecontrol',
      'onevent EVENT_PROCESSINPUT\n\nifvarg EH_NAVCD 0 subvar EH_NAVCD 1   // MiSTer (patch_ehmenu.py): d-pad repeat delay\nifvarg MENU_VAR 0 state mousecontrol'),
 ])
+
+# The pad test of 2026-12-15 (SS1, virtual pad): up and the left stick step the menu, but A (Jump) chose nothing
+# (the items act on Use: ifhitspace) and d-pad down (Crouch) did not step. In the menu A now also presses Use,
+# and Crouch steps down like the left stick back. (Jess, 2026-12-15)
+edit('DEFS.CON', [
+    ('gamevar EH_NAVCD 0 0\n', 'gamevar EH_NAVCD 0 0\ngamevar EH_BITS 0 0   // MiSTer (patch_ehmenu.py): A as Use in the menu\ngamevar EH_B 0 0\n'),
+])
+edit('GAME.CON', [
+    ('onevent EVENT_CROUCH\nsetvar RETURN -1\nendevent\n',
+     'onevent EVENT_CROUCH\nsetvar RETURN -1\nifvare MENU_VAR 1 { setvar EH_DIR 1 state ehnav_step }   // MiSTer (patch_ehmenu.py): d-pad down steps the menu\nendevent\n'),
+])
+edit('SCREEN.CON', [
+    ('\t\tsetinput[THISACTOR].horz 0\n\t\tsetinput[THISACTOR].avel 0\n',
+     '\t\tsetinput[THISACTOR].horz 0\n\t\tsetinput[THISACTOR].avel 0\n'
+     '\t\t// MiSTer (patch_ehmenu.py, 2026-12-15): A (Jump, bit 0) also presses Use (bit 29), which the items act on\n'
+     '\t\tgetinput[THISACTOR].bits EH_BITS\n\t\tsetvarvar EH_B EH_BITS\n\t\tandvar EH_B 1\n'
+     '\t\tifvare EH_B 1 { orvar EH_BITS 536870912 setinput[THISACTOR].bits EH_BITS }\n'),
+])
