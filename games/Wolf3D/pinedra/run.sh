@@ -27,6 +27,9 @@ export MISTER_HYBRID_JN="R,B,A,Y,X,L,Select,Start"
 case "$DATA" in wl6) export MISTER_HYBRID_GAME=WL ;; *) export MISTER_HYBRID_GAME=$(echo "$DATA" | tr a-z A-Z) ;; esac
 export MISTER_HYBRID_PND_ANYPAD=1
 export MISTER_HYBRID_PND_HIDE=1
+# Pinedra's Cheats page (God mode 62, No clipping 61, Give all 60, Next level 57: pulses) onto the hybrid core's
+# cheat bits, which the game reads
+export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,35:62t,56:60t,57:57t}"
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # switches for a test: PND_HUD=1, PND_STATS=60, ECWOLF_PND_ARGS (--warp 1 ...)
 [ -f "$B/env.sh" ] && . "$B/env.sh"
