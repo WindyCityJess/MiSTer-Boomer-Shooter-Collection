@@ -4,7 +4,7 @@
 MiSTer Main holds the real pad's event device to itself, so presses written into it never arrive. This makes a
 second pad with the same USB id and name (so Main gives it the same button mapping) and presses its buttons.
 
-  vpad.py STEP...      (lookup lookdown lookleft lookright walk back: the sticks; the steps of padtap.py: a b x y l r l2 r2 l3 r3 l4 r4 select start home, up down left
+  vpad.py STEP...      (lookup lookdown lookleft lookright walk back moveleft moveright: the sticks; the steps of padtap.py: a b x y l r l2 r2 l3 r3 l4 r4 select start home, up down left
                         right, NAME*ms, wait:SECONDS, shot)
 The 8BitDo Pro 2 in D-input mode is copied: buttons 0x130-0x13e, the d-pad as the hat, both sticks centered.
 MiSTer_Tools, WindyCityJess 2026-12-14. Developed with the assistance of AI."""
@@ -14,7 +14,7 @@ BUTTONS = {'a': 0x130, 'b': 0x131, 'r4': 0x132, 'x': 0x133, 'y': 0x134, 'l4': 0x
            'l2': 0x138, 'r2': 0x139, 'select': 0x13a, 'start': 0x13b, 'home': 0x13c, 'l3': 0x13d, 'r3': 0x13e}
 HAT = {'up': (0x11, -1), 'down': (0x11, 1), 'left': (0x10, -1), 'right': (0x10, 1)}
 STICK = {'lookup': (5, 0), 'lookdown': (5, 255), 'lookleft': (2, 0), 'lookright': (2, 255),   # the right stick (Z, RZ)
-         'walk': (1, 0), 'back': (1, 255)}                                                    # the left stick
+         'walk': (1, 0), 'back': (1, 255), 'moveleft': (0, 0), 'moveright': (0, 255)}        # the left stick
 UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_ABSBIT = 0x40045564, 0x40045565, 0x40045567
 UI_DEV_CREATE, UI_DEV_DESTROY = 0x5501, 0x5502
 
