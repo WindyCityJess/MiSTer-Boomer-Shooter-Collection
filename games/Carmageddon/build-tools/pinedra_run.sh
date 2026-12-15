@@ -20,6 +20,10 @@ export MISTER_HYBRID_PND_HIDE=1
 export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,29:62t,56:59t,57:60t,58:57t"
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# the entry's own settings (pinedra/settings/<slug>.cfg, the launcher's page for it): crt_240p=1 has the driver draw
+# 240 lines for a 15 kHz CRT (PND_240P), vsync; the slug is the menu entry's name, lower case, other characters as _
+PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+[ -z "$PND_SLUG" ] || [ ! -f /media/fat/pinedra/settings.sh ] || . /media/fat/pinedra/settings.sh "$PND_SLUG" 2> /dev/null
 # the 2D (HUD, pratcam, menus) with the 320x200 art over the 640x480 3D: 60 fps in a race instead of ~55 (Jess, 2026-12-10)
 export DETHRACE_GL1_HUD_LOWRES=${DETHRACE_GL1_HUD_LOWRES:-1}
 # switches for a test (PINEDRA.md): PND_HUD=1, PND_STATS=60, DETHRACE_GL1_STATS=300, DETHRACE_PND_VSYNC=0

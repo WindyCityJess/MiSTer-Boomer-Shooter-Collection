@@ -128,9 +128,11 @@ rep("engine/client/input/in_keys.c",
     "void Key_MiSTerPadLayout( void )\n{\n")
 # the menu's hint column (the menu's console font: 18 * 480 / 768 = 11 pixels at 640x480) no smaller than 14 pixels:
 # it was the one small text in the menu on the SS1 (2026-12-14); the longest hint still ends inside the screen
+# 2026-12-15: the menu's own face (Trebuchet MS) instead of the console's: wider strokes, the hints stay inside the
+# screen; seen on the SS1 with crt_240p=1 (the frame drawn at 240 lines): every hint readable
 rep("3rdparty/mainui/font/FontManager.cpp",
     "CFontBuilder( DEFAULT_CONFONT, UI_CONSOLE_CHAR_HEIGHT * scale, 500 )",
-    "CFontBuilder( DEFAULT_CONFONT, ( UI_CONSOLE_CHAR_HEIGHT * scale < 14.0f ? 14.0f : UI_CONSOLE_CHAR_HEIGHT * scale ), 500 )")
+    "CFontBuilder( DEFAULT_MENUFONT, ( UI_CONSOLE_CHAR_HEIGHT * scale < 14.0f ? 14.0f : UI_CONSOLE_CHAR_HEIGHT * scale ), 1000 )")
 # the menus with the pad: on Pinedra the pad is the runtime's "MiSTer gamepad", without the hybrid joystick's Menu
 # OK / Back buttons, and the engine dropped A and B outside the game: no menu entry could be chosen (Jess,
 # 2026-12-14). A is Enter and B Escape there; a key that went down in a menu comes up as that key. The hybrid tree

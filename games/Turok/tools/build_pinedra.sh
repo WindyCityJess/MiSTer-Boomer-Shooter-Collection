@@ -148,6 +148,10 @@ export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end): on the SS1 5 minutes of level 1 at
 # 59-63 ms a frame against 74-79 at 800, stable; 1200 crashed the game and Main_MiSTer (2026-12-08/09)
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# the entry's own settings (pinedra/settings/<slug>.cfg, the launcher's page for it): crt_240p=1 has the driver draw
+# 240 lines for a 15 kHz CRT (PND_240P), vsync; the slug is the menu entry's name, lower case, other characters as _
+PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+[ -z "$PND_SLUG" ] || [ ! -f /media/fat/pinedra/settings.sh ] || . /media/fat/pinedra/settings.sh "$PND_SLUG" 2> /dev/null
 # switches for a test (PINEDRA.md): PND_HUD=1, PND_STATS=60, TUROK_PND_STATS=1, TUROK_WARP=0 (level 1)
 [ -f "$HERE/env.sh" ] && . "$HERE/env.sh"
 cd "$DATA" || exit 1

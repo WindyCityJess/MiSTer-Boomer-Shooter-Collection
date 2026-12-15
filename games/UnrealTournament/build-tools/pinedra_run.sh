@@ -8,6 +8,10 @@ export HOME="$G" XDG_CONFIG_HOME="$G/config" XDG_DATA_HOME="$G/config"
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# the entry's own settings (pinedra/settings/<slug>.cfg, the launcher's page for it): crt_240p=1 has the driver draw
+# 240 lines for a 15 kHz CRT (PND_240P), vsync; the slug is the menu entry's name, lower case, other characters as _
+PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+[ -z "$PND_SLUG" ] || [ ! -f /media/fat/pinedra/settings.sh ] || . /media/fat/pinedra/settings.sh "$PND_SLUG" 2> /dev/null
 export SURREAL_MISTER_MODE=${SURREAL_MISTER_MODE:-640x480}
 # the visibility clipper's span buffer at the screen's size, not 2048x1080: the clipper's share of the game thread
 # 19 % -> 12 % in a Deck16 deathmatch, the same picture (2026-12-13)
