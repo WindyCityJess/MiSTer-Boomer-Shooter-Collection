@@ -102,6 +102,8 @@ started Spear of Destiny (`--data` wants the extension in the files' case).
 - **Late evening**: Alien Trilogy joined (`games/AlienTrilogy/pinedra`: the hybrid port's program through the
   presenter, which now takes the frame's size from the library's video mode and also shows the library's own frame
   buffer, `MH_PresentBuffer`): title, logo, main menu and difficulty menu with the pad, the menus at 640 x 480.
+  Alien Resurrection too (`games/AlienResurrection/pinedra`: the hybrid port's own build script, its compiler a
+  wrapper that adds the presenter): the loading screen and the first room, 43 ms a frame, rumble through the bridge.
   Fate: flying shots hit sprites again (the 1996 clip type 1 is a mask in JonoF's engine; `fseq.c`, `fweapon.c`).
   EDuke32 and Ion Fury: the per-frame walk over all sprite slots for model clocks only with a model loaded
   (`patch_mdtims_loop.py`: 6.5 % of the game thread in NAM). Half-Life rebuilt on the hybrid tree's new layout.
