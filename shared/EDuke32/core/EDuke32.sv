@@ -132,6 +132,10 @@ localparam CONF_STR = {
 	"P2O[39],Unlock Doors,Off,On;",
 	"P2O[40],Give Inventory,Off,On;",
 	"P2O[41],Steroids,Off,On;",
+	// The game's speed while a level is played (QOL.txt fast-forward / slower game speed; WindyCityJess,
+	// 2026-12-15): its clock at that share of 120 Hz, menus at 120 Hz (shared/EDuke32/build-tools/
+	// patch_gamespeed.py)
+	"P2O[44:42],Game Speed,100%,150%,200%,50%,75%;",
 	// The last line of every core's menu (host version 16, docs/diagnostics.md):
 	// the library saves a report of the setup and the last 60 seconds in
 	// games/dnk/diagnostics/ (bit 16, flipped by hybrid_host at each pulse)
