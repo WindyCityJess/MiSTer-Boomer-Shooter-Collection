@@ -104,6 +104,12 @@ int move_sprite(short s, int xvect, int yvect, int zvect, int ceildist, int flor
     int height = (sp->cstat & 128) ? 0 : -(tilesizy[sp->picnum] * sp->yrepeat << 1);
     int z = sp->z + height, hit, ceilz, ceilhit, florz, florhit;
     short sect = sp->sectnum, oldcstat;
+    // The 1996 engine took 1 here for "what a shot hits"; JonoF's takes masks (walls in the low word, sprites in the
+    // high one), and a plain 1 has no sprite bit at all: every flying shot went through every sprite, the
+    // player's as the enemies' (2026-12-14). 1: walls and sprites a shot hits (CLIPMASK1); 3: such walls alone
+    // (a shot flying on through a sprite of its own side); other values as they were.
+    if (cliptype == 1) cliptype = CLIPMASK1;
+    else if (cliptype == 3) cliptype = 64;
 
     hit = clipmove(&sp->x, &sp->y, &z, &sect, xvect, yvect, sp->clipdist << 2, ceildist, flordist, cliptype);
     if (sect < 0) hit = -1;

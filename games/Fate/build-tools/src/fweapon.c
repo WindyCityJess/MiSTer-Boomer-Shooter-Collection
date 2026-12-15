@@ -203,6 +203,13 @@ void update_projectiles(void)
         int ox = sp->x, oy = sp->y, oz = sp->z, hit;
         short osect = sp->sectnum;
         hit = move_sprite(s, (sp->xvel * gTicksPerStep) << 12, (sp->yvel * gTicksPerStep) << 12, (sp->zvel * gTicksPerStep) >> 2, 0x10, 0x10, 1);
+        // a sprite of the shot's own side (the player's shot at his own sprite, an actor's shot at another actor: it
+        // starts inside its shooter) does not stop it: the step again from where it was, against the walls alone
+        if ((hit & 0xffff) >= 0xc000 && (((hit & 0xffff) - 0xc000 == gPlayer[0].spr) == (sp->owner == 1))) {
+            sp->x = ox; sp->y = oy; sp->z = oz;
+            if (sp->sectnum != osect) changespritesect(s, osect);
+            hit = move_sprite(s, (sp->xvel * gTicksPerStep) << 12, (sp->yvel * gTicksPerStep) << 12, (sp->zvel * gTicksPerStep) >> 2, 0x10, 0x10, 3);
+        }
         if (!(short)hit) continue;
         if (sp->owner == 1) {
             // the player's own shot (projectile_update.asm): it flies on through his sprite, and a hit within
