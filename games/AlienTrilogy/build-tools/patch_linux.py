@@ -235,3 +235,17 @@ edit('ExplorerMenu.cpp', DESC,
      '\n#ifndef _WIN32 // MISTER-LINUX titlehint\n if(message.empty()&&usingController&&(page=="main"||page=="play"));else\n#endif\n' + DESC,
      'MISTER-LINUX titlehint')
 print('patched (17):', ', '.join(done))
+
+# 18. EnemyMovement.cpp: the level grid read in place. Every enemy movement call (and both collision calls) copied
+# the whole grid first: on the MiSTer about 800 MB of every GB the game copied, 31 % of the game thread in memcpy
+# in level 1.1.1 (profiled on the Pinedra build, 2026-12-15). A LevelCell is 16 bytes without alignment, so the
+# grid can be a view of the game's memory; the cells this code writes are written through that memory already.
+edit('EnemyMovement.cpp',
+     'GridCopy(Mem m):cells(m.w(0xa0c30)*unsigned(m.w(0xa0c32))),grid{m.w(0xa0c30),m.w(0xa0c32),cells}{',
+     'GridCopy(Mem m):cells(0),grid{m.w(0xa0c30),m.w(0xa0c32),std::span<LevelCell>(reinterpret_cast<LevelCell*>(m.bytes.data()+m.d(0xa0c40)),m.w(0xa0c30)*unsigned(m.w(0xa0c32)))}{ // MISTER-LINUX gridview',
+     'MISTER-LINUX gridview')
+edit('EnemyMovement.cpp',
+     'std::memcpy(cells.data(),m.bytes.data()+m.d(0xa0c40),cells.size()*sizeof(LevelCell));',
+     'if(m.d(0xa0c40)>m.bytes.size()||grid.cells.size()*sizeof(LevelCell)>m.bytes.size()-m.d(0xa0c40))throw std::out_of_range("Level grid outside buffer"); // MISTER-LINUX gridcheck',
+     'MISTER-LINUX gridcheck')
+print('patched (18):', ', '.join(done))
