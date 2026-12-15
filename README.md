@@ -118,6 +118,81 @@ unchanged ([shared/DanikDistribution](shared/DanikDistribution/)).
 
 ---
 
+## Quality of life enhancements
+
+Every non-Pinedra game here is held to one checklist of WindyCityJess's: about 45 quality-of-life features
+modern console ports take for granted, in eight groups (controls and input; saving and progression; display;
+navigation and information; inventory and world interaction; pacing; cheats and accessibility; audio and
+settings), from twin-stick controls to quick saves and damage indicators. Each game
+is checked against each item, and the result is kept in one spreadsheet,
+[games/QOL_Status.xlsx](games/QOL_Status.xlsx) (made by `tools/qol/qol_sheet.py`): sheet *Details* has one row
+per game and item (Yes / Partial / No / NA, with the evidence), *Matrix* the same as a colored grid, and *Tests*
+every gamepad check on the real hardware.
+
+### The gamepad standard
+
+The same layout on every core where the engine allows it (tested with an 8BitDo Pro 2 in D-input mode):
+
+| Control | What it does |
+|---|---|
+| Left stick / right stick | move and strafe / turn and look (twin-stick), with the d-pad kept for menus |
+| R3 | center the view on the horizon |
+| L3 | toggle always-run |
+| L3 + R3 | aim down the barrel (Build-engine games) |
+| L4 / R4 (back paddles) | quick save / quick load |
+| A / B | Menu OK / Menu Back in every menu, so a game can be started without a keyboard |
+| OSD *Rumble* line | rumble strength (Off, On, Strong) for hits and recoil, in every core |
+| OSD *L. Stick* / *R. Stick* lines | stick sensitivity from 25% to 300% |
+| OSD *Cheats* page | per-cheat toggles (god, no clipping, full map, all weapons, keys, next level) instead of typed codes |
+
+Every set also starts in full screen with the HQ2x filter, shows a full-color logo while it loads, keeps its
+settings per game, and can skip its intro logos and cutscenes.
+
+### Where things stand (2026-12-15)
+
+Counts are out of the 56 rows of the spreadsheet (some are NA: music players, manuals kept for reference).
+
+| Area | Done everywhere or nearly | Partly done | Not started |
+|---|---|---|---|
+| Controls | twin-stick layout and strafing (44 games), R3 view centering (35), rumble for hits and recoil (37), L3 auto-run (27), stick sensitivity lines (23) | full remapping, inversion and dead zones, weapon wheel | target lock-on, input buffering |
+| Saving | L4 / R4 quick save and load (34), autosaves at level starts (17) | save slots with thumbnails, instant restart, level select | save states and rewind |
+| Display | full screen + HQ2x defaults (43), full-color logos (50), brightness and filters (45), custom HUD and the projected crosshair (26) | widescreen and FOV, uncapped frame rates, motion-comfort toggles | |
+| Navigation | end-of-level stats (33), automaps (16), damage direction indicators (new: EDuke32's 13 games, Blood, Redneck Rampage) | subtitles and message history, objectives | |
+| Pacing | pause anywhere (47), skippable logos and cutscenes (46) | mid-game difficulty switch | fast-forward |
+| Cheats and audio | OSD cheat pages (39), separate music / effects volumes (40) | | |
+
+**Damage direction indicators** (2026-12-15): when an enemy hurts the player, a red arrowhead around the
+crosshair points to where it stood for three quarters of a second: ahead is up, behind is down, up to four at
+once. In the EDuke32 games (Duke Nukem 3D and its add-ons, NAM, WWII GI, Zombie Crisis, A.W.O.L., Age of Evil and
+the rest of that family), Blood and Redneck Rampage. Checked on the SS1 in NAM; the Blood and Redneck Rampage
+builds wait for their hardware test. In the EDuke32 games and Redneck Rampage the console command
+`cl_damageindicator 0` turns it off.
+Patches: [shared/EDuke32/build-tools/patch_damagedir.py](shared/EDuke32/build-tools/patch_damagedir.py),
+[games/Blood/build-tools/patch_blooddmgdir.py](games/Blood/build-tools/patch_blooddmgdir.py),
+[games/Blood/build-tools/patch_rrdmgdir.py](games/Blood/build-tools/patch_rrdmgdir.py).
+
+**Menu and start-up fixes found by the gamepad tests**, among others:
+- Descent / Descent II: the pad arrives both as a game controller and as a joystick, so one press reached two
+  windows and the Select Starting Level page reopened itself; one press now acts in one window
+  ([patch_dxx_menudouble.py](games/Descent/build-tools/patch_dxx_menudouble.py)).
+- Screamer: two Enters in one frame read the old page's items and crashed the game; Half-Life, Quake and
+  Electric Highways: A did nothing in some menus; Quake and Quake II: the Rumble and stick lines added to
+  Danik's cores.
+- The pad maps of Descent, Carmageddon, Dark Forces and Need for Speed put each game action on the button the
+  core intends ([tools/qol/make_padmap.py](tools/qol/make_padmap.py)), after a generic map turned NFS's
+  accelerator into the handbrake.
+
+### How it is tested
+
+On the SS1 itself, with nobody playing: `tools/qol/vpad.py` creates a second, virtual copy of the 8BitDo pad
+(uinput) and presses its buttons and sticks from a script, `tools/qol/qol_run.sh` loads a game's menu entry,
+runs the presses, takes MiSTer screenshots and goes back to the menu. A game passes when the screenshots show
+legible menu text and the game started (a level, walked into) with the pad alone. 20 games pass so far; the
+results and screenshots are in the *Tests* sheet. Open: Unreal Tournament ("Press Esc to begin" does not take a
+pad button in the test).
+
+---
+
 ## Layout
 
 | Folder | What |
