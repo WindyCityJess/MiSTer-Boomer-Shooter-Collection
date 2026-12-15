@@ -42,8 +42,6 @@ int  DSN_weaponIndex(short s, short w);
 int  DSN_enemyWeapon(short s, short w);
 void DSN_copyWeapon(struct weaponData *d, const struct weaponData *s);
 int  DSN_weaponPal(int w);
-int  DSN_skillMenuIndex(int skill);
-int  DSN_skillFromMenu(int m);
 void DSN_kill(short killer);
 void DSN_secretFound(short snum);
 void DSN_preDraw(void);

@@ -152,8 +152,8 @@ make_design_art.py, populate_maps.py; ideas from manual/Documents c8doc1a):
   is quicker, the Ion Assault Cannon fires three bolts. They share the human
   weapons' ammo and are drawn green (a tinted palette of the game's own art).
   The aliens carry them too: the Allied side's enemies, the Axis player.
-- Difficulty as in the packet: EASY, MEDIUM (the default), HARD (the game's
-  Corporal, Captain and Major).
+- Difficulty: the prototype's own menu and names (an EASY / MEDIUM / HARD
+  menu of 2026-12-15 was taken out again the same day).
 - R3 centers the view; L3 + R3 aim down the barrel (the collection's layout).
 - les: a door locked with the green pass card, a power-up behind it.
 - Settings file: corr8.ini (named after Corridor 7 in the prototype's data;

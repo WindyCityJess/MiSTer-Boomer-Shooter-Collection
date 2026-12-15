@@ -120,21 +120,10 @@ sub('corr7plr.c', '''     if (update) {
      }
      if (update) {
           oldHealth=health;''')
-# weapon names by side; the difficulty menu EASY MEDIUM HARD (2026-12-15)
+# weapon names by side (2026-12-15); the difficulty menu is the prototype's own (the EASY / MEDIUM / HARD
+# three-choice menu of 2026-12-15 was taken out the same day at WindyCityJess's request)
 sub('corr7wep.c', 'EFF_displayMessage("%s",weaponPtr[viewWeapon]->name);',
     'EFF_displayMessage("%s",DSN_weaponName(viewWeapon,weaponPtr[viewWeapon]->name));   // alien names on the Axis side (2026-12-15)')
-sub('corr7men.c', 'int  curSkill=1;', 'int  curSkill=2;   // MEDIUM (CAPTAIN) by default (2026-12-15)')
-sub('corr7men.c', '''     {1,MENUOPTION_NONE,"CORPORAL",0,0,0,0,FONT_BIGFONT},
-     {1,MENUOPTION_NONE,"LIEUTENANT",0,0,0,0,FONT_BIGFONT},
-     {1,MENUOPTION_NONE,"CAPTAIN",0,0,0,0,FONT_BIGFONT},''', '''     {1,MENUOPTION_NONE,"EASY",0,0,0,0,FONT_BIGFONT},     // the packet's three (c8doc1a), 2026-12-15
-     {1,MENUOPTION_NONE,"MEDIUM",0,0,0,0,FONT_BIGFONT},
-     {1,MENUOPTION_NONE,"HARD",0,0,0,0,FONT_BIGFONT},''')
-sub('corr7men.c', '     r=MEN_doMenu(&curSkill,NUMSKILLS,pic,"CHOOSE DIFFICULTY",skillNames);',
-    '''     {                              // three choices on CORPORAL, CAPTAIN, MAJOR (2026-12-15)
-          int  m=DSN_skillMenuIndex(curSkill);
-          r=MEN_doMenu(&m,3,pic,"CHOOSE DIFFICULTY",skillNames);
-          curSkill=DSN_skillFromMenu(m);
-     }''')
 
 # night vision around the 3D view
 sub('corr7eng.c', '          drawrooms(renderX,renderY,renderZ,renderAng,hor,renderSect);\n          ENG_analyzeSprites(renderX,renderY);\n          drawmasks();',

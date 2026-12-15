@@ -135,12 +135,12 @@ struct menuOption missionNamesArr[NUMMISSIONS]={
      {1,MENUOPTION_NONE,"MISSION 3",0,0,0,0,FONT_BIGFONT}
 },*missionNames[NUMMISSIONS];
 
-int  curSkill=2;   // MEDIUM (CAPTAIN) by default (2026-12-15)
+int  curSkill=1;
 
 struct menuOption skillNamesArr[NUMSKILLS]={
-     {1,MENUOPTION_NONE,"EASY",0,0,0,0,FONT_BIGFONT},     // the packet's three (c8doc1a), 2026-12-15
-     {1,MENUOPTION_NONE,"MEDIUM",0,0,0,0,FONT_BIGFONT},
-     {1,MENUOPTION_NONE,"HARD",0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_NONE,"CORPORAL",0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_NONE,"LIEUTENANT",0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_NONE,"CAPTAIN",0,0,0,0,FONT_BIGFONT},
      {1,MENUOPTION_NONE,"MAJOR",0,0,0,0,FONT_BIGFONT},
      {1,MENUOPTION_NONE,"PRESIDENT",0,0,0,0,FONT_BIGFONT}
 },*skillNames[NUMSKILLS];
@@ -1439,11 +1439,7 @@ MEN_getSkill(void)                 // get skill level
           r;
 
      pic=menuBackgroundPic;
-     {                              // three choices on CORPORAL, CAPTAIN, MAJOR (2026-12-15)
-          int  m=DSN_skillMenuIndex(curSkill);
-          r=MEN_doMenu(&m,3,pic,"CHOOSE DIFFICULTY",skillNames);
-          curSkill=DSN_skillFromMenu(m);
-     }
+     r=MEN_doMenu(&curSkill,NUMSKILLS,pic,"CHOOSE DIFFICULTY",skillNames);
      return(r);
 }
 

@@ -828,18 +828,6 @@ int DSN_weaponPal(int w)
      return(WEAPONPAL);
 }
 
-/* the difficulty menu of the packet: EASY MEDIUM HARD on the game's CORPORAL, CAPTAIN, MAJOR */
-static const int dsnSkills[3]={0,2,3};
-
-int DSN_skillMenuIndex(int skill)
-{
-     return(skill <= 1 ? 0 : skill == 2 ? 1 : 2);
-}
-
-int DSN_skillFromMenu(int m)
-{
-     return(dsnSkills[m >= 0 && m < 3 ? m : 1]);
-}
 
 /* R3 let go alone centers the view (the collection's pad layout; the layer of patch_r3center_jf.py
    sets misterr3tap; weak, so a build without that layer still links) */
