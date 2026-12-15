@@ -158,7 +158,7 @@ looked at on Pinedra yet.
 | Menus with the pad | yes (Menu OK / Back) | yes | yes | yes since 2026-12-14 | Pinedra Collection's |
 | Full screen by default | yes (saved state + Collection's setting held) | yes (saved state) | yes (saved state) | yes (saved state) | yes (saved state; OSD Video page) |
 | HQ2x | not on the Pinedra core (no scandoubler) | - | - | - | - |
-| OSD cheat menu | mapped, needs the patched core | mapped, needs the patched core | mapped, needs the patched core | mapped, needs the patched core | no |
+| OSD cheat menu | Cheats page in the core since 2026-12-14; each game's entries not walked through | Give all verified in NAM | not tried | not tried | no |
 | Launcher thumbnail, color logo | no (not in Pinedra Collection's list) | no | no | no | no |
 | Skippable intros | game | env (NOINTRO) | game | game | game |
 | Button remapping, inversion, sensitivity, audio sliders, HUD options, automap, autosaves, difficulty | the game's own menus, not checked item by item | game | game | game | game |
@@ -166,8 +166,16 @@ looked at on Pinedra yet.
 Not in any family's code: target lock-on, input buffering, save states and rewind, level select beyond the games'
 own, point-of-no-return warnings, fast-forward. These are engine features nobody has written for these ports.
 
-**The OSD cheat menu** needs Pinedra's core with our Cheats page (MiSTer_Tools `tools/pinedra_repatch`; the page is
-in `pinedra-gpu` branch `windycityjess/cheats`). The SS1 runs Pinedra's stock core. Until the patched core is on it,
-the ports' maps are tested with the bridge's `MISTER_HYBRID_PND_TESTPULSE`.
+**The OSD cheat menu** is on the SS1 since 2026-12-14: the Cheats page was written into the released core file's
+OSD text with Mistral, without a new compile (`pinedra/corepatch/README.md`; our own compiles never met timing).
+Through the OSD with a keyboard, Give all in NAM gave every weapon and God mode flips its trigger bit; the other
+entries and the other ports' maps are still to be walked through. Pinedra Collection's own games load the 125 MHz
+core file, which is not patched.
+
+**Rumble strength and stick sensitivity** cannot be OSD lines on the stock core (its text block has 6 bytes left
+with the Cheats page). They are rows of each entry's page in the forked Pinedra Config (collection branch
+`windycityjess/cores-d-entries-20261213f`: Resolution, Vertical sync, L. / R. Stick Sensitivity 25 to 300 %, Rumble
+Off to 200 %), saved in `pinedra/settings/<slug>.cfg`, which the bridge and the launch scripts read. The fork
+starts on the SS1; its new pages were not seen there yet (the launcher ignores a virtual pad and keyboard).
 
 This project was developed with the assistance of AI.
