@@ -11,8 +11,11 @@ D=$(for d in /media/usb[0-7]/games/dnk/TheForceEngine "$G"; do [ -d "$d" ] && { 
 mkdir -p "$D/pinedra/config" && cd "$D" || exit 1
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 export HOME="$D/pinedra" XDG_CONFIG_HOME="$D/pinedra/config" XDG_DATA_HOME="$D/pinedra/config"
-[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh tfe 2> /dev/null
-export PND_MODE=${PND_MODE:-640x480}
+# the entry's own settings (pinedra/settings/<slug>.cfg, written by the launcher's page for it: res, vsync, lstick,
+# rstick, rumble): the slug is the menu entry's name without " (Pinedra)", lower case, other characters as _
+PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh "${PND_SLUG:-tfe}" 2> /dev/null
+export PND_MODE=${PND_MODE:-${pnd_w:-640}x${pnd_h:-480}}
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # the hybrid library on its Pinedra bridge (the pad, rumble, the OSD): the hybrid core's default buttons by name
 export MISTER_HYBRID_JN="R,L,A,B,Y,X,Select,Start"

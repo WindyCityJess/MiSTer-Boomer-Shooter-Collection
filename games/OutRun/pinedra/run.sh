@@ -15,8 +15,11 @@ C="$D/pinedra/config.xml"
 [ -f "$C" ] || sed -e 's#<mode>[0-9]</mode>#<mode>2</mode>#' -e 's#<savepath>[^<]*</savepath>#<savepath>./pinedra/</savepath>#' \n    -e 's#<menu>286</menu>#<menu>27</menu>#' -e 's#<analog enabled="1">#<analog enabled="2">#' "$D/config.xml" > "$C"
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 export HOME="$D/pinedra"
-[ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh outrun 2> /dev/null
-export PND_MODE=${PND_MODE:-640x480}
+# the entry's own settings (pinedra/settings/<slug>.cfg, written by the launcher's page for it: res, vsync, lstick,
+# rstick, rumble): the slug is the menu entry's name without " (Pinedra)", lower case, other characters as _
+PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+[ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh "${PND_SLUG:-outrun}" 2> /dev/null
+export PND_MODE=${PND_MODE:-${pnd_w:-640}x${pnd_h:-480}}
 # the pad: the runtime's SDL presses the keys of config.xml's <keyconfig> for it (PND_PAD_KEYS, as in Pinedra
 # Collection's Doom): A, R2 accelerate (z)   B, L2 brake (x)   X, Y, L, R gear (space)   Start start (1)
 # Select the menu (Escape; a coin is not needed: free play)   d-pad and left stick steer, through the menus

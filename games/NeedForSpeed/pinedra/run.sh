@@ -11,8 +11,11 @@ D=$(for d in /media/usb[0-7]/games/dnk/$SET /media/fat/games/dnk/$SET; do [ -d "
 cd "$D" || exit 1
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 export HOME="$D" XDG_CONFIG_HOME="$D/config" XDG_DATA_HOME="$D/config"
-[ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh renfs 2> /dev/null
-export PND_MODE=${PND_MODE:-640x480}
+# the entry's own settings (pinedra/settings/<slug>.cfg, written by the launcher's page for it: res, vsync, lstick,
+# rstick, rumble): the slug is the menu entry's name without " (Pinedra)", lower case, other characters as _
+PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+[ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh "${PND_SLUG:-renfs}" 2> /dev/null
+export PND_MODE=${PND_MODE:-${pnd_w:-640}x${pnd_h:-480}}
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # the library on its Pinedra bridge: the hybrid core's buttons by name, any pad, the OSD's pages
 export MISTER_HYBRID_JN="A,B,R,L,X,Y,Select,Start"

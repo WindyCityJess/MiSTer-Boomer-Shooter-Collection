@@ -18,8 +18,11 @@ export LD_LIBRARY_PATH=/media/fat/pinedra/lib:$D   # the set's libADLMIDI.so (th
 # everything the game writes stays in the hybrid set's folder, as its launcher has it
 export HOME="$D" XDG_CONFIG_HOME="$D/config" XDG_DATA_HOME="$D/config"
 export D1X_REBIRTH_HOME="$D/descent" D2X_REBIRTH_HOME="$D/descent2"
-[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh dxx 2> /dev/null
-export PND_MODE=${PND_MODE:-640x480}
+# the entry's own settings (pinedra/settings/<slug>.cfg, written by the launcher's page for it: res, vsync, lstick,
+# rstick, rumble): the slug is the menu entry's name without " (Pinedra)", lower case, other characters as _
+PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh "${PND_SLUG:-dxx}" 2> /dev/null
+export PND_MODE=${PND_MODE:-${pnd_w:-640}x${pnd_h:-480}}
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # the library on its Pinedra bridge: the game is this entry's (no list), the hybrid core's button order
 export MISTER_HYBRID_SET=DXXRebirth

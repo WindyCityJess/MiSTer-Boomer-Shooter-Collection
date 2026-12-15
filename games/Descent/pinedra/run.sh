@@ -17,7 +17,10 @@ DATA=$D   # both games' files lie in the set's folder itself
 mkdir -p "$B/home" && cd "$DATA" || exit 1
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 export HOME="$B/home"
-[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh dxx 2> /dev/null
+# the entry's own settings (pinedra/settings/<slug>.cfg, written by the launcher's page for it: res, vsync, lstick,
+# rstick, rumble): the slug is the menu entry's name without " (Pinedra)", lower case, other characters as _
+PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh "${PND_SLUG:-dxx}" 2> /dev/null
 W=${pnd_w:-640}; H=${pnd_h:-480}
 export PND_MODE=${PND_MODE:-${W}x$H}
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}

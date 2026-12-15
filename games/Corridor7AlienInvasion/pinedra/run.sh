@@ -11,7 +11,10 @@ D=$(for d in /media/usb[0-7]/games/dnk/ECWolf_CORR7 "$G"; do [ -d "$d" ] && { ec
 mkdir -p "$D/pinedra/saves" && cd "$D" || exit 1
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 export HOME="$D/pinedra"
-[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh ec7wolf 2> /dev/null
+# the entry's own settings (pinedra/settings/<slug>.cfg, written by the launcher's page for it: res, vsync, lstick,
+# rstick, rumble): the slug is the menu entry's name without " (Pinedra)", lower case, other characters as _
+PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh "${PND_SLUG:-ec7wolf}" 2> /dev/null
 W=${pnd_w:-640}; H=${pnd_h:-480}
 export PND_MODE=${PND_MODE:-${W}x$H}
 # the hybrid build on the library's Pinedra bridge: the hybrid core's buttons by name, any pad, the OSD's pages

@@ -38,7 +38,10 @@ esac
 mkdir -p "$P" && cd "$P" || exit 1
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 # Pinedra Collection's settings (the size and refresh it shows, Show FPS, VSync)
-[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh $PROG 2> /dev/null
+# the entry's own settings (pinedra/settings/<slug>.cfg, written by the launcher's page for it: res, vsync, lstick,
+# rstick, rumble): the slug is the menu entry's name without " (Pinedra)", lower case, other characters as _
+PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+[ -f /media/fat/pinedra/settings.sh ] && . /media/fat/pinedra/settings.sh "${PND_SLUG:-$PROG}" 2> /dev/null
 W=${pnd_w:-640}; H=${pnd_h:-480}
 export PND_MODE=${PND_MODE:-${W}x$H}
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)

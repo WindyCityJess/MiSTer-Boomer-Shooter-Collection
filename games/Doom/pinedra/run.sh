@@ -18,8 +18,11 @@ if [ "$KEY" = strife ]; then
     cd "$D" || exit 1
     export LD_LIBRARY_PATH=/media/fat/pinedra/lib
     export HOME="$D" XDG_CONFIG_HOME="$D/config" XDG_DATA_HOME="$D/config"
-    [ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh strife 2> /dev/null
-    export PND_MODE=${PND_MODE:-640x480}
+    # the entry's own settings (pinedra/settings/<slug>.cfg, written by the launcher's page for it: res, vsync, lstick,
+    # rstick, rumble): the slug is the menu entry's name without " (Pinedra)", lower case, other characters as _
+    PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+    [ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh "${PND_SLUG:-strife}" 2> /dev/null
+    export PND_MODE=${PND_MODE:-${pnd_w:-640}x${pnd_h:-480}}
     export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
     export MISTER_HYBRID_GAME=strife
     export MISTER_HYBRID_JN="R,B,A,Y,X,L,Select,Start"
@@ -37,8 +40,11 @@ if [ "$KEY" = master ]; then
     cd "$D" || exit 1
     export LD_LIBRARY_PATH=/media/fat/pinedra/lib
     export HOME="$D" XDG_CONFIG_HOME="$D/config" XDG_DATA_HOME="$D/config"
-    [ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh master 2> /dev/null
-    export PND_MODE=${PND_MODE:-640x480}
+    # the entry's own settings (pinedra/settings/<slug>.cfg, written by the launcher's page for it: res, vsync, lstick,
+    # rstick, rumble): the slug is the menu entry's name without " (Pinedra)", lower case, other characters as _
+    PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+    [ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh "${PND_SLUG:-master}" 2> /dev/null
+    export PND_MODE=${PND_MODE:-${pnd_w:-640}x${pnd_h:-480}}
     export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
     export MISTER_HYBRID_GAME=master
     export MISTER_HYBRID_JN="R,B,A,Y,X,L,Select,Start"

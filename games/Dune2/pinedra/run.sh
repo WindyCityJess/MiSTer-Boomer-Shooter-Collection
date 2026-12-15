@@ -17,8 +17,11 @@ I="$D/pinedra/.config/opendune/opendune.ini"
 for f in "$D"/saves/[oO][nN][eE][tT][iI][mM][eE].[dD][aA][tT] "$D"/saves/[oO][pP][tT][iI][oO][nN][sS].[cC][fF][gG]; do [ -f "$f" ] && [ ! -f "$D/pinedra/saves/$(basename "$f")" ] && cp "$f" "$D/pinedra/saves/"; done
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 export HOME="$D/pinedra"
-[ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh opendune 2> /dev/null
-export PND_MODE=${PND_MODE:-640x480}
+# the entry's own settings (pinedra/settings/<slug>.cfg, written by the launcher's page for it: res, vsync, lstick,
+# rstick, rumble): the slug is the menu entry's name without " (Pinedra)", lower case, other characters as _
+PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
+[ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh "${PND_SLUG:-opendune}" 2> /dev/null
+export PND_MODE=${PND_MODE:-${pnd_w:-640}x${pnd_h:-480}}
 # the game is played with the mouse: the runtime's SDL moves it with the right stick and presses its buttons and
 # the keys for the pad (PND_PAD_MOUSE, PND_PAD_KEYS, as in Pinedra Collection's Doom):
 #   right stick  the pointer   A, R2  left button   B, L2  right button   d-pad, left stick  scroll the map
