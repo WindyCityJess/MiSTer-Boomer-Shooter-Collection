@@ -197,3 +197,13 @@ edit('platform/sdl2/joy_sdl2.c', [
      "\t\t\treturn true;\n\t\t}\n"
      "\t\treturn !game || !down || !MiSTer_StickHoldsDpad( which, button );\n"),
 ])
+
+# MISTER_PADLOG=1: each key the menu gets, and the menu library's state then (2026-12-15)
+edit('client/input/in_keys.c', [
+    ("\t\tUI_KeyEvent( key, down );\n\t\treturn;\n",
+     "#ifdef MISTER_HYBRID\n"
+     "\t\tif( getenv( \"MISTER_PADLOG\" ))\n"
+     "\t\t\tfprintf( stderr, \"xash pad: menu key %d %s, ui active %d, extended api %d, textmode %d\\n\", key, down ? \"down\" : \"up\", UI_IsVisible( ), gameui.use_extended_api, host.textmode );\n"
+     "#endif\n"
+     "\t\tUI_KeyEvent( key, down );\n\t\treturn;\n"),
+])
