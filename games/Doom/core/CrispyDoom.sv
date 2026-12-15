@@ -125,11 +125,13 @@ localparam CONF_STR = {
 	// Bit 27 was Rumble (On, Off) up to 2026-12-02; the framework's Rumble line
 	// (bits 109:107) took its place. The gamepad's rumble is for the player's
 	// hits, shots and landings
-	// the right stick's turn (left and right) and look (up and down), 150%
-	// the speed up to release 20261023 (Strife greyed the look's line out
-	// with menu mask bit 1 while its look was digital, up to release 20261024)
-	"O[39:37],Turn Sensitivity,100%,125%,150%,175%,200%,25%,50%,75%;",
-	"O[42:40],Look Sensitivity,100%,125%,150%,175%,200%,25%,50%,75%;",
+	// the collection's stick lines (2026-12-14): L. Stick Sensitivity, the left
+	// stick's move and strafe (bits 42:40, Look Sensitivity before), R. Stick
+	// Sensitivity, the right stick's turn and look (bits 39:37, Turn
+	// Sensitivity before; 150% the speed up to release 20261023). Indexes 3
+	// and 4 were 175% and 200%
+	"O[42:40],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
+	"O[39:37],R. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
 	// Cheats: options that stay on, triggers that do something once
 	// (MH_OSDTriggers()). Buddha and Infinite Ammo are the port's own.
 	"P2,Cheats;",
