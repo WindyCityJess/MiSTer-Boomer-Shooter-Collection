@@ -187,7 +187,7 @@ gamepad checks.
 | Detailed automap | keys, exits, objectives and found secrets marked | 16 | 27 | 5 | 8 |
 | Fast travel, loop-back levels | warps between found areas, or shortcuts back at the end of a level | 2 | 0 | 0 | 54 |
 | Objectives and mission log | the current goals and past instructions on demand | 6 | 4 | 2 | 44 |
-| Damage direction indicators | where incoming attacks come from | 2 | 0 | 41 | 13 |
+| Damage direction indicators | where incoming attacks come from | 13 | 0 | 31 | 12 |
 | End-of-level stats | kills, secrets and time at the end of a level | 33 | 3 | 14 | 6 |
 | Subtitles and message history | readable text for dialogue and a log of recent messages | 1 | 40 | 2 | 13 |
 
@@ -215,9 +215,9 @@ gamepad checks.
 | Separate audio sliders | music, effects and voices each with its own volume | 40 | 9 | 2 | 5 |
 | Persistent per-game settings | controls, display and audio kept per game | 45 | 7 | 0 | 4 |
 
-Counts as of 2026-12-15. The damage direction indicators count as Yes in Half-Life (its own HUD arcs) and NAM,
-where the new indicator was checked; the other EDuke32 games, Blood and Redneck Rampage follow once their builds
-are tested on the SS1.
+Counts as of 2026-12-15. The damage direction indicators count as Yes in Half-Life (its own HUD arcs) and the 12
+EDuke32 rows (one shared binary, checked in NAM); Blood and Redneck Rampage follow once their builds are tested
+on the SS1.
 
 ### The gamepad standard
 
@@ -231,7 +231,7 @@ The same layout on every core where the engine allows it (tested with an 8BitDo 
 | L3 + R3 | aim down the barrel (Build-engine games) |
 | L4 / R4 (back paddles) | quick save / quick load |
 | A / B | Menu OK / Menu Back in every menu, so a game can be started without a keyboard |
-| Start | opens the game's menu in play; on many screens it also activates the highlighted item, like A (it is the keyboard's Enter there: Dark Forces' Agent Menu needs it for Begin Mission, Screamer's name, track and car pages take it) |
+| Start | opens the game's menu in play. Known issue (2026-12-15): on some screens Start activates the highlighted item where A does not (Dark Forces' Agent Menu, Screamer's name, track and car pages); being fixed so A works everywhere |
 | OSD *Rumble* line | rumble strength (Off, On, Strong) for hits and recoil, in every core |
 | OSD *L. Stick* / *R. Stick* lines | stick sensitivity from 25% to 300% |
 | OSD *Cheats* page | per-cheat toggles (god, no clipping, full map, all weapons, keys, next level) instead of typed codes |
@@ -248,15 +248,15 @@ Counts are out of the 56 rows of the spreadsheet (some are NA: music players, ma
 | Controls | twin-stick layout and strafing (44 games), R3 view centering (35), rumble for hits and recoil (37), L3 auto-run (27), stick sensitivity lines (23) | full remapping, inversion and dead zones, weapon wheel | target lock-on, input buffering |
 | Saving | L4 / R4 quick save and load (34), autosaves at level starts (17) | save slots with thumbnails, instant restart, level select | save states and rewind |
 | Display | full screen + HQ2x defaults (43), full-color logos (50), brightness and filters (45), custom HUD and the projected crosshair (26) | widescreen and FOV, uncapped frame rates, motion-comfort toggles | |
-| Navigation | end-of-level stats (33), automaps (16), damage direction indicators (new: checked in NAM; built for the other EDuke32 games, Blood and Redneck Rampage) | subtitles and message history, objectives | |
+| Navigation | end-of-level stats (33), automaps (16), damage direction indicators (new: the EDuke32 games; Blood and Redneck Rampage built, test pending) | subtitles and message history, objectives | |
 | Pacing | pause anywhere (47), skippable logos and cutscenes (46) | mid-game difficulty switch | fast-forward |
 | Cheats and audio | OSD cheat pages (39), separate music / effects volumes (40) | | |
 
 **Damage direction indicators** (2026-12-15): when an enemy hurts the player, a red arrowhead around the
 crosshair points to where it stood for three quarters of a second: ahead is up, behind is down, up to four at
 once. In the EDuke32 games (Duke Nukem 3D and its add-ons, NAM, WWII GI, Zombie Crisis, A.W.O.L., Age of Evil and
-the rest of that family), Blood and Redneck Rampage. Checked on the SS1 in NAM; the Blood and Redneck Rampage
-builds wait for their hardware test. In the EDuke32 games and Redneck Rampage the console command
+the rest of that family), Blood and Redneck Rampage. Checked on the SS1 in NAM and installed in all 13 EDuke32
+sets; the Blood and Redneck Rampage builds wait for their hardware test. In the EDuke32 games and Redneck Rampage the console command
 `cl_damageindicator 0` turns it off.
 Patches: [shared/EDuke32/build-tools/patch_damagedir.py](shared/EDuke32/build-tools/patch_damagedir.py),
 [games/Blood/build-tools/patch_blooddmgdir.py](games/Blood/build-tools/patch_blooddmgdir.py),
