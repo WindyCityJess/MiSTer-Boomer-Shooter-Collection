@@ -112,3 +112,46 @@ edit('platform/sdl2/joy_sdl2.c', [
     ("\tdefault:\n\t\t// the buttons of the game's actions: released wherever they were pressed\n\t\treturn game || !down;\n",
      AB + "\tdefault:\n\t\t// the buttons of the game's actions: released wherever they were pressed\n\t\treturn game || !down;\n"),
 ])
+
+# The OSD lines of the collection's standard (Jess, 2026-12-14; core/Xash3D.sv, xash_core_lines.patch): Rumble
+# 100/125/150/200%, Off, 25/50/75% at status bits 109:107 (was On / Strong / Off at 32:31), L. / R. Stick
+# Sensitivity 100/125/150/200/300/25/50/75% at 35:33 and 38:36. Danik's library here has no MH_RumbleStrength:
+# the game scales its own rumble by the percentage; the sticks scale in in_joy.c (the left stick walks and strafes,
+# the right one turns and looks).
+edit('platform/mister/mister_port.c', [
+    ('    int level = MH_OSD_GAME_BITS(MH_OSDStatus(), 31, 2); // 0 On, 1 Strong, 2 Off\n',
+     '    static const int rumblePercent[8] = { 100, 125, 150, 200, 0, 25, 50, 75 };   // the OSD line, bits 109:107\n'
+     '    int percent = rumblePercent[(MH_OSDStatusHigh() >> (107 - 64)) & 7];\n'),
+    ('    if (RumbleState == MISTER_RUMBLE_RUNNING && level < 2) {\n',
+     '    if (RumbleState == MISTER_RUMBLE_RUNNING && percent > 0) {\n'),
+    ('        strong = Clamp255(strong * (level + 1));\n        weak = Clamp255(weak * (level + 1));\n',
+     '        strong = Clamp255(strong * percent / 100);\n        weak = Clamp255(weak * percent / 100);\n'),
+    ('unsigned MiSTer_WaitFrame(void)\n{\n    if (MH_IsOpen())\n        MiSTer_Paddles();\n',
+     '// L. / R. Stick Sensitivity (bits 35:33, 38:36): the factor of the left (right = 0) or right stick (2026-12-14)\n'
+     'float MiSTer_StickScale(int right)\n{\n'
+     '    static const int percent[8] = { 100, 125, 150, 200, 300, 25, 50, 75 };\n'
+     '    if (!MH_IsOpen())\n        return 1.0f;\n'
+     '    return percent[MH_OSD_GAME_BITS(MH_OSDStatus(), right ? 36 : 33, 3)] / 100.0f;\n}\n\n'
+     'unsigned MiSTer_WaitFrame(void)\n{\n    if (MH_IsOpen())\n        MiSTer_Paddles();\n'),
+])
+edit('client/input/in_joy.c', [
+    ('\t*fw     -= joy_forward.value * (float)joyaxis[JOY_AXIS_FWD ].val/(float)SHRT_MAX;  // must be form -1.0 to 1.0\n'
+     '\t*side   += joy_side.value    * (float)joyaxis[JOY_AXIS_SIDE].val/(float)SHRT_MAX;\n'
+     '\t*dpitch += joy_pitch.value * (float)joyaxis[JOY_AXIS_PITCH].val/(float)SHRT_MAX * host.realframetime;\n'
+     '\t*dyaw   -= joy_yaw.value   * (float)joyaxis[JOY_AXIS_YAW  ].val/(float)SHRT_MAX * host.realframetime;\n',
+     '#ifdef MISTER_HYBRID\n'
+     '\t{   // the OSD\'s L. / R. Stick Sensitivity (mister_port.c, patch_xash_qol.py, 2026-12-14)\n'
+     '\t\tfloat MiSTer_StickScale( int right );\n'
+     '\t\tconst float ls = MiSTer_StickScale( 0 ), rs = MiSTer_StickScale( 1 );\n'
+     '\t\t*fw     -= ls * joy_forward.value * (float)joyaxis[JOY_AXIS_FWD ].val/(float)SHRT_MAX;\n'
+     '\t\t*side   += ls * joy_side.value    * (float)joyaxis[JOY_AXIS_SIDE].val/(float)SHRT_MAX;\n'
+     '\t\t*dpitch += rs * joy_pitch.value * (float)joyaxis[JOY_AXIS_PITCH].val/(float)SHRT_MAX * host.realframetime;\n'
+     '\t\t*dyaw   -= rs * joy_yaw.value   * (float)joyaxis[JOY_AXIS_YAW  ].val/(float)SHRT_MAX * host.realframetime;\n'
+     '\t}\n'
+     '#else\n'
+     '\t*fw     -= joy_forward.value * (float)joyaxis[JOY_AXIS_FWD ].val/(float)SHRT_MAX;  // must be form -1.0 to 1.0\n'
+     '\t*side   += joy_side.value    * (float)joyaxis[JOY_AXIS_SIDE].val/(float)SHRT_MAX;\n'
+     '\t*dpitch += joy_pitch.value * (float)joyaxis[JOY_AXIS_PITCH].val/(float)SHRT_MAX * host.realframetime;\n'
+     '\t*dyaw   -= joy_yaw.value   * (float)joyaxis[JOY_AXIS_YAW  ].val/(float)SHRT_MAX * host.realframetime;\n'
+     '#endif\n'),
+])

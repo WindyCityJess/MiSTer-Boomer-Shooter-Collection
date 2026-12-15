@@ -1,0 +1,15 @@
+diff --git a/core/Xash3D.sv b/core/Xash3D.sv
+index 39df707..aa044b4 100644
+--- a/core/Xash3D.sv
++++ b/core/Xash3D.sv
+@@ -101,7 +101,9 @@ localparam CONF_STR = {
+ 	// the gamepad's rumble for the player's shots, damage, explosions nearby
+ 	// and the screen's shakes (MiSTer_Rumble*() in mister_port.c), at On or
+ 	// twice as strong. Bit 30 was Give All Weapons up to host version 12.
+-	"O[32:31],Rumble,On,Strong,Off;",
++	"O[35:33],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	"O[38:36],R. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
++	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
+ 	// Cheats (MiSTer_Cheats() in mister_port.c, SV_MiSTerCheats() in
+ 	// sv_main.c): the switches hold while they are on, through saved games and
+ 	// level changes; Give All Weapons is the game's "impulse 101" (suit,
