@@ -22,6 +22,12 @@ echo "load_core /media/fat/menu.rbf" > /dev/MiSTer_cmd
 sleep 6
 for p in $(ps | grep '/media/fat/games/dnk/' | grep -v grep | awk '{print $1}'); do kill "$p" 2>/dev/null; done
 sleep 2
+# a launcher may have put its core back before it was stopped: once more
+if ! grep -qx MENU /tmp/CORENAME; then
+    echo "load_core /media/fat/menu.rbf" > /dev/MiSTer_cmd; sleep 6
+    for p in $(ps | grep '/media/fat/games/dnk/' | grep -v grep | awk '{print $1}'); do kill "$p" 2>/dev/null; done
+    sleep 2
+fi
 rm -f /tmp/ss1_inuse.qol
 echo "back: $(cat /tmp/CORENAME)"
 find /media/fat/screenshots -name '*.png' -newer /tmp/qol_run.stamp | sort

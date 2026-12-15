@@ -88,3 +88,27 @@ edit('platform/mister/mister_port.c', [
     ('#include "mister_port.h"\n',
      '#include "mister_port.h"\n#include "keydefs.h"   // K_F6, K_F7 (the paddles)\n#include <fcntl.h>\n#include <linux/input.h>\n#include <sys/ioctl.h>\n'),
 ])
+
+# The menus with the pad: Danik's layer lets only the core's Menu OK / Back buttons (PADDLE1..4) through outside
+# the game, and Main_MiSTer's default map for the 8BitDo on this core gives them no button, so no menu entry could be
+# chosen (SS1 test 2026-12-14). A is Enter and B Escape outside the game too, as on Pinedra (patch_pinedra.py);
+# a key that went down in a menu comes up as that key.
+AB = '''	case SDL_CONTROLLER_BUTTON_A:   // MiSTer: A Enter, B Escape outside the game (patch_xash_qol.py, 2026-12-14)
+	case SDL_CONTROLLER_BUTTON_B:
+	{
+		static qboolean menuDown[2];
+		const int n = button == SDL_CONTROLLER_BUTTON_B;
+
+		if( down ? !game : menuDown[n] )
+		{
+			*key = n ? K_ESCAPE : K_ENTER;
+			menuDown[n] = down != 0;
+			return true;
+		}
+		return game || !down;
+	}
+'''
+edit('platform/sdl2/joy_sdl2.c', [
+    ("\tdefault:\n\t\t// the buttons of the game's actions: released wherever they were pressed\n\t\treturn game || !down;\n",
+     AB + "\tdefault:\n\t\t// the buttons of the game's actions: released wherever they were pressed\n\t\treturn game || !down;\n"),
+])
