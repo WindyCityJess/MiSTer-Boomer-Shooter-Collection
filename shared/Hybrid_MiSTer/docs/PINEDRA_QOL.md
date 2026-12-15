@@ -103,6 +103,10 @@ started Spear of Destiny (`--data` wants the extension in the files' case).
   buffer, `MH_PresentBuffer`): title, logo, main menu and difficulty menu with the pad, the menus at 640 x 480.
   Alien Resurrection too (`games/AlienResurrection/pinedra`: the hybrid port's own build script, its compiler a
   wrapper that adds the presenter): the loading screen and the first room, 43 ms a frame, rumble through the bridge.
+  SiN as well (`games/SiN/pinedra`: the private build script through wrappers; only the program differs, the game
+  library is the hybrid's): logon and skill menus, the intro level, 26.6 ms a frame. Alien Trilogy played into level
+  1.1.1 (moved, fired) at 13 to 15 fps: 28 % of the game thread in the game's `Scene::draw`, 22 % in libc's
+  memset (buffers cleared every frame), 9 % in the host's AlphaBlend and blit; not yet sped up.
   Fate: flying shots hit sprites again (the 1996 clip type 1 is a mask in JonoF's engine; `fseq.c`, `fweapon.c`).
   EDuke32 and Ion Fury: the per-frame walk over all sprite slots for model clocks only with a model loaded
   (`patch_mdtims_loop.py`: 6.5 % of the game thread in NAM). Half-Life rebuilt on the hybrid tree's new layout.
