@@ -28,6 +28,9 @@ if [ "$KEY" = strife ]; then
     export MISTER_HYBRID_JN="R,B,A,Y,X,L,Select,Start"
     export MISTER_HYBRID_PND_ANYPAD=1
     export MISTER_HYBRID_PND_HIDE=1
+    # Pinedra's Cheats page (God mode 62, No clipping 61, Give all 60, Infinite ammo 58, Next level 57: pulses) onto the
+    # hybrid core's cheat bits, which the game reads
+    export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,32:62t,33:61t,56:60t,34:58t,58:57t}"
     [ -f "$B/env.sh" ] && . "$B/env.sh"
     exec nice -n ${DOOM_PND_NICE:-0} taskset 0x03 "$B/crispy-strife" -iwad "$D/STRIFE1.WAD" ${DOOM_PND_ARGS:-} "$@" > /tmp/doom_pnd.log 2>&1
 fi
@@ -50,6 +53,9 @@ if [ "$KEY" = master ]; then
     export MISTER_HYBRID_JN="R,B,A,Y,X,L,Select,Start"
     export MISTER_HYBRID_PND_ANYPAD=1
     export MISTER_HYBRID_PND_HIDE=1
+    # Pinedra's Cheats page (God mode 62, No clipping 61, Give all 60, Infinite ammo 58, Next level 57: pulses) onto the
+    # hybrid core's cheat bits, which the game reads
+    export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,32:62t,33:61t,56:60t,34:58t,58:57t}"
     [ -f "$B/env.sh" ] && . "$B/env.sh"
     exec nice -n ${DOOM_PND_NICE:-0} taskset 0x03 "$B/crispy-doom" -iwad "$D/DOOM2.WAD" ${DOOM_PND_ARGS:-} "$@" > /tmp/doom_pnd.log 2>&1
 fi

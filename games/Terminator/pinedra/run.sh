@@ -28,6 +28,9 @@ export MISTER_HYBRID_SET="$SET"
 export MISTER_HYBRID_JN="R,B,A,L,Y,X,Select,Start"
 export MISTER_HYBRID_PND_ANYPAD=1
 export MISTER_HYBRID_PND_HIDE=1
+# Pinedra's Cheats page (God mode 62, No clipping 61, Give all 60, Infinite ammo 58, Next level 57: pulses) onto the
+# hybrid core's cheat bits, which the game reads
+export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33:62t,34:61t,56:60t,36:58t,57:57t}"
 # the game's frame: 320 x 200 over the whole screen
 export MISTER_HYBRID_PND_FRAME=320x200
 # switches for a test: PND_HUD=1, PND_STATS=60, XN_PND_ARGS (-map N)
