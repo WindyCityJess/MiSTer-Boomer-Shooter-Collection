@@ -181,8 +181,7 @@ int main(int argc, char **argv) {
                 if (last < 0) last = want;
                 if (want != last) {
                     last = want;
-                    if (want >= 1 && want <= 5) { g_difficulty = want > 3 ? 2 : want - 1; fprintf(stderr, "xn: difficulty %d (OSD)
-", g_difficulty); }
+                    if (want >= 1 && want <= 5) { g_difficulty = want > 3 ? 2 : want - 1; fprintf(stderr, "xn: difficulty %d (OSD)\n", g_difficulty); }
                 }
             }
         }
