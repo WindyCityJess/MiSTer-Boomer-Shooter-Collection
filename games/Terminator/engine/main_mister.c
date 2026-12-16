@@ -172,6 +172,19 @@ int main(int argc, char **argv) {
                 g_pl.health = 1000.f;
             }
             if ((trig & 2) && !g_pl.dead && !g_mission.failed) g_mission.won = 1;
+            {   /* QOL.txt "Mid-game difficulty switching": a Difficulty field, bits 52:50 (As chosen, 1..5; the
+                 * Pinedra collection's Cheats page has the line): a number picked while playing becomes the game's
+                 * difficulty at once (1 LOW, 2 MED, 3 and up HIGH: the enemies' fire rate, their damage and how
+                 * much a hit does to them); As chosen leaves the menu's choice. 2026-12-15 */
+                static int last = -1;
+                int want = (int)((mi.osd_status >> 50) & 7);
+                if (last < 0) last = want;
+                if (want != last) {
+                    last = want;
+                    if (want >= 1 && want <= 5) { g_difficulty = want > 3 ? 2 : want - 1; fprintf(stderr, "xn: difficulty %d (OSD)
+", g_difficulty); }
+                }
+            }
         }
         t = now();
         {   /* QOL.txt "Fast-forward / turbo" and "slower game speed": a Game Speed field, bits 49:47 (100, 150,
