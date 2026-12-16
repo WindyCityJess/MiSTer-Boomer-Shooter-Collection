@@ -130,6 +130,22 @@ sub('corr7gam.c', '     GAM_setAliensLeft(0);\n     EFF_notify(0L,"INITIALIZING 
     '     if (!newMapLoadedFlag) {   // a loaded game keeps the count it saved\n          GAM_setAliensLeft(0);\n     }\n     EFF_notify(0L,"INITIALIZING SPRITES");')
 # the test tour's driver presses on the screens it sees (2026-12-16): every menu screen goes to /tmp/c8test.log
 sub('corr7men.c', '     inMenuFlag=1;\n     menuCur=cur;', '     inMenuFlag=1;\n     DSN_menuShown(hdr);   // the test tour\'s log (C8_TEST only)\n     menuCur=cur;')
+# a saved game (and the demo's snapshot) holds the weapon table raw, its name and sound pointers too: from another
+# program (Pinedra reading a demo recorded on the hybrid) or another run they point anywhere, and the next weapon
+# sound crashed in kopen4load (2026-12-16). The pointers stay this program's.
+sub('corr7wep.c', '     GAM_fread(weaponParms,sizeof(struct weaponData),MAXWEAPONS,fp);',
+    '''     char *keepName[MAXWEAPONS],*keepSample[MAXWEAPONS];   // this program's strings (2026-12-16)
+     int  i;
+
+     for (i=0 ; i < MAXWEAPONS ; i++) {
+          keepName[i]=weaponParms[i].name;
+          keepSample[i]=weaponParms[i].sample;
+     }
+     GAM_fread(weaponParms,sizeof(struct weaponData),MAXWEAPONS,fp);
+     for (i=0 ; i < MAXWEAPONS ; i++) {
+          weaponParms[i].name=keepName[i];
+          weaponParms[i].sample=keepSample[i];
+     }''')
 # the death screen's line (WindyCityJess 2026-12-16); the pad has no space bar
 sub('corr7plr.c', '#define   DIEMESSAGE     "PRESS SPACEBAR TO CONTINUE"', '#define   DIEMESSAGE     "Press Button to Continue"')
 

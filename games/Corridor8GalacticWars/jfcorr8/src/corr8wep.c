@@ -1487,7 +1487,18 @@ WEP_saveGame(FILE *fp)
 void
 WEP_loadGame(FILE *fp)
 {
+     char *keepName[MAXWEAPONS],*keepSample[MAXWEAPONS];   // this program's strings (2026-12-16)
+     int  i;
+
+     for (i=0 ; i < MAXWEAPONS ; i++) {
+          keepName[i]=weaponParms[i].name;
+          keepSample[i]=weaponParms[i].sample;
+     }
      GAM_fread(weaponParms,sizeof(struct weaponData),MAXWEAPONS,fp);
+     for (i=0 ; i < MAXWEAPONS ; i++) {
+          weaponParms[i].name=keepName[i];
+          weaponParms[i].sample=keepSample[i];
+     }
 }
 
 void
