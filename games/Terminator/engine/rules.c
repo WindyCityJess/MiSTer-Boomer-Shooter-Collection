@@ -318,6 +318,49 @@ void rules_level_end(int mapnum) {
     s_prev_map = mapnum;
 }
 
+/* ------------------------------------------------------------------ the quick save (xn_quicksave.py, 2026-12-16)
+ * The mission's counters and the map overlays, the current map's taken as when it is left. The briefing text is
+ * not stored: mission_begin() reads it again before rules_quick_read(). */
+int rules_quick_write(void *file) {
+    FILE *f = (FILE *)file; int k, prev = s_prev_map;
+    rules_level_end(g_mapnum);      /* this map's state into its overlay, as at an exit */
+    s_prev_map = prev;              /* (the way back of a "previous map" exit stays what it was) */
+    fwrite(&g_mission.counter, sizeof(int), 1, f); fwrite(&g_mission.failed, sizeof(int), 1, f);
+    fwrite(&g_mission.won, sizeof(int), 1, f); fwrite(&g_mission.done_t, sizeof(float), 1, f);
+    fwrite(g_mission.used, sizeof g_mission.used, 1, f);
+    fwrite(&s_prev_map, sizeof(int), 1, f); fwrite(&s_nov, sizeof(int), 1, f);
+    for (k = 0; k < s_nov; k++) {
+        fwrite(&s_ov[k].map, sizeof(int), 1, f); fwrite(&s_ov[k].n, sizeof(int), 1, f);
+        fwrite(&s_ov[k].nspr, sizeof(int), 1, f); fwrite(&s_ov[k].ndead, sizeof(int), 1, f);
+        fwrite(s_ov[k].e, sizeof(erun_t), (size_t)s_ov[k].n, f);
+        fwrite(s_ov[k].sprhid, 1, sizeof s_ov[k].sprhid, f); fwrite(s_ov[k].dead, sizeof(int), 256, f);
+    }
+    return !ferror(f);
+}
+
+int rules_quick_read(void *file) {
+    FILE *f = (FILE *)file; int k, n = 0, ok = 1;
+    for (k = 0; k < s_nov; k++) free(s_ov[k].e);
+    s_nov = 0;
+    ok &= fread(&g_mission.counter, sizeof(int), 1, f) == 1; ok &= fread(&g_mission.failed, sizeof(int), 1, f) == 1;
+    ok &= fread(&g_mission.won, sizeof(int), 1, f) == 1; ok &= fread(&g_mission.done_t, sizeof(float), 1, f) == 1;
+    ok &= fread(g_mission.used, sizeof g_mission.used, 1, f) == 1;
+    ok &= fread(&s_prev_map, sizeof(int), 1, f) == 1; ok &= fread(&n, sizeof(int), 1, f) == 1;
+    if (!ok || n < 0 || n > MAX_OVERLAY) return 0;
+    for (k = 0; k < n; k++) {
+        ok &= fread(&s_ov[k].map, sizeof(int), 1, f) == 1; ok &= fread(&s_ov[k].n, sizeof(int), 1, f) == 1;
+        ok &= fread(&s_ov[k].nspr, sizeof(int), 1, f) == 1; ok &= fread(&s_ov[k].ndead, sizeof(int), 1, f) == 1;
+        if (!ok || s_ov[k].n < 0 || s_ov[k].n > 65536 || s_ov[k].ndead < 0 || s_ov[k].ndead > 256) { s_ov[k].e = NULL; return 0; }
+        s_ov[k].e = malloc(sizeof(erun_t) * (size_t)(s_ov[k].n + 1));
+        s_nov = k + 1;
+        ok &= fread(s_ov[k].e, sizeof(erun_t), (size_t)s_ov[k].n, f) == (size_t)s_ov[k].n;
+        ok &= fread(s_ov[k].sprhid, 1, sizeof s_ov[k].sprhid, f) == sizeof s_ov[k].sprhid;
+        ok &= fread(s_ov[k].dead, sizeof(int), 256, f) == 256;
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
 int rules_pending_exit(int *map, int *set) {
     if (s_exit_map < 0) return 0;
     *map = s_exit_map == 0 ? s_prev_map : s_exit_map;

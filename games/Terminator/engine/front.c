@@ -113,6 +113,70 @@ static void settings_keep(void) {
     s_kept_difficulty = g_difficulty; s_kept_fov = g_fov;
 }
 
+/* ------------------------------------------------------------------ the quick save (xn_quicksave.py, 2026-12-16)
+ * QOL.txt "Quick save / quick load buttons": L4 saves, R4 loads. One file,
+ * xnskynet.qsv / xnfshock.qsv next to the saved game: the soldier, the place and the mission's progress with every
+ * visited map's kept state (rules_quick_write). On foot only; robots that were alive start at their posts. */
+void player_place(float x, float eye_y, float z, float yaw);
+static void start_mission(void);
+static void quick_path(char *out, size_t n) { snprintf(out, n, "%s/../xn%s.qsv", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock"); }
+
+static void quick_save(void) {
+    char p[600]; FILE *f; float at[5];
+    if (s_f != F_PLAY || g_pl.dead || g_pl.health <= 0) return;
+    if (g_pl.mode != 0) { note("QUICK SAVE: ON FOOT ONLY"); return; }
+    quick_path(p, sizeof p);
+    f = fopen(p, "wb");
+    if (!f) { note("CANNOT SAVE"); return; }
+    at[0] = g_cam.x; at[1] = g_cam.y; at[2] = g_cam.z; at[3] = g_cam.yaw; at[4] = g_cam.pitch;
+    fwrite("XNQ1", 1, 4, f); fwrite(&s_mission, sizeof s_mission, 1, f); fwrite(&g_difficulty, sizeof g_difficulty, 1, f);
+    fwrite(&s_snapshot, sizeof s_snapshot, 1, f); fwrite(&g_pl, sizeof g_pl, 1, f);
+    fwrite(&g_mapnum, sizeof g_mapnum, 1, f); fwrite(at, sizeof at, 1, f);
+    if (!rules_quick_write(f)) { fclose(f); remove(p); note("CANNOT SAVE"); return; }
+    fclose(f);
+    note("QUICK SAVED");
+}
+
+static void quick_load(void) {
+    char p[600], tag[4]; FILE *f; float at[5]; int mission, difficulty, map, n, ok; player_t snap, pl;
+    const mission_row_t *m = missions(&n);
+    if (s_f != F_PLAY && s_f != F_FAILED && s_f != F_RESTART && s_f != F_MENU) return;
+    quick_path(p, sizeof p);
+    f = fopen(p, "rb");
+    if (!f) { note("NO QUICK SAVE"); return; }
+    ok = fread(tag, 1, 4, f) == 4 && !memcmp(tag, "XNQ1", 4) && fread(&mission, sizeof mission, 1, f) == 1 &&
+         fread(&difficulty, sizeof difficulty, 1, f) == 1 && fread(&snap, sizeof snap, 1, f) == 1 &&
+         fread(&pl, sizeof pl, 1, f) == 1 && fread(&map, sizeof map, 1, f) == 1 && fread(at, sizeof at, 1, f) == 1 &&
+         mission >= 0 && mission < n && difficulty >= 0 && difficulty <= 2 && map > 0;
+    if (!ok) { fclose(f); note("NO QUICK SAVE"); return; }
+    /* the mission from its start (its text, the map chain), then the saved progress over it */
+    s_mission = mission; g_difficulty = difficulty; s_snapshot = snap;
+    g_pl = pl; g_pl.dead = 0; g_pl.mode = 0;
+    g_pl.vmode = m[s_mission].mode;
+    mission_begin(m[s_mission].start);
+    rules_new_mission();
+    ok = rules_quick_read(f);
+    fclose(f);
+    if (!ok) { note("QUICK SAVE DAMAGED"); start_mission(); return; }
+    game_set_fly(0);
+    {
+        int vmode = g_pl.vmode;
+        g_pl.vmode = 0;                 /* on foot: the save was made on foot, wherever the mission's vehicle stands */
+        if (!level_load(map, 0)) { g_pl.vmode = vmode; start_mission(); return; }
+        g_pl.vmode = vmode;
+    }
+    {
+        float god = (float)g_pl.god;    /* the cheats stay the OSD's */
+        int god_ammo = g_pl.god_ammo;
+        g_pl = pl; g_pl.dead = 0; g_pl.mode = 0; g_pl.vmode = m[s_mission].mode; g_pl.god = (int)god; g_pl.god_ammo = god_ammo;
+    }
+    player_place(at[0], at[1], at[2], at[3]);
+    g_cam.pitch = at[4];
+    use_palette(s_game_pal);
+    s_f = F_PLAY; s_ingame = 1; s_t = 0;
+    note("QUICK LOADED");
+}
+
 /* ------------------------------------------------------------------ the campaign */
 static void brief(void) {
     int n; const mission_row_t *m = missions(&n);
@@ -161,6 +225,8 @@ int front_playing(void) { return s_f == F_PLAY; }
 static const int MENU_X[6] = { 0, 92, 145, 197, 274, 320 };
 
 void front_tick(const input_t *in, float dt) {
+    if (in->quick_save) quick_save();
+    if (in->quick_load) { quick_load(); if (s_f == F_PLAY) return; }
     settings_keep();   /* the difficulty, whenever the Options page or the OSD changed it */
     input_t none;
     memset(&none, 0, sizeof none);

@@ -155,6 +155,7 @@ typedef struct {
     int run, jump, fire, use, crouch, throw_;
     int next_weapon, prev_weapon, next_thrown;   /* edges */
     int menu, up, down, left, right, ok, back;   /* edges, for the menus */
+    int quick_save, quick_load;                  /* edges: L4 / R4 (xn_quicksave.py) */
 } input_t;
 
 int game_init(const char *datadir, int game, int map);
@@ -244,6 +245,9 @@ typedef struct {
 } mission_t;
 extern mission_t g_mission;
 void mission_begin(int start_map);
+/* the quick save's part of the rules (xn_quicksave.py): the mission's progress and every visited map's kept state */
+int rules_quick_write(void *file);
+int rules_quick_read(void *file);
 void rules_new_mission(void);
 void rules_level_start(int mapnum);
 void rules_level_end(int mapnum);

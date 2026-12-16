@@ -140,6 +140,15 @@ int main(int argc, char **argv) {
             if (l3 && !prev_l3) run_on = !run_on;
             if (r3 && !prev_r3) g_cam.pitch = 0;   /* R3 centers the view, the house layout (2026-12-14) */
             prev_r3 = r3;
+            {   /* QOL.txt quick save / load (xn_quicksave.py, 2026-12-16): L4 saves, R4 loads (an 8BitDo pad's back
+                 * buttons, read from Linux by the library); a pad without them has the menu's SAVE and LOAD */
+                static int prev_l4, prev_r4;
+                int l4 = 0, r4 = 0;
+                MH_ReadPaddles(&l4, &r4);
+                in.quick_save = l4 && !prev_l4;
+                in.quick_load = r4 && !prev_r4;
+                prev_l4 = l4; prev_r4 = r4;
+            }
             in.fire = (j & MH_JOY_BUTTON(BR)) != 0 || r2;
             in.use = (edge & MH_JOY_BUTTON(BB)) != 0;
             in.jump = (j & MH_JOY_BUTTON(BA)) != 0;
