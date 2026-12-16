@@ -160,7 +160,7 @@ void msg_box(const char *text) {
     sound_play(0x51, NULL);
 }
 
-void msg_status(const char *text) {
+void msg_status(const char *text) { if (getenv("XN_MSGLOG")) { fputs("status: ", stderr); fputs(text, stderr); fputc(10, stderr); }   /* tests read the notices */
     int i, best = 0;
     for (i = 0; i < 6; i++) { if (s_status_t[i] <= 0) { best = i; break; } if (s_status_t[i] < s_status_t[best]) best = i; }
     snprintf(s_status[best], sizeof s_status[best], "%s", text);
