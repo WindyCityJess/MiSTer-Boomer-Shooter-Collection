@@ -314,3 +314,72 @@ edit('LevelExplorer.cpp',
      'MISTER-LINUX doorsonentry')
 edit('ExplorerLogic.cpp', '#include <stdexcept>' + chr(10), '#include <stdexcept>' + chr(10) + '#include <cstdio>   // MISTER-LINUX doorincludes' + chr(10) + '#include <cstdlib>' + chr(10), 'MISTER-LINUX doorincludes')
 print('patched (25):', ', '.join(done))
+
+# 26. ExplorerHud.cpp: the status panel (health, ammunition, armour, grenades) was drawn again every frame: 320x240
+#     cleared, its artwork read pixel by pixel through a map, its filled pixels counted (about 14 % of a frame's work in
+#     play on the PC profile of 2026-12-16). It is drawn again only when what it shows changes.
+edit('ExplorerHud.cpp',
+     'auto& pixels=statusImage.pixels;std::fill(pixels.begin(),pixels.end(),0);statusHealth=m.w(0xa0ab8);',
+     '{   // MISTER-LINUX statuskeep: every value the panel is drawn from\n'
+     '      static std::array<unsigned,40> kept{};static const ExplorerHud* keptFor=nullptr;static bool have=false;\n'
+     '      std::array<unsigned,40> k{};unsigned n=0;\n'
+     '      k[n++]=m.w(0xa0ab8);k[n++]=m.w(0xa0aba);k[n++]=unsigned(ammo);k[n++]=unsigned(reserve());k[n++]=unsigned(selectedWeapon);k[n++]=m.w(0xa0b30)!=0;\n'
+     '      k[n++]=m.w(0xa0ac8);k[n++]=m.w(0xa0ad0);k[n++]=unsigned(statusIndices.size());k[n++]=unsigned(statusPalette.size());k[n++]=unsigned(statusImage.pixels.size());\n'
+     '      for(unsigned i=0;i<10;++i)k[n++]=m.w(0x9cb60+i*2);\n'
+     '      for(unsigned i=0;i<8&&i<statusPalette.size();++i)k[n++]=statusPalette[statusPalette.size()-1-i];\n'
+     '      for(unsigned d:{173u,174u,39u}){auto r=statusArt.rect(d);if(r){k[n++]=unsigned(r->page);k[n++]=unsigned(r->x);k[n++]=unsigned(r->y)*65536u+unsigned(r->width);}else n+=3;}\n'
+     '      if(have&&keptFor==this&&k==kept&&!statusImage.pixels.empty())return statusImage;\n'
+     '      kept=k;keptFor=this;have=true;\n'
+     '  }\n'
+     'auto& pixels=statusImage.pixels;std::fill(pixels.begin(),pixels.end(),0);statusHealth=m.w(0xa0ab8);',
+     'MISTER-LINUX statuskeep')
+edit('ExplorerHud.cpp', '#include <stdexcept>' + chr(10), '#include <stdexcept>' + chr(10) + '#include <array>   // MISTER-LINUX statusincludes' + chr(10), 'MISTER-LINUX statusincludes')
+print('patched (26):', ', '.join(done))
+
+# 27. LevelExplorer.cpp: the level grid as a view of the game's memory in the scene too (edit 18 did it for the enemy
+#     code). Every game tick copied the whole grid out of the game's memory, back into it, and out again: 12 % of a
+#     frame's work in play on the PC profile of 2026-12-16 once the other copies were gone. A LevelCell is 16 bytes
+#     with no alignment, so the scene's cells can be the memory itself; the copies stay as a guard for a grid that
+#     has moved.
+CELLS_IN = 'std::memcpy(cells.data(),m.bytes.data()+m.d(0xa0c40),cells.size()*sizeof(LevelCell));'
+CELLS_GUARD = 'if(static_cast<const void*>(cells.data())!=static_cast<const void*>(m.bytes.data()+m.d(0xa0c40)))std::memmove(cells.data(),m.bytes.data()+m.d(0xa0c40),cells.size()*sizeof(LevelCell));'
+edit('LevelExplorer.cpp', 'std::vector<LevelCell> cells;LevelGrid grid;',
+     'std::span<LevelCell> cells; /* MISTER-LINUX cellsview */ LevelGrid grid;', 'MISTER-LINUX cellsview')
+edit('LevelExplorer.cpp', 'cells.resize(width*height);' + CELLS_IN,
+     'if(m.d(0xa0c40)>m.bytes.size()||size_t(width)*height*sizeof(LevelCell)>m.bytes.size()-m.d(0xa0c40))throw std::out_of_range("Level grid outside buffer");'
+     'cells=std::span<LevelCell>(reinterpret_cast<LevelCell*>(m.bytes.data()+m.d(0xa0c40)),size_t(width)*height); /* MISTER-LINUX cellsload */',
+     'MISTER-LINUX cellsload')
+for tag in ('cellsin1', 'cellsin2', 'cellsin3'):
+    edit('LevelExplorer.cpp', CELLS_IN, CELLS_GUARD + ' /* MISTER-LINUX ' + tag + ' */', 'MISTER-LINUX ' + tag)
+edit('LevelExplorer.cpp', 'std::memcpy(m.bytes.data()+m.d(0xa0c40),cells.data(),cells.size()*sizeof(LevelCell));',
+     'if(static_cast<const void*>(cells.data())!=static_cast<const void*>(m.bytes.data()+m.d(0xa0c40)))std::memmove(m.bytes.data()+m.d(0xa0c40),cells.data(),cells.size()*sizeof(LevelCell)); /* MISTER-LINUX cellsout */',
+     'MISTER-LINUX cellsout')
+edit('LevelExplorer.cpp', 'w.list(cells);w.list(vertices);', 'w.list(std::vector<LevelCell>(cells.begin(),cells.end())); /* MISTER-LINUX cellssave */ w.list(vertices);', 'MISTER-LINUX cellssave')
+print('patched (27):', ', '.join(done))
+
+# 28. The walk-up doors (edit 22) get an entry in the game's own Options page, "Auto-open doors: On / Off", kept in
+#     settings.cfg (autoDoors). AT_AUTO_DOORS=0 still turns them off whatever the menu says.
+edit('ExplorerMenu.h', 'bool freeLook=true;', 'bool freeLook=true;bool autoDoors=true; /* MISTER-LINUX doorsmember */', 'MISTER-LINUX doorsmember')
+edit('ExplorerMenu.cpp',
+     'sway?L"Camera Sway: Sway and bob":headBob?L"Camera Sway: Bob only":L"Camera Sway: Off",L"Modern Enhancements"}',
+     'sway?L"Camera Sway: Sway and bob":headBob?L"Camera Sway: Bob only":L"Camera Sway: Off",autoDoors?L"Auto-open doors: On":L"Auto-open doors: Off" /* MISTER-LINUX doorsrow */,L"Modern Enhancements"}',
+     'MISTER-LINUX doorsrow')
+edit('ExplorerMenu.cpp', '{L"Free look: ",L"Look up and down',
+     '{L"Auto-open doors: ",L"Doors open as you walk up to them. Off is the original: press Use."}, /* MISTER-LINUX doorshint */\n  {L"Free look: ",L"Look up and down',
+     'MISTER-LINUX doorshint')
+edit('ExplorerMenu.cpp', 'if(option.starts_with(L"Free look: ")){freeLook=!freeLook;persist();return Apply;}',
+     'if(option.starts_with(L"Auto-open doors: ")){autoDoors=!autoDoors;persist();return Apply;} /* MISTER-LINUX doorstoggle */ if(option.starts_with(L"Free look: ")){freeLook=!freeLook;persist();return Apply;}',
+     'MISTER-LINUX doorstoggle')
+edit('ExplorerMenu.cpp', 'list[row].starts_with(L"Free look: ")||',
+     'list[row].starts_with(L"Free look: ")||list[row].starts_with(L"Auto-open doors: ")|| /* MISTER-LINUX doorssides */ ',
+     'MISTER-LINUX doorssides')
+edit('ExplorerMenu.cpp', 'else if(key=="freeLook")freeLook=value!=0;',
+     'else if(key=="freeLook")freeLook=value!=0;else if(key=="autoDoors")autoDoors=value!=0; /* MISTER-LINUX doorsload */ ',
+     'MISTER-LINUX doorsload')
+edit('ExplorerMenu.cpp', 'f<<"freeLook "<<freeLook<<"\\n";',
+     'f<<"freeLook "<<freeLook<<"\\n";f<<"autoDoors "<<autoDoors<<"\\n"; /* MISTER-LINUX doorssave */ ',
+     'MISTER-LINUX doorssave')
+edit('LevelExplorer.cpp', 'if(!isolationStage&&!g_survival.active)logic.autoDoor(',
+     'if(menu.autoDoors /* MISTER-LINUX doorsmenu */ &&!isolationStage&&!g_survival.active)logic.autoDoor(',
+     'MISTER-LINUX doorsmenu')
+print('patched (28):', ', '.join(done))

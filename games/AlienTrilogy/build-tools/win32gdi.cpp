@@ -352,6 +352,15 @@ static void blit(const Target& t, int dx, int dy, int dw, int dh, const uint32_t
             for (int x = x0; x < x1; ++x)
                 columns[size_t(x - x0)] = same ? sx + (x - dx) : sx + int((long long)(flipX ? dw - 1 - (x - dx) : x - dx) * sww / dw);
         }
+        if ((rop & ~CAPTUREBLT) == SRCCOPY) {   // fast paths of 2026-12-16: a stretched plain copy (the level picture)
+            static thread_local const uint32_t* lastSrc = nullptr; static thread_local uint32_t* lastDst = nullptr; static thread_local bool whole = false;
+            if (y == y0) { lastSrc = nullptr; whole = true; for (int x = x0; x < x1; ++x) { int u = columns[size_t(x - x0)]; if (u < 0 || u >= sw) { whole = false; break; } } }
+            if (whole && lastSrc == srow) std::memcpy(drow + x0, lastDst + x0, size_t(x1 - x0) * 4);   // the row above, again
+            else if (whole) { const int* col = columns.data(); uint32_t* o = drow + x0; for (int i = 0, n = x1 - x0; i < n; ++i) o[i] = srow[col[i]] & 0xffffff; }
+            else for (int x = x0; x < x1; ++x) { int u = columns[size_t(x - x0)]; if (u < 0 || u >= sw) continue; drow[x] = srow[u] & 0xffffff; }
+            lastSrc = srow; lastDst = drow;
+            continue;
+        }
         for (int x = x0; x < x1; ++x) {
             int u = columns[size_t(x - x0)];
             if (u < 0 || u >= sw) continue;
@@ -455,6 +464,24 @@ BOOL AlphaBlend(HDC d, int x, int y, int w, int h, HDC s, int sx, int sy, int sw
             uint32_t sp = srow[sx]; const unsigned inv = 256 - ca256;
             const uint32_t srb = (((sp & 0xff00ff) * ca256) >> 8) & 0xff00ff, sg = (((sp & 0xff00) * ca256) >> 8) & 0xff00;
             for (int xx = x0; xx < x1; ++xx) { uint32_t dp = drow[xx]; drow[xx] = ((((dp & 0xff00ff) * inv) >> 8) & 0xff00ff) + srb + (((((dp & 0xff00) * inv) >> 8) & 0xff00) + sg); }
+            continue;
+        }
+        if (perPixel && ca == 255 && sw == w) {   // fast paths of 2026-12-16: a layer of the screen's size, mostly transparent
+            int a = x0, b = x1, ua = sx + (x0 - x);
+            if (ua < 0) { a -= ua; ua = 0; }
+            if (ua + (b - a) > st.w) b = a + (st.w - ua);
+            const uint32_t* sp_ = srow + ua; uint32_t* dp_ = drow + a; const int n = b - a; int i = 0;
+            while (i < n) {
+                if (i + 4 <= n && !((sp_[i] | sp_[i + 1] | sp_[i + 2] | sp_[i + 3]) >> 24)) { i += 4; continue; }
+                const uint32_t sp = sp_[i]; const unsigned sa = sp >> 24;
+                if (sa == 255) dp_[i] = sp & 0xffffff;
+                else if (sa) {
+                    const uint32_t dp = dp_[i]; const unsigned inv = 255 - sa;
+                    const unsigned r = std::min(255u, ((sp >> 16) & 255) + mul((dp >> 16) & 255, inv)), g = std::min(255u, ((sp >> 8) & 255) + mul((dp >> 8) & 255, inv)), bl = std::min(255u, (sp & 255) + mul(dp & 255, inv));
+                    dp_[i] = (r << 16) | (g << 8) | bl;
+                }
+                ++i;
+            }
             continue;
         }
         for (int xx = x0; xx < x1; ++xx) {
