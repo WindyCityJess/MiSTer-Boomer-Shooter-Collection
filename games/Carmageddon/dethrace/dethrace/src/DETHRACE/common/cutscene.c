@@ -143,7 +143,11 @@ void PlaySmackerFile(char* pSmack_name) {
 // FUNCTION: CARM95 0x004a5d73
 void DoOpeningAnimation(void) {
 
-    PlaySmackerFile("LOGO.SMK");
+    // MiSTer (WindyCityJess, 2026-12-16): the publisher's and developer's logo film is skipped at every start; the
+    // game's own intro below still plays. DETHRACE_LOGO=1 in the environment shows the logos again.
+    if (getenv("DETHRACE_LOGO") != NULL) {
+        PlaySmackerFile("LOGO.SMK");
+    }
     PlaySmackerFile(harness_game_info.defines.INTRO_SMK_FILE);
     WaitForNoKeys();
 }
