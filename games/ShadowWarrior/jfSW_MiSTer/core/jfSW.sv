@@ -92,6 +92,10 @@ localparam CONF_STR = {
 	// Motion comfort (QOL.txt; WindyCityJess, 2026-12-16): the camera's walking bob off, in every game of this
 	// core that reads bit 61 (Shadow Warrior: patch_swbob.py)
 	"O[61],View Bob,On,Off;",
+	// Field of View (QOL.txt widescreen & FOV slider; WindyCityJess with claude-2f, 2026-12-16): one line on contiguous
+	// bits 115:113 (re-encoded from 62/63/52): Game's, 80, 90, 100, 110, 120, 70 degrees, 16:9 Wide (a third wider at
+	// the 4:3 height) in the games that read it (Unreal Tournament, SiN, Terminator, ...)
+	"O[115:113],Field of View,Game's,80,90,100,110,120,70,16:9 Wide;",
 	"-;",
 	// The game's options, read in jfsw/src/mister_port.c
 	"O[25:24],Resolution,320x200,640x200,320x240,640x240;",

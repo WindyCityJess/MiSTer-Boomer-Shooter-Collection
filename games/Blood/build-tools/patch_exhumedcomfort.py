@@ -39,6 +39,13 @@ patch('exhumed/src/mister_port.cpp', [(
     'void MiSTer_Playing(void)\n{\n',
     'int MiSTer_NoBob(void)')])
 
+# the menu's pad keys while the title demo plays: the demo counts as playing (PlayingSeen), so A / B and the d-pad
+# were held back over it, and a menu opened over the demo missed presses (SS1 tests, 2026-12-16)
+patch('exhumed/src/mister_port.cpp', [(
+    '        if (!((buttons ^ last) & bit) || (k.menu && PlayingSeen))\n',
+    '        if (!((buttons ^ last) & bit) || (k.menu && PlayingSeen && !bPlayback))   // not in the demo (' + TAG + ')\n',
+    '(k.menu && PlayingSeen && !bPlayback)')])
+
 patch('exhumed/src/mister_port.h', [(
     'void MiSTer_Playing(void);\n',
     'void MiSTer_Playing(void);\nint MiSTer_NoBob(void), MiSTer_NoFlash(void);   // ' + TAG + '\n',
