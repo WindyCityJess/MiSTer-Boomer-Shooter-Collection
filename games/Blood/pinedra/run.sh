@@ -55,6 +55,17 @@ export MISTER_HYBRID_PND_HIDE=1
 # L. / R. Stick Sensitivity of the hybrid core (status 28:26 and 31:29), which Pinedra's OSD cannot show: from the
 # entry's settings file (pinedra/settings/<entry>.cfg: lstick=, rstick=, rumble=; without a line the OSD's own lines count)
 export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-28:26,31:29}
+# The Cheats page of the collection's core file onto NBlood's bits (core/NBlood.sv, build/include/mister.h): God
+# mode 35, No clipping 36, Give all = trigger 56 (Give Everything; Give Items in PowerSlave), Next level = trigger 59
+# (not PowerSlave: its 59 is Show Full Map), Infinite ammo 39 (Blood); Game Speed O[40:38] to 49:47 (every game),
+# Difficulty O[43:41] to 52:50 (Blood, Redneck Rampage). 2026-12-15
+case $PROG in
+    nblood)    NBLOOD_PND_CHEATS="35:62t,36:61t,56:60t,39:58t,59:57t,47:38,48:39,49:40,50:41,51:42,52:43" ;;
+    rednukem)  NBLOOD_PND_CHEATS="35:62t,36:61t,56:60t,59:57t,47:38,48:39,49:40,50:41,51:42,52:43" ;;
+    pcexhumed) NBLOOD_PND_CHEATS="35:62t,36:61t,56:60t,47:38,48:39,49:40" ;;
+    *)         NBLOOD_PND_CHEATS= ;;
+esac
+[ -z "$NBLOOD_PND_CHEATS" ] || NBLOOD_PND_BITMAP=${NBLOOD_PND_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,$NBLOOD_PND_CHEATS}
 [ -n "$NBLOOD_PND_BITMAP" ] && export MISTER_HYBRID_BITMAP="$NBLOOD_PND_BITMAP"
 # the size Polymost draws at, every start (a window: on the Pinedra GPU a window is the screen)
 CFG=$PROG.cfg

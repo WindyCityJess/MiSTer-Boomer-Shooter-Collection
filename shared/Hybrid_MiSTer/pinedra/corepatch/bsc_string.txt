@@ -7,6 +7,8 @@ P2R[60],Give all;
 P2R[59],Full health;
 P2R[58],Infinite ammo;
 P2R[57],Next level;
+P2O[40:38],Game Speed,100%,150%,200%,50%,75%;
+P2O[43:41],Difficulty,As chosen,1,2,3,4,5;
 h0H1-;
 h0O[29:27],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;
 h0O[34:32],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;

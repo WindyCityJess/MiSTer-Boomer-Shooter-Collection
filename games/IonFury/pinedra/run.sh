@@ -29,7 +29,9 @@ export MISTER_HYBRID_PND_AUDIO=off
 export MISTER_HYBRID_PND_ANYPAD=1
 # OSD: the framework's lines (Reset, FPS) and Pinedra Collection's Cheats page onto the EDuke32 build's
 # cheat bits (God mode 35, No clipping 36: on/off by each press; Give all = Everything 56, Next level 59)
-export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,35:62t,36:61t,56:60t,59:57t"
+# Game Speed and Difficulty (the Cheats page of the collection's core file, O[40:38] and O[43:41], 2026-12-15) go to
+# the game's own bits of those lines: Game Speed 44:42, Difficulty 47:45
+export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,35:62t,36:61t,56:60t,59:57t,42:38,43:39,44:40,45:41,46:42,47:43"
 # the Cheats page shows with mask bit 0, which Collection's daemon sets for its own games only (2026-12-13)
 export MISTER_HYBRID_PND_HIDE=1
 # L. / R. Stick Sensitivity of the hybrid core (status 28:26 and 31:29), which Pinedra's OSD cannot show: from the

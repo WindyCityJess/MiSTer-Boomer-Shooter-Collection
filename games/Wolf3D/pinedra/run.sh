@@ -30,7 +30,9 @@ export MISTER_HYBRID_PND_HIDE=1
 export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-40:38,30:28}   # the core's L. / R. Stick Sensitivity fields
 # Pinedra's Cheats page (God mode 62, No clipping 61, Give all 60, Next level 57: pulses) onto the hybrid core's
 # cheat bits, which the game reads
-export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,35:62t,56:60t,57:57t}"
+# Game Speed and Difficulty (the Cheats page of the collection's core file, O[40:38] and O[43:41], 2026-12-15) go to
+# the game's own bits of those lines: Game Speed 43:41 (no Difficulty line)
+export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,35:62t,56:60t,57:57t,41:38,42:39,43:40}"
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # switches for a test: PND_HUD=1, PND_STATS=60, ECWOLF_PND_ARGS (--warp 1 ...)
 [ -f "$B/env.sh" ] && . "$B/env.sh"

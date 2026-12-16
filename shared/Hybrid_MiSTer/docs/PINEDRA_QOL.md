@@ -213,6 +213,31 @@ Alien Trilogy (38 to 40 ms a frame; what is left is the single-thread rasterizer
 Main_MiSTer's). The hybrid Alien Trilogy has the same change since this evening. The 125 MHz core stays the one
 every entry loads.
 
+## 2026-12-15 night: Game Speed and Difficulty on the Pinedra core
+
+QOL.txt "Fast-forward / turbo", "slower game speed" and "Mid-game difficulty switching": the hybrid cores got a Game
+Speed line (100, 150, 200, 50, 75 %) and, for the EDuke32 games, Blood and Redneck Rampage, a Difficulty line (As
+chosen, 1 to 5) on their Cheats pages the same day. The collection's Pinedra core file has both lines now
+(`pinedra/corepatch/bsc_string.txt`: O[40:38] and O[43:41] on the Cheats page; 853 of 1023 bytes of the text block;
+the file differs from the released 125 MHz core in that block alone), and each launch script sends them to the
+game's own bits (`MISTER_HYBRID_BITMAP`):
+
+| Ports | Game Speed | Difficulty | Seen on the SS1 (OSD walked with a virtual keyboard, the bridge's "game status" log) |
+|---|---|---|---|
+| EDuke32 sets, Ion Fury | 44:42 | 47:45 | NAM: bit 42 set by the first line, bit 45 by the second; the game answered "Difficulty: BOOT" |
+| Blood, Cryptic Passage, Redneck Rampage (both) | 49:47 | 52:50 | Blood: bits 47 and 50 |
+| PowerSlave | 49:47 | - | not run |
+| Wolfenstein 3D, the Spear of Destiny sets, Corridor 7 | 43:41 | - | Wolfenstein 3D: bit 41 |
+| Strife, Doom II Master Levels (the Crispy Doom programs) | 45:43 | - | not run |
+
+The other entries ignore the two lines (the Freedoom, SIGIL and No Rest entries run Pinedra Collection's own Doom
+program). The speed change itself (the game's clock) is the hybrid build's code and was not timed on Pinedra.
+
+The NBlood entries had no Cheats map at all until now (the launch script only took one from `NBLOOD_PND_BITMAP`,
+which nothing set; the note above that the page was mapped for "the NBlood games" was wrong). Now: God mode 35, No
+clipping 36, Give all = trigger 56, Next level = trigger 59 (not PowerSlave, whose 59 is Show Full Map), Infinite
+ammo 39 (Blood). Next level's trigger reached Blood in a run on the SS1; the others were not walked through.
+
 ## Checklist by port
 
 | Item (QOL.txt) | Turok | UT | Carmageddon | Ion Fury |
