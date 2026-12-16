@@ -251,16 +251,18 @@ the cores' OSD lines.
 
 Done that night, by game (hybrid and Pinedra builds unless said):
 
-| Game | What | Seen running |
+| Game | What | Seen on the SS1 |
 |---|---|---|
-| Terminator SkyNET / Future Shock | Cheats page read (God Mode 33, Unlimited Ammo 36, Give All, Next Level); gates open when walked up to (not the ways out of a map; Use leaves a gate alone that just opened); the OSD's stick sensitivity lines read; a damage direction marker; Game Speed (55:53) and Difficulty (60:58) fields | Pinedra: mission started, the marker under fire, both OSD lines reach the game ("xn: difficulty 0 (OSD)"); hybrid: starts and reaches mission 1 (the QOL harness) |
-| Alien Resurrection | Cheats page God Mode = no damage from enemy attacks; Difficulty field (60:58) = the damage enemies do, 50 to 200 % | Pinedra and hybrid: start and reach play; the two lines not yet seen changing the game |
-| Alien Trilogy | the OSD's stick sensitivity lines read; Cheats page = the game's own cheats (indestructible, no clipping, unlimited ammunition, all weapons) | hybrid: in the level with God Mode, log "at: OSD cheats: god 1" (the QOL harness) |
-| SiN | stick sensitivity lines read; Cheats page sends "god", "noclip", "wuss" | starts on Pinedra; the commands not yet seen in its console log |
-| Unreal Tournament (Pinedra) | stick sensitivity lines read (its cheats were on the page already) | starts and reaches a level |
+| Terminator SkyNET / Future Shock | Cheats page (God Mode 33, Unlimited Ammo 36, Give All, Next Level); gates open when walked up to (not the ways out of a map); the OSD's stick sensitivity lines; a damage direction marker; Game Speed (55:53) and Difficulty (60:58); quick save on L4 and quick load on R4 (the soldier, the place, the mission's progress with every visited map's kept state; on foot only, robots alive at the save start at their posts); an Options page with difficulty, FIELD OF VIEW (60 to 100) and the mission a new game starts at (those reached), kept in `xnskynet.cfg` / `xnfshock.cfg`; a jump pressed just before landing or just after an edge still counts | Pinedra: the mission, the marker under fire, both OSD lines ("xn: difficulty 0 (OSD)"), "QUICK SAVED" and the load back at the saved place, the Options page with its three rows and the field of view kept; hybrid: starts and reaches mission 1 |
+| Alien Resurrection | Cheats page God Mode = no damage from enemy attacks; Difficulty field (60:58) = the damage enemies do, 50 to 200 % | Pinedra: "enemy damage 0 % (OSD: God Mode 1, Difficulty 0)"; hybrid: in play |
+| Alien Trilogy | the OSD's stick sensitivity lines; Cheats page = the game's own cheats (indestructible, no clipping, unlimited ammunition, all weapons), a line already on applies at the level's start; L3 toggles sprint | Pinedra: the sprint toggle in the pad log; hybrid: in the level with God Mode, "at: OSD cheats: god 1" |
+| SiN | stick sensitivity lines; Cheats page sends "god", "noclip", "wuss"; L3 toggles run; the View Bob line stills the bob and run tilt | Pinedra: "mister: OSD cheat god 1", "mister: view bob off (OSD)" |
+| Unreal Tournament | stick sensitivity lines; the Cheats page on the hybrid core too (the jfSW core's) | hybrid: "mister: cheat God"; Pinedra: starts and reaches a level |
 | Carmageddon (Pinedra) | buttons in the game's order once; A confirms; a race driven | yes |
 
-Terminator has no view bob or screen shake, so "motion comfort" has nothing to switch there.
+Terminator has no view bob or screen shake, so "motion comfort" has nothing to switch there. Alien Trilogy's own
+menu already has Field of view and Aspect ratio. Not done in these six: widescreen (all), auto-open doors in the two
+Alien games, Unreal Tournament's settings kept between runs (untested), a field-of-view entry in SiN's menu.
 
 The collection's Pinedra core text has a View Bob line (O[44]) besides Game Speed and Difficulty; the Build-engine
 entries' launch script sends the three to the jfSW core's bits 55:53, 60:58 and 61, which Shadow Warrior, Corridor 8,
