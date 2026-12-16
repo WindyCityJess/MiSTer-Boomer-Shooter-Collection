@@ -163,6 +163,50 @@ A fired and confirmed nothing, Start (Enter) did. It reads the library's bridge 
 cursor is moved. Known and open in the hybrid trees: Screamer's name, track and car pages, Moto Racer's title,
 Unreal Tournament's "Press Esc to begin", Corridor 8's character page.
 
+## 2026-12-15 evening: confirm button pass over every entry
+
+A pass over all 61 entries on the SS1 (`pinedra/tests/pnd_confirm_pass.sh`): a screenshot of the first screen, the
+pad's A twice, a screenshot, Start, a screenshot. With a virtual pad Main_MiSTer takes the first press of a new pad
+for itself (it gives the pad its player number), so the second A is the one that counts.
+
+- A confirms on the first screen or menu of every entry but the ones below (Turok, Unreal Tournament, Ion Fury, the
+  EDuke32 sets, the NBlood games, PowerSlave, Wolfenstein 3D and the Spear of Destiny sets, Rise of the Triad, both
+  Descents, Dark Forces, the Doom sets, Corridor 7 and 8, Strife, OutRun, Dune II, both Terminators, Moto Racer, Need
+  for Speed, Witchaven 1 and 2, Rock'n Shaolin, Skilander, Fate, TekWar, the Shadow Warrior sets, both Screamers,
+  Alien Trilogy, Alien Resurrection).
+- Half-Life, Opposing Force, Blue Shift: the main menu opened with its cursor on the banner, so A (Enter) did nothing
+  until the d-pad had moved, and Start (Escape) opened the Quit dialog. A menu window now opens with the focus on its
+  first item that does something (`games/HalfLife/pinedra/patch_pinedra.py`, mainui `BaseWindow.cpp`): "New game" is
+  lit when the menu comes up and A starts a game (seen on the SS1).
+- Carmageddon: open. On the main menu the first A changes nothing and the next one opens the Quit dialog; the
+  press reaches the program as Pinedra's A (input log). Not yet found why.
+- Electric Highways and SiN: not judged. Their first screen came up after the scripted presses.
+
+Earlier the same day Dark Forces (its pad now comes through the library's bridge; Menu OK is Enter on a screen
+without buttons), Moto Racer (Start pressed the highlighted button while nothing was highlighted for A) and Screamer
+(one A press was Menu OK and Menu Back) were fixed.
+
+The bridge keeps a pressed pad button in the game's input word until the game has read it twice and 40 ms have
+passed, at most one second (`mister_pinedra.c`, `MISTER_HYBRID_PND_TAPHOLD=0` turns it off): a game that reads the
+pad once a frame at a low frame rate no longer misses a short tap.
+
+Rules for a test on the SS1 that came out of this pass:
+
+- The SS1 puts every process that is not the game back to `SCHED_IDLE` while a game runs (`ss1_trim`), and a shell
+  started over ssh is `SCHED_IDLE` from the start. A virtual pad then sleeps seconds too long and sends a press and
+  its release in the same instant, which Main_MiSTer never passes on, and a screenshot takes 10 to 25 s. A test
+  script puts itself and its tools back to the normal policy every second for as long as it runs. The first two
+  passes of the day showed "A does nothing" in the EDuke32 sets for this reason alone.
+- A person at the SS1 comes first: nothing is loaded while another `/tmp/ss1_inuse.*` file exists (Jess's is
+  `/tmp/ss1_inuse.jess`) or the real pad sent events in the last 20 s (`pinedra/tests/padwatch.py` counts the events
+  of every input device, real and virtual apart), and when the real pad moves during an entry the pass ends there
+  and leaves the game running.
+
+Speed: no further work is planned on Alien Resurrection (its native 30 frames a second at full emulation speed) or
+Alien Trilogy (38 to 40 ms a frame; what is left is the single-thread rasterizer, and the second CPU is
+Main_MiSTer's). The hybrid Alien Trilogy has the same change since this evening. The 125 MHz core stays the one
+every entry loads.
+
 ## Checklist by port
 
 | Item (QOL.txt) | Turok | UT | Carmageddon | Ion Fury |

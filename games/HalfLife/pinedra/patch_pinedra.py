@@ -158,3 +158,43 @@ else:
     "\t}\n"
     "#endif\n"
     "\tdefault:\n\t\t// the buttons of the game's actions: released wherever they were pressed\n")
+
+# a menu window opens with the focus on its first item that can be chosen: its cursor stood on item 0 (the main
+# menu's banner) unless the pointer was over an entry, so the pad's A (Enter) did nothing until the d-pad had moved
+# (pass over every entry on the SS1, 2026-12-15: A left the main menu as it was, Start opened the Quit dialog)
+rep("3rdparty/mainui/controls/BaseWindow.cpp",
+    "\tm_iCursorPrev = -1;\n\tMouseMove( uiStatic.cursorX, uiStatic.cursorY );\n#else\n",
+    "\tm_iCursorPrev = -1;\n\tMouseMove( uiStatic.cursorX, uiStatic.cursorY );\n"
+    "\t// MiSTer (Pinedra): the first item that can be chosen has the focus when the pointer is over none\n"
+    "\tif( m_iCursor >= 0 && m_iCursor < m_pItems.Count() )\n"
+    "\t{\n"
+    "\t\tCMenuBaseItem *first = m_pItems[m_iCursor];\n"
+    "\n"
+    "\t\t// (a banner or a picture has no flags at all: an item that does something has a callback)\n"
+    "\t\tif( !first->IsVisible() || ( first->iFlags & (QMF_GRAYED|QMF_INACTIVE|QMF_MOUSEONLY) )\n"
+    "\t\t\t|| ( !( first->iFlags & QMF_HASMOUSEFOCUS ) && !first->onReleased && !first->onPressed ))\n"
+    "\t\t{\n"
+    "\t\t\tint pick = -1;\n"
+    "\n"
+    "\t\t\tFOR_EACH_VEC( m_pItems, i )\n"
+    "\t\t\t{\n"
+    "\t\t\t\tCMenuBaseItem *it = m_pItems[i];\n"
+    "\n"
+    "\t\t\t\tif( !it->IsVisible() || ( it->iFlags & (QMF_GRAYED|QMF_INACTIVE|QMF_MOUSEONLY) ))\n"
+    "\t\t\t\t\tcontinue;\n"
+    "\t\t\t\tif( it->onReleased || it->onPressed )\n"
+    "\t\t\t\t{\n"
+    "\t\t\t\t\tpick = i;\n"
+    "\t\t\t\t\tbreak;\n"
+    "\t\t\t\t}\n"
+    "\t\t\t}\n"
+    "\t\t\tif( pick >= 0 && pick != m_iCursor )\n"
+    "\t\t\t{\n"
+    "\t\t\t\tm_iCursorPrev = m_iCursor;\n"
+    "\t\t\t\tm_iCursor = pick;\n"
+    "\t\t\t\tCursorMoved();\n"
+    "\t\t\t\tSetBits( m_pItems[m_iCursor]->iFlags, QMF_HASKEYBOARDFOCUS );\n"
+    "\t\t\t}\n"
+    "\t\t}\n"
+    "\t}\n"
+    "#else\n")
