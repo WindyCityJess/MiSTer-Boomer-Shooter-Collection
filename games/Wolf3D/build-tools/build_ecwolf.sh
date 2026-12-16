@@ -37,3 +37,5 @@ cmake -S $R -B $B/mister -DCMAKE_BUILD_TYPE=Release \
   -DMISTER_HYBRID=ON -DNO_GTK=ON -DINTERNAL_ZLIB=ON -DINTERNAL_BZIP2=ON -DINTERNAL_JPEG=ON -DECWOLF_RENDERER_OPENGL=OFF > $B/mister.log 2>&1
 cmake --build $B/mister -j"$(nproc)" >> $B/mister.log 2>&1 || { grep -n "error" $B/mister.log | head -20; exit 1; }
 ls -la $B/mister/ecwolf $B/mister/ecwolf.pk3
+# the sources as built go into the repository folder (2026-12-16: the forks are gone, this repository is the only copy on GitHub)
+bash "$EDUKE32/shared/jf-mister-tools/sync_engine_source.sh" $R games/Wolf3D/ecwolf || echo "sync_engine_source failed: copy the changed sources into games/Wolf3D/ecwolf by hand"

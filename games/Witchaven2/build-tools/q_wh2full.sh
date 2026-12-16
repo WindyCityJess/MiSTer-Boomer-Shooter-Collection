@@ -70,3 +70,5 @@ cmake --build $T/build -j"$(nproc)" -- -k > $T/build.log 2>&1
 echo "== errors per file"; grep -o "src/[a-z0-9_]*\.[ch]:[0-9]*:[0-9]*: error" $T/build.log | cut -d: -f1 | sort | uniq -c | sort -rn
 echo "== error kinds"; grep "error:" $T/build.log | sed -E "s/.*error: //" | sort | uniq -c | sort -rn | head -50
 ls -la $T/build/jfwhaven2 2>/dev/null
+# the generated tree as built goes into the repository folder (2026-12-16: the jfwhaven2 repository is gone, this repository is the only copy on GitHub)
+[ -f $T/build/jfwhaven2 ] && { bash "$EDUKE32/shared/jf-mister-tools/sync_engine_source.sh" $T games/Witchaven2/jfwhaven2 src CMakeLists.txt || echo "sync_engine_source failed: copy src and CMakeLists.txt into games/Witchaven2/jfwhaven2 by hand"; }
