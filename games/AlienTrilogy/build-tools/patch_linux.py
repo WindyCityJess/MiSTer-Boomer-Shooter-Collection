@@ -276,8 +276,7 @@ edit('LevelExplorer.cpp', '#ifndef _WIN32 // MISTER-LINUX markdecl\nvoid atMark(
 edit('LevelExplorer.cpp',
      '        auto m=mem();m.b(0x94b9c,(m.b(0x94b9c)&~36)|(!isolationStage&&!coopGame&&!g_survival.active&&menu.godMode?4:0)',
      '#ifndef _WIN32 // MISTER-LINUX cheatsfromosd\n'
-     '        {static unsigned long long lastOsd=~0ull;const unsigned long long osd=atOsdStatus()&((1ull<<33)|(1ull<<34)|(1ull<<36));\n'
-     '         if(lastOsd==~0ull)lastOsd=osd;\n'
+     '        {static unsigned long long lastOsd=0;const unsigned long long osd=atOsdStatus()&((1ull<<33)|(1ull<<34)|(1ull<<36));\n'
      '         if(osd!=lastOsd){const unsigned long long changed=osd^lastOsd;lastOsd=osd;\n'
      '          if(changed&(1ull<<33))menu.godMode=(osd>>33)&1;if(changed&(1ull<<34))menu.noClip=(osd>>34)&1;if(changed&(1ull<<36))menu.infiniteAmmo=(osd>>36)&1;\n'
      '          std::fprintf(stderr,"at: OSD cheats: god %d, no clipping %d, unlimited ammo %d\\n",int(menu.godMode),int(menu.noClip),int(menu.infiniteAmmo));}\n'
