@@ -1,7 +1,8 @@
 # pnd_osd_line_test.sh <env dir> <entry number> <log> <downs to the Game Speed line> : starts the entry, gets into a level with A,
 # walks the OSD to Cheats > Game Speed with a virtual keyboard and presses Enter (150 %), then one line down
 # (Difficulty) and Enter; prints the bridge's "game status" lines. Test tool.
-grep -qx MENU /tmp/CORENAME || exit 1; ls /tmp/ss1_inuse.* 2> /dev/null | grep -qv pndprof && exit 3   # (pndprof: the caller's own marker)
+jess_yes() { for f in ${JESS_FILES:-/tmp/ss1_inuse.jess /media/fat/ss1_inuse.jess}; do [ -f "$f" ] || continue; case "$(head -c 16 "$f" | tr -d ' \t\r\n' | tr 'A-Z' 'a-z')" in yes*) return 0 ;; esac; done; return 1; }
+grep -qx MENU /tmp/CORENAME || exit 1; { jess_yes || ls /tmp/ss1_inuse.* 2> /dev/null | grep -v -e pndprof -e 'ss1_inuse.jess$' | grep -q .; } && exit 3   # (pndprof: the caller's own marker; Jess's file by its text)
 python3 /tmp/padwatch.py 15 | awk '/ real events /{n += $NF} END{exit n > 4}' || exit 4
 E=$1/env.sh; [ -e $E ] && exit 2
 echo "export MISTER_HYBRID_PND_LOG=1" > $E; rm -rf /tmp/atourC
