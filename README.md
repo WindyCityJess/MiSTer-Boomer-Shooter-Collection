@@ -153,18 +153,9 @@ Every non-Pinedra game is held to one checklist of about 45 quality-of-life feat
 
 ---
 
-## Working rules (the ones that stuck)
-- Check `/tmp/CORENAME` before loading anything on the MiSTer: it is often in use. A headless test program
-  may start only when the core is `MENU`, in the same command. Binaries are installed only at `MENU`; a `.prev`
-  copy of the stable build stays next to every new one.
-- Defaults only through the OSD config files and `settings.cfg`, never pinned in code.
-- Never run memory-heavy tools (gdb) on the MiSTer while a game runs.
-- Logos: 440x200 PNG through `make_logo.py` to `logos/<ID>.mhl`; they must fit the screen.
-- Pull requests upstream are for fixes and features. Layout preferences (d-pad strafes, A/B swaps) stay in the
-  build trees.
-- Every source gets a row in `ATTRIBUTION.md` when it is added.
-- The repository is public: no game data, no binaries, nothing personal; commits carry the noreply identity.
-- An engine is edited here; a fork that still backs a pull request gets the change cherry-picked.
+## Working rules
+
+The rules that stuck (the MiSTer, the repository, upstream pull requests): **[docs/Rules.md](docs/Rules.md)**
 
 ---
 
