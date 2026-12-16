@@ -147,37 +147,37 @@ gamepad checks.
 | View centering | one button snaps the view back to the horizon (R3 here) | 35 | 4 | 2 | 15 |
 | Free look and aim assist | full 3D camera control, with optional auto-aim | 27 | 14 | 0 | 15 |
 | Inversion, sensitivity, dead zones | per-axis inversion and sensitivity, stick dead-zone tuning | 19 | 31 | 1 | 5 |
-| Toggle or hold, auto-run | hold or toggle for run, crouch and aim; auto-run against hand fatigue (L3 here) | 27 | 17 | 0 | 12 |
+| Toggle or hold, auto-run | hold or toggle for run, crouch and aim; auto-run against hand fatigue (L3 here) | 29 | 15 | 0 | 12 |
 | Rumble | feedback for hits, recoil and the world, with a strength setting and an off switch | 38 | 11 | 1 | 6 |
 | Rumble strength in the OSD | that strength setting on the core's OSD | 15 | 32 | 4 | 5 |
-| Stick sensitivity 25% to 300% | left and right stick sensitivity lines on the OSD, the same range in every core | 31 | 16 | 4 | 5 |
+| Stick sensitivity 25% to 300% | left and right stick sensitivity lines on the OSD, the same range in every core | 34 | 16 | 1 | 5 |
 | Weapon wheel and quick swap | radial weapon choice, next / previous, a "last weapon" button | 6 | 37 | 0 | 13 |
-| Target lock-on | the camera snaps to an enemy (3D action games) | 0 | 0 | 0 | 56 |
-| Input buffering, coyote time | a jump pressed a little early still counts; a jump just after a ledge still works | 0 | 0 | 8 | 48 |
+| Target lock-on | the camera snaps to an enemy (3D action games) | 0 | 1 | 0 | 55 |
+| Input buffering, coyote time | a jump pressed a little early still counts; a jump just after a ledge still works | 0 | 1 | 7 | 48 |
 
 **Saving, loading and progression**
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Quick save and quick load | one button each, no menus (L4 / R4 here) | 37 | 3 | 4 | 12 |
+| Quick save and quick load | one button each, no menus (L4 / R4 here) | 39 | 3 | 2 | 12 |
 | Autosaves and checkpoints | saves at level starts, after cutscenes, before bosses | 17 | 8 | 20 | 11 |
 | Save slots with details | plenty of slots, each with a screenshot and a time | 3 | 39 | 3 | 11 |
-| Save states and rewind | instant snapshots and a few seconds of rewind | 0 | 3 | 47 | 6 |
+| Save states and rewind | instant snapshots and a few seconds of rewind | 1 | 3 | 46 | 6 |
 | Instant restart | back to the last checkpoint at once, after a death or on demand | 11 | 39 | 0 | 6 |
-| Level select | replay any level already reached | 9 | 37 | 4 | 6 |
-| Point-of-no-return warnings | a prompt before an action locks out earlier areas | 0 | 0 | 0 | 56 |
+| Level select | replay any level already reached | 10 | 36 | 4 | 6 |
+| Point-of-no-return warnings | a prompt before an action locks out earlier areas | 0 | 1 | 0 | 55 |
 
 **Display and visuals**
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Full screen and HQ2x by default | the OSD defaults of every set | 43 | 8 | 1 | 4 |
+| Full screen and HQ2x by default | the OSD defaults of every set | 48 | 4 | 0 | 4 |
 | Launcher screenshot thumbnail | a picture of the game in the launcher | 14 | 0 | 38 | 4 |
 | Full-color logo at start | the game's logo while it loads | 50 | 1 | 1 | 4 |
-| True widescreen and FOV slider | a wider view, never stretched, and an adjustable field of view | 1 | 29 | 20 | 6 |
+| True widescreen and FOV slider | a wider view, never stretched, and an adjustable field of view | 2 | 33 | 15 | 6 |
 | Uncapped or interpolated frame rate | smoother than the original's frame cap | 14 | 27 | 9 | 6 |
 | Custom HUD and crosshair | HUD elements switched on and off, HUD size, crosshair choices | 26 | 20 | 2 | 8 |
-| Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 8 | 29 | 4 | 15 |
+| Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 21 | 17 | 3 | 15 |
 | Brightness, gamma, retro filters | calibration, CRT and scanline filters | 45 | 7 | 0 | 4 |
 
 **Navigation and information**
@@ -195,7 +195,7 @@ gamepad checks.
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Auto-open doors, auto-use keys | doors open on contact, keys are used from the inventory | 9 | 33 | 1 | 13 |
+| Auto-open doors, auto-use keys | doors open on contact, keys are used from the inventory | 10 | 32 | 1 | 13 |
 | Auto-pickup | ammo and items collected by walking over them | 46 | 0 | 0 | 10 |
 
 **Pacing**
@@ -211,9 +211,9 @@ gamepad checks.
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Cheat menu in the OSD | per-cheat toggles (health, god, slower game, lives) instead of typed codes | 39 | 6 | 5 | 6 |
+| Cheat menu in the OSD | per-cheat toggles (health, god, slower game, lives) instead of typed codes | 43 | 6 | 1 | 6 |
 | Separate audio sliders | music, effects and voices each with its own volume | 40 | 9 | 2 | 5 |
-| Persistent per-game settings | controls, display and audio kept per game | 45 | 7 | 0 | 4 |
+| Persistent per-game settings | controls, display and audio kept per game | 47 | 5 | 0 | 4 |
 
 Counts as of 2026-12-15. The damage direction indicators count as Yes in Half-Life (its own HUD arcs) and the 12
 EDuke32 rows (one shared binary, checked in NAM); Blood and Redneck Rampage follow once their builds are tested
