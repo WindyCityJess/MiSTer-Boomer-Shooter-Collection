@@ -219,5 +219,17 @@ rep('keybindings["Joy15"]',
     '\tkeybindings["Joy15"] = "PrevWeapon";                       // L4 (UT has no saved games for a quick save / load)\n'
     '\tkeybindings["Joy16"] = "NextWeapon";                       // R4')
 
+# QOL.txt, L. / R. Stick Sensitivity in the OSD (2026-12-16): the lines' fields (status 28:26 and 31:29: 100, 125, 150,
+# 200, 300, 25, 50, 75 %; pinedra_run.sh sends the Pinedra core's lines there) scale the sticks before they become axes
+rep("OSD stick sensitivity",
+    "\t\t\tauto axis = [](int v) { return v >= 127 ? 32767 : v * 256; };\n",
+    "\t\t\t{\t// OSD stick sensitivity: the left stick reaches full speed sooner or later, the right stick's rate scales\n"
+    "\t\t\t\tstatic const int pct[8] = { 100, 125, 150, 200, 300, 25, 50, 75 };\n"
+    "\t\t\t\tconst int l = pct[(in.osd_status >> 26) & 7], r = pct[(in.osd_status >> 29) & 7];\n"
+    "\t\t\t\tauto scale = [](int v, int p) { v = v * p / 100; return v > 127 ? 127 : v < -127 ? -127 : v; };\n"
+    "\t\t\t\tlx = scale(lx, l); ly = scale(ly, l); rx = scale(rx, r); ry = scale(ry, r);\n"
+    "\t\t\t}\n"
+    "\t\t\tauto axis = [](int v) { return v >= 127 ? 32767 : v * 256; };\n")
+
 p.write_bytes(t.replace("\r\n", "\n").encode())
 sys.exit(1 if bad else 0)

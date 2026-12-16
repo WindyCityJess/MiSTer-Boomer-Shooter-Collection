@@ -1292,6 +1292,12 @@ void MisterGamepad::Poll(Engine* engine)
 				if (MH_ReadRightStick(&x, &y))
 					rx = x, ry = y;
 			}
+			{	// OSD stick sensitivity: the left stick reaches full speed sooner or later, the right stick's rate scales
+				static const int pct[8] = { 100, 125, 150, 200, 300, 25, 50, 75 };
+				const int l = pct[(in.osd_status >> 26) & 7], r = pct[(in.osd_status >> 29) & 7];
+				auto scale = [](int v, int p) { v = v * p / 100; return v > 127 ? 127 : v < -127 ? -127 : v; };
+				lx = scale(lx, l); ly = scale(ly, l); rx = scale(rx, r); ry = scale(ry, r);
+			}
 			auto axis = [](int v) { return v >= 127 ? 32767 : v * 256; };
 			pad.axis[AxisLeftX] = axis(lx);
 			pad.axis[AxisLeftY] = axis(ly);

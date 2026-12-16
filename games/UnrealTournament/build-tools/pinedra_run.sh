@@ -24,6 +24,8 @@ export MISTER_HYBRID_PND_ANYPAD=1
 # its lines onto the status bits MisterGamepad.cpp reads (God mode 33 and No clipping 34 flip at each press; Give
 # all 56, Full health 57, Infinite ammo 58; UT has no next level) (2026-12-13)
 export MISTER_HYBRID_PND_HIDE=1
+# the OSD's L. / R. Stick Sensitivity lines into the fields MisterGamepad.cpp reads (28:26, 31:29) (2026-12-16)
+export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-28:26,31:29}
 export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33:62t,34:61t,56:60t,57:59t,58:58t"
 # aim assist for the pad: an enemy within this many degrees of the crosshair pulls the view (0: off)
 export SURREAL_PAD_AUTOAIM=${SURREAL_PAD_AUTOAIM:-6}
