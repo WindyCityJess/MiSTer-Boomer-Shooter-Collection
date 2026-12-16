@@ -103,6 +103,10 @@ C8_demoStart(void)
           if (!c8Desync && c8SyncOk > 0) {
                printf("c8demo: demo%d.c8d in sync, %d checks over %d tics\n",c8DemoNum,c8SyncOk,c8PlayTics);
           }
+          else if (c8Desync) {
+               printf("c8demo: demo%d.c8d put back on its route %d times, %d checks in sync, over %d tics\n",
+                      c8DemoNum,c8Desync,c8SyncOk,c8PlayTics);
+          }
           fclose(c8DemoFp);
           c8DemoFp=NULL;
      }
@@ -182,20 +186,26 @@ C8_demoMenu(void)
 }
 
 static void                        // a sync marker against where the playback's player was after that tic
-C8_syncCheck(int tic,const int *pos)
+C8_syncCheck(int tic,const int *pos,int now)
 {
      const int *h=c8Hist[tic&63];
 
-     if (c8Desync) {
+     if (h[0] == pos[0] && h[1] == pos[1] && h[2] == pos[2]) {
+          c8SyncOk++;
           return;
      }
-     if (h[0] != pos[0] || h[1] != pos[1] || h[2] != pos[2]) {
-          c8Desync=1;
+     if (!c8Desync) {
           printf("c8demo: demo%d.c8d out of sync at tic %d: recorded %d,%d,%d, played %d,%d,%d\n",
                  c8DemoNum,tic,pos[0],pos[1],pos[2],h[0],h[1],h[2]);
      }
-     else {
-          c8SyncOk++;
+     c8Desync++;
+     // right after that tic (now): the player is put back where the recording had it, so the demo keeps to its
+     // route where the world drifts (effects on the clock, random numbers of the drawing; WindyCityJess, 2026-12-16)
+     if (now) {
+          short s=PLR_getPlayerSprite(myconnectindex);
+          if (s >= 0 && s < MAXSPRITES) {
+               setsprite(s,pos[0],pos[1],pos[2]);
+          }
      }
 }
 
@@ -224,7 +234,7 @@ C8_demoTicDone(void)
      c8PlayTics++;
      memcpy(c8Hist[c8PlayTics&63],p+1,sizeof(int)*3);
      if (c8PendTic == c8PlayTics) {
-          C8_syncCheck(c8PendTic,c8Pend);
+          C8_syncCheck(c8PendTic,c8Pend,1);
           c8PendTic=0;
      }
 }
@@ -249,7 +259,7 @@ C8_demoInput(struct moveFIFO *m)
                return;
           }
           if (sm[0] >= 1 && sm[0] <= c8PlayTics && c8PlayTics-sm[0] < 64) {
-               C8_syncCheck(sm[0],sm+1);
+               C8_syncCheck(sm[0],sm+1,0);
           }
           else if (sm[0] > c8PlayTics) {
                c8PendTic=sm[0];

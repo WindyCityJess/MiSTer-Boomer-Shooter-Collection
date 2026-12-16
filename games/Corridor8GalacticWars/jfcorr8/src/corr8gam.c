@@ -1062,6 +1062,49 @@ extern
 int gotLastPacketClock;
 #ifdef MISTER_HYBRID
 void mistercheats(void); // below: the core's OSD Cheats page
+#include "mister_hybrid.h"
+extern int inMenuFlag;
+extern int c8DemoPlaying __attribute__((weak));
+
+// the jfSW core's Game Speed line, 55:53 (patch_c8qol.py, 2026-12-16): jfbuild's mistertimer asks every step
+int mister_game_speed(void)
+{
+     static const int percent[8] = { 100, 150, 200, 50, 75, 100, 100, 100 };
+     static int last = 100;
+     int pct = 100;
+
+     if (MH_IsOpen() && playingGameFlag && !inMenuFlag && gameType == GAMETYPE_SINGLE
+         && !(&c8DemoPlaying && c8DemoPlaying)) {
+          pct = percent[MH_OSD_GAME_BITS(MH_OSDStatus(), 53, 3) & 7];
+     }
+     if (pct != last) {
+          printf("mister: game speed %d%%\n", pct);
+          fflush(stdout);
+          last = pct;
+     }
+     return pct;
+}
+
+// the jfSW core's Difficulty line, 60:58: a number picked during a mission becomes curSkill, once
+static void misterdifficulty(void)
+{
+     static const char *const names[5] = { "CORPORAL", "LIEUTENANT", "CAPTAIN", "MAJOR", "PRESIDENT" };
+     static int last = -1;
+     int want = MH_IsOpen() ? MH_OSD_GAME_BITS(MH_OSDStatus(), 58, 3) : 0;
+
+     if (last < 0) {
+          last = want;             // the setting the game started with is no change
+     }
+     if (want == last || !playingGameFlag || gameType != GAMETYPE_SINGLE || (&c8DemoPlaying && c8DemoPlaying)) {
+          return;
+     }
+     last = want;
+     if (want < 1 || want > 5) {
+          return;                  // As chosen
+     }
+     curSkill = want - 1;
+     EFF_displayMessage("DIFFICULTY: %s", (char *)names[curSkill]);
+}
 #endif
 
 void
@@ -1074,6 +1117,7 @@ GAM_doFrame(void)
      GAM_checkCheats();
 #ifdef MISTER_HYBRID
      mistercheats();
+     misterdifficulty();   // patch_c8qol.py
 #endif
      while (moveFIFObeg != moveFIFOend) {
           GAM_doMoveThings();
@@ -1590,6 +1634,10 @@ C8_demoStart(void)
           if (!c8Desync && c8SyncOk > 0) {
                printf("c8demo: demo%d.c8d in sync, %d checks over %d tics\n",c8DemoNum,c8SyncOk,c8PlayTics);
           }
+          else if (c8Desync) {
+               printf("c8demo: demo%d.c8d put back on its route %d times, %d checks in sync, over %d tics\n",
+                      c8DemoNum,c8Desync,c8SyncOk,c8PlayTics);
+          }
           fclose(c8DemoFp);
           c8DemoFp=NULL;
      }
@@ -1669,20 +1717,26 @@ C8_demoMenu(void)
 }
 
 static void                        // a sync marker against where the playback's player was after that tic
-C8_syncCheck(int tic,const int *pos)
+C8_syncCheck(int tic,const int *pos,int now)
 {
      const int *h=c8Hist[tic&63];
 
-     if (c8Desync) {
+     if (h[0] == pos[0] && h[1] == pos[1] && h[2] == pos[2]) {
+          c8SyncOk++;
           return;
      }
-     if (h[0] != pos[0] || h[1] != pos[1] || h[2] != pos[2]) {
-          c8Desync=1;
+     if (!c8Desync) {
           printf("c8demo: demo%d.c8d out of sync at tic %d: recorded %d,%d,%d, played %d,%d,%d\n",
                  c8DemoNum,tic,pos[0],pos[1],pos[2],h[0],h[1],h[2]);
      }
-     else {
-          c8SyncOk++;
+     c8Desync++;
+     // right after that tic (now): the player is put back where the recording had it, so the demo keeps to its
+     // route where the world drifts (effects on the clock, random numbers of the drawing; WindyCityJess, 2026-12-16)
+     if (now) {
+          short s=PLR_getPlayerSprite(myconnectindex);
+          if (s >= 0 && s < MAXSPRITES) {
+               setsprite(s,pos[0],pos[1],pos[2]);
+          }
      }
 }
 
@@ -1711,7 +1765,7 @@ C8_demoTicDone(void)
      c8PlayTics++;
      memcpy(c8Hist[c8PlayTics&63],p+1,sizeof(int)*3);
      if (c8PendTic == c8PlayTics) {
-          C8_syncCheck(c8PendTic,c8Pend);
+          C8_syncCheck(c8PendTic,c8Pend,1);
           c8PendTic=0;
      }
 }
@@ -1736,7 +1790,7 @@ C8_demoInput(struct moveFIFO *m)
                return;
           }
           if (sm[0] >= 1 && sm[0] <= c8PlayTics && c8PlayTics-sm[0] < 64) {
-               C8_syncCheck(sm[0],sm+1);
+               C8_syncCheck(sm[0],sm+1,0);
           }
           else if (sm[0] > c8PlayTics) {
                c8PendTic=sm[0];
