@@ -284,4 +284,33 @@ edit('LevelExplorer.cpp',
      '#endif\n'
      '        auto m=mem();m.b(0x94b9c,(m.b(0x94b9c)&~36)|(!isolationStage&&!coopGame&&!g_survival.active&&menu.godMode?4:0)',
      'MISTER-LINUX cheatsfromosd')   # (a tag must not be the start of another: edit() looks for it as text)
-print('patched (21):', ', '.join(done))
+# 22. QOL.txt "Auto-open doors" (2026-12-16): a door whose use-to-open step belongs to the cell the player steps into is
+#     asked to open, once for each entry into the cell (what the Use key does there, without panels or switches).
+#     AT_AUTO_DOORS=0 in the environment turns it off.
+edit('ExplorerLogic.h',
+     '    std::wstring use(trilogy::original::PlayerControlMemory,ExplorerDoors&,int x,int y,int z,int yaw);\n',
+     '    std::wstring use(trilogy::original::PlayerControlMemory,ExplorerDoors&,int x,int y,int z,int yaw);\n'
+     '    std::wstring autoDoor(trilogy::original::PlayerControlMemory,ExplorerDoors&,int x,int z);   // MISTER-LINUX autodoordecl\n',
+     'MISTER-LINUX autodoordecl')
+edit('ExplorerLogic.cpp',
+     'std::wstring ExplorerLogic::tick(PlayerControlMemory m,ExplorerDoors& doors,int x,int y,int z,bool advance){\n',
+     '// MISTER-LINUX walkupdoors: the door part of use(), for the cell just entered\n'
+     'std::wstring ExplorerLogic::autoDoor(PlayerControlMemory m,ExplorerDoors& doors,int x,int z){\n'
+     '    static int lastCell=-1,on=-1;if(on<0){const char* e=std::getenv("AT_AUTO_DOORS");on=!(e&&e[0]==\'0\');}\n'
+     '    if(!on)return {};\n'
+     '    const int cx=(x+m.w(0xa0c34))>>9,cz=(z+m.w(0xa0c36))>>9;if(cx<0||cz<0||cx>=int(m.w(0xa0c30))||cz>=int(m.w(0xa0c32)))return {};\n'
+     '    const int cell=cz*int(m.w(0xa0c30))+cx;if(cell==lastCell)return {};lastCell=cell;\n'
+     '    const unsigned id=m.b(m.d(0xa0c40)+cell*16+15);\n'
+     '    if(id&&has(m,id,6,256)){message.clear();const bool opened=action(m,doors,id,true);message.clear();\n'
+     '        if(opened){std::fprintf(stderr,"at: auto door, cell %d\\n",cell);return L"Door activated";}}\n'
+     '    return {};\n'
+     '}\n'
+     'std::wstring ExplorerLogic::tick(PlayerControlMemory m,ExplorerDoors& doors,int x,int y,int z,bool advance){\n',
+     'MISTER-LINUX walkupdoors')
+edit('LevelExplorer.cpp',
+     '        auto interaction=logic.tick(m,doors,player.position[0],player.position[1],player.position[2],coopWorld);if(!interaction.empty()){notice=interaction;noticeTicks=60;}\n',
+     '        auto interaction=logic.tick(m,doors,player.position[0],player.position[1],player.position[2],coopWorld);if(!interaction.empty()){notice=interaction;noticeTicks=60;}\n'
+     '        if(!isolationStage&&!g_survival.active)logic.autoDoor(m,doors,player.position[0],player.position[2]);   // MISTER-LINUX doorsonentry\n',
+     'MISTER-LINUX doorsonentry')
+edit('ExplorerLogic.cpp', '#include <stdexcept>' + chr(10), '#include <stdexcept>' + chr(10) + '#include <cstdio>   // MISTER-LINUX doorincludes' + chr(10) + '#include <cstdlib>' + chr(10), 'MISTER-LINUX doorincludes')
+print('patched (25):', ', '.join(done))
