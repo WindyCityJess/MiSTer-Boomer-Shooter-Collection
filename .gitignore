@@ -19,6 +19,8 @@
 !games/*/original-readme.txt
 !shared/DanikDistribution/manifest.txt
 !docs/pull-requests/**
+# GitHub Actions: the checks and the MiSTer Tools database (2026-12-16)
+!.github/**
 # Turok: the whole scaffold of the Turok hybrid core (Turok/README.md), the bundle it came as stays out
 !games/Turok/**
 # Terminator (SkyNET / Future Shock): the MiSTer port project folder (tools, notes); the game data stays out

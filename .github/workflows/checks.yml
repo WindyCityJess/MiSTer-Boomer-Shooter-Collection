@@ -1,0 +1,28 @@
+name: Checks
+
+# Guards for the collection's rules (WindyCityJess, 2026-12-16):
+#  - no game data in the repository (bring your own copy)
+#  - commits use the WindyCityJess noreply identity and carry no AI co-author line
+#  - relative links in the READMEs and docs point at files that exist
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+
+      - name: No game data
+        run: python3 .github/scripts/check_game_data.py
+
+      - name: Commit identity and messages
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 .github/scripts/check_commits.py "$BEFORE" "$GITHUB_SHA"
+
+      - name: README links
+        run: python3 .github/scripts/check_links.py

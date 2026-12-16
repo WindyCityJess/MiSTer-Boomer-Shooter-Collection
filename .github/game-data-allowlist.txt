@@ -1,0 +1,11 @@
+# Free files with game-data extensions that may be in the repository (checked by .github/scripts/check_game_data.py)
+games/Blood/games/dnk/NBloodD/nblood.pk3
+games/Blood/games/dnk/NBloodD/pcexhumed.pk3
+games/Corridor7AlienInvasion/games/dnk/ECWolf_CORR7/ec7wolf.pk3
+games/DarkForces/theforceengine/TheForceEngine/EditorDef/Examples/Level-Editor-WIP/SECBASE.LEV
+games/DarkForces/theforceengine/TheForceEngine/EditorDef/Examples/Level-Editor-WIP/SEWERS.LEV
+games/DarkForces/theforceengine/TheForceEngine/EditorDef/Examples/Level-Editor-WIP/TALAY.LEV
+games/Freedoom/freedoom1.wad
+games/Freedoom/freedoom2.wad
+games/HalfLife/games/dnk/Xash3D/valve/extras.pk3
+games/Wolf3D/games/dnk/ECWolf/ecwolf.pk3

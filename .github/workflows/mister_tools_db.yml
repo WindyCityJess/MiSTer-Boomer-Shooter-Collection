@@ -1,0 +1,47 @@
+name: MiSTer Tools Downloader database
+
+# The Downloader database of tools/MiSTer_Tools (db_id windycityjess/mister_tools), published on the
+# mister-tools-db branch. Moved here from the retired WindyCityJess/MiSTer_Tools repository on 2026-12-16.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/MiSTer_Tools/Scripts/**'
+      - 'tools/MiSTer_Tools/tools/*/files.txt'
+      - 'tools/MiSTer_Tools/build/**'
+      - '.github/workflows/mister_tools_db.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mister-tools-db
+  cancel-in-progress: false
+
+jobs:
+  db:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          sparse-checkout: tools/MiSTer_Tools
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build db.json.zip
+        working-directory: tools/MiSTer_Tools
+        run: python build/build_db.py --sha "$GITHUB_SHA" --out "$RUNNER_TEMP/dist/db.json.zip"
+
+      - name: Publish to the mister-tools-db branch
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          git init -q -b mister-tools-db
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add db.json.zip
+          git commit -q -m "MiSTer Tools database for ${GITHUB_SHA::7}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" mister-tools-db
