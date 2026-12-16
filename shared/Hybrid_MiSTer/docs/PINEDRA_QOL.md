@@ -183,7 +183,8 @@ for itself (it gives the pad its player number), so the second A is the one that
   the library does not read from Linux. The run script now turns the program's table off (`DETHRACE_PND_PADMAP=0`)
   and the program is rebuilt on the current library: A on "New Game" opens Select Driver (seen on the SS1). The race
   buttons follow from the same order (B Accelerate, Y Brake, A Handbrake, X View, L Repair, R Map, Select Recover,
-  Start Pause); not driven in a race yet.
+  Start Pause). A race driven the same evening: A through the menus to the start grid, B held: the car drives, checkpoint
+  2 of 8, 59.5 frames a second.
 - SiN: A confirms (logon, main menu, game menu), seen with the presses after its slow start.
 - Electric Highways: as the game is made. Its menu is a pointer menu: the stick moves the pointer and Use (B) clicks
   what is under it; A does nothing there.
@@ -226,9 +227,9 @@ game's own bits (`MISTER_HYBRID_BITMAP`):
 |---|---|---|---|
 | EDuke32 sets, Ion Fury | 44:42 | 47:45 | NAM: bit 42 set by the first line, bit 45 by the second; the game answered "Difficulty: BOOT" |
 | Blood, Cryptic Passage, Redneck Rampage (both) | 49:47 | 52:50 | Blood: bits 47 and 50 |
-| PowerSlave | 49:47 | - | not run |
+| PowerSlave | 49:47 | - | the OSD walk changed no bit in one run (the walk or the program: open) |
 | Wolfenstein 3D, the Spear of Destiny sets, Corridor 7 | 43:41 | - | Wolfenstein 3D: bit 41 |
-| Strife, Doom II Master Levels (the Crispy Doom programs) | 45:43 | - | not run |
+| Strife, Doom II Master Levels (the Crispy Doom programs) | 45:43 | - | the OSD walk changed no bit in two runs (open) |
 
 The other entries ignore the two lines (the Freedoom, SIGIL and No Rest entries run Pinedra Collection's own Doom
 program). The speed change itself (the game's clock) is the hybrid build's code and was not timed on Pinedra.
