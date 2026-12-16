@@ -159,7 +159,7 @@ static void quick_save(void) {
 static void quick_load(void) {
     char p[600], tag[4]; FILE *f; float at[5]; int mission, difficulty, map, n, ok; player_t snap, pl;
     const mission_row_t *m = missions(&n);
-    if (s_f != F_PLAY && s_f != F_FAILED && s_f != F_RESTART && s_f != F_MENU) return;
+    if (s_f != F_PLAY && s_f != F_FAILED && s_f != F_RESTART && s_f != F_MENU && s_f != F_OPTIONS) return;   /* (F_OPTIONS: the rewind row) */
     quick_path(p, sizeof p);
     f = fopen(p, "rb");
     if (!f) { note("NO QUICK SAVE"); return; }

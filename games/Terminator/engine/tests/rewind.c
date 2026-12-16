@@ -29,7 +29,10 @@ int main(int argc, char **argv) {
     ticks(60 * 25);                                   /* two more, on MAP.215 */
     report("25 s later, on MAP.215");
     ok &= g_mapnum == 215;
-    front_rewind();
+    /* through the menu, as a player does: Start, three to the right (OPTIONS), A, five down (the REWIND row), A */
+    press(&none.menu); press(&none.right); press(&none.right); press(&none.right); press(&none.ok);
+    { int k; for (k = 0; k < 5; k++) press(&none.down); }
+    press(&none.ok);
     ticks(5);
     report("rewound");
     ok &= g_rewinds == 1 && g_mapnum == map0 && fabsf(g_cam.x - sx) < 60.f && fabsf(g_cam.z - sz) < 60.f && front_playing();
