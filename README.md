@@ -204,8 +204,8 @@ gamepad checks.
 |---|---|---|---|---|---|
 | Skippable cutscenes and logos | splash screens and cutscenes can be skipped | 46 | 5 | 0 | 5 |
 | Pause anywhere | in play, in boss fights, in cutscenes | 47 | 5 | 0 | 4 |
-| Fast-forward | a speed-up for slow travel, dialogue or repetitive scenes | 2 | 0 | 49 | 5 |
-| Mid-game difficulty switch | change the difficulty without restarting | 4 | 10 | 33 | 9 |
+| Fast-forward | a speed-up for slow travel, dialogue or repetitive scenes | 26 | 0 | 25 | 5 |
+| Mid-game difficulty switch | change the difficulty without restarting | 5 | 24 | 19 | 8 |
 
 **Cheats, accessibility, audio and settings**
 
@@ -248,19 +248,45 @@ Counts are out of the 56 rows of the spreadsheet (some are NA: music players, ma
 | Controls | twin-stick layout and strafing (44 games), R3 view centering (35), rumble for hits and recoil (37), L3 auto-run (27), stick sensitivity lines (23) | full remapping, inversion and dead zones, weapon wheel | target lock-on, input buffering |
 | Saving | L4 / R4 quick save and load (34), autosaves at level starts (17) | save slots with thumbnails, instant restart, level select | save states and rewind |
 | Display | full screen + HQ2x defaults (43), full-color logos (50), brightness and filters (45), custom HUD and the projected crosshair (26) | widescreen and FOV, uncapped frame rates, motion-comfort toggles | |
-| Navigation | end-of-level stats (33), automaps (16), damage direction indicators (new: the EDuke32 games; Blood and Redneck Rampage built, test pending) | subtitles and message history, objectives | |
-| Pacing | pause anywhere (47), skippable logos and cutscenes (46) | mid-game difficulty switch | fast-forward |
+| Navigation | end-of-level stats (33), automaps (16), damage direction indicators (15: the EDuke32 games, Blood, Redneck Rampage) | subtitles and message history, objectives | |
+| Pacing | pause anywhere (47), skippable logos and cutscenes (46), Game Speed / fast-forward (26) | mid-game difficulty switch (29) | |
 | Cheats and audio | OSD cheat pages (39), separate music / effects volumes (40) | | |
 
 **Damage direction indicators** (2026-12-15): when an enemy hurts the player, a red arrowhead around the
 crosshair points to where it stood for three quarters of a second: ahead is up, behind is down, up to four at
 once. In the EDuke32 games (Duke Nukem 3D and its add-ons, NAM, WWII GI, Zombie Crisis, A.W.O.L., Age of Evil and
 the rest of that family), Blood and Redneck Rampage. Checked on the SS1 in NAM and installed in all 13 EDuke32
-sets; the Blood and Redneck Rampage builds wait for their hardware test. In the EDuke32 games and Redneck Rampage the console command
+sets; Blood and Redneck Rampage were checked the same way and are installed. In the EDuke32 games and Redneck Rampage the console command
 `cl_damageindicator 0` turns it off.
 Patches: [shared/EDuke32/build-tools/patch_damagedir.py](shared/EDuke32/build-tools/patch_damagedir.py),
 [games/Blood/build-tools/patch_blooddmgdir.py](games/Blood/build-tools/patch_blooddmgdir.py),
 [games/Blood/build-tools/patch_rrdmgdir.py](games/Blood/build-tools/patch_rrdmgdir.py).
+
+**Game Speed and Difficulty** (2026-12-15): a Game Speed line on the OSD Cheats page (100%, 150%, 200%, 50%,
+75%) runs the game's clock faster or slower while a level is played; menus, title pages and demos keep their
+pace. In the EDuke32 games, Blood, Redneck Rampage, PowerSlave, Doom / Heretic / Hexen / Strife / Freedoom
+(Crispy Doom), Wolfenstein 3D and Spear of Destiny (ECWolf) and Quake. Checked on the SS1: at 200% the EDuke32
+games, Blood and Redneck Rampage log "game speed 240 tics a second", and every one of these games starts and
+plays. A Difficulty line next to it (As chosen, 1-5) changes the skill during a game: in Blood at once (enemy aim,
+speed, attacks and damage), in the EDuke32 games and Redneck Rampage the skill at once and the monsters from the
+next level. Patches: [patch_gamespeed.py](shared/EDuke32/build-tools/patch_gamespeed.py),
+[patch_middifficulty.py](shared/EDuke32/build-tools/patch_middifficulty.py),
+[patch_nbloodspeed.py](games/Blood/build-tools/patch_nbloodspeed.py),
+[patch_nblooddifficulty.py](games/Blood/build-tools/patch_nblooddifficulty.py),
+[patch_doomspeed.py](games/Doom/build-tools/patch_doomspeed.py),
+[patch_ecspeed.py](games/Wolf3D/build-tools/patch_ecspeed.py),
+[patch_quakespeed.py](games/Quake/build-tools/patch_quakespeed.py).
+
+**Corridor 8's menus in Freedoom's look** (2026-12-15): the menu items stay Corridor 8's own; the letters are
+Freedoom's red menu font, the selected line has Freedoom's blinking skull and the sliders are its thermometers
+(art made from `freedoom2.wad` by [make_freedoom_menu.py](games/Corridor8GalacticWars/build-tools/make_freedoom_menu.py);
+Freedoom's BSD licence ships beside it). As in Freedoom, a recorded demo now plays behind the title menu
+([patch_c8demo.py](games/Corridor8GalacticWars/build-tools/patch_c8demo.py): the game records a level with
+`C8_DEMO_RECORD` and plays it back through its own lockstep input queue; the prototype had no demo at all).
+
+**Launcher pictures** (2026-12-15): Console Mode shows a picture for every collection entry in `_Other`, taken
+from each game's own screen on the SS1 ([tools/qol/consolemode_art_capture.sh](tools/qol/consolemode_art_capture.sh),
+[consolemode_art_install.sh](tools/qol/consolemode_art_install.sh)).
 
 **Menu and start-up fixes found by the gamepad tests**, among others:
 - Descent / Descent II: the pad arrives both as a game controller and as a joystick, so one press reached two
