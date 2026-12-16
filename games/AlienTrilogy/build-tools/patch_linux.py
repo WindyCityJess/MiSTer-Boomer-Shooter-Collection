@@ -383,3 +383,33 @@ edit('LevelExplorer.cpp', 'if(!isolationStage&&!g_survival.active)logic.autoDoor
      'if(menu.autoDoors /* MISTER-LINUX doorsmenu */ &&!isolationStage&&!g_survival.active)logic.autoDoor(',
      'MISTER-LINUX doorsmenu')
 print('patched (28):', ', '.join(done))
+
+# 29. The fill loop (edit 9, raster_fast.inc): what does not change over a triangle is worked out once for it instead of
+#     at every pixel: the three corners' light as floats (nine integer-to-float conversions a lit pixel), the fog and
+#     additive flags, and the texture's first texel (the writes to the picture and the depth buffer could alias the
+#     polygon, so the compiler read them again at every pixel). The arithmetic and its order are the same: the same
+#     pixels (2026-12-16, about 19,500 shaded pixels a frame at 450 to 500 CPU cycles each on the SS1).
+edit('LevelExplorer.cpp',
+     'const unsigned flatR=GetRValue(polygon.color),flatG=GetGValue(polygon.color),flatB=GetBValue(polygon.color);\n            for(int y=y0;y<=y1;++y){',
+     'const unsigned flatR=GetRValue(polygon.color),flatG=GetGValue(polygon.color),flatB=GetBValue(polygon.color);\n'
+     '            const float c00=float(c0[0]),c01=float(c0[1]),c02=float(c0[2]),c10=float(c1[0]),c11=float(c1[1]),c12=float(c1[2]),c20=float(c2[0]),c21=float(c2[1]),c22=float(c2[2]); /* MISTER-LINUX rasterhoist */\n'
+     '            const bool pfog=polygon.fog,padd=polygon.additive;const auto* texels=textured?polygon.texture->data():nullptr;\n'
+     '            for(int y=y0;y<=y1;++y){',
+     'MISTER-LINUX rasterhoist')
+edit('LevelExplorer.cpp',
+     'lr=byteOf(u*float(c0[0])+v*float(c1[0])+w*float(c2[0]));lg=byteOf(u*float(c0[1])+v*float(c1[1])+w*float(c2[1]));lb=byteOf(u*float(c0[2])+v*float(c1[2])+w*float(c2[2]));',
+     'lr=byteOf(u*c00+v*c10+w*c20);lg=byteOf(u*c01+v*c11+w*c21);lb=byteOf(u*c02+v*c12+w*c22); /* MISTER-LINUX rasterlight */',
+     'MISTER-LINUX rasterlight')
+edit('LevelExplorer.cpp',
+     'auto tex=(*polygon.texture)[std::clamp(int(ty),0,255)*256+std::clamp(int(tx),0,255)];if(!(tex>>24))continue;\n                        unsigned lr=flatR',
+     'auto tex=texels[std::clamp(int(ty),0,255)*256+std::clamp(int(tx),0,255)]; /* MISTER-LINUX rastertexel */ if(!(tex>>24))continue;\n                        unsigned lr=flatR',
+     'MISTER-LINUX rastertexel')
+edit('LevelExplorer.cpp',
+     'if(polygon.fog){const unsigned f=255-byteOf(',
+     'if(pfog /* MISTER-LINUX rasterfog */){const unsigned f=255-byteOf(',
+     'MISTER-LINUX rasterfog')
+edit('LevelExplorer.cpp',
+     '                    if(polygon.additive){auto previous=prow[x];',
+     '                    if(padd /* MISTER-LINUX rasteradd */){auto previous=prow[x];',
+     'MISTER-LINUX rasteradd')
+print('patched (29):', ', '.join(done))
