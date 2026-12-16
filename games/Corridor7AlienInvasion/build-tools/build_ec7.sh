@@ -21,6 +21,7 @@ python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7filtercache.p
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecmenuquit.py $R   # Abort / Exit greyed out in a running mission (2026-12-02)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecquicksave.py $R   # Start + L3 / R3 quick save and load (2026-12-03)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecautodoor.py $R || exit 1   # walking into a closed door opens it (2026-12-16)
+python3 $EDUKE32/games/Corridor7AlienInvasion/build-tools/patch_ec7viewbob.py $R || exit 1   # Options > Display: View Bob (2026-12-16)
 python3 $EDUKE32/tools/patch_paddle_quicksave.py ec7wolf $R || exit 1   # L4 / R4 quick save and load (2026-12-08)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_eccrosshair.py $R   # the center cross: where a shot lands (2026-12-04)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ectriggers.py $R 0 5   # R2 attacks, L2 runs (2026-12-04)
