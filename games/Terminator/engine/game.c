@@ -149,6 +149,7 @@ static int try_move(float nx, float nz) {
 }
 
 void game_tick(const input_t *in, float dt) {
+    if (g_hit_t > 0) g_hit_t -= dt;   /* the damage direction marker (xn_hitdir.py) */
     float fwd_cap = in->run ? 400.f : 250.f, back_cap = 250.f, str_cap = in->run ? 310.f : 210.f;
     float tf = in->fwd > 0 ? in->fwd * fwd_cap : in->fwd * back_cap, ts = in->strafe * str_cap;
     float sy, cy, dx, dz, eye_target;
@@ -238,6 +239,27 @@ void game_draw(void) {
         weapons_hud(&h);
         msg_hud(&h);
         hud_draw(&h);
+        /* QOL.txt damage direction (xn_hitdir.py): a red marker on a ring around the middle of the view (320x160)
+         * points to where the last hit came from, for a second; XN_HITDIR=0 turns it off */
+        if (g_hit_t > 0) {
+            static int red = -1, on = -1;
+            if (on < 0) { const char *e = getenv("XN_HITDIR"); on = !(e && e[0] == '0'); }
+            if (red < 0) {
+                int k, best = 1 << 30;
+                for (k = 0; k < 256; k++) {
+                    int r = (int)((g_pal[k] >> 16) & 255), g = (int)((g_pal[k] >> 8) & 255), b = (int)(g_pal[k] & 255);
+                    int dd = (255 - r) * (255 - r) + g * g + b * b;
+                    if (dd < best) { best = dd; red = k; }
+                }
+            }
+            if (on) {
+                int cx = 160 + (int)(sinf(g_hit_angle) * 90.f), cy = 80 - (int)(cosf(g_hit_angle) * 55.f), x, y;
+                for (y = -4; y <= 4; y++) for (x = -4; x <= 4; x++) {
+                    int px = cx + x, py = cy + y;
+                    if (abs(x) + abs(y) <= 4 && px >= 0 && px < SCR_W && py >= 0 && py < 160) g_fb[py * SCR_W + px] = (uint8_t)red;
+                }
+            }
+        }
         msg_draw_status();
     }
 }

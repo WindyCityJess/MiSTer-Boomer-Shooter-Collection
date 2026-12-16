@@ -81,7 +81,7 @@ void blast(float x, float y, float z, float s, int from_enemy) {
     dmg = s * (R - d + 40.f) / R;
     if (dmg >= s * 0.5f) {
         float a[3] = { x, y + 4.f, z }, b[3] = { g_cam.x, g_cam.y - 20.f, g_cam.z }; int own;
-        if (world_ray(a, b, &own, NULL) < 0) player_damage(dmg, 0);
+        if (world_ray(a, b, &own, NULL) < 0) { player_hit_from(x, z); player_damage(dmg, 0); }
     }
     actors_blast(x, y, z, s, R, from_enemy);
 }
@@ -122,7 +122,7 @@ void shoot(int rec, const float o[3], const float d[3], int from_enemy) {
             float along = px * d[0] + py * d[1] + pz * d[2];
             if (along > 0 && (t < 0 || along < t * reach)) {
                 float cx = px - d[0] * along, cy = py - d[1] * along, cz = pz - d[2] * along;
-                if (cx * cx + cz * cz < 30.f * 30.f && fabsf(cy) < 50.f) { player_damage(fabsf((float)a->damage), 1); return; }
+                if (cx * cx + cz * cz < 30.f * 30.f && fabsf(cy) < 50.f) { player_hit_from(o[0], o[2]); player_damage(fabsf((float)a->damage), 1); return; }
             }
         }
         if (t >= 0) {
@@ -153,7 +153,7 @@ void enemy_shoot(int ammo, float speed, const float o[3], const float d[3]) {
         float b[3] = { o[0] + d[0] * 4000.f, o[1] + d[1] * 4000.f, o[2] + d[2] * 4000.f }, t; int owner;
         float px = g_cam.x - o[0], py = (g_cam.y - 35.f) - o[1], pz = g_cam.z - o[2], along = px * d[0] + py * d[1] + pz * d[2];
         t = world_ray(o, b, &owner, NULL);
-        if (along > 0 && (t < 0 || along < t * 4000.f)) { player_damage(fabsf((float)a->damage), 1); return; }
+        if (along > 0 && (t < 0 || along < t * 4000.f)) { player_hit_from(o[0], o[2]); player_damage(fabsf((float)a->damage), 1); return; }
         if (t >= 0) impact(ammo, o[0] + (b[0] - o[0]) * t, o[1] + (b[1] - o[1]) * t, o[2] + (b[2] - o[2]) * t, owner, 1);
         return;
     }
@@ -256,6 +256,7 @@ void weapons_tick(const input_t *in, float dt) {
         if (s->from_enemy) {
             float px = g_cam.x - b[0], py = (g_cam.y - 35.f) - b[1], pz = g_cam.z - b[2];
             if (px * px + pz * pz < 30.f * 30.f && fabsf(py) < 50.f) {
+                player_hit_from(s->x - s->vx, s->z - s->vz);   /* where the shot flew in from */
                 player_damage(fabsf((float)T_AMMO[s->ammo].damage), 1);
                 if (T_AMMO[s->ammo].damage < 0) blast(b[0], b[1], b[2], fabsf((float)T_AMMO[s->ammo].damage), 1);
                 s->live = 0; continue;

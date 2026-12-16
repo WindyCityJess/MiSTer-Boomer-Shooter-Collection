@@ -225,6 +225,11 @@ int actors_ray(const float a[3], const float b[3], float *t);
 void actor_damage(int actor, float dmg, int from_enemy);
 void actor_hit(int inst, float dmg, int from_enemy);
 void player_damage(float dmg, int direct);
+/* QOL.txt damage direction (xn_hitdir.py, 2026-12-15): where the next player_damage() comes from (the attacker,
+ * the shot, the blast), and the marker it leaves: the angle from straight ahead (radians, positive to the right)
+ * and the seconds it still shows */
+void player_hit_from(float x, float z);
+extern float g_hit_angle, g_hit_t;
 
 /* ---------------------------------------------------------------- rules.c (the map's objects: doors, switches, exits) */
 #define MAX_ENTRIES 16

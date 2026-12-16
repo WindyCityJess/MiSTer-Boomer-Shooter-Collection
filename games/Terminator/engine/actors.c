@@ -652,8 +652,21 @@ void actor_hide(int i, int on) {
 /* the pad's rumble: nothing here; main_mister.c has the MiSTer one (2026-12-14) */
 __attribute__((weak)) void xn_rumble(int strong, int weak, float sec) { (void)strong; (void)weak; (void)sec; }
 
+/* the damage direction marker (xn_hitdir.py) */
+float g_hit_angle, g_hit_t;
+static float s_hit_x, s_hit_z; static int s_hit_have;
+void player_hit_from(float x, float z) { s_hit_x = x; s_hit_z = z; s_hit_have = 1; }
+
 void player_damage(float dmg, int direct) {
     float a;
+    {   /* the source named for this hit, if any: its angle from the view (yaw 0 looks along -Z, positive turns left) */
+        int have = s_hit_have; s_hit_have = 0;
+        if (have && !g_pl.god && g_pl.health > 0) {
+            float dx = s_hit_x - g_cam.x, dz = s_hit_z - g_cam.z, sy = sinf(g_cam.yaw), cy = cosf(g_cam.yaw);
+            float ahead = dx * -sy + dz * -cy, right = dx * cy + dz * -sy;
+            if (dx * dx + dz * dz > 1.f) { g_hit_angle = atan2f(right, ahead); g_hit_t = 1.0f; }
+        }
+    }
     if (g_pl.god || g_pl.health <= 0) return;
     if (g_pl.mode != 0) { g_pl.hull -= dmg; if (g_pl.hull <= 0) { g_pl.hull = 0; g_pl.health = 0; g_pl.dead = 1; sound_play(108, NULL); } return; }
     if (direct) dmg *= PLAYER_F[g_difficulty];
