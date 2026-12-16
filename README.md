@@ -140,13 +140,28 @@ Three kinds of port came out of it:
 | Another port as it is | ItsDanik's hybrid ports on the shim | Moto Racer, The Need for Speed SE, Screamer, Screamer 2, Descent and Descent II |
 
 On the SS1 they are 61 menu entries, `_Other/<name> (Pinedra).mgl`, next to the hybrid ones, listed in
-`pinedra/cores.d/boomer_shooter_collection.txt`. All of them load one core file: Pinedra's released 125 MHz core with
+`/media/fat/pinedra/cores.d/boomer_shooter_collection.txt` on the SD card. All of them load one core file: Pinedra's released 125 MHz core with
 its OSD text replaced (no compile: the text is one memory block of the bitstream, rewritten with
 [Mistral](https://github.com/Ravenslofty/mistral);
 [shared/Hybrid_MiSTer/pinedra/corepatch](shared/Hybrid_MiSTer/pinedra/corepatch/)). That text gives every port the
 same OSD: a Cheats page (God mode, No clipping, Give all, Full health, Infinite ammo, Next level), Game Speed,
 Difficulty, Rumble strength, left and right stick sensitivity, View Bob, and Field of View with a "16:9 Wide" value.
 A game acts on the lines it has an answer for; each game's `pinedra/run.sh` says which.
+
+**The 61 Pinedra entries**, by the engine each one runs (Pinedra Collection's own entries are not counted):
+
+| Engine | Entries |
+|---|---|
+| EDuke32 | [Ion Fury](games/IonFury/), A.W.O.L., Age of Evil, Borg Nukem, Duke Plus, Electric Highways, Liquidator, NAM, Extreme Paintbrawl, Plunder and Pillage, WWII GI, WWII GI Platoon, Zombie Crisis (13) |
+| jfbuild ports (jfSW, jfwhaven, jftekwar and the others) | Shadow Warrior, Wanton Destruction, Twin Dragon, Witchaven, Witchaven II, TekWar, Corridor 8, Rock'n Shaolin, Skilander, Fate (10) |
+| Crispy Doom / Crispy Strife | Freedoom Phase 1, Freedoom Phase 2, Doom SIGIL, SIGIL II, Doom II No Rest, Doom II Master Levels, Strife (7) |
+| NBlood, Rednukem, PCExhumed | Blood, Cryptic Passage, Redneck Rampage, Redneck Rides Again, PowerSlave (5) |
+| ECWolf | Wolfenstein 3D, Spear of Destiny, SoD Return to Danger, SoD Ultimate (4) |
+| Xash3D | Half-Life, Opposing Force, Blue Shift (3) |
+| DXX-Rebirth | Descent, Descent II (2) |
+| xnengine | Terminator: SkyNET, Future Shock (2) |
+| OpenScreamer | Screamer, Screamer 2 (2) |
+| one engine each | [Turok](games/Turok/) (its own), [Unreal Tournament](games/UnrealTournament/) (SurrealEngine), [Carmageddon](games/Carmageddon/) (Dethrace), [SiN](games/SiN/), [Alien Trilogy](games/AlienTrilogy/), [Alien Resurrection](games/AlienResurrection/), Corridor 7 (EC7Wolf), Rise of the Triad (rottexpr), Dark Forces (The Force Engine), Dune II (OpenDUNE), OutRun (CannonBall), Moto Racer (OpenMotoRacer), The Need for Speed SE (ReNFS) (13) |
 
 **Measured on the SS1** (each game's own log, 2026-12-16; DE10-Nano, CPU at 1000 MHz while a game runs):
 
@@ -187,16 +202,15 @@ menu. This collection is adding the rest wherever the game's engine allows it, w
 | Game | Crispness enhancements |
 |---|---|
 | Doom, The Ultimate Doom, Doom II, Final Doom (TNT, Plutonia), SIGIL, SIGIL II, No Rest for the Living, the Master Levels, Freedoom: Phase 1 and 2 | all of them, as in Crispy Doom |
-| Heretic | Crispy Heretic's own, and since 2026-12-16 also the crosshair's Color Indicates Health and Highlight on Target, Extended Automap Colors, Level Stats Format, Colorize Status Bar, Randomly Mirrored Corpses, Weapon Recoil Pitch and Allow Jumping (a fourth Crispness page) |
-| Hexen, Deathkings of the Dark Citadel | Crispy Hexen's own, and since 2026-12-16 also the crosshair's Color Indicates Health and Highlight on Target, Show Level Stats, Level Stats Format, Show Level Time, Report Revealed Secrets, Extended Automap Colors, Colorize Status Bar, Randomly Mirrored Corpses and Weapon Recoil Pitch |
-| Strife | Crispy Strife's own, and since 2026-12-16 also Show Level Stats, Level Stats Format, Extended Automap Colors, Randomly Mirrored Corpses, Weapon Recoil Pitch and the crosshair's Highlight on Target |
+| Heretic | Crispy Heretic's own, and since 2026-12-16 also Play Sounds in Full Length, the crosshair's Color Indicates Health and Highlight on Target, Extended Automap Colors, Level Stats Format, Colorize Status Bar, Randomly Mirrored Corpses, Weapon Recoil Pitch, Negative Player Health and Allow Jumping (a fourth Crispness page) |
+| Hexen, Deathkings of the Dark Citadel | Crispy Hexen's own, and since 2026-12-16 also Play Sounds in Full Length, the crosshair's Color Indicates Health and Highlight on Target, Show Level Stats, Level Stats Format, Show Level Time, Report Revealed Secrets, Extended Automap Colors, Colorize Status Bar, Randomly Mirrored Corpses, Weapon Recoil Pitch and Negative Player Health |
+| Strife | Crispy Strife's own, and since 2026-12-16 also brightmaps for walls and flats, Show Level Stats, Level Stats Format, Extended Automap Colors, Randomly Mirrored Corpses, Weapon Recoil Pitch, Negative Player Health and the crosshair's Highlight on Target |
 
 Some of Doom's enhancements are already built into the other games: Heretic and Hexen draw smooth automap
 lines, Hexen and Strife have jumping of their own, and in Heretic, Hexen and Strife the player passes over and
-under monsters. Not added: Doom-only ones (its sound fixes, its colored blood), Negative Player Health (the status
-bar fonts of Heretic, Hexen and Strife have no minus sign for it), brightmaps, a colorized status bar and
-crosshair shapes for Strife (Crispy has no table of Strife's light textures, Strife's numbers have colored fonts of
-their own, and its crosshair is a single picture) and the demo timers (no demo recording on the MiSTer). The full list per game is in
+under monsters. Not added: Doom-only ones (its sound fixes, its colored blood), brightmaps for Strife's sprites and
+weapons, a colorized status bar and crosshair shapes for Strife (its numbers have colored fonts of their own, and
+its crosshair is a single picture) and the demo timers (no demo recording on the MiSTer). The full list per game is in
 [games/Doom/README.md](games/Doom/README.md). The settings apply on the MiSTer as on the PC, except that
 High Resolution, Widescreen and VSync are fixed by the core's resolution on the OSD.
 
@@ -207,7 +221,7 @@ id Tech 1 engine, so they go wherever a game runs on Crispy Doom's programs, and
 |---|---|---|
 | CrispyDoom (hybrid) | Crispy Doom, Heretic, Hexen, Strife | yes: the games above |
 | Pinedra: Strife, Doom II Master Levels | Crispy Strife, Crispy Doom (the same source, `games/Doom/pinedra/build_strife.sh`) | yes, with the hybrid builds' new pages (2026-12-16) |
-| Pinedra: Freedoom Phase 1 and 2, Doom SIGIL, SIGIL II, Doom II No Rest | moved from Pinedra's PrBoom+ to Crispy Doom on 2026-12-16 (`games/Doom/pinedra/run.sh`) | yes. These entries now use the hybrid set's settings and saved games; PrBoom+'s saves stay where they were, and `PND_PRBOOM` in `games/dnk/Doom_PND/env.sh` puts an entry back on PrBoom+ |
+| Pinedra: Freedoom Phase 1 and 2, Doom SIGIL, SIGIL II, Doom II No Rest | moved from Pinedra's PrBoom+ to Crispy Doom on 2026-12-16 (`games/Doom/pinedra/run.sh`) | yes. These entries now start with the hybrid set's settings and saved games; PrBoom+'s saves stay where they were (`games/pinedra/doom/home`), and a line `engine=prboom` in the entry's own `pinedra/settings/<entry>.cfg` (or `PND_PRBOOM` in `games/dnk/Doom_PND/env.sh`) puts it back on PrBoom+ |
 | Pinedra Collection's own Doom, Doom II, TNT, Plutonia | PrBoom+ (Pinedra Collection's port, not ours) | no: another engine with its own options; the same games have them on the CrispyDoom core |
 | EDuke32, NBloodD, jfSW (Build engine games, Rise of the Triad, the Terminator's xnengine), ECWolf, TheForceEngine, ChocolateQuake, YQuake2, Xash3D, DXX-Rebirth, Dethrace, ReNFS, OpenMotoRacer, OpenScreamer, Turok, Surreal Engine | not id Tech 1 | no: Crispy Doom's code does not fit these engines. Comparable features (a crosshair, level stats, view bob off) are tracked per game under [Quality of life enhancements](#quality-of-life-enhancements) |
 
