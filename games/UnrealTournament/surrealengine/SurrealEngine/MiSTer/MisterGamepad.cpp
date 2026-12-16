@@ -1020,6 +1020,8 @@ namespace
 			static const float fovs[8] = { 0, 80, 90, 100, 110, 120, 70, 0 };
 			int fi = (int)(((status >> 62) & 3) | (((status >> 52) & 1) << 2));
 			if (fovLine < 0) { const char* e = std::getenv("MISTER_FOV_LINE"); fovLine = e && e[0] == '1'; }
+			if (fovLine && !fovPlayer)
+				std::fprintf(stderr, "mister: field of view at the start %d\n", (int)player->DefaultFOV());
 			if (fovLine && (fi != fovLast || fovPlayer != player))
 			{
 				if (fovs[fi] > 0 || fovLast > 0)
@@ -1028,6 +1030,7 @@ namespace
 					player->DefaultFOV() = v;
 					player->DesiredFOV() = v;
 					std::fprintf(stderr, "mister: field of view %d (OSD)\n", (int)v);
+					player->SaveConfig();   // kept in User.ini (written by the periodic save), as the game's own menu does
 				}
 				fovLast = fi;
 				fovPlayer = player;
