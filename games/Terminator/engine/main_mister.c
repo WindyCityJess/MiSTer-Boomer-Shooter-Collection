@@ -172,12 +172,12 @@ int main(int argc, char **argv) {
                 g_pl.health = 1000.f;
             }
             if ((trig & 2) && !g_pl.dead && !g_mission.failed) g_mission.won = 1;
-            {   /* QOL.txt "Mid-game difficulty switching": a Difficulty field, bits 52:50 (As chosen, 1..5; the
+            {   /* QOL.txt "Mid-game difficulty switching": a Difficulty field, bits 60:58 (As chosen, 1..5; the
                  * Pinedra collection's Cheats page has the line): a number picked while playing becomes the game's
                  * difficulty at once (1 LOW, 2 MED, 3 and up HIGH: the enemies' fire rate, their damage and how
                  * much a hit does to them); As chosen leaves the menu's choice. 2026-12-15 */
                 static int last = -1;
-                int want = (int)((mi.osd_status >> 50) & 7);
+                int want = (int)((mi.osd_status >> 58) & 7);
                 if (last < 0) last = want;
                 if (want != last) {
                     last = want;
@@ -186,11 +186,11 @@ int main(int argc, char **argv) {
             }
         }
         t = now();
-        {   /* QOL.txt "Fast-forward / turbo" and "slower game speed": a Game Speed field, bits 49:47 (100, 150,
+        {   /* QOL.txt "Fast-forward / turbo" and "slower game speed": a Game Speed field, bits 55:53 (100, 150,
              * 200, 50, 75 %; the Pinedra collection's Cheats page has the line, the jfSW core none yet: 100 %
              * there). The time a tick covers is scaled (xn_qol.py, 2026-12-15) */
             static const float speed[8] = { 1.f, 1.5f, 2.f, .5f, .75f, 1.f, 1.f, 1.f };
-            front_tick(&in, (float)(t - last) * speed[(mi.osd_status >> 47) & 7]);
+            front_tick(&in, (float)(t - last) * speed[(mi.osd_status >> 53) & 7]);
         }
         rumble_tick();
         if (front_quit()) { MH_Close(); return 0; }
