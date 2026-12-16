@@ -89,6 +89,9 @@ localparam CONF_STR = {
 	// game's rumble is scaled by, in the library (MH_Rumble()); Off stops it.
 	// The same bits in every core, so a game needs no code for it (2026-12-02)
 	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
+	// Motion comfort (QOL.txt; WindyCityJess, 2026-12-16): the camera's walking bob off, in every game of this
+	// core that reads bit 61 (Shadow Warrior: patch_swbob.py)
+	"O[61],View Bob,On,Off;",
 	"-;",
 	// The game's options, read in jfsw/src/mister_port.c
 	"O[25:24],Resolution,320x200,640x200,320x240,640x240;",
