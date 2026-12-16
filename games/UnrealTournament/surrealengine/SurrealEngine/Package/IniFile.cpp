@@ -310,7 +310,7 @@ void IniFile::UpdateFile(const std::string& filename)
 
 				if (left_bracket_pos != std::string::npos && right_bracket_pos != std::string::npos && left_bracket_pos < right_bracket_pos)
 				{
-					bracket_index = Convert::to_int32(key.substr(left_bracket_pos, right_bracket_pos - left_bracket_pos + 1));
+					bracket_index = Convert::to_int32(key.substr(left_bracket_pos + 1, right_bracket_pos - left_bracket_pos - 1));   // (the digits only: with the brackets std::stoi threw, 2026-12-16)
 					key_without_brackets = key.substr(0, left_bracket_pos);
 					key_has_brackets = true;
 				}

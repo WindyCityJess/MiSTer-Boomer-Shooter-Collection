@@ -3,6 +3,7 @@
 #include "Engine.h"
 #ifdef MISTER_HYBRID
 #include "MiSTer/MisterGamepad.h"
+#include <SDL2/SDL.h>
 #endif
 #include "Utils/File.h"
 #include "Utils/StrTools.h"
@@ -1692,6 +1693,32 @@ void Engine::TickWindow()
 
 #ifdef MISTER_HYBRID
 	MisterGamepad::Poll(this);
+	// QOL priority item U2 (2026-12-16): the settings files are written only at a clean shutdown, and on the
+	// MiSTer the game is ended from outside, so a changed option was never kept. Every 10 seconds the changed
+	// ini files are written (a file with no change is not touched).
+	{
+		static uint64_t lastSave = SDL_GetTicks64();
+		uint64_t now = SDL_GetTicks64();
+		if (now - lastSave > 10000)
+		{
+			lastSave = now;
+			try
+			{
+				if (packages->MissingSESystemIni())
+				{
+					client->SaveConfig();
+					audiodev->SaveConfig();
+					renderdev->SaveConfig();
+				}
+				packages->SetIniValue("System", "Engine.SurrealWindowSystem", "WindowSystem", windowingSystemName);
+				packages->SaveAllIniFiles();
+			}
+			catch (const std::exception& e)
+			{
+				LogMessage(std::string("mister: settings not saved: ") + e.what());
+			}
+		}
+	}
 #endif
 
 	if (MouseMoveX != 0 || MouseMoveY != 0)
