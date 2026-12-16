@@ -56,6 +56,9 @@ export MISTER_HYBRID_JN="A,B,X,Y,L,R,Select,Start"
 export HOME="$DATADIR"
 export XDG_CONFIG_HOME="$DATADIR/config"
 export XDG_DATA_HOME="$DATADIR/config"
+# the Delphine logo (page 25) skipped: the game starts at the Moto Racer title, page 14 (QOL.txt: company logos
+# skipped, story intros kept; WindyCityJess 2026-12-16); OMR_PAGE=25 in the environment brings the logo back
+export OMR_PAGE="${OMR_PAGE:-14}"
 
 # Both CPUs: the game takes CPU0 (better DDR3 bandwidth, Main_MiSTer lives on
 # CPU1) and runs audio and the frame copy on CPU1. Everything else on the

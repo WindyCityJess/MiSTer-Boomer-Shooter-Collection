@@ -15,6 +15,7 @@ python3 $T/build-tools/patch_opendune_mister.py $R
 python3 $T/build-tools/patch_opendune_perf.py $R
 python3 $T/build-tools/patch_opendune_cheats.py $R
 python3 $T/build-tools/patch_opendune_logo.py $R   # the data check and the logo on the purple screen (2026-12-08)
+python3 $T/build-tools/patch_dunelogos.py $R   # the Westwood logo skipped, story intro kept (QOL.txt, 2026-12-16)
 cp -f $W/EDuke32_MiSTer/hybrid/hps/mister_hybrid.h $R/include/mister_hybrid.h   # the OSD cheats (the prefix copy lacks the OSD calls)
 cd $R
 [ -f Makefile ] || CFLAGS="-mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-pie" LDFLAGS="-no-pie -static-libgcc" ./configure \

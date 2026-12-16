@@ -26,6 +26,7 @@ python3 "$HERE/patch_tfe_house.py" --strip $T   # out first: patch_tfe_quickdet.
 python3 "$HERE/patch_tfe_quickdet.py" $T        # the quick thermal detonator (2026-11-24)
 python3 "$HERE/patch_tfe_house.py" $T           # house layout, stick dead zone, pad quick save (2026-12-08)
 python3 "$HERE/patch_tfe_osdlines.py" $T        # the OSD rumble strength and L. / R. stick lines (2026-12-14)
+python3 "$HERE/patch_tfelogos.py" theforceengine   # the LucasArts logo skipped, the crawl kept (QOL.txt, 2026-12-16)
 mkdir -p build
 [ -f build/mister/CMakeCache.txt ] || cmake -S theforceengine -B build/mister -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake -DCMAKE_FIND_ROOT_PATH=$PREFIX \
