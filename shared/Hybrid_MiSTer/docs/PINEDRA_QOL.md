@@ -239,6 +239,42 @@ which nothing set; the note above that the page was mapped for "the NBlood games
 clipping 36, Give all = trigger 56, Next level = trigger 59 (not PowerSlave, whose 59 is Show Full Map), Infinite
 ammo 39 (Blood). Next level's trigger reached Blood in a run on the SS1; the others were not walked through.
 
+## 2026-12-16: Jess's priority items
+
+Jess named the QOL.txt items that matter most: toggle / hold and auto-run (L3), rumble for hits and recoil, L. / R.
+stick sensitivity 25 to 300 % in the OSD, quick save and load (L4 / R4), Full Screen and HQ2x by default, widescreen
+and a FOV slider, motion comfort toggles, brightness / gamma / filters, auto-open doors and auto-use keys, auto-pickup,
+skippable cutscenes and logos, pause anywhere, the OSD cheat menu, and settings kept per game. The work is split by
+engine: this document's side has Terminator, Alien Resurrection, Alien Trilogy, SiN, Unreal Tournament, Carmageddon
+and everything that exists only on Pinedra; the hybrid QOL work (`games/QOL_Status.xlsx`) has the other families and
+the cores' OSD lines.
+
+Done that night, by game (hybrid and Pinedra builds unless said):
+
+| Game | What | Seen running |
+|---|---|---|
+| Terminator SkyNET / Future Shock | Cheats page read (God Mode 33, Unlimited Ammo 36, Give All, Next Level); gates open when walked up to (not the ways out of a map; Use leaves a gate alone that just opened); the OSD's stick sensitivity lines read; a damage direction marker; Game Speed (55:53) and Difficulty (60:58) fields | Pinedra: mission started, the marker under fire, both OSD lines reach the game ("xn: difficulty 0 (OSD)"); hybrid: starts and reaches mission 1 (the QOL harness) |
+| Alien Resurrection | Cheats page God Mode = no damage from enemy attacks; Difficulty field (60:58) = the damage enemies do, 50 to 200 % | Pinedra and hybrid: start and reach play; the two lines not yet seen changing the game |
+| Alien Trilogy | the OSD's stick sensitivity lines read; Cheats page = the game's own cheats (indestructible, no clipping, unlimited ammunition, all weapons) | hybrid: in the level with God Mode, log "at: OSD cheats: god 1" (the QOL harness) |
+| SiN | stick sensitivity lines read; Cheats page sends "god", "noclip", "wuss" | starts on Pinedra; the commands not yet seen in its console log |
+| Unreal Tournament (Pinedra) | stick sensitivity lines read (its cheats were on the page already) | starts and reaches a level |
+| Carmageddon (Pinedra) | buttons in the game's order once; A confirms; a race driven | yes |
+
+Terminator has no view bob or screen shake, so "motion comfort" has nothing to switch there.
+
+The collection's Pinedra core text has a View Bob line (O[44]) besides Game Speed and Difficulty; the Build-engine
+entries' launch script sends the three to the jfSW core's bits 55:53, 60:58 and 61, which Shadow Warrior, Corridor 8,
+Rock'n Shaolin and Fate read (the hybrid QOL work's patches, rebuilt for Pinedra from its trees).
+
+Corridor 8 on Pinedra stays on the build of 2026-12-15 17:56: the build with the Freedoom-style menu and the recorded
+demo crashes there when the demo starts (a demo snapshot recorded by the hybrid program; the engine's file search
+then walks a stale pointer: `findfrompath` from `kopen4load`). It does not crash on the hybrid core.
+
+**Is the SS1 taken?** Jess keeps a file whose text says it: "Yes" = Jess is using the SS1, "No" = not; it may always
+be there. `pinedra/tests/ss1_busy.sh [own marker]` (on the SS1: `/media/fat/games/dnk/ss1_busy.sh`) answers for every
+test: Jess's file says Yes, another session's `/tmp/ss1_inuse.*` marker, a core other than the menu, an updater, or
+the real pad active = taken.
+
 ## Checklist by port
 
 | Item (QOL.txt) | Turok | UT | Carmageddon | Ion Fury |
