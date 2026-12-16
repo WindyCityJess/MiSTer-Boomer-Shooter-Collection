@@ -346,4 +346,54 @@ The Cheats page is mapped for the EDuke32 sets, Ion Fury, the NBlood games, Half
 Build-engine games, Rise of the Triad, the Terminator games) and the CrispyDoom-core ports (Strife, Master Levels);
 not yet for Wolfenstein 3D, Corridor 7, Dark Forces, Descent and the racers.
 
+## 2026-12-16, later: the six games item by item
+
+Pinedra builds unless said otherwise; "seen" means on the SS1 (a log line of the game's, or a screenshot).
+
+| Item | Terminator | SiN | Unreal Tournament | Carmageddon | Alien Trilogy | Alien Resurrection |
+|---|---|---|---|---|---|---|
+| OSD cheat menu | seen | seen (God, No clipping, Give all) | seen (hybrid: God) | has the Dethrace lines | seen (God) | seen (God = no enemy damage) |
+| Stick sensitivity | mapped | mapped | seen (all eight values) | n/a (steering) | mapped | n/a |
+| Run / sprint toggle (L3) | n/a (no run key) | seen | n/a | n/a | seen | n/a |
+| Field of view | Options row, seen | OSD line, seen | OSD line, seen | no | its own menu | no |
+| Widescreen (16:9 screen, Full Screen) | Options row, seen | OSD "16:9 Wide", seen | OSD "16:9 Wide", seen, same view compared | OSD "16:9 Wide"; drawn right with `MISTER_WIDE_TEST`, the OSD walk not seen | no (its Aspect ratio is a letterbox) | no |
+| Auto-open doors | PC tests | n/a (doors open on touch) | n/a | n/a | seen (level 1.1.1) | no (the game code is recompiled PS1 code) |
+| Quick save / load, L4 / R4 | seen | the game's own, on L4 / R4 | n/a (matches) | n/a (races) | no | no |
+| Rewind | Options row, seen | no | n/a | n/a | no | no |
+| Level select | Options row, seen | no | the game's own map list | the game's own race list | no | no |
+| Exit warning | PC test and picture | no | n/a | n/a | no | no |
+| Aim assist | Options row; PC test | no | pad aim assist (12/13) | n/a | no | no |
+| Jump leniency | PC logic | no | no | n/a | no | n/a |
+| Game Speed / Difficulty lines | seen | no | no | no | no | Difficulty = enemy damage, seen |
+| Motion comfort | nothing to switch | View Bob line, seen | no | no | its own menu (sway, head bob) | no |
+| Settings kept between runs | seen | the game's config | seen (FOV across a restart) | the game's own | its own settings.cfg | no |
+
+Measured on the SS1 that day (each game's own log; `MISTER_FPSLOG=1` in SiN and Unreal Tournament prints the frame
+rate every 10 seconds, and in Unreal Tournament the level and its most numerous actors):
+
+| Game | Where | Result |
+|---|---|---|
+| Terminator SkyNET | mission 1 | 60 fps, draw 0.8 ms |
+| SiN | first level, walking | 37 to 47 fps |
+| Unreal Tournament | DM-Deck16][, four bots | 16 to 21 fps (hybrid core: 8 to 9) |
+| Unreal Tournament | CityIntro | 0.9 fps before the timer fix, 6 to 32 after |
+| Carmageddon | first race | 57 to 59 fps |
+| Alien Trilogy | level 1.1.1 | 20 to 31 fps (software renderer) |
+| Alien Resurrection | intro | 29.6 of its 30 fps |
+
+The Unreal Tournament bottleneck: `UActor::Tick` fired the Timer event once for every period that had passed in a
+frame, where Unreal fires it once a tick. CityIntro's smoke generators then made a puff for each period, and a slow
+frame fed itself: 2300 to 5700 `UT_SpriteSmokePuff` alive and a second a frame. Found with Pinedra's own sampling
+profiler (`PND_PROF=<file>`: 12-byte records of thread, pc and lr, resolved with addr2line on the unstripped
+program) and the actor count in the `MISTER_FPSLOG` line.
+
+The collection's core text gained `Field of View` (`O[47:45]`: Game's, 80, 90, 100, 110, 120, 70, 16:9 Wide). The run
+scripts of SiN, Unreal Tournament and Carmageddon map it to status bits 62, 63 and 52 and set `MISTER_FOV_LINE=1`;
+every other game ignores the line. An OSD choice is kept only with the OSD's Save settings.
+
+Not done, and why: Alien Resurrection's doors and picture (its game logic is recompiled PlayStation code with no
+source-level hook); Alien Trilogy's widescreen (20 to 30 fps already, and its speed work was stopped at the owner's
+word); the hybrid cores' Field of View line (the cores' OSD text; bits 62, 63 and 52 are reserved for it); a look
+on a real CRT / PVM, which only the owner can take.
+
 This project was developed with the assistance of AI.
