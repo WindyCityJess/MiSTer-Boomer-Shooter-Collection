@@ -12,6 +12,7 @@ python3 $T/patch_rottcheats.py $R
 python3 $T/patch_rottrumble.py $R src || exit 1   # gamepad rumble (2026-12-02)
 python3 $T/patch_rottmenu.py $R src || exit 1   # no END GAME / QUIT in a running game's menu (2026-12-02)
 python3 $T/patch_rottquicksave.py $R src || exit 1   # Start + L3 / R3 quick save and load (2026-12-03)
+python3 $T/patch_rottautodoor.py $R/src/rt_playr.c || exit 1   # walking into a closed door opens it (2026-12-16)
 python3 $EDUKE32/tools/patch_paddle_quicksave.py rott $R || exit 1   # L4 / R4 quick save and load (2026-12-08)
 python3 $T/patch_rottcrosshair.py $R src || exit 1   # the aim cross on, at 320 wide too (2026-12-04)
 python3 $T/patch_rottads.py $R src || exit 1   # R3: aim down the barrel (2026-12-04)
