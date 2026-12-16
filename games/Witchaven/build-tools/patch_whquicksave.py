@@ -30,11 +30,14 @@ void misterQuickSave(struct player *plr)
 {
     extern char displaybuf[];
     extern int displaytime;
+    int i;
     strcpy(savedgamenames[''' + SLOT + '''].name, "QUICK");
     sprintf(tempbuf, "svgm''' + SLOT + '''.map");
     saveboard(tempbuf, &plr->x, &plr->y, &plr->z, &plr->ang, &plr->sector);
-    savedgamename(''' + SLOT + ''');
-    strcpy(displaybuf, "Quick saved");
+    i = savedgamename(''' + SLOT + ''');
+    printf("mister: quick save %s\\n", i ? "written" : "failed");   // the launcher's log
+    fflush(stdout);
+    strcpy(displaybuf, i ? "Quick saved" : "Quick save failed");
     displaytime = 360;
 }
 
@@ -52,6 +55,8 @@ void misterQuickLoad(struct player *plr)
     loadedgame = 1;
     gameactivated = 1;
     startnewgame(plr);
+    printf("mister: quick load\\n");
+    fflush(stdout);
     strcpy(displaybuf, "Quick loaded");
     displaytime = 360;
 }
