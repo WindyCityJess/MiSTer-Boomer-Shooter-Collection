@@ -30,7 +30,7 @@ for f in files:
         if not url or re.match(r'^[a-z]+:', url):
             continue
         p = os.path.normpath(os.path.join(os.path.dirname(f), url))
-        if not os.path.exists(p):
+        if p.startswith('..') or not os.path.exists(p):   # a link out of the repository is broken on GitHub too
             bad.append('%s: %s' % (f, m.group(1)))
 for b in bad:
     print('broken link', b)
