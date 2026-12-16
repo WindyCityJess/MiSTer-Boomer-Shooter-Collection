@@ -30,6 +30,8 @@ step)
     esac
     find /media/fat/screenshots -name '*.png' -newer /tmp/qol_step.last | sort ;;
 stop)
+    # never without our own marker: a refused start must not load the menu under someone else's run (2026-12-16)
+    [ -f /tmp/ss1_inuse.qol ] || { echo "not started: nothing to stop"; exit 1; }
     echo "load_core /media/fat/menu.rbf" > /dev/MiSTer_cmd
     sleep 6
     for p in $(ps | grep '/media/fat/games/dnk/' | grep -v grep | awk '{print $1}'); do kill "$p" 2>/dev/null; done
