@@ -66,3 +66,9 @@ patch('exhumed/src/mister_port.cpp', [
               '    timerInit(want);\n    timerSetCallback(timerhandler);\n') + ANCHOR, FN),
     ('    UpdateCheats();\n    UpdateMenuKeys();\n', '    UpdateCheats();\n    UpdateSpeed();\n    UpdateMenuKeys();\n',
      '    UpdateSpeed();\n')])
+# PowerSlave: the game's own move tick says "in play" too. A game started from the menu ran with PlayingSeen 0
+# throughout (SS1 debug log, 2026-12-16: seen 0, opt 2, while a level's music played), so Game Speed never left 120.
+patch('exhumed/src/exhumed.cpp', [
+    ('static void GameMove(void)\n{\n    FixPalette();\n',
+     'static void GameMove(void)\n{\n#ifdef MISTER_HYBRID\n    MiSTer_Playing();   // a level is being played (' + TAG + ')\n#endif\n    FixPalette();\n',
+     'MiSTer_Playing();   // a level is being played')])
