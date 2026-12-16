@@ -1,5 +1,6 @@
 
 #include "Precomp.h"
+#include <cmath>
 #include "UActor.h"
 #include "Packages/Core/UClass.h"
 #include "Packages/Engine/UViewport.h"
@@ -225,12 +226,19 @@ void UActor::Tick(float elapsed)
 
 	if (TimerRate() > 0.0f) // Role() == ROLE_Authority && RemoteRole() == ROLE_AutonomousProxy
 	{
+		// One Timer event a tick, as Unreal does (AActor::Tick: the counter is brought back under the rate and
+		// eventTimer is called once). A loop that fired once for each period in a long frame let CityIntro's smoke
+		// generators spawn a puff for every period: at 1 fps that is thousands of puffs alive, which keeps the frame
+		// at a second (measured on the SS1 2026-12-16: 2300 to 5700 UT_SpriteSmokePuff, 0.9 fps).
 		TimerCounter() += elapsed;
-		while (TimerRate() > 0.0f && TimerCounter() > TimerRate())
+		if (TimerCounter() > TimerRate())
 		{
-			TimerCounter() -= TimerRate();
+			TimerCounter() -= TimerRate() * std::floor(TimerCounter() / TimerRate());
 			if (!bTimerLoop())
+			{
+				TimerCounter() = 0.0f;
 				TimerRate() = 0.0f;
+			}
 			CallEvent(this, EventName::Timer);
 		}
 	}

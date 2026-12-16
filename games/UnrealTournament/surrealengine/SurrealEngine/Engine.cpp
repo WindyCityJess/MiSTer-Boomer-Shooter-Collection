@@ -4,6 +4,10 @@
 #ifdef MISTER_HYBRID
 #include "MiSTer/MisterGamepad.h"
 #include <SDL2/SDL.h>
+#include <string>
+#include <vector>
+#include <algorithm>
+#include <map>
 #endif
 #include "Utils/File.h"
 #include "Utils/StrTools.h"
@@ -1693,6 +1697,36 @@ void Engine::TickWindow()
 
 #ifdef MISTER_HYBRID
 	MisterGamepad::Poll(this);
+	{
+		// profiling (fpslog.py, 2026-12-16): MISTER_FPSLOG=1 names the frame rate every 10 seconds
+		static int fpsOn = -1, fpsFrames = 0;
+		static uint64_t fpsT0 = 0;
+		if (fpsOn < 0) { fpsOn = std::getenv("MISTER_FPSLOG") != nullptr; fpsT0 = SDL_GetTicks64(); }
+		if (fpsOn)
+		{
+			uint64_t now = SDL_GetTicks64();
+			fpsFrames++;
+			if (now - fpsT0 >= 10000)
+			{
+				std::fprintf(stderr, "mister: %.1f fps, %.1f ms a frame\n", fpsFrames * 1000.0 / (double)(now - fpsT0), (double)(now - fpsT0) / fpsFrames);
+				if (Level)
+				{
+					// the level, its actors and the three most numerous classes
+					std::map<std::string, int> counts;
+					int total = 0;
+					for (UActor* actor : Level->Actors)
+						if (actor) { counts[actor->Class ? actor->Class->Name.ToString() : std::string("?")]++; total++; }
+					std::vector<std::pair<int, std::string>> order;
+					for (auto& c : counts) order.push_back({ c.second, c.first });
+					std::sort(order.begin(), order.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+					std::string top;
+					for (size_t i = 0; i < order.size() && i < 3; i++) top += " " + order[i].second + " " + std::to_string(order[i].first);
+					std::fprintf(stderr, "mister: level %s, %d actors (%d slots):%s\n", LevelInfo ? LevelInfo->URL.Map.c_str() : "?", total, (int)Level->Actors.size(), top.c_str());
+				}
+				fpsFrames = 0; fpsT0 = now;
+			}
+		}
+	}
 	// QOL priority item U2 (2026-12-16): the settings files are written only at a clean shutdown, and on the
 	// MiSTer the game is ended from outside, so a changed option was never kept. Every 10 seconds the changed
 	// ini files are written (a file with no change is not touched).
