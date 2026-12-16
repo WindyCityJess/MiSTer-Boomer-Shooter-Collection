@@ -263,6 +263,15 @@ static const int MENU_X[6] = { 0, 92, 145, 197, 274, 320 };
 
 void front_tick(const input_t *in, float dt) {
     rewind_tick(dt);
+    {   /* tests on the hardware: XN_PLACE=<entity> puts the player at that entity of the first map once play begins */
+        static int placed;
+        const char *e = placed ? NULL : getenv("XN_PLACE");
+        if (e && s_f == F_PLAY && g_map) {
+            int k = atoi(e);
+            placed = 1;
+            if (k >= 0 && k < g_map->nent) player_place((float)g_map->ent[k].x, (float)-g_map->ent[k].y + 40.f, (float)-g_map->ent[k].z, 0);
+        }
+    }
     if (in->quick_save) quick_save();
     if (in->quick_load) { quick_load(); if (s_f == F_PLAY) return; }
     settings_keep();   /* the difficulty, whenever the Options page or the OSD changed it */

@@ -650,6 +650,7 @@ void rules_tick(const input_t *in, float dt, int floor_owner) {
                  * for each approach, and stays shut until the use key */
                 if (leads_out(i)) { latched[i] = 1; msg_status("THIS WAY LEAVES THE AREA - USE OPENS IT"); continue; }
                 latched[i] = 2;   /* 2: opened by walking up */
+                if (getenv("XN_MSGLOG")) { char t[48]; snprintf(t, sizeof t, "auto-open gate %d", i); fputs("status: ", stderr); fputs(t, stderr); fputc(10, stderr); }
                 flip(i);
                 if (g_map->ent[i].variant == 1 && (s_e[i].state & 8)) { s_e[i].ang[1] += 1024.f; ent_pose(i); s_e[i].state |= 1; }
             }
