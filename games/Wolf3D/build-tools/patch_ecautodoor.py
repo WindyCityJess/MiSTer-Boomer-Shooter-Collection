@@ -58,9 +58,10 @@ void ClipMove (AActor *ob, int32_t xmove, int32_t ymove)
 old = 'void ClipMove (AActor *ob, int32_t xmove, int32_t ymove)\n{'.replace('\n', nl)
 assert s.count(old) == 1, s.count(old)
 s = s.replace(old, fn.replace('\n', nl))
-old2 = '\tif (!SD_SoundPlaying())\n\t\tPlaySoundLocActor ("world/hitwall", ob);\n'.replace('\n', nl)
+# after the bump sound's statement (ECWolf: "if (!SD_SoundPlaying())"; EC7Wolf's Corridor 7 has its own condition)
+old2 = '\t\tPlaySoundLocActor ("world/hitwall", ob);\n'.replace('\n', nl)
 assert s.count(old2) == 1, s.count(old2)
-s = s.replace(old2, ('\tAutoOpenDoor(ob);   // ' + TAG + '\n').replace('\n', nl) + old2)
+s = s.replace(old2, old2 + ('\tAutoOpenDoor(ob);   // ' + TAG + '\n').replace('\n', nl))
 if '#include "lnspec.h"' not in s:
     inc = '#include "wl_agent.h"'
     assert inc in s
