@@ -181,6 +181,41 @@ static void muzzle(int rec, float o[3]) {
     o[0] = g_cam.x + r[0] * w->mx + d[0] * (w->mz + 20); o[1] = g_cam.y - w->my + d[1] * (w->mz + 20); o[2] = g_cam.z + r[2] * w->mx + d[2] * (w->mz + 20);
 }
 
+/* QOL.txt "Target lock-on / aim assist" (xn_aim.py, 2026-12-16): 1 = a straight shot whose line passes a live robot
+ * within AIM_CONE of the crosshair, in sight and within 4000 units, is turned to that robot (the nearest to the
+ * crosshair). A shot already on a robot is left alone. The Options page switches it. */
+int g_aim_assist = 1;
+int g_aim_assists;   /* shots turned so far (tests) */
+#define AIM_CONE 0.105f   /* radians: 6 degrees, as Unreal Tournament's pad aim assist here */
+static int aim_assist(float d[3]) {
+    static const float H[5] = { 0.f, 25.f, -25.f, 50.f, -50.f };   /* actor_get gives about the middle of the shape */
+    float e[3] = { g_cam.x, g_cam.y, g_cam.z }, b[3], t, at, best = AIM_CONE, bd[3];
+    int i, n = actors_n(), h, owner, found = 0;
+    b[0] = e[0] + d[0] * 8000.f; b[1] = e[1] + d[1] * 8000.f; b[2] = e[2] + d[2] * 8000.f;
+    t = world_ray(e, b, &owner, NULL);
+    if (actors_ray(e, b, &at) >= 0 && (t < 0 || at < t)) return 0;   /* on a robot already */
+    for (i = 0; i < n; i++) {
+        float x, y, z, yaw; int ent;
+        if (!actor_root_alive(i)) continue;
+        actor_get(i, &x, &y, &z, &yaw, &ent);
+        for (h = 0; h < 5; h++) {
+            float v[3] = { x - e[0], y + H[h] - e[1], z - e[2] }, len = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), c, ang;
+            if (len < 60.f || len > 4000.f) break;
+            v[0] /= len; v[1] /= len; v[2] /= len;
+            c = v[0] * d[0] + v[1] * d[1] + v[2] * d[2];
+            ang = c >= 1.f ? 0.f : acosf(c);
+            if (ang >= best) continue;
+            b[0] = e[0] + v[0] * 8000.f; b[1] = e[1] + v[1] * 8000.f; b[2] = e[2] + v[2] * 8000.f;
+            t = world_ray(e, b, &owner, NULL);
+            if (actors_ray(e, b, &at) < 0 || (t >= 0 && t < at)) continue;   /* misses its shape, or a wall first */
+            best = ang; bd[0] = v[0]; bd[1] = v[1]; bd[2] = v[2]; found = 1;
+        }
+    }
+    if (getenv("XN_AIMLOG")) fprintf(stderr, "aim: %d robots, found %d, best %.3f\n", n, found, best);
+    if (found) { d[0] = bd[0]; d[1] = bd[1]; d[2] = bd[2]; g_aim_assists++; }
+    return found;
+}
+
 static int try_fire(int rec, float *cool) {
     const weapon_rec_t *w = &T_WEAPONS[rec];
     float o[3], d[3];
@@ -192,6 +227,7 @@ static int try_fire(int rec, float *cool) {
         xn_rumble(0, 140, 0.1f);   /* a shot: a light pulse */
     }
     muzzle(rec, o); view_dir(d);
+    if (g_aim_assist && T_AMMO[w->ammo].family != AMMO_GRAVITY) aim_assist(d);
     if (T_AMMO[w->ammo].family == AMMO_HITSCAN) { o[0] = g_cam.x; o[1] = g_cam.y; o[2] = g_cam.z; }
     else if (T_AMMO[w->ammo].family != AMMO_GRAVITY) {
         /* a straight shot leaves the barrel toward what lies under the crosshair, a robot included, as in DOS: along

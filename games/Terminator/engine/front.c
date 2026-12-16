@@ -95,6 +95,7 @@ static int s_opt_row;   /* the Options page's row: 0 difficulty, 1 field of view
  * settings file, and the mission NEW GAME starts at, picked on the Options page from those reached */
 static int s_reached, s_kept_reached = -1, s_start_at;
 static int s_kept_wide = -1;   /* (xn_wide.py: the widescreen row, row 3) */
+static int s_kept_aim = -1;    /* (xn_aim.py: the aim assist row, row 4) */
 static void settings_path(char *out, size_t n) { snprintf(out, n, "%s/../xn%s.cfg", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock"); }
 static void settings_load(void) {
     char p[600]; FILE *f; int v;
@@ -105,19 +106,20 @@ static void settings_load(void) {
     if (fscanf(f, " fov %d", &v) == 1) r_set_fov(v);
     if (fscanf(f, " reached %d", &v) == 1 && v >= 0 && v < 64) s_reached = v;
     if (fscanf(f, " wide %d", &v) == 1) r_set_wide(v);
+    if (fscanf(f, " aim %d", &v) == 1) g_aim_assist = v != 0;
     fclose(f);
-    s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached; s_kept_wide = g_wide;
+    s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached; s_kept_wide = g_wide; s_kept_aim = g_aim_assist;
 }
 static void settings_keep(void) {
     char p[600]; FILE *f;
     if (s_ingame && s_mission > s_reached) s_reached = s_mission;
-    if (g_difficulty == s_kept_difficulty && g_fov == s_kept_fov && s_reached == s_kept_reached && g_wide == s_kept_wide) return;
+    if (g_difficulty == s_kept_difficulty && g_fov == s_kept_fov && s_reached == s_kept_reached && g_wide == s_kept_wide && g_aim_assist == s_kept_aim) return;
     settings_path(p, sizeof p);
     f = fopen(p, "w");
     if (!f) return;
-    fprintf(f, "difficulty %d\nfov %d\nreached %d\nwide %d\n", g_difficulty, g_fov, s_reached, g_wide);
+    fprintf(f, "difficulty %d\nfov %d\nreached %d\nwide %d\naim %d\n", g_difficulty, g_fov, s_reached, g_wide, g_aim_assist);
     fclose(f);
-    s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached; s_kept_wide = g_wide;
+    s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached; s_kept_wide = g_wide; s_kept_aim = g_aim_assist;
 }
 
 /* ------------------------------------------------------------------ the quick save (xn_quicksave.py, 2026-12-16)
@@ -256,12 +258,13 @@ void front_tick(const input_t *in, float dt) {
         }
         break;
     case F_OPTIONS:
-        if (in->up) s_opt_row = (s_opt_row + 3) % 4;
-        if (in->down) s_opt_row = (s_opt_row + 1) % 4;
+        if (in->up) s_opt_row = (s_opt_row + 4) % 5;
+        if (in->down) s_opt_row = (s_opt_row + 1) % 5;
         if (in->left || in->right || in->ok) {
             if (s_opt_row == 0) g_difficulty = (g_difficulty + (in->left ? 2 : 1)) % 3;
             else if (s_opt_row == 1) r_set_fov(in->left ? g_fov - 5 : g_fov >= 100 && in->ok ? 60 : g_fov + 5);
             else if (s_opt_row == 3) r_set_wide(!g_wide);
+            else if (s_opt_row == 4) g_aim_assist = !g_aim_assist;
             else { int n; missions(&n); if (s_reached >= n) s_reached = n - 1;
                    s_start_at = in->left ? (s_start_at > 0 ? s_start_at - 1 : s_reached) : (s_start_at < s_reached ? s_start_at + 1 : 0); }
         }
@@ -428,7 +431,7 @@ void front_draw(void) {
         if (s_f == F_OPTIONS) {
             static const char *D[3] = { "DIFFICULTY:  LOW", "DIFFICULTY:  MEDIUM", "DIFFICULTY:  HIGH" };
             char fv[64];
-            dim_rect(8, 46, 304, 70);   /* (the hint line is 300 pixels wide; five lines) */
+            dim_rect(8, 46, 304, 82);   /* (the hint line is 300 pixels wide; six lines) */
             snprintf(fv, sizeof fv, "%sFIELD OF VIEW:  %d", s_opt_row == 1 ? "> " : "", g_fov);
             if (s_opt_row == 0) { char dl[40]; snprintf(dl, sizeof dl, "> %s", D[g_difficulty]); centre_text(60, 0xB7, dl); }
             else centre_text(60, 0xB7, D[g_difficulty]);   /* (rows: 60, 72, 84, 96; the hint at 106) */
@@ -437,7 +440,9 @@ void front_draw(void) {
             centre_text(84, 0xB7, fv);
             snprintf(fv, sizeof fv, "%sWIDESCREEN (16:9 SCREEN, FULL SCREEN):  %s", s_opt_row == 3 ? "> " : "", g_wide ? "ON" : "OFF");
             centre_text(96, 0xB7, fv);
-            centre_text(106, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
+            snprintf(fv, sizeof fv, "%sAIM ASSIST:  %s", s_opt_row == 4 ? "> " : "", g_aim_assist ? "ON" : "OFF");
+            centre_text(108, 0xB7, fv);
+            centre_text(118, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
         }
         if (s_f == F_QUIT) yes_no("QUITMAIN.IMG", s_sel);
         break;

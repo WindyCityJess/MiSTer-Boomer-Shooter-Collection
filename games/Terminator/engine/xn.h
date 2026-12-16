@@ -142,6 +142,7 @@ extern int g_fov;              /* the vertical field of view, degrees (xn_fov.py
 void r_set_fov(int degrees);
 extern int g_wide;             /* 1: the view drawn for a stretched 16:9 screen (xn_wide.py) */
 void r_set_wide(int on);
+extern int g_aim_assist, g_aim_assists;   /* the aim assist and its count of turned shots (xn_aim.py) */
 void r_begin(const camera_t *c, int sky_index);
 void r_terrain(const wld_t *w);
 void r_mesh(const mesh_t *m, const float rot[9], float px, float py, float pz);
