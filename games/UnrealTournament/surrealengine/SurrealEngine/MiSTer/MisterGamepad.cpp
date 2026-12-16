@@ -1319,6 +1319,8 @@ void MisterGamepad::Poll(Engine* engine)
 			{	// OSD stick sensitivity: the left stick reaches full speed sooner or later, the right stick's rate scales
 				static const int pct[8] = { 100, 125, 150, 200, 300, 25, 50, 75 };
 				const int l = pct[(in.osd_status >> 26) & 7], r = pct[(in.osd_status >> 29) & 7];
+				static int lastL = 100, lastR = 100;
+				if (l != lastL || r != lastR) { lastL = l; lastR = r; std::fprintf(stderr, "mister: stick sensitivity left %d%% right %d%% (OSD)\n", l, r); }
 				auto scale = [](int v, int p) { v = v * p / 100; return v > 127 ? 127 : v < -127 ? -127 : v; };
 				lx = scale(lx, l); ly = scale(ly, l); rx = scale(rx, r); ry = scale(ry, r);
 			}
