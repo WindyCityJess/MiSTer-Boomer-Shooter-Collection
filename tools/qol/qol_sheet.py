@@ -28,6 +28,7 @@ ITEMS = [  # QOL.txt, in its order (C12, C13 were added to it 2026-12-14)
     ('C13', 'L/R stick sensitivity 25-300% in the OSD'),
     ('S1', 'Quick save / load (L4 / R4)'), ('S2', 'Autosaves / checkpoints'), ('S3', 'Save slots with thumbnail + time'),
     ('S4', 'Save states & rewind'), ('S5', 'Instant restart'), ('S6', 'Level select'), ('S7', 'Point-of-no-return warnings'),
+    ('D9', 'Auto-skip company logos (story intros kept)'),   # QOL.txt 2026-12-16, first in Display
     ('D1', 'Defaults: Full Screen + HQ2x'), ('D2', 'Launcher screenshot thumbnail'), ('D3', 'Full-color logo at start'),
     ('D4', 'Widescreen + FOV slider'), ('D5', 'Uncapped / interpolated frame rate'), ('D6', 'Custom HUD & crosshair'),
     ('D7', 'Motion comfort toggles'), ('D8', 'Brightness / gamma / retro filters'),
