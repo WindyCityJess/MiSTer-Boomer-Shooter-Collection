@@ -13,6 +13,7 @@
 // shot_<frame>.bmp, AT_KEYS="frame:vk:down,..." presses keys, AT_PAD="frame:buttons,..." holds pad buttons
 // (ExplorerController bits), AT_FRAMES=n leaves after n frames.
 // MiSTer port, WindyCityJess 2026-12-12. MIT, as the game it builds.
+#include <cstring>
 #include <windows.h>
 #include <algorithm>
 #include <array>
@@ -116,6 +117,15 @@ void misterPresent(const uint32_t* px, int w, int h) {
     if (!hybrid) { if (!getenv("AT_FAST")) std::this_thread::sleep_for(std::chrono::milliseconds(16)); return; }
     if (!MH_CheckAlive()) { int code = MH_CoreReloaded() ? 43 : 0; MH_Close(); _exit(code); }
     int mw = MH_Width(), mh = MH_Height();
+    {   // a still menu screen (640x480): the same picture a third time is not converted and presented again
+        static std::vector<uint32_t> last; static int same = 0;
+        const size_t n = size_t(w) * size_t(h);
+        if (n > size_t(320) * 240 && !getenv("AT_PRESENT_ALL")) {
+            if (last.size() == n && !std::memcmp(last.data(), px, n * 4)) ++same;
+            else { last.assign(px, px + n); same = 0; }
+            if (same >= 3) { uint32_t field = MH_FieldCounter(); MH_WaitFrame(field); return; }
+        } else if (!last.empty()) { last.clear(); same = 0; }
+    }
     auto* out = static_cast<uint16_t*>(MH_FrameBuffer());
     bool own = !out; if (own) { frame565.resize(size_t(mw) * mh); out = frame565.data(); }
     for (int y = 0; y < mh; ++y) {
