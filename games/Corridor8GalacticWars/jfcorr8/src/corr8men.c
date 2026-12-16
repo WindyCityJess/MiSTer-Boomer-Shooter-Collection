@@ -805,6 +805,7 @@ MEN_doMenu(int *cur,int num,short backpic,char *hdr,struct menuOption *men[])
      int  i,lastMenuOpt=-1;
 
      inMenuFlag=1;
+     DSN_menuShown(hdr);   // the test tour's log (C8_TEST only)
      menuCur=cur;
      menuOpt=*menuCur;
      menuNum=num;

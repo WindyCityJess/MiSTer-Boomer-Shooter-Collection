@@ -103,8 +103,34 @@ def tag_doors(m):
             sec['lotag'] = 200; sec['extra'] = 25; n += 1
     return n
 
+# tiles with see-through (255) pixels that the prototype put on walls Build draws solid, so the see-through color
+# showed as magenta bars (2026-12-16): 23 = the "5-A Storage Center" sign (ablev1's step edges, testa), 42 = a
+# sloped railing (testa). Those walls take the texture of the wall next to them.
+SEETHROUGH = {23, 42}
+
+def fix_seethrough(m):
+    n = 0
+    for s in range(len(m.sectors)):
+        ws = list(m.sector_walls(s))
+        for i, w in enumerate(ws):
+            if m.walls[w]['picnum'] not in SEETHROUGH: continue
+            pic = None
+            for d in range(1, len(ws)):
+                for c in (ws[(i - d) % len(ws)], ws[(i + d) % len(ws)]):
+                    if m.walls[c]['picnum'] not in SEETHROUGH: pic = m.walls[c]['picnum']; break
+                if pic is not None: break
+            nw = m.walls[w]['nextwall']
+            if pic is None and nw >= 0 and m.walls[nw]['picnum'] not in SEETHROUGH:
+                pic = m.walls[nw]['picnum']   # a sector walled only with them: the other side's texture
+            if pic is None and nw >= 0:
+                for c in m.sector_walls(m.walls[w]['nextsector']):
+                    if m.walls[c]['picnum'] not in SEETHROUGH: pic = m.walls[c]['picnum']; break
+            if pic is not None: m.walls[w]['picnum'] = pic; n += 1
+    return n
+
 def populate(m, name, mi, k, seed):
     rnd = random.Random(seed)
+    m.seethrough = fix_seethrough(m)
     doors = tag_doors(m) if name.startswith(('ablev', 'test')) else 0
     if name in LIFTS:
         for s, tag in LIFTS[name].items():
@@ -267,7 +293,8 @@ def main():
         added = populate(m, name, mi, k, zlib.crc32(name.encode()))
         if len(m.sprites) > 4096: raise SystemExit('%s: too many sprites' % name)
         m.save(p)
-        print('%-8s %s' % (name, dict(sorted(added.items(), key=lambda kv: str(kv[0])))))
+        extra = ' see-through walls fixed %d' % m.seethrough if m.seethrough else ''
+        print('%-8s %s%s' % (name, dict(sorted(added.items(), key=lambda kv: str(kv[0]))), extra))
 
 if __name__ == '__main__':
     main()

@@ -913,6 +913,7 @@ void C8_demoInput(struct moveFIFO *m);
 void C8_demoRecordStart(void);
 void C8_demoRecordTic(struct moveFIFO *m);
 void C8_demoRecordStop(void);
+void C8_demoTicDone(void);
 void GAM_saveGameFp(FILE *fp);
 void GAM_loadGameFp(FILE *fp);
 void MEN_demoName(int restore);

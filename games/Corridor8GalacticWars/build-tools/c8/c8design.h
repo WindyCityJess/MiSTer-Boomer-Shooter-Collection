@@ -20,6 +20,7 @@ const char *DSN_actorName(int alliance, int actor);
 const char *DSN_mapName(int mapNumber);
 int  DSN_musicNumber(int mapNumber);
 void DSN_newGame(void);
+void DSN_menuShown(const char *hdr);
 void DSN_levelStart(void);
 void DSN_playersReady(void);
 void DSN_levelDone(void);

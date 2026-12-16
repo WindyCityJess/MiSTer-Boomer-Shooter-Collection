@@ -170,6 +170,18 @@ make_design_art.py, populate_maps.py; ideas from manual/Documents c8doc1a):
 - Test tour (for testing only): "export C8_TEST=4" (and C8_TEST_MISSION=1-3,
   C8_TEST_MAP=1-5, C8_TEST_SIDE=1 Allied / 2 Axis) in eduke32_env.sh moves the player to every locked door,
   power-up, card, objective, wall unit and Camera Eye in turn, in god mode, for
-  4 maps; each step goes to /tmp/c8test.log with a MiSTer screenshot.
+  4 maps; each step goes to /tmp/c8test.log with a MiSTer screenshot. Since 2026-12-16 every
+  menu screen is written there too ("menu <title>"), and build-tools/c8drive.py (a virtual pad)
+  presses on the screens it sees instead of at fixed times.
+- 2026-12-16: the death screen says "Press Button to Continue" (Use continues). The ENEMIES
+  count is kept in a loaded game (the original zeroed it after Retrieve Mission). The magenta
+  bars on ablev1 (and on testa) are gone: walls of the prototype carried a sign and a railing
+  picture whose see-through color Build draws solid; those walls take the texture next to them
+  (populate_maps.py).
+- The demos behind the title menu (the menu's look and demo1.c8d: the QOL work of 2026-12-15)
+  take turns since 2026-12-16: demo1.c8d .. demo9.c8d, recorded with
+  "export C8_DEMO_RECORD=<file>" and C8_START_SIDE / C8_START_MISSION / C8_START_MAP for the
+  level. New recordings carry sync markers; the game's log says whether a demo played back in
+  sync.
 
 This project was developed with the assistance of AI.

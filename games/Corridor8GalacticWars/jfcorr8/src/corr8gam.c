@@ -705,7 +705,9 @@ GAM_scanMap(void)
 
      EFF_computeSectorCenters();
      ENG_checksumReset();
-     GAM_setAliensLeft(0);
+     if (!newMapLoadedFlag) {   // a loaded game keeps the count it saved
+          GAM_setAliensLeft(0);
+     }
      EFF_notify(0L,"INITIALIZING SPRITES");
      WEP_resetHeatSourceIndex();
      for (i=0 ; i < MAXSPRITES ; i++) {
@@ -1075,6 +1077,7 @@ GAM_doFrame(void)
 #endif
      while (moveFIFObeg != moveFIFOend) {
           GAM_doMoveThings();
+          C8_demoTicDone();
           moveFIFObeg=(moveFIFObeg+1)&(MOVEFIFOSIZE-1);
      }
      GFX_animatePalette();
@@ -1544,10 +1547,35 @@ int  c8DemoPlaying,                 // the demo world is loaded and runs behind 
 static FILE *c8DemoFp, *c8RecFp;
 static int c8RecDone;
 static int c8Keep[6];               // the menu's mission, skill, character, side, map; kept while the demo runs
-static const char c8Magic[8] = "C8DEMO1";
+static const char c8Magic[8] = "C8DEMO1",    // tics only
+                  c8Magic2[8] = "C8DEMO2";   // tics and sync markers (claude-ac, 2026-12-16)
+static int c8DemoVer,c8DemoNum,c8Kept;        // the file's format; which demoN.c8d; the menu's choices kept
+static int c8RecTics,c8PlayTics,c8Desync,c8SyncOk,c8PendTic,c8Pend[3],c8Hist[64][3];
 
 static void
 C8_put16(unsigned char *b, int v) { b[0]=v&0xFF; b[1]=(v>>8)&0xFF; }
+
+static FILE *                      // the next demoN.c8d (1-9) after the one played last; NULL when there is none
+C8_openNext(void)
+{
+     char name[16];
+     FILE *fp;
+     int  k,n;
+
+     for (k=1 ; k <= 9 ; k++) {
+          n=(c8DemoNum+k-1)%9+1;
+          sprintf(name,"demo%d.c8d",n);
+          if ((fp=fopen(name,"rb")) == NULL) {
+               sprintf(name,"DEMO%d.C8D",n);
+               fp=fopen(name,"rb");
+          }
+          if (fp != NULL) {
+               c8DemoNum=n;
+               return(fp);
+          }
+     }
+     return(NULL);
+}
 
 void
 C8_demoStart(void)
@@ -1558,28 +1586,46 @@ C8_demoStart(void)
      if (gameType != GAMETYPE_SINGLE || c8RecFp != NULL) {
           return;
      }
+     if (c8DemoFp != NULL && c8DemoEnded) {   // the demo ended: the next one (claude-ac, 2026-12-16)
+          if (!c8Desync && c8SyncOk > 0) {
+               printf("c8demo: demo%d.c8d in sync, %d checks over %d tics\n",c8DemoNum,c8SyncOk,c8PlayTics);
+          }
+          fclose(c8DemoFp);
+          c8DemoFp=NULL;
+     }
      if (c8DemoFp == NULL) {
-          if ((c8DemoFp=fopen("demo1.c8d","rb")) == NULL && (c8DemoFp=fopen("DEMO1.C8D","rb")) == NULL) {
+          if ((c8DemoFp=C8_openNext()) == NULL) {
+               c8DemoPlaying=0;
                return;
           }
-          c8Keep[0]=curMission; c8Keep[1]=curSkill; c8Keep[2]=curActor; c8Keep[3]=curAlliance;
-          c8Keep[4]=currentMap; c8Keep[5]=viewSize;
-          MEN_demoName(0);         // the save slot's name, which the snapshot's MEN_loadGame replaces
+          if (!c8Kept) {
+               c8Keep[0]=curMission; c8Keep[1]=curSkill; c8Keep[2]=curActor; c8Keep[3]=curAlliance;
+               c8Keep[4]=currentMap; c8Keep[5]=viewSize;
+               MEN_demoName(0);    // the save slot's name, which the snapshot's MEN_loadGame replaces
+               c8Kept=1;
+          }
      }
      fseek(c8DemoFp,0L,SEEK_SET);
-     if (fread(magic,8,1,c8DemoFp) != 1 || memcmp(magic,c8Magic,8) != 0
+     if (fread(magic,8,1,c8DemoFp) != 1 || (memcmp(magic,c8Magic,8) != 0 && memcmp(magic,c8Magic2,8) != 0)
          || fread(hdr,sizeof(int),5,c8DemoFp) != 5) {
+          printf("c8demo: demo%d.c8d is not a demo\n",c8DemoNum);
           fclose(c8DemoFp);
           c8DemoFp=NULL;
           c8DemoPlaying=0;
           return;
      }
+     c8DemoVer=magic[6]-'0';
+     c8PlayTics=c8Desync=c8SyncOk=c8PendTic=0;
      SND_stopAllSounds();
      keep=newMapLoadedFlag;
      currentMap=hdr[0]; curAlliance=hdr[1]; curMission=hdr[2]; curSkill=hdr[3];
      GAM_loadGameFp(c8DemoFp);
      newMapLoadedFlag=keep;
      randomseed=hdr[4];
+     // the view size is in pixels of the screen it was saved on: this screen's own (Pinedra 640x480, 2026-12-16)
+     player[myconnectindex]->viewSize=(c8Keep[5] > 0 && c8Keep[5] <= xdim) ? c8Keep[5] : xdim;
+     viewSize=player[myconnectindex]->viewSize;
+     GAM_setupVideo(viewSize);
      moveFIFObeg=0;
      moveFIFOend=0;
      fakeClock=totalclock;
@@ -1590,21 +1636,24 @@ C8_demoStart(void)
 void
 C8_demoStop(void)
 {
-     if (c8DemoFp == NULL) {
+     if (c8DemoFp == NULL && !c8Kept) {
           return;
      }
      c8DemoPlaying=0;
      c8DemoEnded=0;
-     fclose(c8DemoFp);
-     c8DemoFp=NULL;
+     if (c8DemoFp != NULL) {
+          fclose(c8DemoFp);
+          c8DemoFp=NULL;
+     }
      SND_stopAllSounds();
      moveFIFObeg=0;
      moveFIFOend=0;
-     if (!newMapLoadedFlag) {      // no saved game was loaded from the menu: the menu's own choices again
+     if (c8Kept && !newMapLoadedFlag) {   // no saved game was loaded from the menu: the menu's own choices again
           curMission=c8Keep[0]; curSkill=c8Keep[1]; curActor=c8Keep[2]; curAlliance=c8Keep[3];
           currentMap=c8Keep[4]; viewSize=c8Keep[5];
           MEN_demoName(1);
      }
+     c8Kept=0;
      ENG_setupVideo();
 }
 
@@ -1619,12 +1668,81 @@ C8_demoMenu(void)
      return(r);
 }
 
+static void                        // a sync marker against where the playback's player was after that tic
+C8_syncCheck(int tic,const int *pos)
+{
+     const int *h=c8Hist[tic&63];
+
+     if (c8Desync) {
+          return;
+     }
+     if (h[0] != pos[0] || h[1] != pos[1] || h[2] != pos[2]) {
+          c8Desync=1;
+          printf("c8demo: demo%d.c8d out of sync at tic %d: recorded %d,%d,%d, played %d,%d,%d\n",
+                 c8DemoNum,tic,pos[0],pos[1],pos[2],h[0],h[1],h[2]);
+     }
+     else {
+          c8SyncOk++;
+     }
+}
+
+void                               // after every tic the game ran: the sync markers (claude-ac, 2026-12-16)
+C8_demoTicDone(void)
+{
+     short s;
+     int  p[4];
+
+     if (c8RecFp == NULL && !c8DemoPlaying) {
+          return;
+     }
+     s=PLR_getPlayerSprite(myconnectindex);
+     if (s < 0 || s >= MAXSPRITES) {
+          return;
+     }
+     p[1]=spritePtr[s]->x; p[2]=spritePtr[s]->y; p[3]=spritePtr[s]->z;
+     if (c8RecFp != NULL) {
+          if (++c8RecTics%35 == 0) {
+               p[0]=c8RecTics;
+               fputc('S',c8RecFp);
+               fwrite(p,sizeof(int),4,c8RecFp);
+          }
+          return;
+     }
+     c8PlayTics++;
+     memcpy(c8Hist[c8PlayTics&63],p+1,sizeof(int)*3);
+     if (c8PendTic == c8PlayTics) {
+          C8_syncCheck(c8PendTic,c8Pend);
+          c8PendTic=0;
+     }
+}
+
 void                               // the next tic of the demo into the queue; zeros after its end
 C8_demoInput(struct moveFIFO *m)
 {
-     unsigned char b[11];
+     unsigned char b[11],t;
+     int  sm[4];
 
      memset(m,0,sizeof(struct moveFIFO));
+     while (c8DemoFp != NULL && !c8DemoEnded && c8DemoVer >= 2) {   // C8DEMO2: a type byte before each record
+          if (fread(&t,1,1,c8DemoFp) != 1) {
+               c8DemoEnded=1;
+               return;
+          }
+          if (t == 'T') {
+               break;
+          }
+          if (t != 'S' || fread(sm,sizeof(int),4,c8DemoFp) != 4) {
+               c8DemoEnded=1;
+               return;
+          }
+          if (sm[0] >= 1 && sm[0] <= c8PlayTics && c8PlayTics-sm[0] < 64) {
+               C8_syncCheck(sm[0],sm+1);
+          }
+          else if (sm[0] > c8PlayTics) {
+               c8PendTic=sm[0];
+               memcpy(c8Pend,sm+1,sizeof(c8Pend));
+          }
+     }
      if (c8DemoFp == NULL || c8DemoEnded || fread(b,11,1,c8DemoFp) != 1) {
           c8DemoEnded=1;
           return;
@@ -1650,7 +1768,8 @@ C8_demoRecordStart(void)
           return;
      }
      hdr[0]=currentMap; hdr[1]=curAlliance; hdr[2]=curMission; hdr[3]=curSkill; hdr[4]=randomseed;
-     fwrite(c8Magic,8,1,c8RecFp);
+     fwrite(c8Magic2,8,1,c8RecFp);
+     c8RecTics=0;
      fwrite(hdr,sizeof(int),5,c8RecFp);
      GAM_saveGameFp(c8RecFp);
      fflush(c8RecFp);
@@ -1668,6 +1787,7 @@ C8_demoRecordTic(struct moveFIFO *m)
      C8_put16(b,m->avel); C8_put16(b+2,m->fvel); C8_put16(b+4,m->svel);
      b[6]=m->moves&0xFF; b[7]=(m->moves>>8)&0xFF; b[8]=(m->moves>>16)&0xFF; b[9]=(m->moves>>24)&0xFF;
      b[10]=(unsigned char)m->weapon;
+     fputc('T',c8RecFp);           // C8DEMO2: the record's type
      fwrite(b,11,1,c8RecFp);
      fflush(c8RecFp);              // a program stopped from outside keeps what it recorded
 }

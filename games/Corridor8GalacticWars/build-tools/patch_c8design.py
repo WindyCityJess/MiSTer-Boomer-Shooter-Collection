@@ -124,6 +124,14 @@ sub('corr7plr.c', '''     if (update) {
 # three-choice menu of 2026-12-15 was taken out the same day at WindyCityJess's request)
 sub('corr7wep.c', 'EFF_displayMessage("%s",weaponPtr[viewWeapon]->name);',
     'EFF_displayMessage("%s",DSN_weaponName(viewWeapon,weaponPtr[viewWeapon]->name));   // alien names on the Axis side (2026-12-15)')
+# the enemy count of a loaded game (2026-12-16): GAM_scanMap zeroed it and only a new map's ACT_scanMap counts the
+# actors again, so ENEMIES read 0 after Retrieve Mission and in the demo behind the menu (the original game's bug)
+sub('corr7gam.c', '     GAM_setAliensLeft(0);\n     EFF_notify(0L,"INITIALIZING SPRITES");',
+    '     if (!newMapLoadedFlag) {   // a loaded game keeps the count it saved\n          GAM_setAliensLeft(0);\n     }\n     EFF_notify(0L,"INITIALIZING SPRITES");')
+# the test tour's driver presses on the screens it sees (2026-12-16): every menu screen goes to /tmp/c8test.log
+sub('corr7men.c', '     inMenuFlag=1;\n     menuCur=cur;', '     inMenuFlag=1;\n     DSN_menuShown(hdr);   // the test tour\'s log (C8_TEST only)\n     menuCur=cur;')
+# the death screen's line (WindyCityJess 2026-12-16); the pad has no space bar
+sub('corr7plr.c', '#define   DIEMESSAGE     "PRESS SPACEBAR TO CONTINUE"', '#define   DIEMESSAGE     "Press Button to Continue"')
 
 # night vision around the 3D view
 sub('corr7eng.c', '          drawrooms(renderX,renderY,renderZ,renderAng,hor,renderSect);\n          ENG_analyzeSprites(renderX,renderY);\n          drawmasks();',

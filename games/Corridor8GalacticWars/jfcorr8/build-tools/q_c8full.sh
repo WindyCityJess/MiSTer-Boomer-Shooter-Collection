@@ -11,9 +11,11 @@ rm -rf $T && cp -r ~/ionfury/tier2/jfwhaven $T && rm -rf $T/build $T/src
 mkdir -p $T/src
 # the modules the makefile builds (the upper-case files are the newest)
 for f in CORR7.C CORR7ACT.C CORR7CFG.C CORR7EFF.C CORR7ENG.C CORR7GAM.C CORR7GFX.C CORR7KBD.C CORR7MEN.C CORR7MUL.C CORR7PLR.C CORR7SMK.C CORR7SND.C CORR7TMR.C CORR7WEP.C PROFILE.C READCFG.C; do
-  lc=$(echo $f | tr A-Z a-z); src=$(find "$C" -maxdepth 1 -iname "$f" | head -1); [ -n "$src" ] && tr -d '\r' < "$src" | expand -t 4 > $T/src/$lc || echo "missing $f"
+  # the data copy's files are named CORR8* since 2026-12-16 (CORR7* in the original release); the working names stay
+  # corr7* until patch_c8rename.py, which every patch script expects
+  lc=$(echo $f | tr A-Z a-z); src=$(find "$C" -maxdepth 1 \( -iname "$f" -o -iname "${f/CORR7/CORR8}" \) | head -1); [ -n "$src" ] && tr -d '\r' < "$src" | expand -t 4 > $T/src/$lc || echo "missing $f"
 done
-for f in $(cd "$C" && ls | grep -i '\.h$\|\.def$'); do lc=$(echo $f | tr A-Z a-z); tr -d '\r' < "$C/$f" | expand -t 4 > $T/src/$lc; done
+for f in $(cd "$C" && ls | grep -i '\.h$\|\.def$'); do lc=$(echo $f | tr A-Z a-z | sed 's/^corr8/corr7/'); tr -d '\r' < "$C/$f" | expand -t 4 > $T/src/$lc; done
 # JonoF's modules that carry over, and the port's own
 for f in b5compat.c version.c version.h mister_port.c mister_port.h; do cp $JF/$f $T/src/$f; done
 cp "$B/c8/sos.h" "$B/c8/sosemu.c" "$B/c8/c8port.c" "$B/c8/c8port.h" $T/src/

@@ -102,6 +102,7 @@ static int  lastStatus;
 /* C8_TEST=<maps> (eduke32_env.sh): a test tour, see "test tour" below */
 static int  testMaps=-2;
 static int  testOn(void);
+static int  menuLog(void);
 static void testShot(void);
 static void testBuild(void);
 static void testTick(short s);
@@ -225,18 +226,34 @@ int DSN_musicNumber(int mapNumber)
 /*-------------------------------------------------------------------------*/
 /* game, level and player start                                            */
 
+/* the start of a new game chosen without the menus: C8_START_SIDE / _MISSION / _MAP (for recording demos,
+   2026-12-16), or the test tour's C8_TEST_SIDE / _MISSION / _MAP while C8_TEST is on */
+static const char *startEnv(const char *what)
+{
+     char name[32];
+     const char *e;
+
+     snprintf(name,sizeof(name),"C8_START_%s",what);
+     if ((e=getenv(name)) != NULL && *e) {
+          return(e);
+     }
+     snprintf(name,sizeof(name),"C8_TEST_%s",what);
+     return(testOn() ? getenv(name) : NULL);
+}
+
 void DSN_newGame(void)
 {
      int  i,a,sd;
+     const char *e;
 
-     if (testOn() && getenv("C8_TEST_MISSION") != NULL) {   // the test tour: the mission (1-3) without the menu
-          i=atoi(getenv("C8_TEST_MISSION"))-1;
+     if ((e=startEnv("MISSION")) != NULL) {   // the mission (1-3) without the menu
+          i=atoi(e)-1;
           if (i >= 0 && i < DSN_NUMMISSIONS) {
                curMission=i;
           }
-          if (getenv("C8_TEST_SIDE") != NULL) {   // 1 Allied, 2 Axis (2026-12-15)
-               curAlliance=atoi(getenv("C8_TEST_SIDE")) == 2 ? 1 : 0;
-          }
+     }
+     if ((e=startEnv("SIDE")) != NULL) {   // 1 Allied, 2 Axis (2026-12-15)
+          curAlliance=atoi(e) == 2 ? 1 : 0;
      }
      a=actorIndex();
      sd=side();
@@ -250,9 +267,8 @@ void DSN_newGame(void)
      dsn.magic=DSNMAGIC;
      dsn.currentMap=1;
      currentMap=1;
-     if (testOn() && getenv("C8_TEST_MAP") != NULL && atoi(getenv("C8_TEST_MAP")) >= 1
-         && atoi(getenv("C8_TEST_MAP")) <= MAPSPERMISSION) {   // the test tour: start on this map of the mission
-          currentMap=dsn.currentMap=atoi(getenv("C8_TEST_MAP"));
+     if ((e=startEnv("MAP")) != NULL && atoi(e) >= 1 && atoi(e) <= MAPSPERMISSION) {   // start on this map of the mission
+          currentMap=dsn.currentMap=atoi(e);
      }
      for (i=0 ; i < MAXPLAYERS ; i++) {
           player[i]->score=0;
@@ -383,6 +399,9 @@ void DSN_playersReady(void)
      EFF_displayMessage("YOU ARE THE %s",DSN_actorName(curAlliance,curActor));
      if (dsn.levelObjectives > 0) {
           EFF_displayMessage("SECRET OBJECTIVE: %s",dsnObjectives[side()][mission()].done);
+     }
+     if (!testOn() && menuLog()) {   // the pad driver's sign that the level runs (the tour writes its own)
+          tlog("map %d (%s) side %d mission %d: start",currentMap,DSN_mapName(currentMap),side(),mission());
      }
      testBuild();
 }
@@ -1245,6 +1264,19 @@ static int testOn(void)
           testMaps=(e != NULL && atoi(e) > 0) ? atoi(e) : -1;
      }
      return(testMaps > 0 && !c8DemoPlaying);
+}
+
+static int menuLog(void)   // the screens to /tmp/c8test.log: the test tour, or C8_MENULOG=1 (demo recordings)
+{
+     testOn();
+     return(testMaps > 0 || (getenv("C8_MENULOG") != NULL && atoi(getenv("C8_MENULOG")) > 0));
+}
+
+void DSN_menuShown(const char *hdr)   // a menu screen opened: the tour's pad driver waits for these lines
+{
+     if (menuLog()) {
+          tlog("menu %s%s",hdr != NULL ? hdr : "",c8DemoPlaying ? " (demo)" : "");
+     }
 }
 
 static void tlog(const char *fmt,...)

@@ -11,7 +11,7 @@
 #define   MAXMOUSEXVEL   1536
 #define   MAXMOUSEYVEL   1536
 
-#define   DIEMESSAGE     "PRESS SPACEBAR TO CONTINUE"
+#define   DIEMESSAGE     "Press Button to Continue"
 
 char keys[MAXKEYS],
      okeys[256];
