@@ -62,6 +62,9 @@ case $KIND in
              PGOFLAGS="-fprofile-use=$PGO -fprofile-partial-training -fprofile-correction -Wno-missing-profile -Wno-coverage-mismatch -Wno-error=coverage-mismatch" ;;
 esac
 [ -n "$LINKX" ] && MAKEOPTS+=("CUSTOMOPT=-idirafter $GLINC -I$W/hybrid/hps $PGOFLAGS" "LINKERFLAGS=$LINKX") || MAKEOPTS+=("CUSTOMOPT=-idirafter $GLINC -I$W/hybrid/hps $PGOFLAGS")
+# the hybrid tree's Game Speed and Difficulty lines (the Cheats page; idempotent), which this tree does not get by itself
+python3 "$REPO/shared/EDuke32/build-tools/patch_gamespeed.py" "$W/eduke32" > /dev/null
+python3 "$REPO/shared/EDuke32/build-tools/patch_middifficulty.py" "$W/eduke32" > /dev/null
 cd "$W/eduke32"
 make -j"$(nproc)" $BIN "${MAKEOPTS[@]}" > "$OUT/build.log" 2>&1 || { grep -E "error|undefined" "$OUT/build.log" | head -40; tail -15 "$OUT/build.log"; exit 1; }
 mv -f $BIN "$OUT/$BIN.debug"
