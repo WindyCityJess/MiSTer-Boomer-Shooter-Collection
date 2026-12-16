@@ -454,6 +454,76 @@ menuscreen(struct player * plr)
 
 //JUNE8
 #define  MAXHELPSCREENS   10
+#ifdef MISTER_HYBRID
+// MiSTer: help pages from the RTCM Knowledge Base (rtcmsite.neocities.org) after the game's ten Help screens
+// (WindyCityJess, written with AI assistance, 2026-12-04; MiSTer_Tools/tools/rtcm_help, patch_whhelp.py):
+// help/rtcm_NN.pg of the game's folder, each "MHPG", u16 width, u16 height, then the palette indices column by
+// column, loaded into spare tiles the first time they are wanted.
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#define WHHELPTILE (MAXTILES - 3 - 64)    // below the Smacker tiles (whsmk.c)
+static int whhelpcount = -1;
+
+static FILE *whhelpopen(int i)
+{
+     char path[256], cwd[256];
+     FILE *f;
+     size_t l;
+     const char *set = "/jfSW_WHAVEN2";
+
+     snprintf(path, sizeof(path), "help/rtcm_%02d.pg", i);
+     f = fopen(path, "rb");
+     // the data folder on a USB drive: the pages stay with the program on the SD card
+     if (!f && getcwd(cwd, sizeof(cwd)) && (l = strlen(cwd)) >= strlen(set) && !strcmp(cwd + l - strlen(set), set)) {
+          snprintf(path, sizeof(path), "/media/fat/games/dnk%s/help/rtcm_%02d.pg", set, i);
+          f = fopen(path, "rb");
+     }
+     return f;
+}
+
+static int whhelppages(void)
+{
+     int i;
+
+     if (whhelpcount >= 0) {
+          return whhelpcount;
+     }
+     whhelpcount = 0;
+     for (i = 0; i < 64; i++) {
+          unsigned char h[8] = { 0 };
+          FILE *f = whhelpopen(i);
+          int ok, w, ht;
+          intptr_t p = 0;
+
+          if (!f) {
+               break;
+          }
+          ok = fread(h, 1, 8, f) == 8 && !memcmp(h, "MHPG", 4);
+          w = h[4] | (h[5] << 8); ht = h[6] | (h[7] << 8);
+          ok = ok && w > 0 && w <= 640 && ht > 0 && ht <= 480;
+          if (ok) {
+               p = allocatepermanenttile(WHHELPTILE + i, w, ht);
+          }
+          ok = p && fread((void *)p, 1, w * ht, f) == (size_t)(w * ht);
+          fclose(f);
+          if (!ok) {
+               break;
+          }
+          whhelpcount = i + 1;
+     }
+     return whhelpcount;
+}
+
+static void whhelpdraw(int page)
+{
+     clearview(0);
+     if (page >= 0 && page < whhelppages()) {
+          rotatesprite(160L << 16, 100L << 16, 65536L, 0, WHHELPTILE + page, 0, 0, 2 + 8 + 64, 0L, 0L,
+                       xdim - 1L, ydim - 1L);
+     }
+}
+#endif
 
 void
 help(void)
@@ -482,6 +552,12 @@ help(void)
           handleevents();   // MiSTer: the keys and the pad arrive here (patch_wh2help.py)
           if (totalclock >= goaltime) {
 
+#ifdef MISTER_HYBRID
+               if (select >= MAXHELPSCREENS) {         // an RTCM page (patch_whhelp.py)
+                    whhelpdraw(select - MAXHELPSCREENS);
+               }
+               else
+#endif
                if (svga == 0) {
                     menutoscreenblank();
                     itemtoscreen(0L, 0L, thenames[select], 0, 0);
@@ -503,8 +579,13 @@ help(void)
                    || keystatus[RRIGHT]) {
                     TEMPSND();
                     select++;
+#ifdef MISTER_HYBRID
+                    if (select > 9 + whhelppages())   // the RTCM pages after the ten (patch_whhelp.py)
+                         select = 9 + whhelppages();
+#else
                     if (select > 9)
                          select = 9;
+#endif
                }
                if (keystatus[0xc8]
                    || keystatus[keys[KEYLEFT]]

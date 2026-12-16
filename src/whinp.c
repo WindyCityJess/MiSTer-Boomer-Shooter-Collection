@@ -160,7 +160,7 @@ void
 initjstick(void)
 {
      // MiSTer: the core's eight buttons, R B A L Y X Select Start
-     static const int misterjoykeys[NUMJOYKEYS] = {KEYFIRE, KEYJUMP, KEYUSE, KEYRUN, KEYCAST, KEYUSEP, KEYMAP, -1};
+     static const int misterjoykeys[NUMJOYKEYS] = {KEYFIRE, KEYUSE, KEYJUMP, KEYRUN, KEYCAST, KEYUSEP, KEYMAP, -1};
      int i;
      jcalibration = 0;
      jstickenabled = 1;
@@ -175,6 +175,12 @@ keytimerstuff(void)
 
      if (followmode == 1) {
           goto skip;
+     }
+     { extern int misterjoydpadstrafekey; misterjoydpadstrafekey = (unsigned char)keys[KEYSTRAFE]; }   // MiSTer: d-pad left/right strafe (patch_dpadstrafe_game.py)
+     {   // MiSTer: L2 (joyb bit MISTERJOY_TRIGGERL) = the next weapon the player carries, as its number key (patch_whtriggerl.py, 2026-12-04)
+         extern int selectedgun; static int l2was; int l2 = (joyb >> 10) & 1;   /* bit 10 = the engine bit MISTERJOY_TRIGGERL */
+         if (l2 && !l2was) { struct player *lp = &player[pyrn]; int n; for (n = 1; n < MAXWEAPONS; n++) { int w = (selectedgun + n) % MAXWEAPONS; if (lp->weapon[w] > 0) { keystatus[0x02 + w] = 1; break; } } }
+         l2was = l2;
      }
      if (keystatus[keys[KEYSTRAFE]] == 0 && keystatus[keys[KEYSTRAFE]+0x80] == 0) {
           if (keystatus[keys[KEYLEFT]] > 0 || keystatus[RLEFT] > 0) {
@@ -376,9 +382,29 @@ int throwx,
      throwy;
 #endif
 
+#ifdef MISTER_HYBRID
+int MH_ReadPaddles(int *left, int *right);
+// L4 alone is the quick save (F10), R4 the quick load (F9): one pass of the key each press (MH_ReadPaddles;
+// WindyCityJess, 2026-12-09)
+static void misterPaddles(void)
+{
+     static int l4Was, r4Was, held;
+     int l4 = 0, r4 = 0;
+
+     if (held) { keystatus[held] = 0; held = 0; }
+     MH_ReadPaddles(&l4, &r4);
+     if (l4 && !l4Was) keystatus[held = 0x44] = 1;
+     else if (r4 && !r4Was) keystatus[held = 0x43] = 1;
+     l4Was = l4; r4Was = r4;
+}
+#endif
+
 void
 processinput(struct player * plr)
 {
+#ifdef MISTER_HYBRID
+     misterPaddles();
+#endif
 
      int bstatus,
           mousx,
@@ -635,6 +661,15 @@ processinput(struct player * plr)
           v += 201 * (jvel - ksgn(jvel) * deadzone) / (32767 - deadzone);
           s += 201 * (jsvel - ksgn(jsvel) * deadzone) / (32767 - deadzone);
           a += 112 * (jangvel - ksgn(jangvel) * deadzone) / (32767 - deadzone);
+          if (joynumaxes >= 4) {   // MiSTer: the right stick's Y looks up and down (patch_wh2look.py, 2026-12-14)
+               int jh = -joyaxis[3];
+               if (klabs(jh) >= deadzone) {
+                    plr->horiz += (synctics << 2) * (jh - ksgn(jh) * deadzone) / (32767 - deadzone);
+                    if (plr->horiz > 100 + (YDIM >> 1)) plr->horiz = 100 + (YDIM >> 1);
+                    if (plr->horiz < 100 - (YDIM >> 1)) plr->horiz = 100 - (YDIM >> 1);
+                    autohoriz = 0;
+               }
+          }
 
           for (i = 0; i < NUMJOYKEYS; i++) {
                if (joykeys[i] < 0) {
@@ -826,6 +861,7 @@ processinput(struct player * plr)
 
      feetoffground = (sector[plr->sector].floorz - plr->z);
 
+     { extern int misterl3tap; if (misterl3tap) { misterl3tap = 0; runlock ^= 1; } }   // MiSTer: L3 toggles running (patch_l3run_jf.py)
      if (keystatus[0x3A] != 0) {   // capslock
           runlock^=1;
           keystatus[0x3A]=0;
@@ -1298,6 +1334,7 @@ processinput(struct player * plr)
           SND_CheckLoops();
           playerdead(plr);
      }
+     { extern int misterr3tap; if (misterr3tap) { misterr3tap = 0; keystatus[keys[KEYCNTR]] = 1; } }   // MiSTer: R3 centers the view (patch_r3center_jf.py)
      if (keystatus[keys[KEYCNTR]] > 0) {     // home key             Les
                                              // 07/24/95
           autohoriz = 1;

@@ -1362,6 +1362,42 @@ drawscreen(struct player * plr)
           drawmasks();
           if (playerdie == 0)
                drawweapons(plr);
+          {
+              /* The projected crosshair (WindyCityJess, 2026-12-04): the cross where the shot would land, traced as the
+                 guns trace theirs from the camera of this frame, projected as the renderer projects a point */
+              int mh_hitx, mh_hity, mh_hitz, mh_dx, mh_dy, mh_depth, mh_lat, mh_xdimen, mh_ydimen, mh_halfx, mh_xdsc;
+              int mh_cos, mh_sin, mh_cvr, mh_svr, mh_horizpix, mh_sx, mh_sy, mh_s, mh_ang = (plr->ang) & 2047;
+              short mh_hitsect, mh_hitwall, mh_hitspr, mh_sect = plr->sector;
+              short mh_cstat = sprite[plr->spritenum].cstat;
+              sprite[plr->spritenum].cstat |= 0x8000;
+              if (mh_sect >= 0) updatesector(plr->x, plr->y, &mh_sect);
+              if (mh_sect >= 0)
+                  hitscan(plr->x, plr->y, plr->z, mh_sect, sintable[(mh_ang + 512) & 2047], sintable[mh_ang],
+                          0, &mh_hitsect, &mh_hitwall, &mh_hitspr, &mh_hitx, &mh_hity, &mh_hitz, CLIPMASK1);
+              else mh_hitsect = -1;
+              sprite[plr->spritenum].cstat = mh_cstat;
+              if (mh_hitsect >= 0) {
+                  mh_xdimen = windowx2 - windowx1 + 1; mh_ydimen = windowy2 - windowy1 + 1; mh_halfx = mh_xdimen >> 1;
+                  mh_xdsc = scale(mh_xdimen, yxaspect, 320);
+                  mh_cos = sintable[(mh_ang + 512) & 2047]; mh_sin = sintable[mh_ang];
+                  mh_cvr = mulscale16(mh_cos, viewingrange); mh_svr = mulscale16(mh_sin, viewingrange);
+                  mh_dx = mh_hitx - (plr->x); mh_dy = mh_hity - (plr->y);
+                  mh_depth = dmulscale14(mh_dx, mh_cvr, mh_dy, mh_svr);
+                  if (mh_depth > 64) {
+                      mh_lat = dmulscale14(mh_dy, mh_cos, -mh_dx, mh_sin);
+                      mh_horizpix = scale((plr->horiz + jumphoriz) - 100, mh_xdsc, viewingrange) + (mh_ydimen >> 1);
+                      mh_sx = windowx1 + mh_halfx + scale(mh_lat, mh_halfx, mh_depth);
+                      mh_sy = windowy1 + mh_horizpix + (scale(mh_hitz - (plr->z), mh_xdsc, mh_depth) >> 13);
+                      mh_s = ydim / 200; if (mh_s < 1) mh_s = 1;
+                      if (mh_sx >= windowx1 + 16 && mh_sx <= windowx2 - 16 && mh_sy >= windowy1 + 16 && mh_sy <= windowy2 - 16) {
+                          drawline256((mh_sx - 12 * mh_s) << 12, mh_sy << 12, (mh_sx - 4 * mh_s) << 12, mh_sy << 12, 31);
+                          drawline256((mh_sx + 4 * mh_s) << 12, mh_sy << 12, (mh_sx + 12 * mh_s) << 12, mh_sy << 12, 31);
+                          drawline256(mh_sx << 12, (mh_sy - 12 * mh_s) << 12, mh_sx << 12, (mh_sy - 4 * mh_s) << 12, 31);
+                          drawline256(mh_sx << 12, (mh_sy + 4 * mh_s) << 12, mh_sx << 12, (mh_sy + 12 * mh_s) << 12, 31);
+                      }
+                  }
+              }
+          }
           if (spiked == 1) {
                spikeheart(plr);
           }
@@ -1728,6 +1764,7 @@ playloop(void)
           OSD_DispatchQueued();
 #ifdef MISTER_HYBRID
           mistercheats(gameactivated == 1 && escapetomenu == 0);
+          { extern void setjoystickdpad(int); setjoystickdpad(gameactivated == 0 || escapetomenu == 1); }   // MiSTer: the left stick strafes, it is the d-pad only in the menus (patch_stickdpad.py)
 #endif
           if (gameactivated == 0 || escapetomenu == 1) {
                exit = menuscreen(plr);
