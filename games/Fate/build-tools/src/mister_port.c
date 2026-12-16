@@ -82,6 +82,13 @@ int MiSTer_ExitCode(void)
 }
 
 // the jfSW core's View Bob line, bit 61: 1 = Off (motion comfort; WindyCityJess, 2026-12-16)
+// L4 / R4 (the 8BitDo's back buttons, MH_ReadPaddles): quick save / quick load (2026-12-16)
+void MiSTer_Paddles(int *l4, int *r4)
+{
+    *l4 = *r4 = 0;
+    MH_ReadPaddles(l4, r4);
+}
+
 int MiSTer_ViewBobOff(void)
 {
     return MH_IsOpen() && MH_OSD_GAME_BITS(MH_OSDStatus(), 61, 1);
@@ -91,6 +98,7 @@ int MiSTer_ViewBobOff(void)
 
 int MiSTer_ScreenWidth(void) { return 0; }
 int MiSTer_ViewBobOff(void) { return 0; }
+void MiSTer_Paddles(int *l4, int *r4) { *l4 = *r4 = 0; }
 int MiSTer_ScreenHeight(void) { return 0; }
 void MiSTer_Init(void) {}
 void MiSTer_Loading(void) {}

@@ -264,6 +264,21 @@ int app_main(int argc, char const * const argv[])
             fate_reset_loop();
             continue;
         }
+        // L4 = quick save, R4 = quick load: slot 10 of the menu's ten (sss.g09), on the press (QOL.txt quick save;
+        // WindyCityJess, 2026-12-16)
+        {
+            extern void MiSTer_Paddles(int *l4, int *r4);
+            static int lastl4, lastr4;
+            int l4, r4;
+            MiSTer_Paddles(&l4, &r4);
+            if (l4 && !lastl4 && gPlayer[0].health > 0)
+                fate_save_game(9, "QUICK SAVE");
+            if (r4 && !lastr4 && fate_save_exists(9)) {
+                lastl4 = l4; lastr4 = r4;
+                if (fate_load_and_play(9)) { memset(keystatus, 0, sizeof keystatus); continue; }
+            }
+            lastl4 = l4; lastr4 = r4;
+        }
         inventory_input();
         // FATE_TEST_DIE=<frame>: the player dies at that frame (the scripted tests of the death sequence)
         { static int dieAt = -2; if (dieAt == -2) { const char *e = getenv("FATE_TEST_DIE"); dieAt = e ? atoi(e) : -1; }
