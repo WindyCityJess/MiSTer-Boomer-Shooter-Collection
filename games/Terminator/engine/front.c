@@ -90,7 +90,10 @@ static int load_game(void) {
  * QOL.txt "Persistent per-game settings" (xn_settings.py, 2026-12-16): the difficulty, which was only in the saved
  * game. One line, xnskynet.cfg / xnfshock.cfg next to the saved game; written when it changes. */
 static int s_kept_difficulty = -1, s_kept_fov = -1;   /* (xn_fov.py: the field of view too) */
-static int s_opt_row;   /* the Options page's row: 0 difficulty, 1 field of view */
+static int s_opt_row;   /* the Options page's row: 0 difficulty, 1 field of view, 2 the mission a new game starts at */
+/* QOL.txt "Level select" (xn_more.py, 2026-12-16): the furthest mission reached (0 = the first), kept in the
+ * settings file, and the mission NEW GAME starts at, picked on the Options page from those reached */
+static int s_reached, s_kept_reached = -1, s_start_at;
 static void settings_path(char *out, size_t n) { snprintf(out, n, "%s/../xn%s.cfg", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock"); }
 static void settings_load(void) {
     char p[600]; FILE *f; int v;
@@ -99,18 +102,20 @@ static void settings_load(void) {
     if (!f) return;
     if (fscanf(f, "difficulty %d", &v) == 1 && v >= 0 && v <= 2) g_difficulty = v;
     if (fscanf(f, " fov %d", &v) == 1) r_set_fov(v);
+    if (fscanf(f, " reached %d", &v) == 1 && v >= 0 && v < 64) s_reached = v;
     fclose(f);
-    s_kept_difficulty = g_difficulty; s_kept_fov = g_fov;
+    s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached;
 }
 static void settings_keep(void) {
     char p[600]; FILE *f;
-    if (g_difficulty == s_kept_difficulty && g_fov == s_kept_fov) return;
+    if (s_ingame && s_mission > s_reached) s_reached = s_mission;
+    if (g_difficulty == s_kept_difficulty && g_fov == s_kept_fov && s_reached == s_kept_reached) return;
     settings_path(p, sizeof p);
     f = fopen(p, "w");
     if (!f) return;
-    fprintf(f, "difficulty %d\nfov %d\n", g_difficulty, g_fov);
+    fprintf(f, "difficulty %d\nfov %d\nreached %d\n", g_difficulty, g_fov, s_reached);
     fclose(f);
-    s_kept_difficulty = g_difficulty; s_kept_fov = g_fov;
+    s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached;
 }
 
 /* ------------------------------------------------------------------ the quick save (xn_quicksave.py, 2026-12-16)
@@ -202,7 +207,7 @@ static void start_mission(void) {
 static void new_game(void) {
     weapons_new_game();
     s_snapshot = g_pl;
-    s_mission = getenv("XN_MISSION") ? atoi(getenv("XN_MISSION")) - 1 : 0;   /* testing: start at mission N */
+    s_mission = getenv("XN_MISSION") ? atoi(getenv("XN_MISSION")) - 1 : s_start_at;   /* the Options page's START AT MISSION (testing: XN_MISSION) */
     if (s_mission < 0) s_mission = 0;
     brief();
 }
@@ -249,10 +254,13 @@ void front_tick(const input_t *in, float dt) {
         }
         break;
     case F_OPTIONS:
-        if (in->up || in->down) s_opt_row ^= 1;
+        if (in->up) s_opt_row = (s_opt_row + 2) % 3;
+        if (in->down) s_opt_row = (s_opt_row + 1) % 3;
         if (in->left || in->right || in->ok) {
             if (s_opt_row == 0) g_difficulty = (g_difficulty + (in->left ? 2 : 1)) % 3;
-            else r_set_fov(in->left ? g_fov - 5 : g_fov >= 100 && in->ok ? 60 : g_fov + 5);
+            else if (s_opt_row == 1) r_set_fov(in->left ? g_fov - 5 : g_fov >= 100 && in->ok ? 60 : g_fov + 5);
+            else { int n; missions(&n); if (s_reached >= n) s_reached = n - 1;
+                   s_start_at = in->left ? (s_start_at > 0 ? s_start_at - 1 : s_reached) : (s_start_at < s_reached ? s_start_at + 1 : 0); }
         }
         if (in->back || in->menu) s_f = F_MENU;
         break;
@@ -416,13 +424,15 @@ void front_draw(void) {
         }
         if (s_f == F_OPTIONS) {
             static const char *D[3] = { "DIFFICULTY:  LOW", "DIFFICULTY:  MEDIUM", "DIFFICULTY:  HIGH" };
-            char fv[40];
+            char fv[64];
             dim_rect(8, 52, 304, 56);   /* (the hint line is 300 pixels wide) */
             snprintf(fv, sizeof fv, "%sFIELD OF VIEW:  %d", s_opt_row == 1 ? "> " : "", g_fov);
             if (s_opt_row == 0) { char dl[40]; snprintf(dl, sizeof dl, "> %s", D[g_difficulty]); centre_text(60, 0xB7, dl); }
             else centre_text(60, 0xB7, D[g_difficulty]);
-            centre_text(74, 0xB7, fv);
-            centre_text(92, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
+            centre_text(72, 0xB7, fv);
+            snprintf(fv, sizeof fv, "%sNEW GAME STARTS AT MISSION:  %d OF %d REACHED", s_opt_row == 2 ? "> " : "", s_start_at + 1, s_reached + 1);
+            centre_text(84, 0xB7, fv);
+            centre_text(97, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
         }
         if (s_f == F_QUIT) yes_no("QUITMAIN.IMG", s_sel);
         break;

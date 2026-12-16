@@ -184,7 +184,16 @@ void game_tick(const input_t *in, float dt) {
                 if (!try_move(s_px + sx, s_pz)) try_move(s_px, s_pz + sz);
             }
         }
-        if (s_onground && in->jump) { s_vy = 177.f; s_onground = 0; }
+        {   /* QOL.txt input buffering and coyote time (xn_more.py, 2026-12-16): a jump pressed within 0.12 s before
+             * the landing happens at the landing; for 0.12 s after walking off an edge a jump still starts */
+            static float coyote, buffered; static int was_down;
+            if (in->jump && !was_down) buffered = 0.12f; else if (buffered > 0) buffered -= dt;
+            was_down = in->jump;
+            if (s_onground) coyote = 0.12f; else if (coyote > 0) coyote -= dt;
+            if ((s_onground && (in->jump || buffered > 0)) || (!s_onground && coyote > 0 && s_vy <= 0 && in->jump)) {
+                s_vy = 177.f; s_onground = 0; coyote = 0; buffered = 0;
+            }
+        }
         s_vy -= 392.f * dt;
         {
             float f = world_floor(s_px, s_pz, -1e6f, s_py + 25.f, &found, &walk, &owner);
