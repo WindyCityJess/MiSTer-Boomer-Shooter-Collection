@@ -110,7 +110,7 @@ int main(int argc, char **argv) {
         in.look = -axis(mi.analog_ry[0]);
         in.steer = axis(mi.analog_lx[0]);
         in.aim = -axis(mi.analog_rx[0]);
-        /* the d-pad walks and strafes, as in the other Build games (EDuke32 config.cpp misterButtons, Jess
+        /* the d-pad walks and strafes, as in the other Build games (EDuke32 config.cpp misterButtons, WindyCityJess
          * 2026-11-19); in a vehicle left / right steer */
         {   /* QOL.txt: the OSD's L. / R. Stick Sensitivity lines (the jfSW core's bits 28:26 and 31:29: 100, 125,
              * 150, 200, 300, 25, 50, 75 %), which the engine never read (xn_qol.py, 2026-12-15): the left stick's

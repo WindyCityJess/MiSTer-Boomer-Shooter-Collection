@@ -28,7 +28,7 @@ export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # 240 lines for a 15 kHz CRT (PND_240P), vsync; the slug is the menu entry's name, lower case, other characters as _
 PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
 [ -z "$PND_SLUG" ] || [ ! -f /media/fat/pinedra/settings.sh ] || . /media/fat/pinedra/settings.sh "$PND_SLUG" 2> /dev/null
-# the 2D (HUD, pratcam, menus) with the 320x200 art over the 640x480 3D: 60 fps in a race instead of ~55 (Jess, 2026-12-10)
+# the 2D (HUD, pratcam, menus) with the 320x200 art over the 640x480 3D: 60 fps in a race instead of ~55 (WindyCityJess, 2026-12-10)
 export DETHRACE_GL1_HUD_LOWRES=${DETHRACE_GL1_HUD_LOWRES:-1}
 # switches for a test (PINEDRA.md): PND_HUD=1, PND_STATS=60, DETHRACE_GL1_STATS=300, DETHRACE_PND_VSYNC=0
 [ -f "$G/pinedra/env.sh" ] && . "$G/pinedra/env.sh"

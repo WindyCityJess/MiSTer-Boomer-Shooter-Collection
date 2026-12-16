@@ -204,7 +204,7 @@ Rules for a test on the SS1 that came out of this pass:
   its release in the same instant, which Main_MiSTer never passes on, and a screenshot takes 10 to 25 s. A test
   script puts itself and its tools back to the normal policy every second for as long as it runs. The first two
   passes of the day showed "A does nothing" in the EDuke32 sets for this reason alone.
-- A person at the SS1 comes first: nothing is loaded while another `/tmp/ss1_inuse.*` file exists (Jess's is
+- A person at the SS1 comes first: nothing is loaded while another `/tmp/ss1_inuse.*` file exists (WindyCityJess's is
   `/tmp/ss1_inuse.jess`) or the real pad sent events in the last 20 s (`pinedra/tests/padwatch.py` counts the events
   of every input device, real and virtual apart), and when the real pad moves during an entry the pass ends there
   and leaves the game running.
@@ -239,9 +239,9 @@ which nothing set; the note above that the page was mapped for "the NBlood games
 clipping 36, Give all = trigger 56, Next level = trigger 59 (not PowerSlave, whose 59 is Show Full Map), Infinite
 ammo 39 (Blood). Next level's trigger reached Blood in a run on the SS1; the others were not walked through.
 
-## 2026-12-16: Jess's priority items
+## 2026-12-16: WindyCityJess's priority items
 
-Jess named the QOL.txt items that matter most: toggle / hold and auto-run (L3), rumble for hits and recoil, L. / R.
+WindyCityJess named the QOL.txt items that matter most: toggle / hold and auto-run (L3), rumble for hits and recoil, L. / R.
 stick sensitivity 25 to 300 % in the OSD, quick save and load (L4 / R4), Full Screen and HQ2x by default, widescreen
 and a FOV slider, motion comfort toggles, brightness / gamma / filters, auto-open doors and auto-use keys, auto-pickup,
 skippable cutscenes and logos, pause anywhere, the OSD cheat menu, and settings kept per game. The work is split by
@@ -272,9 +272,9 @@ Corridor 8 on Pinedra stays on the build of 2026-12-15 17:56: the build with the
 demo crashes there when the demo starts (a demo snapshot recorded by the hybrid program; the engine's file search
 then walks a stale pointer: `findfrompath` from `kopen4load`). It does not crash on the hybrid core.
 
-**Is the SS1 taken?** Jess keeps a file whose text says it: "Yes" = Jess is using the SS1, "No" = not; it may always
+**Is the SS1 taken?** WindyCityJess keeps a file whose text says it: "Yes" = WindyCityJess is using the SS1, "No" = not; it may always
 be there. `pinedra/tests/ss1_busy.sh [own marker]` (on the SS1: `/media/fat/games/dnk/ss1_busy.sh`) answers for every
-test: Jess's file says Yes, another session's `/tmp/ss1_inuse.*` marker, a core other than the menu, an updater, or
+test: WindyCityJess's file says Yes, another session's `/tmp/ss1_inuse.*` marker, a core other than the menu, an updater, or
 the real pad active = taken.
 
 ## Checklist by port

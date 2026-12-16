@@ -6,7 +6,7 @@
 # tool's log pad_NN.txt, t.txt. ATOUR_STEPS replaces the pad steps (pad_8bitdo_test.py arguments, times from 6 s
 # before the load); T1, T2, T3 and TEND the three screenshots' and the end's seconds after the load (a set that loads
 # for a minute). Needs padwatch.py as /tmp/padwatch.py.
-# A person at the SS1 comes first: nothing starts while Jess's file says Yes, another marker (/tmp/ss1_inuse.*)
+# A person at the SS1 comes first: nothing starts while WindyCityJess's file says Yes, another marker (/tmp/ss1_inuse.*)
 # exists or the real pad sent an event in the last 20 s, and when a real pad or keyboard sends
 # events during an entry the pass ends there and leaves that game running. Test tool, WindyCityJess.
 # a shell started over ssh on the SS1 is SCHED_IDLE: the pad tool then slept seconds too long and sent a press and
@@ -19,8 +19,8 @@ first=${1:-1}; last=${2:-999}
     python3 -c "import os,sys; os.sched_setscheduler(int(sys.argv[1]), os.SCHED_OTHER, os.sched_param(0))" $p 2> /dev/null; done; sleep 1; done) &
 O=${ATOUR_OUT:-/tmp/atour}; mkdir -p $O
 real() { python3 /tmp/padwatch.py "$1" | awk '/ real events /{n += $NF} END{print n + 0}'; }
-# Jess's file (/tmp/ss1_inuse.jess or /media/fat/ss1_inuse.jess) may always be there: its text says it, "Yes" = Jess
-# is using the SS1, "No" or no file = not (Jess, 2026-12-16); any other /tmp/ss1_inuse.* file is a session's marker
+# WindyCityJess's file (/tmp/ss1_inuse.jess or /media/fat/ss1_inuse.jess) may always be there: its text says it, "Yes" = WindyCityJess
+# is using the SS1, "No" or no file = not (WindyCityJess, 2026-12-16); any other /tmp/ss1_inuse.* file is a session's marker
 jess_yes() { for f in ${JESS_FILES:-/tmp/ss1_inuse.jess /media/fat/ss1_inuse.jess}; do [ -f "$f" ] || continue; case "$(head -c 16 "$f" | tr -d ' \t\r\n' | tr 'A-Z' 'a-z')" in yes*) return 0 ;; esac; done; return 1; }
 others() { jess_yes && return 0; ls /tmp/ss1_inuse.* 2> /dev/null | grep -v -e pndprof -e "ss1_inuse.jess$" | grep -q .; }
 n=0

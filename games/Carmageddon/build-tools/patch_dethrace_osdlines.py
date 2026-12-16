@@ -1,4 +1,4 @@
-"""Carmageddon (Dethrace) on the MiSTer: the OSD lines of the collection's standard (Jess, 2026-12-14).
+"""Carmageddon (Dethrace) on the MiSTer: the OSD lines of the collection's standard (WindyCityJess, 2026-12-14).
   Rumble 100/125/150/200%, Off, 25/50/75% at status bits 109:107 (was On / Off at bit 30): the impact rumble is
   scaled by the percentage (Danik's library in this tree cannot: MH_OSDStatusHigh() >> 43).
   L. Stick Sensitivity 100/125/150/200/300/25/50/75% at bits 33:31: the steering from the left stick scaled by it.

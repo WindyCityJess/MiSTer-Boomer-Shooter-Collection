@@ -118,6 +118,62 @@ unchanged ([shared/DanikDistribution](shared/DanikDistribution/)).
 
 ---
 
+## The Pinedra ports
+
+[Pinedra](https://pinedra.ai) is a fixed-function **GPU core** for the MiSTer: the FPGA draws triangles, and its ARM
+driver gives a program OpenGL 1.x, with SDL2 for input and sound. A hybrid core only shows a picture the ARM CPU
+has already drawn; on Pinedra the drawing itself moves to the FPGA, so a game with an OpenGL renderer has the CPU
+left for its own logic. Pinedra and its own game collection are their author's work and are not in this repository;
+what is here is the layer that lets this collection's games run on it, and the ports made with that layer.
+
+**How a port keeps the collection's features.** A game here talks to its core through one small API (`MH_*`,
+[shared/Hybrid_MiSTer/hps](shared/Hybrid_MiSTer/hps/)): the pad, the OSD's lines, rumble, messages, quick save on
+L4 / R4. On Pinedra a **bridge** (`hps/mister_pinedra.c`) models the hybrid core in the program's own memory, so
+the same game code finds the same things there; it reads Pinedra's control block and writes one word of it. A build
+made for a hybrid core refuses to start while the Pinedra core is loaded (the two lay out memory differently).
+Three kinds of port came out of it:
+
+| Kind | How the picture gets to the screen | Games |
+|---|---|---|
+| OpenGL 1.x renderer | the game's own GL renderer on Pinedra's driver | Turok, Unreal Tournament (SurrealEngine with a GL1 device written for it), Carmageddon (Dethrace, BRender's GL renderer on a fixed-function path), Ion Fury and the EDuke32 games, Blood and the NBlood games, Half-Life (Xash3D) |
+| Software renderer, shown through the GPU | the game's 8-bit or 16-bit frame as one texture (`pinedra/mister_pinedra_present.h`, or the SDL shim `pinedra/mister_pinedra_sdl.h`) | Wolfenstein 3D and its family, Rise of the Triad, Strife and the Doom sets, Shadow Warrior, TekWar, Witchaven, Corridor 7 and 8, Terminator: SkyNET and Future Shock, SiN, Alien Trilogy, Alien Resurrection, Dark Forces, Dune II, OutRun |
+| Another port as it is | ItsDanik's hybrid ports on the shim | Moto Racer, The Need for Speed SE, Screamer, Screamer 2, Descent and Descent II |
+
+On the SS1 they are 61 menu entries, `_Other/<name> (Pinedra).mgl`, next to the hybrid ones, listed in
+`pinedra/cores.d/boomer_shooter_collection.txt`. All of them load one core file: Pinedra's released 125 MHz core with
+its OSD text replaced (no compile: the text is one memory block of the bitstream, rewritten with
+[Mistral](https://github.com/Ravenslofty/mistral);
+[shared/Hybrid_MiSTer/pinedra/corepatch](shared/Hybrid_MiSTer/pinedra/corepatch/)). That text gives every port the
+same OSD: a Cheats page (God mode, No clipping, Give all, Full health, Infinite ammo, Next level), Game Speed,
+Difficulty, Rumble strength, left and right stick sensitivity, View Bob, and Field of View with a "16:9 Wide" value.
+A game acts on the lines it has an answer for; each game's `pinedra/run.sh` says which.
+
+**Measured on the SS1** (each game's own log, 2026-12-16; DE10-Nano, CPU at 1000 MHz while a game runs):
+
+| Game | Where | On Pinedra | On its hybrid core |
+|---|---|---|---|
+| Terminator: SkyNET | mission 1 | 60 fps | |
+| Carmageddon | first race | 57 to 59 fps | |
+| SiN | first level | 37 to 47 fps | |
+| Unreal Tournament | DM-Deck16][, four bots | 16 to 21 fps | 8 to 9 fps |
+| Alien Trilogy | level 1.1.1 | 28 to 30 fps | |
+| Alien Resurrection | intro | 29.6 of its 30 fps | |
+
+Profiling found, among others, an engine fault worth telling: Unreal Tournament's opening level ran at a frame a
+second because the engine fired an actor's timer once for every period that had passed in a frame, where Unreal
+fires it once a tick; the level's smoke generators then spawned a puff per period, and a slow frame fed itself
+(2300 to 5700 puffs alive). One timer event a tick brought it to 6 to 32 fps. The tools for that are in the
+tree: `MISTER_FPSLOG=1` (frame rate, level, most numerous actors), Pinedra's own sampling profiler `PND_PROF`, and
+each engine's stage timers.
+
+Where to read more: [PINEDRA.md](shared/Hybrid_MiSTer/docs/PINEDRA.md) (the bridge, the guard, how to build a
+port), [PINEDRA_QOL.md](shared/Hybrid_MiSTer/docs/PINEDRA_QOL.md) (the checklist port by port, what was seen on the
+SS1, the measurements), and each game's `pinedra/` folder (its build and run scripts). The test scripts that start
+an entry, press the pad, walk the OSD and take screenshots are in
+[shared/Hybrid_MiSTer/pinedra/tests](shared/Hybrid_MiSTer/pinedra/tests/).
+
+---
+
 ## Crispy Doom's enhancements
 
 [Crispy Doom](https://github.com/fabiangreffrath/crispy-doom) adds optional enhancements to Doom, all in its
@@ -144,9 +200,16 @@ their own, and its crosshair is a single picture) and the demo timers (no demo r
 [games/Doom/README.md](games/Doom/README.md). The settings apply on the MiSTer as on the PC, except that
 High Resolution, Widescreen and VSync are fixed by the core's resolution on the OSD.
 
-The other games in the collection run on other engines (Build, ECWolf, Quake and so on), which have no Crispness
-menu. Comparable features there, such as a crosshair, level stats or turning off the view bob, are tracked under
-[Quality of life enhancements](#quality-of-life-enhancements).
+Which cores can take them, core by core (checked 2026-12-16). Crispy Doom's enhancements are code inside its
+id Tech 1 engine, so they go wherever a game runs on Crispy Doom's programs, and nowhere else:
+
+| Core | Engine | Crispy Doom's enhancements |
+|---|---|---|
+| CrispyDoom (hybrid) | Crispy Doom, Heretic, Hexen, Strife | yes: the games above |
+| Pinedra: Strife, Doom II Master Levels | Crispy Strife, Crispy Doom (the same source, `games/Doom/pinedra/build_strife.sh`) | yes, with the hybrid builds' new pages (2026-12-16) |
+| Pinedra: Freedoom Phase 1 and 2, Doom SIGIL, SIGIL II, Doom II No Rest | moved from Pinedra's PrBoom+ to Crispy Doom on 2026-12-16 (`games/Doom/pinedra/run.sh`) | yes. These entries now use the hybrid set's settings and saved games; PrBoom+'s saves stay where they were, and `PND_PRBOOM` in `games/dnk/Doom_PND/env.sh` puts an entry back on PrBoom+ |
+| Pinedra Collection's own Doom, Doom II, TNT, Plutonia | PrBoom+ (Pinedra Collection's port, not ours) | no: another engine with its own options; the same games have them on the CrispyDoom core |
+| EDuke32, NBloodD, jfSW (Build engine games, Rise of the Triad, the Terminator's xnengine), ECWolf, TheForceEngine, ChocolateQuake, YQuake2, Xash3D, DXX-Rebirth, Dethrace, ReNFS, OpenMotoRacer, OpenScreamer, Turok, Surreal Engine | not id Tech 1 | no: Crispy Doom's code does not fit these engines. Comparable features (a crosshair, level stats, view bob off) are tracked per game under [Quality of life enhancements](#quality-of-life-enhancements) |
 
 ## Quality of life enhancements
 
@@ -307,7 +370,7 @@ next level. Patches: [patch_gamespeed.py](shared/EDuke32/build-tools/patch_games
 [patch_ecspeed.py](games/Wolf3D/build-tools/patch_ecspeed.py),
 [patch_quakespeed.py](games/Quake/build-tools/patch_quakespeed.py).
 
-**Jess's priority items, 2026-12-16** (motion comfort, auto-open doors, rumble, quick save):
+**WindyCityJess's priority items, 2026-12-16** (motion comfort, auto-open doors, rumble, quick save):
 - The jfSW core (Shadow Warrior, Rise of the Triad, Corridor 8, TekWar, Witchaven, Fate, Rock'n Shaolin, Turok,
   Terminator, the Alien games, SiN, Unreal Tournament) has Game Speed, Difficulty and a **View Bob** On/Off line for
   every game on it; Shadow Warrior, Rock'n Shaolin (head bob) and Fate (weapon bob) read View Bob, Shadow Warrior and

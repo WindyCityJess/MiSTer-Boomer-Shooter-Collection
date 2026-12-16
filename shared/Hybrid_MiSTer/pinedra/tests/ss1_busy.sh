@@ -2,8 +2,8 @@
 # ss1_busy.sh [own marker name]: is the SS1 taken? Exit 0 and one line saying why when it is, exit 1 when it is free.
 #
 # Taken means one of:
-#   - Jess's file says so: /tmp/ss1_inuse.jess or /media/fat/ss1_inuse.jess whose text starts with "Yes" (any case).
-#     The file may always be there: "No" (or anything else, or no file) means Jess is not using the SS1 (Jess,
+#   - WindyCityJess's file says so: /tmp/ss1_inuse.jess or /media/fat/ss1_inuse.jess whose text starts with "Yes" (any case).
+#     The file may always be there: "No" (or anything else, or no file) means WindyCityJess is not using the SS1 (WindyCityJess,
 #     2026-12-16). JESS_FILES replaces the two paths.
 #   - another /tmp/ss1_inuse.<name> file exists (a test session's marker; the caller's own name is left out)
 #   - a core other than the menu is loaded
@@ -14,7 +14,7 @@
 own=$1
 for f in ${JESS_FILES:-/tmp/ss1_inuse.jess /media/fat/ss1_inuse.jess}; do
     [ -f "$f" ] || continue
-    case "$(head -c 16 "$f" | tr -d ' \t\r\n' | tr 'A-Z' 'a-z')" in yes*) echo "Jess is using the SS1 ($f says Yes)"; exit 0 ;; esac
+    case "$(head -c 16 "$f" | tr -d ' \t\r\n' | tr 'A-Z' 'a-z')" in yes*) echo "WindyCityJess is using the SS1 ($f says Yes)"; exit 0 ;; esac
 done
 for f in /tmp/ss1_inuse.*; do
     [ -e "$f" ] || continue

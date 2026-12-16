@@ -121,7 +121,7 @@ static void pose(int i) {
         a->wx = a->x; a->wy = a->y; a->wz = a->z;
         /* walkers and tanks stand on the floor (a->y): their meshes have the origin mid-body (RAPTOR -42..37,
          * T800RFL -30..35, SPIDBOT -109..70), so the mesh is lifted by its lowest point; before (2026-12-07) they
-         * stood half in the ground and Jess saw no robots at all */
+         * stood half in the ground and WindyCityJess saw no robots at all */
         if ((a->state == 7 || a->state == 13) && a->m && a->m->miny < 0) a->wy -= a->m->miny;
     } else {
         actor_t *p = &s_a[a->parent];

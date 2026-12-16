@@ -237,7 +237,7 @@ The game's pages are renumbered from P2, since P1 is Pinedra's Video page.
 - `--drop-page N` leaves out the game's page N.
 - `--drop REGEX` leaves out every line that matches.
 - `--sdk` points at Pinedra's `sdk.txt`. `PINEDRA_GPU` names the checkout; the default is
-  `C:\Users\Jess\Home\Claude\cores\pinedra-gpu`.
+  `C:\Users\WindyCityJess\Home\Claude\cores\pinedra-gpu`.
 
 Results, 2026-12-07:
 
@@ -285,7 +285,7 @@ written. The Pinedra build checks these:
 
 Expected output: `passed: 0 failures` twice.
 
-### On the MiSTer (Jess runs these)
+### On the MiSTer (WindyCityJess runs these)
 
 You need the Pinedra SDK release's `core/Pinedra SDK.rbf` and its `lib/`, which holds the real
 driver `libGL.so.1` (the dev bundle's is only a link stub). Pinedra Collection's
@@ -375,14 +375,14 @@ loaded under a set name its daemon does not know (a `.mgl` with `<rbf>pinedra/co
 
 - **Game data:** `tools/pinedra_link_data.sh` links the hybrid sets' data files into `/media/fat/games/pinedra/`
   (symbolic links: MiSTer's exFAT driver takes them; the game folders stay real, so each Pinedra game keeps its own
-  settings and saves). Quake III Arena + Team Arena (Jess's copy) and the freeware Cave Story (cavestory.org's
+  settings and saves). Quake III Arena + Team Arena (WindyCityJess's copy) and the freeware Cave Story (cavestory.org's
   `cavestoryen.zip`, Pinedra's own address) were copied in. 17 of 22 games ready; each started from
   `_Other/_Pinedra Collection` and was seen running (attract demos, Cave Story's New game, Quake III's intro).
   Not installed: Tomb Raider (needs the PC data), Marvel vs. Capcom 2 and Capcom vs. SNK 2 (NAOMI/Dreamcast images),
-  GLExcess and Super Geometry Dust (skipped by Jess).
+  GLExcess and Super Geometry Dust (skipped by WindyCityJess).
 - **MIDI music:** Pinedra's Doom, Heretic, Hexen and Duke Nukem 3D play MIDI through SDL2_mixer's Timidity with
   FreePats (72 of 128 instruments) until EAWPats is there; `pinedra_engine.py instruments` fetched EAWPats 12
   (32 MB, Gentoo mirror) and settings.sh now picks `timidity/eawpats.cfg`.
 - **Clock:** Collection's Processor clock (all.cfg `cpu_mhz`) applies to its own games only; ours ask with
-  `PND_CPU_MHZ`. 1200 MHz crashed a game and Main_MiSTer on this board; 1000 MHz is stable (Jess set Collection to
+  `PND_CPU_MHZ`. 1200 MHz crashed a game and Main_MiSTer on this board; 1000 MHz is stable (WindyCityJess set Collection to
   1000 too).
