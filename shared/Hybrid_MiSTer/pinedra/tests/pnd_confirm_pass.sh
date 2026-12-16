@@ -4,7 +4,8 @@
 # screenshot at 51 s. Shows where A does not confirm and Start does. Main_MiSTer takes a new pad's first press for
 # itself, so the second A is the one that counts. Results in $ATOUR_OUT (default /tmp/atour): NN_1/2/3.png, the pad
 # tool's log pad_NN.txt, t.txt. ATOUR_STEPS replaces the pad steps (pad_8bitdo_test.py arguments, times from 6 s
-# before the load). Needs padwatch.py as /tmp/padwatch.py.
+# before the load); T1, T2, T3 and TEND the three screenshots' and the end's seconds after the load (a set that loads
+# for a minute). Needs padwatch.py as /tmp/padwatch.py.
 # A person at the SS1 comes first: nothing starts while another marker (/tmp/ss1_inuse.*, Jess's is
 # /tmp/ss1_inuse.jess) exists or the real pad sent an event in the last 20 s, and when a real pad or keyboard sends
 # events during an entry the pass ends there and leaves that game running. Test tool, WindyCityJess.
@@ -31,7 +32,7 @@ while read -r name; do
     [ $i -lt 120 ] || { echo "stopped at $nn: the SS1 stayed busy" >> $O/t.txt; break; }
     ps | grep -v grep | grep -q -e update_all -e downloader -e ucf.py -e pinedra_setup && { echo "stopped at $nn: an update is running" >> $O/t.txt; break; }
     touch /tmp/ss1_inuse.pndprof
-    (python3 /tmp/padwatch.py 60 > $O/watch.txt 2>&1 &)
+    (python3 /tmp/padwatch.py $((${TEND:-57} + 3)) > $O/watch.txt 2>&1 &)
     (cd /media/fat/games/dnk/jfSW_UT/pinedra && eval "python3 pad_8bitdo_test.py ${ATOUR_STEPS:-\"32500 k130 250\" \"37500 k130 250\" \"50500 start 250\"}" > $O/pad_$nn.txt 2>&1 < /dev/null &)
     sleep 6
     echo "load_core /media/fat/_Other/$name.mgl" > /dev/MiSTer_cmd
@@ -39,10 +40,10 @@ while read -r name; do
     # are 8 s after a screenshot starts and 5 s before the next one. Times after the load: shots at 20, 38 and 51 s,
     # A at 28 and 33 s, Start at 46 s.
     t0=$(date +%s); at() { d=$(($1 - $(date +%s) + t0)); [ $d -le 0 ] || sleep $d; }
-    at 20; python3 /media/fat/pinedra/pinedra_shot.py - $O/${nn}_1.png > /dev/null 2>&1; echo "shot1 $(($(date +%s) - t0))" >> $O/pad_$nn.txt
-    at 38; python3 /media/fat/pinedra/pinedra_shot.py - $O/${nn}_2.png > /dev/null 2>&1; echo "shot2 $(($(date +%s) - t0))" >> $O/pad_$nn.txt
-    at 51; python3 /media/fat/pinedra/pinedra_shot.py - $O/${nn}_3.png > /dev/null 2>&1; echo "shot3 $(($(date +%s) - t0))" >> $O/pad_$nn.txt
-    at 57
+    at ${T1:-20}; python3 /media/fat/pinedra/pinedra_shot.py - $O/${nn}_1.png > /dev/null 2>&1; echo "shot1 $(($(date +%s) - t0))" >> $O/pad_$nn.txt
+    at ${T2:-38}; python3 /media/fat/pinedra/pinedra_shot.py - $O/${nn}_2.png > /dev/null 2>&1; echo "shot2 $(($(date +%s) - t0))" >> $O/pad_$nn.txt
+    at ${T3:-51}; python3 /media/fat/pinedra/pinedra_shot.py - $O/${nn}_3.png > /dev/null 2>&1; echo "shot3 $(($(date +%s) - t0))" >> $O/pad_$nn.txt
+    at ${TEND:-57}
     r=$(awk '/ real events /{n += $NF} END{print n + 0}' $O/watch.txt)
     echo "$nn|$name|$(cat /tmp/CORENAME)|real $r" >> $O/t.txt
     if [ "$r" -gt 20 ]; then   # one or two events are a resting stick moving a step

@@ -169,7 +169,7 @@ A pass over all 61 entries on the SS1 (`pinedra/tests/pnd_confirm_pass.sh`): a s
 pad's A twice, a screenshot, Start, a screenshot. With a virtual pad Main_MiSTer takes the first press of a new pad
 for itself (it gives the pad its player number), so the second A is the one that counts.
 
-- A confirms on the first screen or menu of every entry but the ones below (Turok, Unreal Tournament, Ion Fury, the
+- A confirms on the first screen or menu of every entry but the ones noted below (Turok, Unreal Tournament, Ion Fury, the
   EDuke32 sets, the NBlood games, PowerSlave, Wolfenstein 3D and the Spear of Destiny sets, Rise of the Triad, both
   Descents, Dark Forces, the Doom sets, Corridor 7 and 8, Strife, OutRun, Dune II, both Terminators, Moto Racer, Need
   for Speed, Witchaven 1 and 2, Rock'n Shaolin, Skilander, Fate, TekWar, the Shadow Warrior sets, both Screamers,
@@ -178,9 +178,15 @@ for itself (it gives the pad its player number), so the second A is the one that
   until the d-pad had moved, and Start (Escape) opened the Quit dialog. A menu window now opens with the focus on its
   first item that does something (`games/HalfLife/pinedra/patch_pinedra.py`, mainui `BaseWindow.cpp`): "New game" is
   lit when the menu comes up and A starts a game (seen on the SS1).
-- Carmageddon: open. On the main menu the first A changes nothing and the next one opens the Quit dialog; the
-  press reaches the program as Pinedra's A (input log). Not yet found why.
-- Electric Highways and SiN: not judged. Their first screen came up after the scripted presses.
+- Carmageddon: its buttons were put in the Dethrace core's order twice, by the library's bridge (`MISTER_HYBRID_JN`)
+  and by the program's own table, so A reached the menus as Change View and confirmed nothing with a pad whose keys
+  the library does not read from Linux. The run script now turns the program's table off (`DETHRACE_PND_PADMAP=0`)
+  and the program is rebuilt on the current library: A on "New Game" opens Select Driver (seen on the SS1). The race
+  buttons follow from the same order (B Accelerate, Y Brake, A Handbrake, X View, L Repair, R Map, Select Recover,
+  Start Pause); not driven in a race yet.
+- SiN: A confirms (logon, main menu, game menu), seen with the presses after its slow start.
+- Electric Highways: as the game is made. Its menu is a pointer menu: the stick moves the pointer and Use (B) clicks
+  what is under it; A does nothing there.
 
 Earlier the same day Dark Forces (its pad now comes through the library's bridge; Menu OK is Enter on a screen
 without buttons), Moto Racer (Start pressed the highlighted button while nothing was highlighted for A) and Screamer

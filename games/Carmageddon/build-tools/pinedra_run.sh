@@ -10,8 +10,11 @@ cd "$D" || exit 1
 mkdir -p config saves
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
 export XDG_CONFIG_HOME="$D/config"
-# the Dethrace core's default buttons, by name (the program moves Pinedra's A, B, X, Y... onto them)
+# the Dethrace core's default buttons, by name (the library moves Pinedra's A, B, X, Y... onto them)
 export MISTER_HYBRID_JN="B,Y,A,X,L,Select,R,Start"
+# the library puts Pinedra's buttons in that order itself (its bridge, since 2026-12-14), so the program's own move
+# (pnd_pad) is off: with both, A reached the menus as Change View and confirmed nothing (2026-12-15)
+export DETHRACE_PND_PADMAP=0
 export DETHRACE_PND_GAME=${DETHRACE_PND_GAME:-CARMA}
 # Pinedra Collection's Cheats page (the OSD): shown with mask bit 0 (the daemon sets it for its own games only); its
 # lines onto the bits the game reads: God mode 29 (invulnerable; each press flips it), Full health 56 (instant
