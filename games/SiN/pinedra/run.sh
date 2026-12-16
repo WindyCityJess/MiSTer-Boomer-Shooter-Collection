@@ -30,7 +30,8 @@ export MISTER_HYBRID_PND_HIDE=1
 export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-28:26,31:29}
 # The Cheats page of the collection's core file onto the game's bits (the jfSW core's): God mode 33, No clipping 34
 # (pulses that flip them), Give all = trigger 56; the View Bob line O[44] to bit 61. 2026-12-16
-export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33:62t,34:61t,56:60t,61:44}"
+export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33:62t,34:61t,56:60t,61:44,62:45,63:46,52:47}"
+export MISTER_FOV_LINE=1   # the collection's Field of View line
 # switches for a test: PND_HUD=1, PND_STATS=60, SIN_ARGS
 [ -f "$B/env.sh" ] && . "$B/env.sh"
 exec nice -n ${SIN_PND_NICE:-0} taskset 0x03 "$B/sin" +set basedir "$D" ${SIN_ARGS:-} "$@" > /tmp/sin_pinedra.log 2>&1

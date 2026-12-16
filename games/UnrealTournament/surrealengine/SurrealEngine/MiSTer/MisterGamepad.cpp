@@ -1012,6 +1012,27 @@ namespace
 		triggers &= 1;   // the jfSW core's page: Give All is trigger 56; its 57 is Next Level, which UT has not
 #endif
 		bool god = ((status >> 33) & 1) != 0, ghost = ((status >> 34) & 1) != 0;
+		{
+			// priority item D4 (fov_line.py, 2026-12-16): the Pinedra collection's Field of View line, status bits 62,
+			// 63 and 52 (Game's, 80, 90, 100, 110, 120, 70), where the run script says the line exists
+			static int fovLine = -1, fovLast = -1;
+			static UObject* fovPlayer = nullptr;
+			static const float fovs[8] = { 0, 80, 90, 100, 110, 120, 70, 0 };
+			int fi = (int)(((status >> 62) & 3) | (((status >> 52) & 1) << 2));
+			if (fovLine < 0) { const char* e = std::getenv("MISTER_FOV_LINE"); fovLine = e && e[0] == '1'; }
+			if (fovLine && (fi != fovLast || fovPlayer != player))
+			{
+				if (fovs[fi] > 0 || fovLast > 0)
+				{
+					float v = fovs[fi] > 0 ? fovs[fi] : 90.0f;
+					player->DefaultFOV() = v;
+					player->DesiredFOV() = v;
+					std::fprintf(stderr, "mister: field of view %d (OSD)\n", (int)v);
+				}
+				fovLast = fi;
+				fovPlayer = player;
+			}
+		}
 		// the test's presses flip what the OSD's bits say; a press while the player is dead takes effect at the
 		// respawn (the wanted state against the one last set)
 		static bool testGod = false, testGhost = false;
