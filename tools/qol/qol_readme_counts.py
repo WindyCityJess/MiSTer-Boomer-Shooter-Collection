@@ -1,7 +1,8 @@
 """qol_readme_counts.py: the Yes / Partial / No / NA counts of docs/QOL.md's checklist tables (moved out of README.md 2026-12-16), from tools/qol/QOL_Status.xlsx.
 
 The tables list the items in QOL.txt's order; the spreadsheet numbers them C1.., S1.., with the two later additions
-as C12 (rumble strength in the OSD) and C13 (stick sensitivity 25% to 300%). Each table row's four counts are
+as C12 (rumble strength in the OSD) and C13 (stick sensitivity 25% to 300%); D9 (company logos skipped, Jess
+2026-12-16) is the Display table's last row. Each table row's four counts are
 rewritten in place; the item names and descriptions are left alone.
   qol_readme_counts.py [--check]   (--check: print the changes only)
 MiSTer_Tools, WindyCityJess 2026-12-16. Developed with the assistance of AI."""
@@ -10,7 +11,7 @@ import openpyxl
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ORDER = (['C%d' % i for i in range(1, 9)] + ['C12', 'C13', 'C9', 'C10', 'C11'] + ['S%d' % i for i in range(1, 8)] +
-         ['D%d' % i for i in range(1, 9)] + ['N%d' % i for i in range(1, 7)] + ['I1', 'I2'] +
+         ['D%d' % i for i in range(1, 10)] + ['N%d' % i for i in range(1, 7)] + ['I1', 'I2'] +
          ['P%d' % i for i in range(1, 5)] + ['A1', 'U1', 'U2'])
 
 def counts():

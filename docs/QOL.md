@@ -44,7 +44,7 @@ gamepad checks.
 | Autosaves and checkpoints | saves at level starts, after cutscenes, before bosses | 17 | 8 | 20 | 11 |
 | Save slots with details | plenty of slots, each with a screenshot and a time | 3 | 39 | 3 | 11 |
 | Save states and rewind | instant snapshots and a few seconds of rewind | 1 | 3 | 46 | 6 |
-| Instant restart | back to the last checkpoint at once, after a death or on demand | 11 | 39 | 0 | 6 |
+| Instant restart | back to the last checkpoint at once, after a death or on demand | 35 | 15 | 0 | 6 |
 | Level select | replay any level already reached | 10 | 36 | 4 | 6 |
 | Point-of-no-return warnings | a prompt before an action locks out earlier areas | 0 | 1 | 0 | 55 |
 
@@ -60,6 +60,7 @@ gamepad checks.
 | Custom HUD and crosshair | HUD elements switched on and off, HUD size, crosshair choices | 26 | 20 | 2 | 8 |
 | Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 26 | 12 | 3 | 15 |
 | Brightness, gamma, retro filters | calibration, CRT and scanline filters | 45 | 7 | 0 | 4 |
+| Company logos skipped | publisher, developer and maker logos at start skipped; story intros kept (each skip has a switch to bring the logo back) | 44 | 0 | 1 | 1 |
 
 **Navigation and information**
 
