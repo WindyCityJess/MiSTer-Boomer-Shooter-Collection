@@ -4,7 +4,8 @@
 
 lspplayer_t gPlayer[MAXPLAYERS];
 int nKickSprite = -1, nKickClock;
-int cfg_headbob = 1;
+int cfg_headbob = 1;   // and the OSD's View Bob line (jfSW core bit 61, MiSTer_ViewBobOff, 2026-12-16)
+int MiSTer_ViewBobOff(void);
 
 extern short lsp_neartagsector, lsp_neartagwall, lsp_neartagsprite;
 extern int lsp_neartaghitdist;
@@ -301,7 +302,7 @@ void processinput(int snum)
         if (bobcount[snum] >= 4) {
             pl->nBobCount = (short)((pl->nBobCount + 1) & 0xF);
             weaponbobbing(snum);
-            if (cfg_headbob) pl->nBobbing = (float)(8 - lsp_klabs(8 - pl->nBobCount));
+            if (cfg_headbob && !MiSTer_ViewBobOff()) pl->nBobbing = (float)(8 - lsp_klabs(8 - pl->nBobCount));
             bobstep = 1;
         }
         bobstep = 0;

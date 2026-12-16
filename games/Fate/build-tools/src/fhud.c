@@ -118,7 +118,8 @@ void draw_hud(void)
         // the frame table's x and y are screen positions (320x200: the ready pistol at 142,144), not
         // offsets from the middle: adding the middle put every weapon below the screen (Jess, 2026-12-04:
         // "no gun sprite is drawn"). The fists' idle frame is tile 0 and is not drawn, as in the demo.
-        int bob = (sintable[(gActorClock << 3) & 2047] * (pl->moved ? 6 : 2)) >> 11;
+        extern int MiSTer_ViewBobOff(void);   // the OSD's View Bob Off: the weapon stays still (2026-12-16)
+        int bob = MiSTer_ViewBobOff() ? 0 : (sintable[(gActorClock << 3) & 2047] * (pl->moved ? 6 : 2)) >> 11;
         int x = gWeaponX - 16 + (bob >> 1), y = gWeaponY + 9 + bob;
         rotatesprite(x << 16, y << 16, 65536, 0, gWeaponTile, (signed char)sector[pl->sect].floorshade, 0, 0x12, 0, 0, right, bottom);
     }

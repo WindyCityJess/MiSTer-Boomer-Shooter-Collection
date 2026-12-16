@@ -89,6 +89,12 @@ int MiSTer_ExitCode(void)
     return EXIT_TO_MENU;
 }
 
+// the jfSW core's View Bob line, bit 61: 1 = Off (motion comfort; WindyCityJess, 2026-12-16)
+int MiSTer_ViewBobOff(void)
+{
+    return MH_IsOpen() && MH_OSD_GAME_BITS(MH_OSDStatus(), 61, 1);
+}
+
 #else
 
 // the desktop SDL layer wants a window icon
@@ -96,6 +102,7 @@ const unsigned char appicon_bmp[1] = { 0 };
 const int appicon_bmp_size = 0;
 
 int MiSTer_ScreenWidth(void) { return 0; }
+int MiSTer_ViewBobOff(void) { return 0; }
 int MiSTer_ScreenHeight(void) { return 0; }
 void MiSTer_Init(void) {}
 void MiSTer_Loading(void) {}
