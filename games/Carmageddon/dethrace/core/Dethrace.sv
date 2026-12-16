@@ -87,6 +87,9 @@ localparam CONF_STR = {
 	"O[25:24],Renderer,Optimized,Fast,Original;",
 	"O[26],Lock to 30 FPS,Off,On;",
 	"O[28],Cutscenes,On,Off;",
+	// Field of View (WindyCityJess with claude-2f, 2026-12-16): the same line and bits 115:113 as the jfSW core;
+	// Carmageddon reads its 16:9 Wide value (a third wider at the 4:3 height)
+	"O[115:113],Field of View,Game's,80,90,100,110,120,70,16:9 Wide;",
 	// the gamepad's rumble when the car is hit (and the analog gas and brake
 	// on the right and left triggers, which need no option)
 	"O[30],Rumble,On,Off;",
