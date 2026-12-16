@@ -275,7 +275,7 @@ edit('LevelExplorer.cpp', '#ifndef _WIN32 // MISTER-LINUX markdecl\nvoid atMark(
      '#ifndef _WIN32 // MISTER-LINUX markdecl\nvoid atMark(int);\n#endif\n#ifndef _WIN32 // MISTER-LINUX osdcheatsdecl\nunsigned long long atOsdStatus();\nint atOsdTriggers();\n#endif', 'MISTER-LINUX osdcheatsdecl')
 edit('LevelExplorer.cpp',
      '        auto m=mem();m.b(0x94b9c,(m.b(0x94b9c)&~36)|(!isolationStage&&!coopGame&&!g_survival.active&&menu.godMode?4:0)',
-     '#ifndef _WIN32 // MISTER-LINUX osdcheats\n'
+     '#ifndef _WIN32 // MISTER-LINUX cheatsfromosd\n'
      '        {static unsigned long long lastOsd=~0ull;const unsigned long long osd=atOsdStatus()&((1ull<<33)|(1ull<<34)|(1ull<<36));\n'
      '         if(lastOsd==~0ull)lastOsd=osd;\n'
      '         if(osd!=lastOsd){const unsigned long long changed=osd^lastOsd;lastOsd=osd;\n'
@@ -284,5 +284,5 @@ edit('LevelExplorer.cpp',
      '         if(atOsdTriggers()&1){menu.giveWeapons=true;std::fprintf(stderr,"at: OSD cheats: give all\\n");}}\n'
      '#endif\n'
      '        auto m=mem();m.b(0x94b9c,(m.b(0x94b9c)&~36)|(!isolationStage&&!coopGame&&!g_survival.active&&menu.godMode?4:0)',
-     'MISTER-LINUX osdcheats')
+     'MISTER-LINUX cheatsfromosd')   # (a tag must not be the start of another: edit() looks for it as text)
 print('patched (21):', ', '.join(done))
