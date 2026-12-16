@@ -43,7 +43,9 @@ export MISTER_HYBRID_PND_AUDIO=pull
 export MISTER_HYBRID_PND_HIDE=1
 # Pinedra's Cheats page (God mode 62, No clipping 61, Give all 60, Infinite ammo 58, Next level 57: pulses) onto the
 # hybrid core's cheat bits, which the game reads
-export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33:62t,34:61t,56:60t,36:58t,57:57t}"
+# Game Speed, Difficulty and View Bob (the collection's core file: O[40:38], O[43:41], O[44]) go to the jfSW core's
+# fields of those lines, 55:53, 60:58 and 61, for the games that read them (Shadow Warrior, Corridor 8). 2026-12-16
+export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33:62t,34:61t,56:60t,36:58t,57:57t,53:38,54:39,55:40,58:41,59:42,60:43,61:44}"
 # L. / R. Stick Sensitivity of the hybrid core (status 28:26 and 31:29), which Pinedra's OSD cannot show: from the
 # entry's settings file (pinedra/settings/<entry>.cfg: lstick=, rstick=, rumble=; without a line the OSD's own lines count)
 export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-28:26,31:29}
