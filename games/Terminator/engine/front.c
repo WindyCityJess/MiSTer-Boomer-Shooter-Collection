@@ -417,7 +417,7 @@ void front_draw(void) {
         if (s_f == F_OPTIONS) {
             static const char *D[3] = { "DIFFICULTY:  LOW", "DIFFICULTY:  MEDIUM", "DIFFICULTY:  HIGH" };
             char fv[40];
-            dim_rect(50, 52, 220, 56);
+            dim_rect(8, 52, 304, 56);   /* (the hint line is 300 pixels wide) */
             snprintf(fv, sizeof fv, "%sFIELD OF VIEW:  %d", s_opt_row == 1 ? "> " : "", g_fov);
             if (s_opt_row == 0) { char dl[40]; snprintf(dl, sizeof dl, "> %s", D[g_difficulty]); centre_text(60, 0xB7, dl); }
             else centre_text(60, 0xB7, D[g_difficulty]);
