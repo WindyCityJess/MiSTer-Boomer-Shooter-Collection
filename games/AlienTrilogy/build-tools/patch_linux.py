@@ -413,3 +413,15 @@ edit('LevelExplorer.cpp',
      '                    if(padd /* MISTER-LINUX rasteradd */){auto previous=prow[x];',
      'MISTER-LINUX rasteradd')
 print('patched (29):', ', '.join(done))
+
+# 30. (dropped) Half-size texture copies for the half-resolution picture were built and measured on the SS1 on
+#     2026-12-16: standing at the start of level 1.1.1 the fill loop took 15.6 ms with them and 15.5 ms without, so
+#     the change (a slightly coarser close-up texture) is not in.
+
+# 31. QOL.txt (WindyCityJess, 2026-12-16: company logos skipped, story intros kept): at the start the legal notice and the
+#     Fox, Acclaim and Probe logo films are not queued; the game's intro film still plays (and a press still skips
+#     it). AT_LOGOS=1 in the environment plays them all as before.
+edit('LevelExplorer.cpp', 'for(auto name:{"LEGAL","FOX","ACCLAIM","PROBE","INTRO"})scene.queueMovie(name);',
+     '{static const bool logos=getenv("AT_LOGOS")!=nullptr; /* MISTER-LINUX nologos */ for(auto name:{"LEGAL","FOX","ACCLAIM","PROBE","INTRO"})if(logos||std::string_view(name)=="INTRO")scene.queueMovie(name);}',
+     'MISTER-LINUX nologos')
+print('patched (31):', ', '.join(done))
