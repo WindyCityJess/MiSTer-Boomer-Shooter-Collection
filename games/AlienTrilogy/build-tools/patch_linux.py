@@ -267,3 +267,22 @@ edit('LevelExplorer.cpp', 'drawVertices.assign(vertices.begin(),vertices.end());
 edit('LevelExplorer.cpp', '         std::remove_reference_t<decltype(polygons)> sorted;sorted.reserve(polygons.size());',
      '         static std::remove_reference_t<decltype(polygons)> sorted; /* MISTER-LINUX sortkeep */ sorted.clear();sorted.reserve(polygons.size());', 'MISTER-LINUX sortkeep')
 print('patched (20):', ', '.join(done))
+
+# 21. LevelExplorer.cpp: the OSD's Cheats page (QOL.txt; the jfSW core's page, and the Pinedra collection's) drives the
+# game's own cheats: God Mode (bit 33) = "Player indestructible", No Clipping (34), Unlimited Ammo (36) and the Give
+# All trigger (56) = "Gimme weapons". A line is followed when it changes, so the game's own Cheats menu still works.
+edit('LevelExplorer.cpp', '#ifndef _WIN32 // MISTER-LINUX markdecl\nvoid atMark(int);\n#endif',
+     '#ifndef _WIN32 // MISTER-LINUX markdecl\nvoid atMark(int);\n#endif\n#ifndef _WIN32 // MISTER-LINUX osdcheatsdecl\nunsigned long long atOsdStatus();\nint atOsdTriggers();\n#endif', 'MISTER-LINUX osdcheatsdecl')
+edit('LevelExplorer.cpp',
+     '        auto m=mem();m.b(0x94b9c,(m.b(0x94b9c)&~36)|(!isolationStage&&!coopGame&&!g_survival.active&&menu.godMode?4:0)',
+     '#ifndef _WIN32 // MISTER-LINUX osdcheats\n'
+     '        {static unsigned long long lastOsd=~0ull;const unsigned long long osd=atOsdStatus()&((1ull<<33)|(1ull<<34)|(1ull<<36));\n'
+     '         if(lastOsd==~0ull)lastOsd=osd;\n'
+     '         if(osd!=lastOsd){const unsigned long long changed=osd^lastOsd;lastOsd=osd;\n'
+     '          if(changed&(1ull<<33))menu.godMode=(osd>>33)&1;if(changed&(1ull<<34))menu.noClip=(osd>>34)&1;if(changed&(1ull<<36))menu.infiniteAmmo=(osd>>36)&1;\n'
+     '          std::fprintf(stderr,"at: OSD cheats: god %d, no clipping %d, unlimited ammo %d\\n",int(menu.godMode),int(menu.noClip),int(menu.infiniteAmmo));}\n'
+     '         if(atOsdTriggers()&1){menu.giveWeapons=true;std::fprintf(stderr,"at: OSD cheats: give all\\n");}}\n'
+     '#endif\n'
+     '        auto m=mem();m.b(0x94b9c,(m.b(0x94b9c)&~36)|(!isolationStage&&!coopGame&&!g_survival.active&&menu.godMode?4:0)',
+     'MISTER-LINUX osdcheats')
+print('patched (21):', ', '.join(done))

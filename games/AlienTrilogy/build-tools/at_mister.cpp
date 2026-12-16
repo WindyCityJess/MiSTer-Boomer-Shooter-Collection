@@ -204,6 +204,13 @@ ExplorerController::State ExplorerController::poll(float dz, bool focused) {
         if (!rxi && !ryi) MH_ReadRightStick(&rxi, &ryi);
         auto right = stick(stickValue(int8_t(rxi)), stickValue(int8_t(ryi)), dz);
         lx = left[0]; ly = left[1]; rx = right[0]; ry = right[1];
+        {   // QOL.txt: the OSD's L. / R. Stick Sensitivity lines (the jfSW core's bits 28:26 and 31:29: 100, 125, 150,
+            // 200, 300, 25, 50, 75 %), which this port never read (2026-12-16): the left stick reaches full walk
+            // sooner or later, the right stick's turn and look scale
+            static const float pct[8] = { 1.f, 1.25f, 1.5f, 2.f, 3.f, .25f, .5f, .75f };
+            const float l = pct[(input.osd_status >> 26) & 7], r = pct[(input.osd_status >> 29) & 7];
+            lx = std::clamp(lx * l, -1.f, 1.f); ly = std::clamp(ly * l, -1.f, 1.f); rx *= r; ry *= r;
+        }
         // a first-person game drops the d-pad directions Main_MiSTer adds for a stick pushed far (hybrid/CLAUDE.md)
         uint32_t dpad = j & 15, fromStick = MH_StickDpad(input.analog_lx[0], input.analog_ly[0]);
         if (fromStick) dpad &= ~fromStick;
@@ -243,6 +250,10 @@ ExplorerController::State ExplorerController::poll(float dz, bool focused) {
     s.pressed = b & ~previous; previous = b;
     return s;
 }
+// QOL.txt, the OSD cheat menu (2026-12-16): the core's option word and its Cheats page triggers for the game
+// (LevelExplorer.cpp, patch_linux.py edit 21); 0 without the core
+unsigned long long atOsdStatus() { return hybrid ? (unsigned long long)MH_OSDStatus() : 0ull; }
+int atOsdTriggers() { return hybrid ? MH_OSDTriggers() : 0; }
 std::string ExplorerController::name() const { return hybrid ? "MiSTer controller" : "No controller connected"; }
 bool ExplorerController::rumble(float low, float high, unsigned duration) {
     rumbleStrong = int(std::clamp(low, 0.f, 1.f) * 255); rumbleWeak = int(std::clamp(high, 0.f, 1.f) * 255);
