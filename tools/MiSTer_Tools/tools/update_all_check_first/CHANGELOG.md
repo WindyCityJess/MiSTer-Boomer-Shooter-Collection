@@ -1,5 +1,11 @@
 # update_all_check_first changes
 
+## 1.3.1 (2026-12-11)
+- **S – Systems:** the list works with a controller. It was dialog's checklist, where Space ticks a system and
+  Enter presses Save; a pad's A button is Enter, so every change came back as "Nothing changed" or left the list.
+  Now Enter on a system flips its `[X]`, the cursor stays on it, and the first line, **Save these choices**, applies
+  them (Esc goes back without saving).
+
 ## 1.3.0 (2026-12-09)
 - **S – Systems:** a list of every game console and computer with a MiSTer core (189, no arcade), gathered from the
   MiSTer wiki's Cores page, the MiSTer docs and the databases' tags. Ticked systems are kept; unticked ones go in the

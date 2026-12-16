@@ -17,9 +17,9 @@ cherry-picked onto the fork's `mister-pads` branch. State on 2026-11-30:
 | jeddhor/EC7Wolf#36 | the MiSTer build of Corridor 7 | open |
 | fabiangreffrath/taradino#140, #141 | joystick buttons by instance id; type-punned reads | merged |
 
-Repositories that stay for other reasons: WindyCityJess/MiSTer_Tools serves the Downloader database from its
-`db` branch (the source of its tools is `tools/MiSTer_Tools` here and is pushed back to it); jfwhaven2 and the
-ecwolf forks were not moved. Details and the full fork table: `ATTRIBUTION.md`, `tools/PullRequests/PR_NOTES.md`.
+Repositories that stay for other reasons: jfwhaven2 and the ecwolf forks were not moved. WindyCityJess/MiSTer_Tools
+was retired on 2026-12-16: its source was already `tools/MiSTer_Tools` here, its Downloader database is built here
+(`.github/workflows/mister_tools_db.yml`, branch `mister-tools-db`) and its releases moved to this repository. Details and the full fork table: `ATTRIBUTION.md`, [pull-requests/PR_NOTES.md](pull-requests/PR_NOTES.md); the patches themselves are in [pull-requests/](pull-requests/).
 
 ---
 

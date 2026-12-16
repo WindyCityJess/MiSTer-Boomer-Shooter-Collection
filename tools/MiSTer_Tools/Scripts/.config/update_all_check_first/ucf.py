@@ -50,7 +50,7 @@ CERTS = [os.environ.get('SSL_CERT_FILE', ''), BASE + '/Scripts/.config/downloade
 # Update All rewrites the filter line of these databases on every run, so a block there would not stick.
 UA_OWNED_FILTER_DBS = {'coin-opcollection/distribution-misterfpga', 'ranny-snice/ranny-snice-wallpapers'}
 TERM_RE = re.compile(r'^[a-z0-9]+[-_a-z0-9.]*$')
-VERSION = '1.3.0'
+VERSION = '1.3.1'
 BACKTITLE = 'Update All - Check First %s' % VERSION
 CATEGORY_ORDER = ['Console', 'Computer', 'Arcade', 'Other', 'Utility', 'Scripts']
 CORE_FOLDERS = {'_console': 'Console', '_computer': 'Computer', '_arcade': 'Arcade',
@@ -1053,21 +1053,31 @@ def system_changes(a, rows, kept):
     return sorted(add), sorted(remove)
 
 
+SAVE_TAG = 'S'
+
+
 def checklist(title, text, items):
-    """items: (tag, label, on). Returns the tags left ticked, or None on Back."""
-    rows, cols = term_size()
-    nlines = text.count('\n') + 1
-    width = min(cols - 2, max([len(l) for l in text.split('\n')] + [len(l) + 14 for _, l, _ in items] + [40]) + 6)
-    listh = max(1, min(len(items), rows - nlines - 8))
-    height = min(rows - 1, listh + nlines + 7)
-    args = ['--title', title, '--ok-label', 'Save', '--cancel-label', 'Back', '--separate-output',
-            '--checklist', text, str(height), str(width), str(listh)]
-    for tag, label, on in items:
-        args += [tag, label, 'on' if on else 'off']
-    rc, out = dlg(args)
-    if rc != 0:
-        return None
-    return {l.strip().strip('"') for l in out.split('\n') if l.strip()}
+    """items: (tag, label, on). Returns the tags left ticked, or None on Back.
+
+    A menu, not dialog's --checklist: there Space ticks and Enter presses Save, and a controller's A button is
+    Enter, so every "tick" saved an unchanged list ("Nothing changed", Jess 2026-12-11). Here Enter on a line
+    flips its box and the list comes back with the cursor on it; the first line, Save, returns the ticks."""
+    on = {tag for tag, _, ticked in items if ticked}
+    cursor = items[0][0] if items else SAVE_TAG
+    while True:
+        lines = [(SAVE_TAG, '>> Save these choices')]
+        lines += [(tag, '[%s] %s' % ('X' if tag in on else ' ', label)) for tag, label, _ in items]
+        got = menu(title, text, lines, default=cursor, ok='Select', cancel='Back')
+        if got is None:
+            return None
+        got = got.strip().strip('"')
+        if got == SAVE_TAG:
+            return set(on)
+        if got in on:
+            on.discard(got)
+        else:
+            on.add(got)
+        cursor = got
 
 
 def systems_menu(a):
@@ -1089,7 +1099,7 @@ def systems_menu(a):
                 note += '  [installed]'
             items.append((str(n + 1), '%-8s %s%s' % (r['category'], r['name'], note), n in kept))
         got = checklist('Systems to keep (%d)' % len(rows),
-                        'Space ticks or unticks a system. Ticked = kept and updated.\n'
+                        'Enter (A) ticks or unticks a system; Save (the first line) applies. [X] = kept.\n'
                         'Unticked = added to the downloader.ini filter: its cores, BIOS, manuals and\n'
                         'artwork are not downloaded, and installed ones are DELETED by Update All.',
                         items)

@@ -18,7 +18,7 @@
 !**/build-tools/**
 !games/*/original-readme.txt
 !shared/DanikDistribution/manifest.txt
-!tools/PullRequests/**
+!docs/pull-requests/**
 # Turok: the whole scaffold of the Turok hybrid core (Turok/README.md), the bundle it came as stays out
 !games/Turok/**
 # Terminator (SkyNET / Future Shock): the MiSTer port project folder (tools, notes); the game data stays out

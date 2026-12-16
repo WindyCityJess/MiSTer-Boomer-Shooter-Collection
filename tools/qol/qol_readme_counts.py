@@ -1,4 +1,4 @@
-"""qol_readme_counts.py: the Yes / Partial / No / NA counts of README.md's checklist tables, from games/QOL_Status.xlsx.
+"""qol_readme_counts.py: the Yes / Partial / No / NA counts of docs/QOL.md's checklist tables (moved out of README.md 2026-12-16), from tools/qol/QOL_Status.xlsx.
 
 The tables list the items in QOL.txt's order; the spreadsheet numbers them C1.., S1.., with the two later additions
 as C12 (rumble strength in the OSD) and C13 (stick sensitivity 25% to 300%). Each table row's four counts are
@@ -14,7 +14,7 @@ ORDER = (['C%d' % i for i in range(1, 9)] + ['C12', 'C13', 'C9', 'C10', 'C11'] +
          ['P%d' % i for i in range(1, 5)] + ['A1', 'U1', 'U2'])
 
 def counts():
-    wb = openpyxl.load_workbook(os.path.join(ROOT, 'games', 'QOL_Status.xlsx'), read_only=True)
+    wb = openpyxl.load_workbook(os.path.join(ROOT, 'tools', 'qol', 'QOL_Status.xlsx'), read_only=True)
     c = collections.defaultdict(collections.Counter)
     for r in wb['Details'].iter_rows(min_row=2, values_only=True):
         if r[0] and r[1]:
@@ -24,7 +24,7 @@ def counts():
 def main():
     check = '--check' in sys.argv
     c = counts()
-    p = os.path.join(ROOT, 'README.md')
+    p = os.path.join(ROOT, 'docs', 'QOL.md')
     s = open(p, encoding='utf-8', newline='').read()
     row = re.compile(r'^(\| [^|\n]+ \| [^|\n]+ )\| (\d+) \| (\d+) \| (\d+) \| (\d+) \|(\r?)$', re.M)
     found = list(row.finditer(s))

@@ -6,7 +6,7 @@
 # every patch is dry-run against the clone it was made from.
 # usage: bash regen_jf_patches.sh   (clones into ~/ionfury/chk if not there)
 set -e
-C=~/ionfury/chk; P=$EDUKE32/tools/PullRequests; T=~/ionfury/tier2
+C=~/ionfury/chk; P=$EDUKE32/docs/pull-requests; T=~/ionfury/tier2
 mkdir -p $C; cd $C
 [ -d jfwhaven ] || git clone -q --depth 1 https://github.com/jonof/jfwhaven
 [ -d jftekwar ] || git clone -q --depth 1 https://github.com/jonof/jftekwar

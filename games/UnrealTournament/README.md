@@ -88,3 +88,5 @@ This project is not associated with or endorsed by Epic Games, the authors of Su
 ## License
 
 The top-level scripts, tools and documentation are licensed under the [GPL-3.0](LICENSE). The components keep their own licenses: Surreal Engine and the changes to it under its zlib-style license (`surrealengine/LICENSE.md`, which also lists its third-party parts); the part of the framework the game is linked with (`hybrid/hps/`) is GPL-2.0-or-later, the rest of `hybrid/` GPL-3.0 except where its files say otherwise; SDL and the SDL drivers in `hybrid/sdl2` are zlib; the FPGA core and the MiSTer framework are GPL-2.0 (`core/LICENSE`).
+
+This project was developed with the assistance of AI.

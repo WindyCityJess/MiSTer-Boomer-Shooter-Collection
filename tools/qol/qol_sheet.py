@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""qol_sheet.py: the QOL.txt status of every non-Pinedra game, as games/QOL_Status.xlsx.
+"""qol_sheet.py: the QOL.txt status of every non-Pinedra game, as tools/qol/QOL_Status.xlsx.
 
 The workbook is the record: sheet Details holds one row per game and item (status, evidence, effort), sheet Tests
 the screenshot / gamepad checks on the SS1, sheet Matrix is drawn from Details (games down, items across, colored).
@@ -17,7 +17,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-BOOK = os.path.normpath(os.path.join(HERE, '..', '..', 'games', 'QOL_Status.xlsx'))
+BOOK = os.path.join(HERE, 'QOL_Status.xlsx')
 
 ITEMS = [  # QOL.txt, in its order (C12, C13 were added to it 2026-12-14)
     ('C1', 'Full button remapping (pad + keyboard)'), ('C2', 'Twin-stick layout'), ('C3', 'Dedicated strafing'),

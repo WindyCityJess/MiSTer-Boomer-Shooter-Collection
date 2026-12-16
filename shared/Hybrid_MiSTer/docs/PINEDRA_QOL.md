@@ -246,7 +246,7 @@ stick sensitivity 25 to 300 % in the OSD, quick save and load (L4 / R4), Full Sc
 and a FOV slider, motion comfort toggles, brightness / gamma / filters, auto-open doors and auto-use keys, auto-pickup,
 skippable cutscenes and logos, pause anywhere, the OSD cheat menu, and settings kept per game. The work is split by
 engine: this document's side has Terminator, Alien Resurrection, Alien Trilogy, SiN, Unreal Tournament, Carmageddon
-and everything that exists only on Pinedra; the hybrid QOL work (`games/QOL_Status.xlsx`) has the other families and
+and everything that exists only on Pinedra; the hybrid QOL work (`tools/qol/QOL_Status.xlsx`) has the other families and
 the cores' OSD lines.
 
 Done that night, by game (hybrid and Pinedra builds unless said):

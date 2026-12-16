@@ -20,7 +20,7 @@ Add this to `/media/fat/downloader.ini`, then run Update All (or `downloader`):
 
 ```ini
 [windycityjess/mister_tools]
-db_url = https://raw.githubusercontent.com/WindyCityJess/MiSTer_Tools/db/db.json.zip
+db_url = https://raw.githubusercontent.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection/mister-tools-db/db.json.zip
 ```
 
 Every tool is installed and updated from then on. To leave one out, add `!<tool name>` to the `filter =` line of
@@ -31,7 +31,7 @@ your approval, like any other database.
 
 ### By hand
 
-Download the tool's zip from [Releases](https://github.com/WindyCityJess/MiSTer_Tools/releases) and copy its
+Download the tool's zip from [Releases](https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection/releases) and copy its
 `Scripts` folder to the root of the SD card (`/media/fat`).
 
 ## Repository layout

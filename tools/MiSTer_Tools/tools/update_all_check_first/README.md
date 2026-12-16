@@ -70,6 +70,8 @@ Dreamcast core), systems that another core plays (Game Gear and SG-1000 on the M
 System on the NES core, Pocket Challenge V2 on the WonderSwan core...), and systems only the BIOS database knows. The
 list was gathered from the MiSTer wiki's Cores page, the MiSTer docs and the databases' own tags. Arcade is left out.
 
+- **Ticking:** Enter (A on a controller) flips the highlighted system between `[X]` and `[ ]`; the first line,
+  **Save these choices**, applies them, and Esc goes back without saving.
 - **Ticked = kept:** its cores, BIOS, manuals and artwork download as usual.
 - **Unticked = filtered out:** its tags go in the `[MiSTer]` filter. Installed files of a system you untick are
   **deleted** by the next Update All; the confirm screen lists them first (and defaults to Back).

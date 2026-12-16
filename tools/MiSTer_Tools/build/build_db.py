@@ -18,7 +18,8 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_ID = 'windycityjess/mister_tools'
-REPO = 'WindyCityJess/MiSTer_Tools'
+REPO = 'WindyCityJess/MiSTer-Boomer-Shooter-Collection'   # since 2026-12-16 (the separate repository was retired)
+PREFIX = 'tools/MiSTer_Tools/'   # where these files sit in that repository
 PAYLOAD_ROOTS = ['Scripts']  # top-level SD-card folders this repo ships
 
 
@@ -78,7 +79,7 @@ def build(tools, sha):
             with open(os.path.join(ROOT, p), 'rb') as f:
                 data = f.read()
             files[p] = {'hash': hashlib.md5(data).hexdigest(), 'size': len(data),
-                        'url': 'https://raw.githubusercontent.com/%s/%s/%s' % (REPO, sha, p),
+                        'url': 'https://raw.githubusercontent.com/%s/%s/%s%s' % (REPO, sha, PREFIX, p),
                         'tags': [essential, tag]}
             parts = p.split('/')[:-1]
             for i in range(1, len(parts) + 1):

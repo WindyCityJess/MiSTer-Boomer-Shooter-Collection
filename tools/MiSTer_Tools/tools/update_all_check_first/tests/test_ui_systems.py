@@ -18,10 +18,11 @@ assert state['Sega Master System'] and state['Sega Game Gear'] and state['Sega M
 assert ucf.unused_terms(a) == ['ucfnosuchtag'], ucf.unused_terms(a)
 
 SMS_CORE = ['Sega Master System', 'Sega Game Gear', 'Sega Mark III', 'Sega SG-1000']
-ticked = {idx[r['name']] for r in rows if r['kept']} - {idx[n] for n in SMS_CORE}
-ticked |= {idx['Super Nintendo / Super Famicom']}
-script = [
-    ('--menu', 0, 'S'), ('--checklist', 0, '\n'.join(sorted(ticked))), ('--yesno', 0, ''),
+# the list is a menu (1.3.1): Enter on a system flips its box and the first line (S) saves; the kept systems on
+# the Master System core are unticked, Super Nintendo ticked
+flips = [idx[n] for n in SMS_CORE if state[n]] + [idx['Super Nintendo / Super Famicom']]
+script = [('--menu', 0, 'S')] + [('--menu', 0, t) for t in flips] + [
+    ('--menu', 0, 'S'), ('--yesno', 0, ''),
     ('--menu', 0, 'X'), ('--yesno', 0, ''),
 ]
 scripted(script)
