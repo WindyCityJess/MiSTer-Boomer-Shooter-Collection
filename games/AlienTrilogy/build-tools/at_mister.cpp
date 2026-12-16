@@ -223,7 +223,12 @@ ExplorerController::State ExplorerController::poll(float dz, bool focused) {
         if (j & MH_JOY_BUTTON(6)) b |= Map;                           // Select
         if (j & MH_JOY_BUTTON(7)) b |= Pause;                         // Start
         if (l2) b |= Previous;                                        // L2
-        if (l3) b |= Sprint;                                          // L3
+        {   // L3: sprint, a toggle (QOL.txt "toggle vs. hold", 2026-12-16: it was held); AT_SPRINT_HOLD=1 keeps the hold
+            static const bool hold = getenv("AT_SPRINT_HOLD") != nullptr; static bool sprintOn = false, l3Was = false;
+            if (l3 && !l3Was) sprintOn = !sprintOn;
+            l3Was = l3 != 0;
+            if (hold ? l3 != 0 : sprintOn) b |= Sprint;
+        }
         if (r3) b |= Look;                                            // R3: center the view
         // menus: A / OK confirm, B / Back go back; d-pad and stick move
         int ok = 0, back = 0; MH_MenuButtonsPressed(input.osd_status, j, &ok, &back);

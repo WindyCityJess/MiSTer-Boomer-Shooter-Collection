@@ -86,6 +86,31 @@ static int load_game(void) {
     return 1;
 }
 
+/* ------------------------------------------------------------------ the settings kept between runs
+ * QOL.txt "Persistent per-game settings" (xn_settings.py, 2026-12-16): the difficulty, which was only in the saved
+ * game. One line, xnskynet.cfg / xnfshock.cfg next to the saved game; written when it changes. */
+static int s_kept_difficulty = -1;
+static void settings_path(char *out, size_t n) { snprintf(out, n, "%s/../xn%s.cfg", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock"); }
+static void settings_load(void) {
+    char p[600]; FILE *f; int v;
+    settings_path(p, sizeof p);
+    f = fopen(p, "r");
+    if (!f) return;
+    if (fscanf(f, "difficulty %d", &v) == 1 && v >= 0 && v <= 2) g_difficulty = v;
+    fclose(f);
+    s_kept_difficulty = g_difficulty;
+}
+static void settings_keep(void) {
+    char p[600]; FILE *f;
+    if (g_difficulty == s_kept_difficulty) return;
+    settings_path(p, sizeof p);
+    f = fopen(p, "w");
+    if (!f) return;
+    fprintf(f, "difficulty %d\n", g_difficulty);
+    fclose(f);
+    s_kept_difficulty = g_difficulty;
+}
+
 /* ------------------------------------------------------------------ the campaign */
 static void brief(void) {
     int n; const mission_row_t *m = missions(&n);
@@ -119,6 +144,7 @@ static void new_game(void) {
 /* ------------------------------------------------------------------ setup */
 int front_init(const char *datadir, int game, int map) {
     if (!game_init(datadir, game, map > 0 ? map : (game == GAME_SKYNET ? 210 : 10))) return 0;
+    settings_load();   /* the difficulty kept from the last run (xn_settings.py) */
     memcpy(s_game_pal, g_pal, sizeof s_game_pal);
     s_f = map > 0 ? F_PLAY : F_TITLE;
     if (map > 0) { s_ingame = 1; s_snapshot = g_pl; }
@@ -133,6 +159,7 @@ int front_playing(void) { return s_f == F_PLAY; }
 static const int MENU_X[6] = { 0, 92, 145, 197, 274, 320 };
 
 void front_tick(const input_t *in, float dt) {
+    settings_keep();   /* the difficulty, whenever the Options page or the OSD changed it */
     input_t none;
     memset(&none, 0, sizeof none);
     s_t += dt;
