@@ -44,10 +44,10 @@ rep('''     len=strlen(stg);
      for (i=0 ; i < len ; i++) {
           pic=0;
           if (isalpha(stg[i])) {
-               pic=graphicLetAPic+(toupper(stg[i])-'A');
+               pic=(font == FONT_BIGFONT ? MEN_FDLETPIC : graphicLetAPic)+(toupper(stg[i])-'A');
           }
           else if (isdigit(stg[i])) {
-               pic=graphicNum0Pic+(stg[i]-'0');
+               pic=(font == FONT_BIGFONT ? MEN_FDNUMPIC : graphicNum0Pic)+(stg[i]-'0');
           }
           else {
                x+=MEN_advance(0,font);
@@ -72,10 +72,10 @@ MEN_textWidth(char *stg,int font)
      for ( ; *stg ; stg++) {
           pic=0;
           if (isalpha(*stg)) {
-               pic=graphicLetAPic+(toupper(*stg)-'A');
+               pic=MEN_FDLETPIC+(toupper(*stg)-'A');
           }
           else if (isdigit(*stg)) {
-               pic=graphicNum0Pic+(*stg-'0');
+               pic=MEN_FDNUMPIC+(*stg-'0');
           }
           w+=MEN_advance(pic,font);
      }
@@ -85,7 +85,12 @@ MEN_textWidth(char *stg,int font)
 # MEN_advance, before MEN_printext
 rep('''void
 MEN_printext(int x,int y,int shade,char *stg,int font)
-{''', '''// a letter's advance (''' + TAG + '''): Freedoom's big font spaces by each letter's width, a space 7
+{''', '''// Freedoom's menu font: tiles 132..157 (A-Z) and 158..167 (0-9), make_freedoom_menu.py ('''+TAG+''', 2026-12-16);
+// the game's own letters (graphicLetAPic) stay for the status bar and the report
+#define MEN_FDLETPIC 132
+#define MEN_FDNUMPIC 158
+
+// a letter's advance (''' + TAG + '''): Freedoom's big font spaces by each letter's width, a space 7
 // pixels; the other fonts keep their cells
 static int
 MEN_advance(int pic,int font)

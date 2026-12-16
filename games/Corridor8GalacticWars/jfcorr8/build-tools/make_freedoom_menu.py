@@ -1,9 +1,12 @@
 """Corridor 8: the menus in Freedoom's look (Jess, 2026-12-15: "Make Corridor 8's menu work like Freedoom's ... I don't
 want to change the menu items, I want to follow Freedoom's look"; Freedoom's assets are redistributable, BSD licence,
 games/Freedoom/COPYING.txt, copied beside the art as FREEDOOM-COPYING.txt). From freedoom2.wad:
-  DBIGFONT (Freedoom's big red menu font, FON2)  -> the menu letters A-Z (LETTERAPIC 3971..3996) and digits 0-9
-                                                     (NUM0PIC 3961..3970), the font's own widths (patch_c8menufd.py
-                                                     spaces them by their width, as Doom does)
+  DBIGFONT (Freedoom's big red menu font, FON2)  -> tiles 132..157 (A-Z) and 158..167 (0-9), empty before, which
+                                                     only the menus' big-font text draws (patch_c8menufd.py, spaced
+                                                     by their widths as Doom does). LETTERAPIC / NUM0PIC (3961..3996)
+                                                     stay the game's own: the status bar and the mission report use
+                                                     them in fixed cells (claude-ac, 2026-12-16: the wide red glyphs
+                                                     ran into each other there and 0 read as Freedoom's diamond O)
   M_SKULL1 / M_SKULL2 (the blinking pointer)      -> the menu marker's frames (MENUMARKERBEGPIC 3997..4004),
                                                      alternating, so the marker blinks as Doom's does
   M_THERML/M_THERMM/M_THERMR, M_THERMO            -> the slider (SLIDERBARPIC 4024, SLIDERKNOBPIC 4025)
@@ -109,10 +112,12 @@ def red(im):   # DBIGFONT is grey; Freedoom's menu items (M_NGAME, M_OPTION...) 
 
 changed = {}
 font = {k: red(v) for k, v in fon2('DBIGFONT').items()}
+FDLET, FDNUM = 132, 158   # patch_c8menufd.py draws the menus' big font from here
 for i, ch in enumerate('ABCDEFGHIJKLMNOPQRSTUVWXYZ'):
-    changed[3971 + i] = to_tile(font[ch])
+    assert a.tiles[FDLET + i][0] * a.tiles[FDLET + i][1] == 0 or FDLET + i in a.tiles, FDLET + i
+    changed[FDLET + i] = to_tile(font[ch])
 for i, ch in enumerate('0123456789'):
-    changed[3961 + i] = to_tile(font[ch])
+    changed[FDNUM + i] = to_tile(font[ch])
 s1, s2 = to_tile(doom_patch('M_SKULL1')), to_tile(doom_patch('M_SKULL2'))
 for i in range(8):   # MENUMARKERBEGPIC..ENDPIC: the game steps through them, so they alternate
     changed[3997 + i] = s1 if (i // 2) % 2 == 0 else s2
