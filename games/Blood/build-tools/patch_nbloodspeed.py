@@ -61,7 +61,7 @@ patch('blood/src/mister_port.cpp', [
                       '    timerInit(want);\n') + ANCHOR, FN),
     ('    UpdateCheats();\n', '    UpdateCheats();\n    UpdateSpeed();\n', '    UpdateSpeed();\n')])
 patch('exhumed/src/mister_port.cpp', [
-    (ANCHOR, 'void timerhandler();\n\n' +
+    (ANCHOR, 'void timerhandler();\nextern short bPlayback;   // bInDemo stays set in a game started over the title demo\n\n' +
      speed_fn('PlayingSeen && !bPlayback && !nNetPlayerCount',
               '    timerInit(want);\n    timerSetCallback(timerhandler);\n') + ANCHOR, FN),
     ('    UpdateCheats();\n    UpdateMenuKeys();\n', '    UpdateCheats();\n    UpdateSpeed();\n    UpdateMenuKeys();\n',
