@@ -37,11 +37,13 @@ never here.
 | `games/Doom/_Other/dnk/dnk-CrispyDoom_20261208.rbf` | 3,986,140 | `f3ceb2c57ed0f7b5` | 1c0260c40b 2026-12-08 |
 | `games/Doom/core/output_files/CrispyDoom.rbf` | 3,978,400 | `f757993f36762b0a` | 75de6485d1 2026-12-15 |
 | `games/Doom/games/dnk/CrispyDoom/CrispyDoom` | 3,512,840 | `4d7b4cd1e6e13c52` | 1c0260c40b 2026-12-08 |
-| `games/Doom/games/dnk/CrispyDoom/CrispyHeretic` | 3,242,312 | `78bfa5906b9485b6` | 1c0260c40b 2026-12-08 |
-| `games/Doom/games/dnk/CrispyDoom/CrispyHexen` | 3,405,644 | `47ba93c250139ae9` | b9a987a02e 2026-12-08 |
-| `games/Doom/games/dnk/CrispyDoom/CrispyStrife` | 3,261,588 | `3ba4ee44a2403849` | 1c0260c40b 2026-12-08 |
+| `games/Doom/games/dnk/CrispyDoom/CrispyHeretic` | 2,870,452 | `3fe7fe757b9cf677` | 1c0260c40b 2026-12-08 |
+| `games/Doom/games/dnk/CrispyDoom/CrispyHexen` | 3,020,788 | `42db1d2cb6f5d0c9` | b9a987a02e 2026-12-08 |
+| `games/Doom/games/dnk/CrispyDoom/CrispyStrife` | 2,886,852 | `d57d0ed3534558db` | 1c0260c40b 2026-12-08 |
 | `games/Doom/games/dnk/CrispyDoom/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd59 2026-12-06 |
 | `games/Doom/games/dnk/CrispyDoom/mh_message` | 546,024 | `5017af33e557181b` | 84ca83cd59 2026-12-06 |
+| `games/Doom/pinedra/crispy-doom` | 1,488,480 | `ee8de63c7f2e3c64` | (not committed yet) |
+| `games/Doom/pinedra/crispy-strife` | 1,244,304 | `67b28a3358cdd00c` | (not committed yet) |
 | `games/DukeNukem3D/games/dnk/EDuke32/EDuke32` | 3,774,392 | `8a27b27d596e543e` | 84ca83cd59 2026-12-06 |
 | `games/DukeNukem3D/games/dnk/EDuke32/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd59 2026-12-06 |
 | `games/DukeNukem3D/games/dnk/EDuke32/mh_message` | 546,024 | `3fb0b8e6817ca1f1` | 84ca83cd59 2026-12-06 |
@@ -91,11 +93,11 @@ never here.
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/rott` | 3,135,752 | `80c421ad69905fc4` | 1c0260c40b 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTTTARA/taradino` | 6,207,428 | `e38e69d07491d76c` | 1c0260c40b 2026-12-08 |
 | `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,612 | `7894662fc89b90f6` | f8e8bed1ff 2026-12-08 |
-| `games/Screamer/_Other/dnk/dnk-OpenScreamer_20261214.rbf` | 2,945,780 | `943f1b1905289245` | (not committed yet) |
-| `games/Screamer/games/dnk/OpenScreamer/OpenScreamer` | 2,835,764 | `39229c98819af1f0` | 84ca83cd59 2026-12-06 |
+| `games/Screamer/_Other/dnk/dnk-OpenScreamer_20261214.rbf` | 2,945,780 | `943f1b1905289245` | 2c9de1f15e 2026-12-16 |
+| `games/Screamer/games/dnk/OpenScreamer/OpenScreamer` | 2,835,764 | `39229c98819af1f0` | 2c9de1f15e 2026-12-16 |
 | `games/Screamer/games/dnk/OpenScreamer/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd59 2026-12-06 |
 | `games/Screamer/games/dnk/OpenScreamer/mh_message` | 546,024 | `a111bfaa5b39f3e0` | 84ca83cd59 2026-12-06 |
-| `games/Screamer/pinedra/OpenScreamer` | 1,568,752 | `98e6268d4d62c1d6` | (not committed yet) |
+| `games/Screamer/pinedra/OpenScreamer` | 1,568,752 | `98e6268d4d62c1d6` | 2c9de1f15e 2026-12-16 |
 | `games/ShadowWarrior/_Other/dnk/dnk-jfSW_20261028.rbf` | 3,971,716 | `97c638c3a62bed2d` | 84ca83cd59 2026-12-06 |
 | `games/ShadowWarrior/_Other/dnk/dnk-jfSW_20261208.rbf` | 3,958,876 | `3b869b335f823497` | 1c0260c40b 2026-12-08 |
 | `games/ShadowWarrior/games/dnk/jfSW/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd59 2026-12-06 |
@@ -131,7 +133,7 @@ never here.
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe` | 267,084 | `6008739e8efb7f95` | 5d4df29a44 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe_hybrid` | 242,360 | `b9da934f6a85c7f3` | 5d4df29a44 2026-12-14 |
 
-124 files.
+126 files.
 
 ---
 

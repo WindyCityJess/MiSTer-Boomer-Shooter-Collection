@@ -11,10 +11,10 @@ import os, sys
 R = sys.argv[1]
 
 
-def sub(rel, old, new, count=1):
+def sub(rel, old, new, count=1, done=None):
     p = os.path.join(R, 'src', rel)
     s = open(p, encoding='latin1', newline='').read()
-    if new in s:
+    if new in s or (done and done in s):   # done: a mark of a change that a later one added to
         return
     if s.count(old) != count:
         sys.exit('patch_crispy_hexen: %s: %d x %r' % (rel, s.count(old), old[:80]))
@@ -123,7 +123,7 @@ static void CrispyCountStats (int *kills, int *totalkills, int *secrets, int *to
 int crispy_left_widget_w; // [crispy] (2026-12-16)
 
 static void CrispyDrawStats (void)
-{''')
+{''', done='static void CrispyCountStats (int *kills')
 sub('hexen/h2_main.c', '''    right_widget_w = 0;
     right_widget_h = 0;
     right_widget_x = coord_x + WIDESCREENDELTA;
@@ -179,7 +179,7 @@ sub('hexen/p_spec.c', '''        case 9:                // SecretArea
                 S_StartSound(NULL, SFX_CHAT);
             }
             break;
-''')
+''', done='// [crispy] report the secret, as in Crispy Doom (2026-12-16)')
 
 # ---- extended automap colors: secret sectors purple with the map cheat ----
 sub('hexen/am_map.c', '''            if (!lines[i].backsector)
@@ -249,7 +249,7 @@ sub('hexen/p_pspr.c', '''    P_SetPsprite(player, ps_weapon, attackState);
         if (player->class < 4 && player->readyweapon >= 0 && player->readyweapon < NUMWEAPONS)
             player->recoilpitch = recoil[player->class][player->readyweapon];
     }
-    P_NoiseAlert(player->mo, player->mo);''')
+    P_NoiseAlert(player->mo, player->mo);''', done='// [crispy] weapon recoil pitch, as in Crispy Doom (2026-12-16): the view only. Per class')
 sub('hexen/p_user.c', '''    P_CalcHeight(player);
     if (player->mo->subsector->sector->special)
     {
@@ -362,7 +362,7 @@ static Menu_t Crispness4Menu = {
     MENU_OPTIONS
 };
 
-static void (*CrispnessMenuDrawers[])(void) = {''')
+static void (*CrispnessMenuDrawers[])(void) = {''', done='static MenuItem_t Crispness4Items[]')
 sub('hexen/mn_menu.c', '    &DrawCrispness3,\n};', '    &DrawCrispness3,\n    &DrawCrispness4,\n};')
 sub('hexen/mn_menu.c', '    MENU_CRISPNESS3,\n};', '    MENU_CRISPNESS3,\n    MENU_CRISPNESS4,\n};')
 sub('hexen/mn_menu.c', '    &Crispness3Menu,\n};', '    &Crispness3Menu,\n    &Crispness4Menu,\n};')
@@ -442,7 +442,7 @@ static void CrispyPitch(int option)
 }
 
 static void CrispyNextPage(int option)
-{''')
+{''', done="// [crispy] Crispy Doom's features Hexen lacked (2026-12-16)\nstatic void CrispyCrosshairHealth(int option)")
 sub('hexen/mn_menu.c', '''    DrawCrispnessMultiItem(crispy->crosshaircolor+1, 185, 55, multiitem_he_crosshaircolor, !crispy->crosshair);
 }''', '''    DrawCrispnessMultiItem(crispy->crosshaircolor+1, 185, 55, multiitem_he_crosshaircolor, !crispy->crosshair);
 
@@ -472,6 +472,187 @@ static void DrawCrispness4(void)   // [crispy] Crispy Doom's features Hexen lack
 
     DrawCrispnessSubheader("TACTICAL", 65);
     DrawCrispnessItem(crispy->pitch, 68 + MN_TextAWidth("WEAPON RECOIL PITCH:") + 4, 75);
-}''')
+}''', done='static void DrawCrispness4(void)   // [crispy]')
 
+# ---- NEGATIVE PLAYER HEALTH (Crispness 4/4, Jess 2026-12-16, recommendation 6): Hexen's small font draws -1 to -99 ----
+sub('hexen/h2_main.c', '    M_BindIntVariable("crispy_pitch",           &crispy->pitch);\n',
+    '    M_BindIntVariable("crispy_pitch",           &crispy->pitch);\n'
+    '    M_BindIntVariable("crispy_neghealth",       &crispy->neghealth);\n')
+sub('hexen/sb_bar.c', '''        temp = HealthMarker;
+        if (temp < 0)
+        {
+            temp = 0;
+        }''', '''        temp = HealthMarker;
+        if (crispy->neghealth && CPlayer->mo->health < 0)   // [crispy] negative player health (2026-12-16)
+        {
+            temp = CPlayer->mo->health < -99 ? -99 : CPlayer->mo->health;
+        }
+        else if (temp < 0)
+        {
+            temp = 0;
+        }''')
+sub('hexen/sb_bar.c', '''            else
+            {
+                DrRedINumber(temp, 40, 176);
+            }''', '''            else if (temp < 0)   // [crispy] negative player health (2026-12-16)
+            {
+                DrINumber(temp, 40, 176);
+            }
+            else
+            {
+                DrRedINumber(temp, 40, 176);
+            }''')
+sub('hexen/sb_bar.c', '''        else
+        {
+            DrRedINumber(temp, 5 - sboffset, 182);
+        }''', '''        else if (crispy->neghealth && temp < 0)   // [crispy] negative player health (2026-12-16)
+        {
+            DrINumber(temp < -99 ? -99 : temp, 5 - sboffset, 182);
+        }
+        else
+        {
+            DrRedINumber(temp, 5 - sboffset, 182);
+        }''')
+sub('hexen/mn_menu.c', 'static void CrispyPitch(int option);\n', 'static void CrispyPitch(int option);\nstatic void CrispyNegHealth(int option);\n')
+sub('hexen/mn_menu.c', '''    {ITT_LRFUNC2, "WEAPON RECOIL PITCH:", CrispyPitch, 0, MENU_NONE},
+    {ITT_EMPTY, NULL, NULL, 0, MENU_NONE},''', '''    {ITT_LRFUNC2, "WEAPON RECOIL PITCH:", CrispyPitch, 0, MENU_NONE},
+    {ITT_LRFUNC2, "NEGATIVE PLAYER HEALTH:", CrispyNegHealth, 0, MENU_NONE},''')
+sub('hexen/mn_menu.c', '''static void CrispyPitch(int option)
+{
+    crispy->pitch = !crispy->pitch;
+}''', '''static void CrispyPitch(int option)
+{
+    crispy->pitch = !crispy->pitch;
+}
+
+static void CrispyNegHealth(int option)
+{
+    crispy->neghealth = !crispy->neghealth;
+    SB_state = -1;
+}''', done='static void CrispyNegHealth(int option)\n{')
+sub('hexen/mn_menu.c', '''    DrawCrispnessItem(crispy->pitch, 68 + MN_TextAWidth("WEAPON RECOIL PITCH:") + 4, 75);
+''', '''    DrawCrispnessItem(crispy->pitch, 68 + MN_TextAWidth("WEAPON RECOIL PITCH:") + 4, 75);
+    DrawCrispnessItem(crispy->neghealth, 68 + MN_TextAWidth("NEGATIVE PLAYER HEALTH:") + 4, 85);
+''')
+
+# ---- per-map secret totals (Jess 2026-12-16, recommendation 5): the map's own count of secret sectors, read from
+#      its SECTORS lump, so a hub map visited again still shows the secrets found on an earlier visit ----
+sub('hexen/h2_main.c', '''static void CrispyCountStats (int *kills, int *totalkills, int *secrets, int *totalsecrets)
+{''', '''// [crispy] the map's secret sectors as made (its SECTORS lump), for the totals across visits (2026-12-16)
+int CrispySecretTotal (void)
+{
+    static int map = -1, total;
+    char name[9];
+    int lump;
+
+    if (map != gamemap)
+    {
+        map = gamemap;
+        total = 0;
+        M_snprintf(name, sizeof(name), "MAP%02d", gamemap);
+        if ((lump = W_CheckNumForName(name)) >= 0 && lump + ML_SECTORS < numlumps)
+        {
+            const mapsector_t *const ms = W_CacheLumpNum(lump + ML_SECTORS, PU_STATIC);
+            const int n = W_LumpLength(lump + ML_SECTORS) / sizeof(mapsector_t);
+            int i;
+
+            for (i = 0; i < n; i++)
+            {
+                if (SHORT(ms[i].special) == 9)
+                    total++;
+            }
+            W_ReleaseLumpNum(lump + ML_SECTORS);
+        }
+    }
+    return total;
+}
+
+static void CrispyCountStats (int *kills, int *totalkills, int *secrets, int *totalsecrets)
+{''')
+sub('hexen/h2_main.c', '''    *secrets = players[consoleplayer].secretcount;
+    *totalsecrets = *secrets;
+    for (i = 0; i < numsectors; i++)
+    {
+        if (sectors[i].special == 9)
+            (*totalsecrets)++;
+    }
+}''', '''    // found: the map's secrets less the ones not found yet (kept in the map's saved state across visits)
+    *totalsecrets = CrispySecretTotal();
+    *secrets = *totalsecrets;
+    for (i = 0; i < numsectors; i++)
+    {
+        if (sectors[i].special == 9)
+            (*secrets)--;
+    }
+    if (*secrets < 0)
+        *secrets = 0;
+}''')
+sub('hexen/p_spec.c', '''                M_snprintf(str_count, sizeof(str_count), "SECRET %d OF %d REVEALED!",
+                           player->secretcount, player->secretcount + left);''', '''                extern int CrispySecretTotal(void);   // h2_main.c: the map's secrets as made
+                M_snprintf(str_count, sizeof(str_count), "SECRET %d OF %d REVEALED!",
+                           CrispySecretTotal() - left, CrispySecretTotal());''', done='CrispySecretTotal() - left, CrispySecretTotal());')
+
+# stronger recoil for the light weapons (Jess 2026-12-16, recommendation 1)
+sub('hexen/p_pspr.c', 'static const int recoil[4][NUMWEAPONS] = {{-2, 4, 8, 16}, {-2, 4, 8, 16}, {2, 4, 6, 16}, {0, 0, 0, 0}};',
+    'static const int recoil[4][NUMWEAPONS] = {{-3, 7, 9, 16}, {-3, 7, 9, 16}, {5, 7, 9, 16}, {0, 0, 0, 0}};')
+# CrispySecretTotal() declared at the file's top (C90: no declaration after a statement)
+sub('hexen/p_spec.c', "                extern int CrispySecretTotal(void);   // h2_main.c: the map's secrets as made\n",
+    "                // [crispy] CrispySecretTotal(): declared at the file's top\n")
+sub('hexen/p_spec.c', '#include "s_sound.h"\n',
+    '#include "s_sound.h"\nint CrispySecretTotal(void);   // [crispy] h2_main.c: the map\'s secrets as made (2026-12-16)\n')
+# ---- PLAY SOUNDS IN FULL LENGTH (Crispness 2/4, Jess 2026-12-16, recommendation 6): a monster keeps more than one
+#      sound, and a removed thing's sound plays on where it was (Crispy Doom's S_UnlinkSound()) ----
+sub('hexen/h2_main.c', '    M_BindIntVariable("crispy_neghealth",       &crispy->neghealth);\n',
+    '    M_BindIntVariable("crispy_neghealth",       &crispy->neghealth);\n'
+    '    M_BindIntVariable("crispy_soundfull",       &crispy->soundfull);\n')
+sub('hexen/s_sound.c', '''        if (origin == Channel[i].mo)''', '''        if (origin == Channel[i].mo && !crispy->soundfull)   // [crispy] full length: several (2026-12-16)''')
+sub('hexen/s_sound.c', 'static channel_t Channel[MAX_CHANNELS];\n', '''static channel_t Channel[MAX_CHANNELS];
+
+// [crispy] play sounds in full length (2026-12-16): the removed thing's sounds go on from where it was
+static mobj_t crispy_sobjs[MAX_CHANNELS];
+void S_UnlinkSound(mobj_t *origin)
+{
+    int i;
+
+    for (i = 0; origin && i < snd_Channels && i < MAX_CHANNELS; i++)
+    {
+        if (Channel[i].handle && Channel[i].mo == origin)
+        {
+            crispy_sobjs[i].x = origin->x;
+            crispy_sobjs[i].y = origin->y;
+            crispy_sobjs[i].z = origin->z;
+            Channel[i].mo = &crispy_sobjs[i];
+        }
+    }
+}
+''')
+sub('hexen/p_mobj.c', '''    // Stop any playing sound
+    S_StopSound(mobj);''', '''    // Stop any playing sound ([crispy] or let it play on: full length, 2026-12-16)
+    if (crispy->soundfull)
+    {
+        extern void S_UnlinkSound(mobj_t *origin);
+        S_UnlinkSound(mobj);
+    }
+    else
+    S_StopSound(mobj);''')
+sub('hexen/mn_menu.c', 'static void CrispyNegHealth(int option);\n',
+    'static void CrispyNegHealth(int option);\nstatic void CrispySoundFull(int option);\n')
+sub('hexen/mn_menu.c', '    {ITT_LRFUNC2, "SOUND CHANNELS:", CrispySndChannels, 0, MENU_NONE},\n'
+    '    {ITT_EMPTY, NULL, NULL, 0, MENU_NONE},\n    {ITT_EMPTY, NULL, NULL, 0, MENU_NONE},   \n',
+    '    {ITT_LRFUNC2, "SOUND CHANNELS:", CrispySndChannels, 0, MENU_NONE},\n'
+    '    {ITT_LRFUNC2, "PLAY SOUNDS IN FULL LENGTH:", CrispySoundFull, 0, MENU_NONE},\n    {ITT_EMPTY, NULL, NULL, 0, MENU_NONE},   \n')
+sub('hexen/mn_menu.c', '''static void CrispyNegHealth(int option)
+{''', '''static void CrispySoundFull(int option)   // [crispy] (2026-12-16)
+{
+    crispy->soundfull = !crispy->soundfull;
+}
+
+static void CrispyNegHealth(int option)
+{''')
+sub('hexen/mn_menu.c', '''    DrawCrispnessMultiItem(snd_Channels >> 4, 181, 45, multiitem_sndchannels, false);
+''', '''    DrawCrispnessMultiItem(snd_Channels >> 4, 181, 45, multiitem_sndchannels, false);
+
+    // Play sounds in full length (2026-12-16)
+    DrawCrispnessItem(crispy->soundfull, 68 + MN_TextAWidth("PLAY SOUNDS IN FULL LENGTH:") + 4, 55);
+''')
 print('patch_crispy_hexen: done')

@@ -7,6 +7,19 @@ second pad with the same USB id and name (so Main gives it the same button mappi
   vpad.py STEP...      (lookup lookdown lookleft lookright walk back moveleft moveright: the sticks; the steps of padtap.py: a b x y l r l2 r2 l3 r3 l4 r4 select start home, up down left
                         right, NAME*ms, wait:SECONDS, shot)
 The 8BitDo Pro 2 in D-input mode is copied: buttons 0x130-0x13e, the d-pad as the hat, both sticks centered.
+
+Which game function a name sends depends on the core's map for this pad. Seen on the SS1 (2026-12-16):
+  name    code   CrispyDoom sets (Main's default map)        notes
+  a       0x130  Use; Menu OK                                Menu OK in most hybrid ports' menus
+  b       0x131  Run (Heretic/Hexen: fly down; with Allow Jumping on, a jump while not flying), by the
+                 port's README layout; Menu Back
+  r, r2   0x137  Fire
+  start   0x13b  the game's menu (Esc)
+  select  0x13a  automap
+  r3      0x13e  center the view: the priming tap below; in ECWolf's main menu it acts as Back (the quit prompt)
+Timing: in the Crispy, Shadow Warrior and Duke menus a d-pad press held 250-300 ms moves two lines; use up*60 /
+down*60 (60-80 ms taps are safe everywhere). Presses right after the pad appears can still be lost: give a menu
+an extra A, or use tools/qol/qol_step.sh (start / step "STEPS" / stop) to look at the screen between presses.
 MiSTer_Tools, WindyCityJess 2026-12-14. Developed with the assistance of AI."""
 import fcntl, os, struct, sys, time
 

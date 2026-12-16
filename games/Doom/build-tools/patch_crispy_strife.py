@@ -143,7 +143,7 @@ sub('strife/p_pspr.c', '''    newstate = weaponinfo[player->readyweapon].atkstat
         if (player->readyweapon >= 0 && player->readyweapon < (int) (sizeof(recoil) / sizeof(*recoil)))
             player->recoilpitch = recoil[player->readyweapon];
     }
-''')
+''', done='// [crispy] weapon recoil pitch, as in Crispy Doom (2026-12-16): the view only. Fist')
 sub('strife/p_user.c', '''    player->oldpitch = player->pitch;
 ''', '''    player->oldpitch = player->pitch;
     // [crispy] the weapon's recoil pitch goes back, one step a tic (2026-12-16)
@@ -374,4 +374,251 @@ sub('strife/m_menu.c', '''    M_DrawCrispnessMultiItem(crispness_statsformat, "L
 ''')
 # Strife's menu font is wide: the full Doom label ran over the line (seen on the SS1, 2026-12-16)
 sub('strife/m_menu.c', '"Randomly Mirrored Corpses", crispy->flipcorpses', '"Mirrored Corpses", crispy->flipcorpses')
+# ---- NEGATIVE PLAYER HEALTH (page 4, Jess 2026-12-16, recommendation 6): Strife keeps the health below 0 already;
+#      the status bar draws it with its minus sign (STlib_drawNum) instead of 0 ----
+sub('strife/d_main.c', '    M_BindIntVariable("crispy_extautomap",      &crispy->extautomap);\n',
+    '    M_BindIntVariable("crispy_extautomap",      &crispy->extautomap);\n'
+    '    M_BindIntVariable("crispy_neghealth",       &crispy->neghealth);\n')
+sub('strife/st_stuff.c', '        STlib_drawNumPositive(&w_health);\n',
+    '        if (crispy->neghealth)   // [crispy] negative player health (2026-12-16)\n'
+    '            STlib_drawNum(&w_health);\n        else\n        STlib_drawNumPositive(&w_health);\n')
+sub('strife/m_menu.c', '    crispness_crosshairtarget,\n    crispness_sep_tactical4_,',
+    '    crispness_crosshairtarget,\n    crispness_neghealth,\n    crispness_sep_tactical4_,')
+sub('strife/m_menu.c', '''    {2, "", M_CrispyToggleCrosshairTarget, 'h'},\n''',
+    '''    {2, "", M_CrispyToggleCrosshairTarget, 'h'},\n    {2, "", M_CrispyToggleNegHealth, 'n'},\n''')
+sub('strife/m_menu.c', 'static void M_CrispyToggleExtAutomap(int choice);\n',
+    'static void M_CrispyToggleExtAutomap(int choice);\nstatic void M_CrispyToggleNegHealth(int choice);\n')
+sub('strife/m_menu.c', '''static void M_CrispyToggleExtAutomap(int choice)
+{''', '''static void M_CrispyToggleNegHealth(int choice)
+{
+    crispy->neghealth = !crispy->neghealth;
+}
+
+static void M_CrispyToggleExtAutomap(int choice)
+{''')
+sub('strife/m_menu.c', '''    M_DrawCrispnessItem(crispness_crosshairtarget, "Highlight on Target", crispy->crosshairtarget, crispy->crosshair && !TRANSLUCENT_HUD);
+''', '''    M_DrawCrispnessItem(crispness_crosshairtarget, "Highlight on Target", crispy->crosshairtarget, crispy->crosshair && !TRANSLUCENT_HUD);
+    M_DrawCrispnessItem(crispness_neghealth, "Negative Player Health", crispy->neghealth, true);
+''')
+
+# stronger recoil for the light weapons (Jess 2026-12-16, recommendation 1)
+sub('strife/p_pspr.c', 'static const int recoil[] = {0, 2, 4, 12, 8, 2, 12, 8, 2, 8, 20};',
+    'static const int recoil[] = {0, 5, 7, 12, 9, 5, 12, 9, 5, 9, 20};')
+# ---- BRIGHTMAPS for walls and flats (page 4, Jess 2026-12-16, recommendation 6): Crispy has no brightmap tables for
+#      Strife, so the light sources are picked by name (LITE*, COMP*, the light switches, the god screens, the lit and
+#      tech flats) and their bright, colored pixels (from Strife's palette) stay at full light. In the MiSTer drawers
+#      (MISTER_HYBRID: the hybrid and the Pinedra builds) ----
+sub('strife/d_main.c', '    M_BindIntVariable("crispy_neghealth",       &crispy->neghealth);\n',
+    '    M_BindIntVariable("crispy_neghealth",       &crispy->neghealth);\n'
+    '    M_BindIntVariable("crispy_brightmaps",      &crispy->brightmaps);\n')
+sub('strife/r_data.c', 'lighttable_t	*colormaps;\n', '''lighttable_t	*colormaps;
+
+// [crispy] brightmaps for Strife's light sources (2026-12-16): one table of the palette's bright colors, given to
+// the textures and flats picked by name; NULL for the others
+static byte strife_brightcolors[256];
+const byte **strife_texbright, **strife_flatbright;
+
+static boolean StrifeIsLight(const char *name)
+{
+    static const char *const prefix[] = {"LITE", "COMP", "SWLITE", "SWITE", "SWEXIT", "GODSCRN",
+                                         "F_FLKLIT", "F_GLITE", "F_GRDLIT", "F_LIGHT", "F_SKYLIT",
+                                         "F_TKSCRN", "F_GTECHY", "F_TTECHY", "F_TECH01", "F_WHTECH"};
+    unsigned i;
+
+    for (i = 0; i < sizeof(prefix) / sizeof(*prefix); i++)
+        if (!strncmp(name, prefix[i], strlen(prefix[i])))
+            return true;
+    return false;
+}
+
+static void R_InitStrifeBrightmaps(void)
+{
+    const byte *const pal = W_CacheLumpName(DEH_String("PLAYPAL"), PU_STATIC);
+    char name[9];
+    int i;
+
+    for (i = 0; i < 256; i++)
+    {
+        const int r = pal[3 * i], g = pal[3 * i + 1], b = pal[3 * i + 2];
+        const int hi = r > g ? (r > b ? r : b) : (g > b ? g : b);
+        const int lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+        strife_brightcolors[i] = (hi >= 176 && hi - lo >= 64) || lo >= 216;
+    }
+    W_ReleaseLumpName(DEH_String("PLAYPAL"));
+    strife_texbright = Z_Malloc(numtextures * sizeof(*strife_texbright), PU_STATIC, 0);
+    for (i = 0; i < numtextures; i++)
+    {
+        M_StringCopy(name, textures[i]->name, sizeof(name));
+        strife_texbright[i] = StrifeIsLight(name) ? strife_brightcolors : NULL;
+    }
+    strife_flatbright = Z_Malloc(numflats * sizeof(*strife_flatbright), PU_STATIC, 0);
+    for (i = 0; i < numflats; i++)
+    {
+        M_StringCopy(name, lumpinfo[firstflat + i]->name, sizeof(name));
+        strife_flatbright[i] = StrifeIsLight(name) ? strife_brightcolors : NULL;
+    }
+}
+''')
+sub('strife/r_data.c', '''    R_InitSpriteLumps ();
+    if(devparm)
+        printf (".");
+    else
+        D_IntroTick();
+''', '''    R_InitSpriteLumps ();
+    if(devparm)
+        printf (".");
+    else
+        D_IntroTick();
+
+    R_InitStrifeBrightmaps(); // [crispy] (2026-12-16)
+''')
+# the drawers: a column or span with a brightmap draws its bright pixels from the full-light colormap
+sub('strife/r_draw.c', 'int			dc_texheight; // [crispy] Tutti-Frutti fix\n', '''int			dc_texheight; // [crispy] Tutti-Frutti fix
+const byte		*dc_brightmap, *ds_brightmap; // [crispy] brightmaps (2026-12-16): NULL without
+
+// [crispy] a wall column with a brightmap (2026-12-16)
+static void R_DrawColumnBM(void)
+{
+    const lighttable_t *const colormap = dc_colormap;
+    const byte *const source = dc_source;
+    int count = dc_yh - dc_yl + 1;
+    int heightmask = dc_texheight - 1;
+    pixel_t *dest;
+    fixed_t frac, fracstep;
+
+    if (count <= 0)
+        return;
+    dest = ylookup[dc_yl] + columnofs[dc_x];
+    fracstep = dc_iscale;
+    frac = dc_texturemid + (dc_yl - centery) * fracstep;
+    if (dc_texheight & heightmask)
+    {
+        heightmask++;
+        heightmask <<= FRACBITS;
+        if (frac < 0)
+            while ((frac += heightmask) < 0);
+        else
+            while (frac >= heightmask)
+                frac -= heightmask;
+        do
+        {
+            const byte s = source[frac >> FRACBITS];
+            *dest = (dc_brightmap[s] ? colormaps : colormap)[s];
+            dest += SCREENWIDTH;
+            if ((frac += fracstep) >= heightmask)
+                frac -= heightmask;
+        } while (--count);
+    }
+    else
+    {
+        do
+        {
+            const byte s = source[(frac >> FRACBITS) & heightmask];
+            *dest = (dc_brightmap[s] ? colormaps : colormap)[s];
+            dest += SCREENWIDTH;
+            frac += fracstep;
+        } while (--count);
+    }
+}
+''')
+sub('strife/r_draw.c', '''    fixed_t frac;
+    fixed_t fracstep;
+
+    if (count <= 0)
+        return;
+''', '''    fixed_t frac;
+    fixed_t fracstep;
+
+    if (count <= 0)
+        return;
+    if (dc_brightmap)   // [crispy] brightmaps (2026-12-16)
+    {
+        R_DrawColumnBM();
+        return;
+    }
+''')
+sub('strife/r_draw.c', '''    int count = ds_x2 - ds_x1 + 1;
+    pixel_t *dest;
+
+#ifdef RANGECHECK
+    if (ds_x2 < ds_x1 || ds_x1 < 0 || ds_x2 >= SCREENWIDTH
+        || (unsigned) ds_y > SCREENHEIGHT)
+        I_Error("R_DrawSpan: %i to %i at %i", ds_x1, ds_x2, ds_y);
+#endif
+
+    dest = ylookup[ds_y] + columnofs[ds_x1];
+''', '''    int count = ds_x2 - ds_x1 + 1;
+    pixel_t *dest;
+
+#ifdef RANGECHECK
+    if (ds_x2 < ds_x1 || ds_x1 < 0 || ds_x2 >= SCREENWIDTH
+        || (unsigned) ds_y > SCREENHEIGHT)
+        I_Error("R_DrawSpan: %i to %i at %i", ds_x1, ds_x2, ds_y);
+#endif
+
+    dest = ylookup[ds_y] + columnofs[ds_x1];
+
+    // [crispy] a flat with a brightmap (2026-12-16): its bright pixels from the full-light colormap
+    if (ds_brightmap)
+    {
+        while (count--)
+        {
+            const byte s = source[((yfrac >> 10) & 0x0fc0) | ((xfrac >> 16) & 0x3f)];
+            *dest++ = (ds_brightmap[s] ? colormaps : colormap)[s];
+            xfrac += xstep;
+            yfrac += ystep;
+        }
+        ds_xfrac = xfrac;
+        ds_yfrac = yfrac;
+        return;
+    }
+''')
+# the walls and flats get their brightmap when brightmaps are on and no special colormap is in use
+sub('strife/r_segs.c', '#include "r_sky.h"\n', '''#include "r_sky.h"
+extern const byte *dc_brightmap, **strife_texbright;   // [crispy] brightmaps (2026-12-16)
+#define STRIFE_BM(t) ((!fixedcolormap && (crispy->brightmaps & BRIGHTMAPS_TEXTURES)) ? strife_texbright[t] : NULL)
+''')
+sub('strife/r_segs.c', '''	    dc_texheight = textureheight[midtexture]>>FRACBITS; // [crispy] Tutti-Frutti fix
+	    colfunc ();''', '''	    dc_texheight = textureheight[midtexture]>>FRACBITS; // [crispy] Tutti-Frutti fix
+	    dc_brightmap = STRIFE_BM(midtexture);
+	    colfunc ();
+	    dc_brightmap = NULL;''')
+sub('strife/r_segs.c', '''		    dc_texheight = textureheight[toptexture]>>FRACBITS; // [crispy] Tutti-Frutti fix
+		    colfunc ();''', '''		    dc_texheight = textureheight[toptexture]>>FRACBITS; // [crispy] Tutti-Frutti fix
+		    dc_brightmap = STRIFE_BM(toptexture);
+		    colfunc ();
+		    dc_brightmap = NULL;''')
+sub('strife/r_segs.c', '''		    dc_texheight = textureheight[bottomtexture]>>FRACBITS; // [crispy] Tutti-Frutti fix
+		    colfunc ();''', '''		    dc_texheight = textureheight[bottomtexture]>>FRACBITS; // [crispy] Tutti-Frutti fix
+		    dc_brightmap = STRIFE_BM(bottomtexture);
+		    colfunc ();
+		    dc_brightmap = NULL;''')
+sub('strife/r_plane.c', '#include "r_sky.h"\n', '''#include "r_sky.h"
+extern const byte *ds_brightmap, **strife_flatbright;   // [crispy] brightmaps (2026-12-16)
+''')
+sub('strife/r_plane.c', '''        lumpnum = firstflat + flattranslation[pl->picnum];
+	ds_source = W_CacheLumpNum(lumpnum, PU_STATIC);''', '''        lumpnum = firstflat + flattranslation[pl->picnum];
+	ds_source = W_CacheLumpNum(lumpnum, PU_STATIC);
+	// [crispy] brightmaps (2026-12-16)
+	ds_brightmap = (!fixedcolormap && (crispy->brightmaps & BRIGHTMAPS_TEXTURES)) ?
+	               strife_flatbright[flattranslation[pl->picnum]] : NULL;''')
+# the menu: page 4, Visual
+sub('strife/m_menu.c', '    crispness_flipcorpses,\n    crispness_sep_visual4_,',
+    '    crispness_flipcorpses,\n    crispness_brightmaps4,\n    crispness_sep_visual4_,')
+sub('strife/m_menu.c', '''    {2, "", M_CrispyToggleFlipCorpses, 'r'},\n''',
+    '''    {2, "", M_CrispyToggleFlipCorpses, 'r'},\n    {2, "", M_CrispyToggleBrightmaps4, 'b'},\n''')
+sub('strife/m_menu.c', 'static void M_CrispyToggleNegHealth(int choice);\n',
+    'static void M_CrispyToggleNegHealth(int choice);\nstatic void M_CrispyToggleBrightmaps4(int choice);\n')
+sub('strife/m_menu.c', '''static void M_CrispyToggleNegHealth(int choice)
+{''', '''static void M_CrispyToggleBrightmaps4(int choice)   // walls and flats (2026-12-16)
+{
+    crispy->brightmaps = (crispy->brightmaps & BRIGHTMAPS_TEXTURES) ? BRIGHTMAPS_OFF : BRIGHTMAPS_TEXTURES;
+}
+
+static void M_CrispyToggleNegHealth(int choice)
+{''')
+sub('strife/m_menu.c', '''    M_DrawCrispnessItem(crispness_flipcorpses, "Mirrored Corpses", crispy->flipcorpses, true);
+''', '''    M_DrawCrispnessItem(crispness_flipcorpses, "Mirrored Corpses", crispy->flipcorpses, true);
+    M_DrawCrispnessItem(crispness_brightmaps4, "Brightmaps", crispy->brightmaps & BRIGHTMAPS_TEXTURES, true);
+''')
 print('patch_crispy_strife: done')

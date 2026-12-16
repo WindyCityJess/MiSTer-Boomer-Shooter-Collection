@@ -7,10 +7,10 @@ import os, sys
 R = sys.argv[1]
 
 
-def sub(rel, old, new, count=1):
+def sub(rel, old, new, count=1, done=None):
     p = os.path.join(R, 'src', rel)
     s = open(p, encoding='latin1', newline='').read()
-    if new in s:
+    if new in s or (done and done in s):   # done: a mark of a change that a later one added to
         return
     if s.count(old) != count:
         sys.exit('patch_crispy_heretic: %s: %d x %r' % (rel, s.count(old), old[:80]))
@@ -341,7 +341,7 @@ sub('heretic/p_pspr.c', '''    P_SetPsprite(player, ps_weapon, attackState);
         if (player->readyweapon >= 0 && player->readyweapon < (int) (sizeof(recoil) / sizeof(*recoil)))
             player->recoilpitch = recoil[player->readyweapon];
     }
-    P_NoiseAlert(player->mo, player->mo);''')
+    P_NoiseAlert(player->mo, player->mo);''', done='// [crispy] weapon recoil pitch, as in Crispy Doom (2026-12-16): staff')
 sub('heretic/r_main.c', '        pitch = LerpInt(player->oldlookdir, player->lookdir);\n',
     '        pitch = LerpInt(player->oldlookdir, player->lookdir)\n'
     '                + LerpFixed(player->oldrecoilpitch, player->recoilpitch);   // [crispy] recoil (2026-12-16)\n')
@@ -409,14 +409,14 @@ static void DrINumber(signed int val, int x, int y)
 {
     patch_t *patch;
     int oldval;
-''')
+''', done='static void SB_HudColor(int kind, int val)')
 sub('heretic/sb_bar.c', '''            V_DrawPatch(57, 171, PatchARMCLEAR);
             DrINumber(temp, 61, 170);
             UpdateState |= I_STATBAR;''', '''            V_DrawPatch(57, 171, PatchARMCLEAR);
             SB_HudColor(HUDCOLOR_HEALTH, temp);
             DrINumber(temp, 61, 170);
             dp_translation = NULL;
-            UpdateState |= I_STATBAR;''')
+            UpdateState |= I_STATBAR;''', done='            SB_HudColor(HUDCOLOR_HEALTH, temp);\n            if (temp < 0)')
 sub('heretic/sb_bar.c', '''            DrINumber(temp, 109, 162);
             V_DrawPatch(111, 172,''', '''            SB_HudColor(HUDCOLOR_AMMO, temp);
             DrINumber(temp, 109, 162);
@@ -479,7 +479,7 @@ static Menu_t Crispness4Menu = {
     MENU_OPTIONS
 };
 
-static void (*CrispnessMenuDrawers[])(void) = {''')
+static void (*CrispnessMenuDrawers[])(void) = {''', done='static MenuItem_t Crispness4Items[]')
 sub('heretic/mn_menu.c', '''    &DrawCrispness3,
 };''', '''    &DrawCrispness3,
     &DrawCrispness4,
@@ -529,7 +529,7 @@ static boolean CrispyJump(int option)
 }
 
 static boolean CrispyNextPage(int option)
-{''')
+{''', done='static boolean CrispyColoredHud(int option)   // [crispy] page 4')
 sub('heretic/mn_menu.c', '''static void DrawCrispness3(void)
 {''', '''static void DrawCrispness4(void)   // [crispy] Crispy Doom's features Heretic lacked (2026-12-16)
 {
@@ -548,6 +548,158 @@ sub('heretic/mn_menu.c', '''static void DrawCrispness3(void)
 }
 
 static void DrawCrispness3(void)
-{''')
+{''', done='static void DrawCrispness4(void)   // [crispy]')
 
+# stronger recoil for the light weapons (wand, claw, hellstaff): 4 view lines for a tenth of a second barely showed
+# (Jess 2026-12-16, recommendation 1)
+sub('heretic/p_pspr.c', 'static const int recoil[] = {0, 4, 8, 4, 4, 16, 8, -2, 0};',
+    'static const int recoil[] = {0, 7, 9, 7, 7, 16, 9, -3, 0};')
+# ---- NEGATIVE PLAYER HEALTH (Crispness 4/4, Jess 2026-12-16, recommendation 6): the dead player's health below 0,
+#      down to -99, with Heretic's own minus sign (its small font's NEGNUM; Heretic drew "LAME" below -9) ----
+sub('heretic/d_main.c', '    M_BindIntVariable("crispy_jump",            &crispy->jump);\n',
+    '    M_BindIntVariable("crispy_jump",            &crispy->jump);\n'
+    '    M_BindIntVariable("crispy_neghealth",       &crispy->neghealth);\n')
+sub('heretic/sb_bar.c', 'static void DrINumber(signed int val, int x, int y)\n{\n    patch_t *patch;\n    int oldval;\n',
+    '''// [crispy] negative player health: -1 to -99 with the minus sign (2026-12-16)
+static void DrNegINumber(int val, int x, int y)
+{
+    val = val < -99 ? 99 : -val;
+    if (val > 9)
+    {
+        V_DrawSBPatch(x + 9, y, PatchINumbers[val / 10]);
+        V_DrawSBPatch(x, y, PatchNEGATIVE);
+    }
+    else
+    {
+        V_DrawSBPatch(x + 9, y, PatchNEGATIVE);
+    }
+    V_DrawSBPatch(x + 18, y, PatchINumbers[val % 10]);
+}
+
+static void DrINumber(signed int val, int x, int y)
+{
+    patch_t *patch;
+    int oldval;
+''', done='static void DrNegINumber(int val, int x, int y)')
+sub('heretic/sb_bar.c', '''        temp = HealthMarker;
+        if (temp < 0)
+        {
+            temp = 0;
+        }''', '''        temp = HealthMarker;
+        if (crispy->neghealth && CPlayer->mo->health < 0)   // [crispy] negative player health (2026-12-16)
+        {
+            temp = CPlayer->mo->health < -99 ? -99 : CPlayer->mo->health;
+        }
+        else if (temp < 0)
+        {
+            temp = 0;
+        }''')
+sub('heretic/sb_bar.c', '''            SB_HudColor(HUDCOLOR_HEALTH, temp);
+            DrINumber(temp, 61, 170);
+            dp_translation = NULL;''', '''            SB_HudColor(HUDCOLOR_HEALTH, temp);
+            if (temp < 0)
+                DrNegINumber(temp, 61, 170);
+            else
+            DrINumber(temp, 61, 170);
+            dp_translation = NULL;''')
+sub('heretic/sb_bar.c', '''        else
+        {
+            DrINumber(0, 5 - sboffset, 180);
+        }''', '''        else if (crispy->neghealth && temp < 0)   // [crispy] negative player health (2026-12-16)
+        {
+            DrNegINumber(temp, 5 - sboffset, 180);
+        }
+        else
+        {
+            DrINumber(0, 5 - sboffset, 180);
+        }''')
+sub('heretic/sb_bar.c', '''    else
+    {
+        DrBNumber(0, 5 - sboffset, 180);
+    }''', '''    else if (crispy->neghealth && CPlayer->mo->health < 0)   // [crispy] negative player health (2026-12-16)
+    {
+        const int neg = CPlayer->mo->health < -99 ? 99 : -CPlayer->mo->health;
+        DrBNumber(neg, 5 - sboffset, 180);
+        V_DrawSBPatch(5 - sboffset + (neg > 9 ? 2 : 14), 186, PatchNEGATIVE);
+    }
+    else
+    {
+        DrBNumber(0, 5 - sboffset, 180);
+    }''')
+sub('heretic/mn_menu.c', 'static boolean CrispyJump(int option);\n',
+    'static boolean CrispyJump(int option);\nstatic boolean CrispyNegHealth(int option);\n')
+sub('heretic/mn_menu.c', '''    {ITT_LRFUNC2, "WEAPON RECOIL PITCH:", CrispyPitch, 0, MENU_NONE},
+    {ITT_EMPTY, NULL, NULL, 0, MENU_NONE},''', '''    {ITT_LRFUNC2, "WEAPON RECOIL PITCH:", CrispyPitch, 0, MENU_NONE},
+    {ITT_LRFUNC2, "NEGATIVE PLAYER HEALTH:", CrispyNegHealth, 0, MENU_NONE},''')
+sub('heretic/mn_menu.c', '''static boolean CrispyJump(int option)
+{''', '''static boolean CrispyNegHealth(int option)   // [crispy] (2026-12-16)
+{
+    crispy->neghealth = !crispy->neghealth;
+    SB_state = -1;
+    return true;
+}
+
+static boolean CrispyJump(int option)
+{''')
+sub('heretic/mn_menu.c', '''    DrawCrispnessItem(crispy->pitch, 68 + MN_TextAWidth("WEAPON RECOIL PITCH:") + 4, 75);
+''', '''    DrawCrispnessItem(crispy->pitch, 68 + MN_TextAWidth("WEAPON RECOIL PITCH:") + 4, 75);
+    DrawCrispnessItem(crispy->neghealth, 68 + MN_TextAWidth("NEGATIVE PLAYER HEALTH:") + 4, 85);
+''')
+# ---- PLAY SOUNDS IN FULL LENGTH (Crispness 2/4, Jess 2026-12-16, recommendation 6): a monster keeps more than one
+#      sound, and a removed thing's sound plays on where it was (Crispy Doom's S_UnlinkSound()) ----
+sub('heretic/d_main.c', '    M_BindIntVariable("crispy_neghealth",       &crispy->neghealth);\n',
+    '    M_BindIntVariable("crispy_neghealth",       &crispy->neghealth);\n'
+    '    M_BindIntVariable("crispy_soundfull",       &crispy->soundfull);\n')
+sub('heretic/s_sound.c', '''        if (origin == channel[i].mo)
+        {                       // only allow other mobjs one sound''', '''        if (origin == channel[i].mo && !crispy->soundfull)   // [crispy] full length: several (2026-12-16)
+        {                       // only allow other mobjs one sound''')
+sub('heretic/s_sound.c', 'void S_StartSound(void *_origin, int sound_id)\n{', '''// [crispy] play sounds in full length (2026-12-16): the removed thing's sounds go on from where it was
+static mobj_t crispy_sobjs[MAX_CHANNELS];
+void S_UnlinkSound(mobj_t *origin)
+{
+    int i;
+
+    for (i = 0; origin && i < snd_Channels && i < MAX_CHANNELS; i++)
+    {
+        if (channel[i].handle && channel[i].mo == origin)
+        {
+            crispy_sobjs[i].x = origin->x;
+            crispy_sobjs[i].y = origin->y;
+            crispy_sobjs[i].z = origin->z;
+            channel[i].mo = &crispy_sobjs[i];
+        }
+    }
+}
+
+void S_StartSound(void *_origin, int sound_id)
+{''')
+sub('heretic/p_mobj.c', '''// stop any playing sound
+    S_StopSound(mobj);''', '''// stop any playing sound ([crispy] or let it play on: full length, 2026-12-16)
+    if (crispy->soundfull)
+    {
+        extern void S_UnlinkSound(mobj_t *origin);
+        S_UnlinkSound(mobj);
+    }
+    else
+    S_StopSound(mobj);''')
+sub('heretic/mn_menu.c', 'static boolean CrispyNegHealth(int option);\n',
+    'static boolean CrispyNegHealth(int option);\nstatic boolean CrispySoundFull(int option);\n')
+sub('heretic/mn_menu.c', '''    {ITT_LRFUNC2, "ALIGN WEAPON VOLUMES:", CrispyLvlWpnSnd, 0, MENU_NONE},
+    {ITT_EMPTY, NULL, NULL, 0, MENU_NONE},''', '''    {ITT_LRFUNC2, "ALIGN WEAPON VOLUMES:", CrispyLvlWpnSnd, 0, MENU_NONE},
+    {ITT_LRFUNC2, "PLAY SOUNDS IN FULL LENGTH:", CrispySoundFull, 0, MENU_NONE},''')
+sub('heretic/mn_menu.c', '''static boolean CrispyNegHealth(int option)   // [crispy] (2026-12-16)
+{''', '''static boolean CrispySoundFull(int option)   // [crispy] (2026-12-16)
+{
+    crispy->soundfull = !crispy->soundfull;
+    return true;
+}
+
+static boolean CrispyNegHealth(int option)   // [crispy] (2026-12-16)
+{''')
+sub('heretic/mn_menu.c', '''    DrawCrispnessItem(crispy->lvlwpnsnd, 219, 55);
+''', '''    DrawCrispnessItem(crispy->lvlwpnsnd, 219, 55);
+
+    // Play sounds in full length (2026-12-16)
+    DrawCrispnessItem(crispy->soundfull, 68 + MN_TextAWidth("PLAY SOUNDS IN FULL LENGTH:") + 4, 65);
+''')
 print('patch_crispy_heretic: done')

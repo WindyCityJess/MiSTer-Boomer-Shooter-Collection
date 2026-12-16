@@ -6,6 +6,7 @@ name: Checks
 #  - relative links in the READMEs and docs point at files that exist
 on:
   push:
+    branches: ['**']   # not tags: a release tag points at a commit that was checked already
   pull_request:
 
 jobs:
