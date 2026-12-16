@@ -3,7 +3,8 @@
 # presses), where one fixed press script misses because a menu's timing varies from start to start.
 #   qol_step.sh start MGL WAIT    load the menu entry (only at MENU, nobody's marker, no update), keep the marker
 #   qol_step.sh step "STEPS"      vpad.py steps (e.g. "down a wait:2 shot"); prints the new screenshots
-#   qol_step.sh stop              back to the menu core, the game's programs stopped, the marker removed
+#   qol_step.sh keep FILE...      a setting the test is about to change (an OSD .CFG, a game's cfg): put back at stop
+#   qol_step.sh stop              back to the menu core, the game's programs stopped, kept files restored, marker removed
 # The marker /tmp/ss1_inuse.qol stays up between steps; stop always removes it. MiSTer_Tools, WindyCityJess
 # 2026-12-16. Developed with the assistance of AI.
 HERE=$(dirname "$0")
@@ -34,7 +35,10 @@ stop)
     for p in $(ps | grep '/media/fat/games/dnk/' | grep -v grep | awk '{print $1}'); do kill "$p" 2>/dev/null; done
     sleep 2
     grep -qx MENU /tmp/CORENAME || { echo "load_core /media/fat/menu.rbf" > /dev/MiSTer_cmd; sleep 6; }
+    sh "$HERE/qol_keep.sh" restore   # every setting kept for the test, back as it was
     rm -f /tmp/ss1_inuse.qol
     echo "back: $(cat /tmp/CORENAME)" ;;
-*) echo "usage: qol_step.sh start MGL [WAIT] | step \"STEPS\" | stop"; exit 2 ;;
+keep)
+    shift; sh "$HERE/qol_keep.sh" keep "$@" ;;
+*) echo "usage: qol_step.sh start MGL [WAIT] | step \"STEPS\" | keep FILE... | stop"; exit 2 ;;
 esac
