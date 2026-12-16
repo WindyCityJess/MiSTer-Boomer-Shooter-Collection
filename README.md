@@ -207,7 +207,7 @@ gamepad checks.
 | True widescreen and FOV slider | a wider view, never stretched, and an adjustable field of view | 2 | 33 | 15 | 6 |
 | Uncapped or interpolated frame rate | smoother than the original's frame cap | 14 | 27 | 9 | 6 |
 | Custom HUD and crosshair | HUD elements switched on and off, HUD size, crosshair choices | 26 | 20 | 2 | 8 |
-| Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 21 | 17 | 3 | 15 |
+| Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 24 | 14 | 3 | 15 |
 | Brightness, gamma, retro filters | calibration, CRT and scanline filters | 45 | 7 | 0 | 4 |
 
 **Navigation and information**
