@@ -112,6 +112,17 @@ int main(int argc, char **argv) {
         in.aim = -axis(mi.analog_rx[0]);
         /* the d-pad walks and strafes, as in the other Build games (EDuke32 config.cpp misterButtons, Jess
          * 2026-11-19); in a vehicle left / right steer */
+        {   /* QOL.txt: the OSD's L. / R. Stick Sensitivity lines (the jfSW core's bits 28:26 and 31:29: 100, 125,
+             * 150, 200, 300, 25, 50, 75 %), which the engine never read (xn_qol.py, 2026-12-15): the left stick's
+             * walk and strafe reach their full rate sooner or later, the right stick's turn and look scale */
+            static const float pct[8] = { 1.f, 1.25f, 1.5f, 2.f, 3.f, .25f, .5f, .75f };
+            float l = pct[(mi.osd_status >> 26) & 7], r = pct[(mi.osd_status >> 29) & 7];
+            in.fwd *= l; in.strafe *= l; in.steer *= l;
+            if (in.fwd > 1) in.fwd = 1; if (in.fwd < -1) in.fwd = -1;
+            if (in.strafe > 1) in.strafe = 1; if (in.strafe < -1) in.strafe = -1;
+            if (in.steer > 1) in.steer = 1; if (in.steer < -1) in.steer = -1;
+            in.turn *= r; in.look *= r; in.aim *= r;
+        }
         if (j & MH_JOY_UP) in.fwd = 1;
         if (j & MH_JOY_DOWN) in.fwd = -1;
         if (j & MH_JOY_LEFT) { in.strafe = -1; in.steer = -1; }
@@ -163,7 +174,12 @@ int main(int argc, char **argv) {
             if ((trig & 2) && !g_pl.dead && !g_mission.failed) g_mission.won = 1;
         }
         t = now();
-        front_tick(&in, (float)(t - last));
+        {   /* QOL.txt "Fast-forward / turbo" and "slower game speed": a Game Speed field, bits 49:47 (100, 150,
+             * 200, 50, 75 %; the Pinedra collection's Cheats page has the line, the jfSW core none yet: 100 %
+             * there). The time a tick covers is scaled (xn_qol.py, 2026-12-15) */
+            static const float speed[8] = { 1.f, 1.5f, 2.f, .5f, .75f, 1.f, 1.f, 1.f };
+            front_tick(&in, (float)(t - last) * speed[(mi.osd_status >> 47) & 7]);
+        }
         rumble_tick();
         if (front_quit()) { MH_Close(); return 0; }
         last = t;

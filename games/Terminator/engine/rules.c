@@ -561,6 +561,19 @@ static void collect(int si) {
 }
 
 /* ------------------------------------------------------------------ the tick */
+/* gates the walk-up rule opened in this approach (auto-open, below): the use key leaves those alone, so a press
+ * out of habit does not shut the gate again */
+static unsigned char *latched; static int nlatched;
+/* a gate whose chain ends in a way out of the map (a door to the next map, the jeep gate): never opened by
+ * walking up, the player decides that with the use key */
+static int leads_out(int i) {
+    int n = 0;
+    while (i >= 0 && i < s_ne && n++ < 32) {
+        if (act_kind(g_map->ent[i].act, g_map->ent[i].variant) == K_EXIT || act_kind(s_e[i].act, g_map->ent[i].variant) == K_EXIT) return 1;
+        i = g_map->ent[i].next;
+    }
+    return 0;
+}
 void rules_tick(const input_t *in, float dt, int floor_owner) {
     int i;
     if (!s_e) return;
@@ -576,6 +589,27 @@ void rules_tick(const input_t *in, float dt, int floor_owner) {
     }
     /* the use key: a gate within 60 of the eye (DOS, with the 26-unit body pad), or the wall button under the
      * crosshair within 600 (the C# port's rule) */
+    /* QOL.txt "Auto-open doors": a closed gate opens when the player walks up to it, once for each approach
+     * (the eye within the use key's reach; again after stepping 200 away). XN_AUTO_OPEN=0 turns it off.
+     * xn_qol.py, 2026-12-15 */
+    {
+        static int on = -1;
+        if (on < 0) { const char *e = getenv("XN_AUTO_OPEN"); on = !(e && e[0] == '0'); }
+        if (nlatched != s_ne) { free(latched); latched = (unsigned char *)calloc(s_ne > 0 ? s_ne : 1, 1); nlatched = s_ne; }
+        if (on && latched && !in->use && g_pl.health > 0) {
+            for (i = 0; i < s_ne; i++) {
+                float d;
+                if (s_e[i].act != 0xEF || s_e[i].spent) continue;
+                d = eye_dist(i);
+                if (d > 200.f) { latched[i] = 0; continue; }
+                if (latched[i] || d > 60.f + 26.f || (s_e[i].state & 6) != 0) continue;
+                if (leads_out(i)) { latched[i] = 1; continue; }
+                latched[i] = 2;   /* 2: opened by walking up */
+                flip(i);
+                if (g_map->ent[i].variant == 1 && (s_e[i].state & 8)) { s_e[i].ang[1] += 1024.f; ent_pose(i); s_e[i].state |= 1; }
+            }
+        }
+    }
     if (in->use) {
         int best = -1, aimed = -1; float bd = 1e9f;
         {
@@ -586,6 +620,7 @@ void rules_tick(const input_t *in, float dt, int floor_owner) {
         for (i = 0; i < s_ne; i++) {
             float d; int st;
             if (s_e[i].act != 0xEF || s_e[i].spent) continue;
+            if (latched && i < nlatched && latched[i] == 2) continue;
             st = s_e[i].state & 6;
             if (st != 0 && st != 6) continue;
             d = eye_dist(i);

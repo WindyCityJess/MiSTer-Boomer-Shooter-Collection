@@ -30,7 +30,10 @@ export MISTER_HYBRID_PND_ANYPAD=1
 export MISTER_HYBRID_PND_HIDE=1
 # Pinedra's Cheats page (God mode 62, No clipping 61, Give all 60, Infinite ammo 58, Next level 57: pulses) onto the
 # hybrid core's cheat bits, which the game reads
-export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33:62t,34:61t,56:60t,36:58t,57:57t}"
+# Game Speed (the Cheats page of the collection's core file, O[40:38]) goes to the engine's field 49:47; the OSD's
+# L. / R. Stick Sensitivity lines to the jfSW core's fields the engine reads (28:26, 31:29). 2026-12-15
+export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-28:26,31:29}
+export MISTER_HYBRID_BITMAP="${MISTER_HYBRID_BITMAP:-0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33:62t,34:61t,56:60t,36:58t,57:57t,47:38,48:39,49:40}"
 # the game's frame: 320 x 200 over the whole screen
 export MISTER_HYBRID_PND_FRAME=320x200
 # switches for a test: PND_HUD=1, PND_STATS=60, XN_PND_ARGS (-map N)
