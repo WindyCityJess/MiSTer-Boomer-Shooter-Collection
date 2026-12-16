@@ -18,6 +18,7 @@
 !**/build-tools/**
 !games/*/original-readme.txt
 !shared/DanikDistribution/manifest.txt
+!shared/DanikDistribution/replaced.txt
 !docs/pull-requests/**
 # GitHub Actions: the checks and the MiSTer Tools database (2026-12-16)
 !.github/**

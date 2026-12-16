@@ -9,7 +9,9 @@ places in this repository (manifest.txt records which file came from which place
   - a file that is new, or that still matches what the last update put there, is replaced by Danik's;
   - a file that was changed here since (a local rebuild, such as the ECWolf or The Force Engine program)
     is kept and reported;
-  - a file Danik dropped is removed, unless it was changed here.
+  - a file Danik dropped is removed, unless it was changed here;
+  - a file listed in replaced.txt (a local build took its place under another name, such as a core with a newer
+    date) is never copied back; a newer Danik file for the same core is reported, so the local one can be checked.
 
 Left out on purpose: ScummVM. The MIDI Player is refreshed locally (games/MIDIPlayer is git-ignored).
 Afterwards review `git status` and commit; the commit message should name the new upstream commit.
@@ -20,6 +22,7 @@ URL = "https://github.com/ItsDanik/dnk_Distribution_MiSTer"
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 MANIFEST = os.path.join(HERE, "manifest.txt")
+REPLACED_FILE = os.path.join(HERE, "replaced.txt")   # Danik's files a local build replaced under another name
 SKIP_ENGINES = {"ScummVM"}
 
 # Danik's engine -> the game folder that holds its set (games/dnk/<Engine>) and core (_Other/dnk)
@@ -39,6 +42,24 @@ MGL = [("Quake II", "games/Quake2"), ("Q2 ", "games/Quake2"), ("Quake", "games/Q
        ("Screamer", "games/Screamer"), ("Need for Speed", "games/NeedForSpeed"), ("Dark Forces", "games/DarkForces"),
        ("Half-Life", "games/HalfLife"), ("HL ", "games/HalfLife"), ("SW ", "games/ShadowWarrior"),
        ("Shadow Warrior", "games/ShadowWarrior"), ("ScummVM", None)]
+
+
+def replaced():
+    """Danik's path -> the local file that replaced it (replaced.txt)"""
+    out = {}
+    if os.path.exists(REPLACED_FILE):
+        for line in open(REPLACED_FILE, encoding="utf-8"):
+            if line.startswith("#") or not line.strip():
+                continue
+            parts = line.split()
+            out[parts[0]] = parts[1]
+    return out
+
+
+def core_engine(rel):
+    """the engine of a core path (.../dnk-<Engine>_<date>.rbf), else None"""
+    f = rel.rsplit("/", 1)[-1]
+    return f[4:].rsplit("_", 1)[0] if f.startswith("dnk-") and f.endswith(".rbf") else None
 
 
 def sha1(path):
@@ -117,7 +138,16 @@ def main():
         commit = subprocess.run(["git", "-C", clone, "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
 
         new, kept, changed, added = {}, [], 0, 0
+        repl = replaced()
+        repl_engines = {core_engine(r): local for r, local in repl.items() if core_engine(r)}
+        skipped, newer = [], []
         for src, rel in plan(clone):
+            if rel in repl:
+                skipped.append(rel)              # a local build took its place: never copied back
+                continue
+            eng = core_engine(rel)
+            if eng in repl_engines and rel != repl_engines[eng] and not os.path.exists(os.path.join(REPO, rel)):
+                newer.append((rel, repl_engines[eng]))
             h = sha1(src)
             new[rel] = h
             dst = os.path.join(REPO, rel)
@@ -143,6 +173,13 @@ def main():
         for rel, h in old.items():
             if rel in new:
                 continue
+            if rel in repl:                      # Danik's copy of a replaced file: gone, if unchanged
+                dst = os.path.join(REPO, rel)
+                if os.path.exists(dst) and sha1(dst) == h:
+                    removed.append(rel)
+                    if not a.dry_run:
+                        os.remove(dst)
+                continue
             dst = os.path.join(REPO, rel)
             if os.path.exists(dst) and sha1(dst) == h:
                 removed.append(rel)
@@ -153,7 +190,12 @@ def main():
     for r in kept:
         print("  kept (changed here):", r)
     for r in removed:
-        print("  removed (dropped upstream):", r)
+        print("  removed (dropped upstream, or replaced here):", r)
+    for r in skipped:
+        print("  not copied (replaced here, replaced.txt):", r)
+    for r, local in newer:
+        print(f"  CHECK: Danik has a new core {r}; the local replacement is {local} (replaced.txt). "
+              "Both are now in the folder: keep one")
     if not a.dry_run:
         with open(MANIFEST, "w", encoding="utf-8", newline="\n") as f:
             f.write(f"# ItsDanik's dnk_Distribution_MiSTer, mirrored by update.py\n# commit {commit}\n")

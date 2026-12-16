@@ -1,0 +1,3 @@
+# Danik's files that a local build replaced ON PURPOSE under another name: update.py never copies them back
+# (and removes them if they come back unchanged). One per line: <Danik's path>  <the local file>  <why>
+games/Screamer/_Other/dnk/dnk-OpenScreamer_20261028.rbf  games/Screamer/_Other/dnk/dnk-OpenScreamer_20261214.rbf  the collection's OSD lines (2026-12-16)

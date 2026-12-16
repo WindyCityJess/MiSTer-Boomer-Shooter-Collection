@@ -21,10 +21,14 @@ Each run clones the distribution again (shallow, into a temporary folder) and co
   the run lists it;
 - a file Danik dropped is removed, unless it was changed here.
 
-Replaced here on purpose (2026-12-16): Screamer's core `dnk-OpenScreamer_20261028.rbf` gave way to a local build,
-`dnk-OpenScreamer_20261214.rbf` (the collection's OSD lines), and its `OpenScreamer` program is a local build too.
-The manifest still lists Danik's `_20261028.rbf`: the next update copies it back next to the local core. Delete it
-again, or the MiSTer may load whichever of the two its menu entry finds first.
+- a file listed in `replaced.txt` (a local build that took its place under another name, such as a core with a
+  newer date) is never copied back, and is removed if it comes back unchanged. If Danik publishes a newer core for
+  the same engine, the run says so (`CHECK:`): both cores are then in the folder, and one should go, or the MiSTer
+  may load whichever its menu entry finds first.
+
+Replaced here on purpose (2026-12-16, listed in `replaced.txt`): Screamer's core `dnk-OpenScreamer_20261028.rbf`
+gave way to a local build, `dnk-OpenScreamer_20261214.rbf` (the collection's OSD lines). Its `OpenScreamer`
+program is a local build too; that one keeps Danik's name, so the manifest rule above keeps it.
 
 A new engine or menu entry is reported rather than guessed: add it to `SETS`, `CORES` or `MGL` at the top of
 `update.py`. Review `git status` afterwards and commit, naming the upstream commit (the manifest's second line).
@@ -35,6 +39,7 @@ A new engine or menu entry is reported rather than guessed: add it to `SETS`, `C
 |---|---|
 | `update.py` | the updater (above) |
 | `manifest.txt` | the mirrored files, their hashes, and the upstream commit |
+| `replaced.txt` | Danik's files a local build replaced under another name: never copied back |
 | `Scripts/danik_hybrid_ports.sh` | the launcher daemon: watches `/tmp/CORENAME` and starts a set's `danik_hybrid_launch.sh` |
 | `Scripts/.danik_hybrid_ports/` | the launcher's chooser UI and `catalogue.txt` (`Engine|ID|Title`) |
 | `games/dnk/danik_hybrid_cores.sh` | Danik's core helper script |
