@@ -876,7 +876,7 @@ static void update_input(void) {
             static int fov_line = -1, wide_last = -1;
             int wide;
             if (fov_line < 0) { const char* e = getenv("MISTER_FOV_LINE"); fov_line = e != NULL && e[0] == '1'; }
-            wide = fov_line && ((int)(((input.osd_status >> 62) & 3) | (((input.osd_status >> 52) & 1) << 2)) == 7);
+            wide = fov_line && ((int)(((input.osd_status >> 62) & 3) | (((input.osd_status >> 52) & 1) << 2)) == 7 || getenv("MISTER_WIDE_TEST") != NULL);   /* (MISTER_WIDE_TEST: tests, without the OSD) */
             if (wide != wide_last) {
                 wide_last = wide;
                 Mister_SetWideAspect(wide ? 4.0f / 3.0f : 1.0f);
