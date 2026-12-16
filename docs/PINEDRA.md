@@ -70,4 +70,4 @@ an entry, press the pad, walk the OSD and take screenshots are in
 
 ---
 
-Part of the [MiSTer Boomer Shooter Collection](../../README.md). This project was developed with the assistance of AI.
+Part of the [MiSTer Boomer Shooter Collection](../README.md). This project was developed with the assistance of AI.

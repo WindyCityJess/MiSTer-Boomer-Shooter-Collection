@@ -37,4 +37,4 @@ id Tech 1 engine, so they go wherever a game runs on Crispy Doom's programs, and
 
 ---
 
-Part of the [MiSTer Boomer Shooter Collection](../../README.md). This project was developed with the assistance of AI.
+Part of the [MiSTer Boomer Shooter Collection](../README.md). This project was developed with the assistance of AI.

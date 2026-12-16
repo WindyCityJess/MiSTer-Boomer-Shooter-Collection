@@ -204,4 +204,4 @@ pad button in the test).
 
 ---
 
-Part of the [MiSTer Boomer Shooter Collection](../../README.md). This project was developed with the assistance of AI.
+Part of the [MiSTer Boomer Shooter Collection](../README.md). This project was developed with the assistance of AI.
