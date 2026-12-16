@@ -94,7 +94,8 @@ static struct {
 } dsn;
 #define DSNMAGIC 0x43384431          /* "C8D1" */
 
-static int  powerEnd[NUMPOWERS];     /* totalclock when each power-up ends */
+extern int c8GameClock;   // the game's tic clock (patch_c8gameclock.py, 2026-12-16): per-tic timing, saved
+static int  powerEnd[NUMPOWERS];     /* c8GameClock when each power-up ends */
 static int  levelEnded,exitWarnClock=-100000,messageClock=-100000,spotClock=-100000;
 static int  baseHealth,baseMaxHealth;
 static int  lastStatus;
@@ -162,12 +163,12 @@ static int mapsInMission(void)
 
 static int powerActive(int p)
 {
-     return(powerEnd[p] > totalclock);
+     return(powerEnd[p] > c8GameClock);
 }
 
 static int powerSeconds(int p)
 {
-     return(powerActive(p) ? (powerEnd[p]-totalclock+CLKIPS-1)/CLKIPS : 0);
+     return(powerActive(p) ? (powerEnd[p]-c8GameClock+CLKIPS-1)/CLKIPS : 0);
 }
 
 static void sound(short s,char *wav)
@@ -413,10 +414,10 @@ int DSN_exitAllowed(void)
 {
      int  left=GAM_getAliensLeft();
 
-     if (left <= 0 || (totalclock-exitWarnClock) < CLKIPS*10) {
+     if (left <= 0 || (c8GameClock-exitWarnClock) < CLKIPS*10) {
           return(1);
      }
-     exitWarnClock=totalclock;
+     exitWarnClock=c8GameClock;
      EFF_displayMessage("MISSION NOT COMPLETE: %d %s LEFT",left,side() ? "HUMANS" : "ALIENS");
      EFF_displayMessage("USE THE EXIT AGAIN TO LEAVE ANYWAY");
      return(0);
@@ -524,7 +525,7 @@ void DSN_card(short snum,short inv)
 
 static void power(short snum,int p,int seconds,char *name)
 {
-     powerEnd[p]=totalclock+TMR_getSecondTics(seconds);
+     powerEnd[p]=c8GameClock+TMR_getSecondTics(seconds);
      EFF_displayMessage("%s",name);
      sound(snum,"DSGETPOW.WAV");
 }
@@ -916,7 +917,7 @@ static void powerTimers(short s)
      static const char *ending[NUMPOWERS]={"INVULNERABILITY","ADRENALINE","CLOAK","NIGHT VISION"};
 
      for (p=0 ; p < NUMPOWERS ; p++) {
-          if (powerActive(p) && powerEnd[p]-totalclock < CLKIPS*3) {
+          if (powerActive(p) && powerEnd[p]-c8GameClock < CLKIPS*3) {
                if (!warned[p]) {
                     warned[p]=1;
                     EFF_displayMessage("%s WEARING OFF",ending[p]);
@@ -983,8 +984,8 @@ static void eyeAlarm(int e,short target)
                }
           }
      }
-     if (totalclock-spotClock > CLKIPS*6) {
-          spotClock=totalclock;
+     if (c8GameClock-spotClock > CLKIPS*6) {
+          spotClock=c8GameClock;
           EFF_displayMessage("CAMERA EYE: YOU HAVE BEEN SPOTTED");
           sound(dsn.eye[e],"DSBGSIT1.WAV");
      }
@@ -1013,15 +1014,15 @@ static void moveEyes(void)
                continue;
           }
           goalz=(sectorPtr[sect]->floorz+sectorPtr[sect]->ceilingz)>>1;
-          goalz+=(sintable[(totalclock<<3)&2047]>>4);
+          goalz+=(sintable[(c8GameClock<<3)&2047]>>4);
           setsprite(i,x,y,goalz);
           if (spr->sectnum != dsn.eyeSect[e]) {
                eyeLight(e,spr->sectnum);
           }
-          if (totalclock-dsn.eyeAlarm[e] > CLKIPS*3) {
+          if (c8GameClock-dsn.eyeAlarm[e] > CLKIPS*3) {
                target=ACT_canSeePlayer(spr,512);
                if (target >= 0 && WEP_getDistance(spr,spritePtr[target]) < 9000) {
-                    dsn.eyeAlarm[e]=totalclock;
+                    dsn.eyeAlarm[e]=c8GameClock;
                     eyeAlarm(e,target);
                }
           }
@@ -1219,9 +1220,10 @@ void DSN_saveGame(FILE *fp)
      dsn.magic=DSNMAGIC;
      dsn.currentMap=currentMap;
      for (p=0 ; p < NUMPOWERS ; p++) {
-          dsn.powerLeft[p]=powerActive(p) ? powerEnd[p]-totalclock : 0;
+          dsn.powerLeft[p]=powerActive(p) ? powerEnd[p]-c8GameClock : 0;
      }
      fwrite(&dsn,sizeof(dsn),1,fp);
+     fwrite(&c8GameClock,sizeof(int),1,fp);   // after the block, so older saves still load
 }
 
 void DSN_loadGame(FILE *fp)
@@ -1233,9 +1235,12 @@ void DSN_loadGame(FILE *fp)
           dsn.magic=DSNMAGIC;
           dsn.currentMap=currentMap;
      }
+     if (fread(&c8GameClock,sizeof(int),1,fp) != 1) {
+          c8GameClock=0;                   // a game saved before the tic clock
+     }
      currentMap=dsn.currentMap > 0 ? dsn.currentMap : 1;
      for (p=0 ; p < NUMPOWERS ; p++) {
-          powerEnd[p]=dsn.powerLeft[p] > 0 ? totalclock+dsn.powerLeft[p] : 0;
+          powerEnd[p]=dsn.powerLeft[p] > 0 ? c8GameClock+dsn.powerLeft[p] : 0;
      }
      levelEnded=0;
 }

@@ -1042,9 +1042,12 @@ GAM_moveThings(void)
      PLR_doActors();
 }
 
+int  c8GameClock;                // the game's tic clock (patch_c8gameclock.py): its own timing, saved
+
 void
 GAM_doMoveThings(void)
 {
+     c8GameClock+=TICWAITPERFRAME;   // the tic clock (patch_c8gameclock.py)
      int  i,s;
 
      if (dbgfp != NULL) {

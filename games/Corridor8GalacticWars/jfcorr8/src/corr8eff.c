@@ -2898,22 +2898,24 @@ EFF_doStatusOscillate(short i,short s)
      }
 }
 
+extern int c8GameClock;   // the sync blink on the tic clock (patch_c8gameclock.py)
+
 void
 EFF_doStatusSyncBlinkOn(short i,short s)
 {
      struct sectorEffect *si;
 
      si=&sectorEffectStruct[i];
-     if (totalclock < si->clock) {
+     if (c8GameClock < si->clock) {
           return;
      }
      switch (si->status) {
      case 1:
-          si->clock=totalclock+TMR_getSecondFraction(TICS_ONEHALF);
+          si->clock=c8GameClock+TMR_getSecondFraction(TICS_ONEHALF);
           EFF_sectorLightsOff(s);
           break;
      default:
-          si->clock=totalclock+TMR_getSecondFraction(TICS_ONEEIGHTH);
+          si->clock=c8GameClock+TMR_getSecondFraction(TICS_ONEEIGHTH);
           EFF_sectorLightsOn(s);
           break;
      }
@@ -2926,16 +2928,16 @@ EFF_doStatusSyncBlinkOff(short i,short s)
      struct sectorEffect *si;
 
      si=&sectorEffectStruct[i];
-     if (totalclock < si->clock) {
+     if (c8GameClock < si->clock) {
           return;
      }
      switch (si->status) {
      case 1:
-          si->clock=totalclock+TMR_getSecondFraction(TICS_ONEHALF);
+          si->clock=c8GameClock+TMR_getSecondFraction(TICS_ONEHALF);
           EFF_sectorLightsOn(s);
           break;
      default:
-          si->clock=totalclock+TMR_getSecondFraction(TICS_ONEEIGHTH);
+          si->clock=c8GameClock+TMR_getSecondFraction(TICS_ONEEIGHTH);
           EFF_sectorLightsOff(s);
           break;
      }
