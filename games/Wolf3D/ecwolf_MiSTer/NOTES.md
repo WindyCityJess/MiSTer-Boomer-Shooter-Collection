@@ -41,6 +41,7 @@ The toolchain image (Debian bullseye, glibc 2.31 to match the MiSTer) is built f
 
 ### Development notes
 
+- *Gamma* (WindyCityJess, 2026-12-08, branch `gamma` of this clone): the OSD line after *Scandoubler Fx* (status bits 112:110), `core/rtl/hybrid_gamma.sv` between `hybrid_host` and `video_mixer` in `core/ECWolf.sv`, its table `core/rtl/hybrid_gamma.hex`; copied in by `tools/add_gamma.py --local` of the collection's Hybrid_MiSTer (github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection, `shared/Hybrid_MiSTer`), where its README ("Video modes") describes it. The program on the ARM is unchanged.
 - `./build.sh host` builds the same game for the PC. It runs against `hybrid/tools/fakecore`, a stand-in for the FPGA core that takes scripted input and saves screenshots and audio:
   ```sh
   gcc -O2 -o build/host/fakecore hybrid/tools/fakecore.c

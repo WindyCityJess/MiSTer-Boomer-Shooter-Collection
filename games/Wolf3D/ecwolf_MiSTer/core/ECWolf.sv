@@ -52,6 +52,10 @@ localparam CONF_STR = {
 	"O[122:121],Aspect ratio,Original,Full Screen,[ARC1],[ARC2];",
 	"O[125:123],Scale,Normal,V-Integer,Narrower HV-Integer,Wider HV-Integer,HV-Integer;",
 	"O[4:2],Scandoubler Fx,None,HQ2x,CRT 25%,CRT 50%,CRT 75%;",
+	// A curve on the picture before MiSTer's own gamma (hybrid/README.md
+	// "Gamma", rtl/hybrid_gamma.sv): Off, then gamma 1.2 to 2.0, brighter
+	// in the dark, and 0.8, darker. The same bits in every core (2026-12-08)
+	"O[112:110],Gamma,Off,1.2,1.4,1.6,1.8,2.0,0.8;",
 	// Not with direct_video (the HDMI output is the analog one then), and
 	// the CRT options not with forced_scandoubler: a VGA monitor has its own
 	// bit 1: bit 0 is the reset Main_MiSTer holds while it loads the core and
@@ -80,12 +84,21 @@ localparam CONF_STR = {
 	"O[6:5],Stereo Mix,None,25%,50%,100%;",
 	// drawn by the hybrid library over the game's frames (MH_OSD_FPS)
 	"O[15],FPS Counter,Off,On;",
+	// The controller's rumble (hybrid/README.md "Rumble"): the strength every
+	// game's rumble is scaled by, in the library (MH_Rumble()); Off stops it.
+	// The same bits in every core, so a game needs no code for it (2026-12-02)
+	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
 	"-;",
 	"O[33:32],Resolution,320x200,640x200,320x240,640x240;",
 	// the music's chip: the one in the core, or the game's own on the ARM
 	"O[34],FM Music,FPGA,Software;",
 	"O[27:24],Mouse Sensitivity,100%,125%,150%,200%,300%,400%,25%,50%,75%;",
-	"O[31:28],Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
+	// the collection's stick lines (2026-12-14): R. Stick Sensitivity, the right
+	// stick's turn and look, is the old Stick Sensitivity's low 3 bits (its
+	// 8 entries never set bit 31), L. Stick Sensitivity, the left stick's move
+	// and strafe, is new on bits 40:38
+	"O[40:38],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
+	"O[30:28],R. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;",
 	// Cheats: God Mode stays on until switched off; the triggers (T, bits
 	// 56..59, MH_OSDTriggers()) do their thing once each time
 	"P2,Cheats;",
@@ -93,6 +106,13 @@ localparam CONF_STR = {
 	"P2O[35],God Mode,Off,On;",
 	"P2T[56],Give Weapons/Ammo/Keys;",
 	"P2T[57],Next Level;",
+	// The game's speed (QOL.txt fast-forward / slower game speed; WindyCityJess, 2026-12-15): each field
+	// counts as that share of its time (EDUKE32 games/Wolf3D/build-tools/patch_ecspeed.py)
+	"P2O[43:41],Game Speed,100%,150%,200%,50%,75%;",
+	// Dune II (OpenDUNE on this core) reads bits 36 and 37 (WindyCityJess, 2026-12-01: its opendune.ini
+	// switches as Cheats entries); the Wolfenstein games ignore them
+	"P2O[36],Control Enemy Units (Dune II),Off,On;",
+	"P2O[37],No Fog (Dune II),Off,On;",
 	"-;",
 	// Bits 16..23 were Menu OK / Menu Back up to host version 13 (a saved
 	// setting may still have them set): 16 is Save Diagnostic Report's since
@@ -322,6 +342,33 @@ assign CLK_VIDEO = clk_vid;
 assign VGA_SL = sl[1:0];
 assign VGA_F1 = f1;
 
+// The OSD's Gamma line (status bits 112:110, hybrid/README.md "Gamma"): a
+// curve on everything the core shows, before video_mixer, whose gamma_bus
+// (MiSTer's own gamma) still comes on top. Off passes the picture through;
+// every curve is two clk_vid cycles late, the syncs and blanks with it.
+wire [7:0] gamma_r, gamma_g, gamma_b;
+wire       gamma_hs, gamma_vs, gamma_hb, gamma_vb;
+
+hybrid_gamma #(.LUT("rtl/hybrid_gamma.hex")) gamma
+(
+	.clk(clk_vid),
+	.curve(status[112:110]),
+	.r_in(r),
+	.g_in(g),
+	.b_in(b),
+	.hs_in(hsync),
+	.vs_in(vsync),
+	.hb_in(hblank),
+	.vb_in(vblank),
+	.r_out(gamma_r),
+	.g_out(gamma_g),
+	.b_out(gamma_b),
+	.hs_out(gamma_hs),
+	.vs_out(gamma_vs),
+	.hb_out(gamma_hb),
+	.vb_out(gamma_vb)
+);
+
 video_mixer #(.LINE_LENGTH(640), .HALF_DEPTH(0), .GAMMA(1)) video_mixer
 (
 	.CLK_VIDEO(CLK_VIDEO),
@@ -332,14 +379,14 @@ video_mixer #(.LINE_LENGTH(640), .HALF_DEPTH(0), .GAMMA(1)) video_mixer
 	.hq2x(scale == 1),
 	.gamma_bus(gamma_bus),
 
-	.R(r),
-	.G(g),
-	.B(b),
+	.R(gamma_r),
+	.G(gamma_g),
+	.B(gamma_b),
 
-	.HSync(hsync),
-	.VSync(vsync),
-	.HBlank(hblank),
-	.VBlank(vblank),
+	.HSync(gamma_hs),
+	.VSync(gamma_vs),
+	.HBlank(gamma_hb),
+	.VBlank(gamma_vb),
 
 	.HDMI_FREEZE(HDMI_FREEZE),
 	.freeze_sync(),
