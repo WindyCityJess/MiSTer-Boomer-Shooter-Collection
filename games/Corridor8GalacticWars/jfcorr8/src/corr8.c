@@ -677,7 +677,7 @@ faketimerhandler(void)
 {
      if (totalclock >= fakeClock) {
           fakeClock=totalclock+TICWAITPERFRAME;
-          if (playingGameFlag) {
+          if (playingGameFlag || c8DemoPlaying) {   // the demo too (patch_c8demo.py)
                MUL_getInput();
           }
           else if (editorEnabledFlag) {

@@ -441,6 +441,22 @@ MEN_initMenus(void)
 #endif
 }
 
+// a letter's advance (patch_c8menufd.py): Freedoom's big font spaces by each letter's width, a space 7
+// pixels; the other fonts keep their cells
+static int
+MEN_advance(int pic,int font)
+{
+     if (font != FONT_BIGFONT) {
+          return(fontXSize[font]);
+     }
+     if (pic == 0) {
+          return((7*fontScale[font])>>16);
+     }
+     return(((tilesizx[pic]+1)*fontScale[font])>>16);
+}
+
+int MEN_textWidth(char *stg,int font);
+
 void
 MEN_printext(int x,int y,int shade,char *stg,int font)
 {
@@ -469,20 +485,42 @@ MEN_printext(int x,int y,int shade,char *stg,int font)
      for (i=0 ; i < len ; i++) {
           pic=0;
           if (isalpha(stg[i])) {
-               pic=graphicLetAPic+(stg[i]-'A');
+               pic=graphicLetAPic+(toupper(stg[i])-'A');
           }
           else if (isdigit(stg[i])) {
                pic=graphicNum0Pic+(stg[i]-'0');
           }
           else {
-               x+=fontXSize[font];
+               x+=MEN_advance(0,font);
           }
           if (pic != 0) {
                rotatesprite(x<<16,y<<16,fontScale[font],0,pic,shade,0,2+16,
                             0L,0L,xdim-1L,ydim-1L);
-               x+=fontXSize[font];
+               x+=MEN_advance(pic,font);
           }
      }
+}
+
+// the width of a text in a font: the big font's letters by their widths (patch_c8menufd.py)
+int
+MEN_textWidth(char *stg,int font)
+{
+     int  w=0,pic;
+
+     if (font != FONT_BIGFONT) {
+          return(strlen(stg)*fontXSize[font]);
+     }
+     for ( ; *stg ; stg++) {
+          pic=0;
+          if (isalpha(*stg)) {
+               pic=graphicLetAPic+(toupper(*stg)-'A');
+          }
+          else if (isdigit(*stg)) {
+               pic=graphicNum0Pic+(*stg-'0');
+          }
+          w+=MEN_advance(pic,font);
+     }
+     return(w);
 }
 
 void
@@ -490,7 +528,7 @@ MEN_showHeader(char *hdr)
 {
      rotatesprite(320L<<15,tilesizy[menuTitleBarPic]<<16,65536L,0,
                   menuTitleBarPic,0,0,2,0L,0L,xdim-1L,ydim-1L);
-     MEN_printext((320L>>1)-((strlen(hdr)*fontXSize[FONT_BIGFONT])>>1),
+     MEN_printext((320L>>1)-(MEN_textWidth(hdr,FONT_BIGFONT)>>1),
                   (tilesizy[menuTitleBarPic]>>1)+2L,-1,hdr,FONT_BIGFONT);
 }
 
@@ -502,12 +540,20 @@ MEN_displayMenu(int cur,short items,short backpic,char *hdr,
      int x,y;
      char *ptr;
 
+     if (c8DemoPlaying) {          // the demo instead of the panel (patch_c8demo.py)
+          if (c8DemoEnded) {
+               C8_demoStart();
+          }
+          if (c8DemoPlaying) {
+               backpic=0;
+          }
+     }
      if (backpic != 0) {
           if (!ENG_inSetupVideoMode()) {
                ENG_setupVideo();
           }
      }
-     if (playingGameFlag) {
+     if (playingGameFlag || c8DemoPlaying) {
           if (backpic == 0 && !GAM_inSetupVideoMode()) {
                GAM_setupVideo(viewSize);
           }
@@ -554,8 +600,7 @@ MEN_displayMenu(int cur,short items,short backpic,char *hdr,
                case MENUOPTION_NONE:
                case MENUOPTION_BULLET:
                case MENUOPTION_GRAPHIC:
-                    len=strlen(ptr);
-                    x=(320L>>1)-((len*fontXSize[men[i]->font])>>1);
+                    x=(320L>>1)-(MEN_textWidth(ptr,men[i]->font)>>1);
                     men[i]->column=x;
                     MEN_printext(x,y,shade,ptr,men[i]->font);
                     y+=fontYSize[men[i]->font];
@@ -583,8 +628,7 @@ MEN_displayMenu(int cur,short items,short backpic,char *hdr,
                     y+=fontYSize[men[i]->font];
                     break;
                case MENUOPTION_RIGHTJUST:
-                    len=strlen(ptr);
-                    x=320L-(len*fontXSize[men[i]->font]);
+                    x=320L-MEN_textWidth(ptr,men[i]->font);
                     x-=fontXSize[men[i]->font];
                     men[i]->column=x;
                     MEN_printext(x,y,shade,ptr,men[i]->font);
@@ -601,7 +645,7 @@ MEN_displayMenu(int cur,short items,short backpic,char *hdr,
                     else {
                          ptr="OFF";
                     }
-                    x=(320L>>1)+len-(fontXSize[men[i]->font]*strlen(ptr))
+                    x=(320L>>1)+len-MEN_textWidth(ptr,men[i]->font)
                                     -fontXSize[men[i]->font];
                     MEN_printext(x,y,shade,ptr,men[i]->font);
                     y+=fontYSize[men[i]->font];
@@ -642,9 +686,8 @@ MEN_showSelectedLine(short n,struct menuOption *men[])
      case MENUOPTION_BOOLEAN:
           x=men[n]->column-(tilesizx[menuMarkerBegPic]>>1);
           break;
-     default:
-          x=(320L>>1)-(tilesizx[menuTitleBarPic]>>1);
-          x2=(320L>>1)+(tilesizx[menuTitleBarPic]>>1);
+     default:                      // left of the line, as Doom's skull (patch_c8menufd.py)
+          x=men[n]->column-(tilesizx[menuMarkerBegPic]>>1)-4;
           break;
      }
      rotatesprite(x<<16,y<<16,fontScale[men[n]->font],0,
@@ -742,7 +785,7 @@ MEN_doMenuFrame(int opt,int num,short pic,char *hdr,struct menuOption *men[])
      int  update=0;
 
      update=MEN_updateMenuTimer();
-     if (update || playingGameFlag) {
+     if (update || playingGameFlag || c8DemoPlaying) {
           MEN_displayMenu(opt,num,pic,hdr,men);
           MEN_showSelectedLine(opt,men);
           nextpage();
@@ -1798,6 +1841,20 @@ MEN_saveGame(FILE *fp)
      GAM_fwrite(&curSkill,sizeof(int),1,fp);
      GAM_fwrite(&curActor,sizeof(int),1,fp);
      GAM_fwrite(&curAlliance,sizeof(int),1,fp);
+}
+
+// the current save slot's name kept (0) and put back (1) around the demo's snapshot (patch_c8demo.py)
+void
+MEN_demoName(int restore)
+{
+     static char keep[MAXSAVENAMESIZE];
+
+     if (restore) {
+          memcpy(saveGameName[curSaveSpot],keep,MAXSAVENAMESIZE);
+     }
+     else {
+          memcpy(keep,saveGameName[curSaveSpot],MAXSAVENAMESIZE);
+     }
 }
 
 void

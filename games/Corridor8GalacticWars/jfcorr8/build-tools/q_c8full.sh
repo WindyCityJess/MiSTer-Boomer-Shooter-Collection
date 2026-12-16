@@ -76,6 +76,8 @@ python3 "$B/patch_c8sndbuf.py" $T || exit 1   # sound buffers 128 KB, no WAV pas
 python3 "$B/patch_c8voxguard.py" $T || exit 1   # no voxel drawing without a model (2026-12-14)
 python3 "$B/patch_c8gore.py" $T || exit 1   # reused gore chunks start with clean flags (2026-12-15)
 python3 "$B/patch_c8sectguard.py" $T || exit 1   # a move into no sector no longer crashes (2026-12-15)
+python3 "$B/patch_c8menufd.py" $T || exit 1   # the menus in Freedoom's manner: letters by their widths, one pointer left (2026-12-15)
+python3 "$B/patch_c8demo.py" $T || exit 1   # a recorded demo behind the title menu, as Freedoom's (2026-12-15)
 python3 "$B/patch_c8rename.py" $T || exit 1   # the files and texts take the name Corridor 8 (last: the patches find the original names) (2026-12-15)
 [ -n "$C8DEBUG" ] && { python3 "$B/patch_c8mvtrap.py" $T || exit 1; }   # debug builds: the voice list trap (2026-12-14)
 # the crash reporter (mister_crash.c, 2026-11-19)

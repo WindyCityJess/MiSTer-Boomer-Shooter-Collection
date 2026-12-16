@@ -107,6 +107,11 @@ static void testBuild(void);
 static void testTick(short s);
 static void tlog(const char *fmt,...);
 
+/* 1 while a demo plays behind the menu (the QOL session's patch_c8demo.py defines it in
+   corr8gam.c); this weak copy keeps a tree without that patch linking. In a demo the
+   test tour and the after-map report stay off. */
+int  c8DemoPlaying __attribute__((weak));
+
 /*-------------------------------------------------------------------------*/
 
 static short localSprite(void)
@@ -456,7 +461,7 @@ static void report(int final)
           if (totalclock-start > CLKIPS && KBD_keyPressed()) {
                break;
           }
-          if ((testOn() || testMaps == 0) && totalclock-start > CLKIPS*2) {   // the test tour: a picture, then on
+          if (!c8DemoPlaying && (testOn() || testMaps == 0) && totalclock-start > CLKIPS*2) {   // the test tour: a picture, then on
                testShot();
                tlog("report %s: map %d kills %d/%d secrets %d/%d objectives %d/%d mission kills %d/%d objectives %d/%d score %d",
                     final ? "final" : "map",currentMap-1,dsn.levelKills,dsn.levelEnemies,dsn.levelSecretsFound,dsn.levelSecrets,
@@ -474,6 +479,9 @@ void DSN_afterLevel(void)
           return;
      }
      levelEnded=0;
+     if (c8DemoPlaying) {   // a demo behind the menu: no report screen, no mission end
+          return;
+     }
      report(0);
      if (currentMap > MAPSPERMISSION) {
           report(1);
@@ -1236,7 +1244,7 @@ static int testOn(void)
           e=getenv("C8_TEST");
           testMaps=(e != NULL && atoi(e) > 0) ? atoi(e) : -1;
      }
-     return(testMaps > 0);
+     return(testMaps > 0 && !c8DemoPlaying);
 }
 
 static void tlog(const char *fmt,...)
@@ -1503,7 +1511,7 @@ static void testAction(short s)
 
 static void testTick(short s)
 {
-     if (testIdx >= testN || totalclock < testNext) {
+     if (c8DemoPlaying || testIdx >= testN || totalclock < testNext) {
           return;
      }
      if (testPhase == 0) {

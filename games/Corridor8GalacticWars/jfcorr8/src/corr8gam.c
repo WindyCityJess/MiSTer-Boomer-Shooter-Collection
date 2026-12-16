@@ -1123,6 +1123,7 @@ GAM_gamePlay(void)                 // actual game loop is here
      moveFIFOend=0;
      randomseed=17L;
      loadLevelFlag=0;
+     C8_demoRecordStart();
      newMapLoadedFlag=0;
      if (playingGameFlag == -1) {
           playingGameFlag=0;
@@ -1144,6 +1145,7 @@ GAM_gamePlay(void)                 // actual game loop is here
           fclose(dbgfp);
           dbgfp=NULL;
      }
+     C8_demoRecordStop();
      ENG_setupVideo();
      nextpage();
      DSN_afterLevel();
@@ -1246,7 +1248,7 @@ GAM_initGame(void)
      while (inGameFlag) {
           switch (inGameState) {
           case INGAME_MAINMENU:
-               if (MEN_mainMenu()) {
+               if (C8_demoMenu()) {   // the demo behind it (patch_c8demo.py)
                     inGameState=INGAME_GAMELOOP;
                }
                else {
@@ -1446,6 +1448,13 @@ GAM_saveGame(short savespot)
      if (fp == NULL) {
           return;
      }
+     GAM_saveGameFp(fp);
+     fclose(fp);
+}
+
+void                               // patch_c8demo.py: the save on an open file (the demo's snapshot too)
+GAM_saveGameFp(FILE *fp)
+{
      MEN_saveGame(fp);
      GAM_fwrite(&numsectors,sizeof(short),1,fp);
      GAM_fwrite(sector,sizeof(sectortype),numsectors,fp);
@@ -1475,7 +1484,6 @@ GAM_saveGame(short savespot)
      PLR_saveGame(fp);
      WEP_saveGame(fp);
      DSN_saveGame(fp);
-     fclose(fp);
 }
 
 void
@@ -1488,6 +1496,13 @@ GAM_loadGame(short savespot)
      if (fp == NULL) {
           return;
      }
+     GAM_loadGameFp(fp);
+     fclose(fp);
+}
+
+void                               // patch_c8demo.py: the load from an open file (the demo's snapshot too)
+GAM_loadGameFp(FILE *fp)
+{
      newMapLoadedFlag=1;
      MEN_loadGame(fp);
      GAM_fread(&numsectors,sizeof(short),1,fp);
@@ -1520,8 +1535,152 @@ GAM_loadGame(short savespot)
      DSN_loadGame(fp);
      GAM_scanMap();
      GAM_loadTextures();
-     fclose(fp);
      fakeClock=totalclock;
+}
+
+// ---- the demo behind the title menu (patch_c8demo.py, WindyCityJess, 2026-12-15) ----------------------------
+int  c8DemoPlaying,                 // the demo world is loaded and runs behind the menu
+     c8DemoEnded;                   // its last tic was read: it starts again at the next menu frame
+static FILE *c8DemoFp, *c8RecFp;
+static int c8RecDone;
+static int c8Keep[6];               // the menu's mission, skill, character, side, map; kept while the demo runs
+static const char c8Magic[8] = "C8DEMO1";
+
+static void
+C8_put16(unsigned char *b, int v) { b[0]=v&0xFF; b[1]=(v>>8)&0xFF; }
+
+void
+C8_demoStart(void)
+{
+     char magic[8];
+     int  hdr[5],keep;
+
+     if (gameType != GAMETYPE_SINGLE || c8RecFp != NULL) {
+          return;
+     }
+     if (c8DemoFp == NULL) {
+          if ((c8DemoFp=fopen("demo1.c8d","rb")) == NULL && (c8DemoFp=fopen("DEMO1.C8D","rb")) == NULL) {
+               return;
+          }
+          c8Keep[0]=curMission; c8Keep[1]=curSkill; c8Keep[2]=curActor; c8Keep[3]=curAlliance;
+          c8Keep[4]=currentMap; c8Keep[5]=viewSize;
+          MEN_demoName(0);         // the save slot's name, which the snapshot's MEN_loadGame replaces
+     }
+     fseek(c8DemoFp,0L,SEEK_SET);
+     if (fread(magic,8,1,c8DemoFp) != 1 || memcmp(magic,c8Magic,8) != 0
+         || fread(hdr,sizeof(int),5,c8DemoFp) != 5) {
+          fclose(c8DemoFp);
+          c8DemoFp=NULL;
+          c8DemoPlaying=0;
+          return;
+     }
+     SND_stopAllSounds();
+     keep=newMapLoadedFlag;
+     currentMap=hdr[0]; curAlliance=hdr[1]; curMission=hdr[2]; curSkill=hdr[3];
+     GAM_loadGameFp(c8DemoFp);
+     newMapLoadedFlag=keep;
+     randomseed=hdr[4];
+     moveFIFObeg=0;
+     moveFIFOend=0;
+     fakeClock=totalclock;
+     c8DemoEnded=0;
+     c8DemoPlaying=1;
+}
+
+void
+C8_demoStop(void)
+{
+     if (c8DemoFp == NULL) {
+          return;
+     }
+     c8DemoPlaying=0;
+     c8DemoEnded=0;
+     fclose(c8DemoFp);
+     c8DemoFp=NULL;
+     SND_stopAllSounds();
+     moveFIFObeg=0;
+     moveFIFOend=0;
+     if (!newMapLoadedFlag) {      // no saved game was loaded from the menu: the menu's own choices again
+          curMission=c8Keep[0]; curSkill=c8Keep[1]; curActor=c8Keep[2]; curAlliance=c8Keep[3];
+          currentMap=c8Keep[4]; viewSize=c8Keep[5];
+          MEN_demoName(1);
+     }
+     ENG_setupVideo();
+}
+
+int                                // the title menu with the demo behind it
+C8_demoMenu(void)
+{
+     int  r;
+
+     C8_demoStart();
+     r=MEN_mainMenu();
+     C8_demoStop();
+     return(r);
+}
+
+void                               // the next tic of the demo into the queue; zeros after its end
+C8_demoInput(struct moveFIFO *m)
+{
+     unsigned char b[11];
+
+     memset(m,0,sizeof(struct moveFIFO));
+     if (c8DemoFp == NULL || c8DemoEnded || fread(b,11,1,c8DemoFp) != 1) {
+          c8DemoEnded=1;
+          return;
+     }
+     m->avel=(short)(b[0]|(b[1]<<8));
+     m->fvel=(short)(b[2]|(b[3]<<8));
+     m->svel=(short)(b[4]|(b[5]<<8));
+     m->moves=(unsigned int)b[6]|((unsigned int)b[7]<<8)|((unsigned int)b[8]<<16)|((unsigned int)b[9]<<24);
+     m->weapon=b[10];
+}
+
+void                               // C8_DEMO_RECORD=<file>: the first level of a normal game, from its first tic
+C8_demoRecordStart(void)
+{
+     const char *path=getenv("C8_DEMO_RECORD");
+     int  hdr[5];
+
+     if (path == NULL || *path == 0 || c8RecDone || c8RecFp != NULL || c8DemoPlaying
+         || gameType != GAMETYPE_SINGLE) {
+          return;
+     }
+     if ((c8RecFp=fopen(path,"wb")) == NULL) {
+          return;
+     }
+     hdr[0]=currentMap; hdr[1]=curAlliance; hdr[2]=curMission; hdr[3]=curSkill; hdr[4]=randomseed;
+     fwrite(c8Magic,8,1,c8RecFp);
+     fwrite(hdr,sizeof(int),5,c8RecFp);
+     GAM_saveGameFp(c8RecFp);
+     fflush(c8RecFp);
+     printf("c8demo: recording map %d to %s\n",currentMap,path);
+}
+
+void
+C8_demoRecordTic(struct moveFIFO *m)
+{
+     unsigned char b[11];
+
+     if (c8RecFp == NULL) {
+          return;
+     }
+     C8_put16(b,m->avel); C8_put16(b+2,m->fvel); C8_put16(b+4,m->svel);
+     b[6]=m->moves&0xFF; b[7]=(m->moves>>8)&0xFF; b[8]=(m->moves>>16)&0xFF; b[9]=(m->moves>>24)&0xFF;
+     b[10]=(unsigned char)m->weapon;
+     fwrite(b,11,1,c8RecFp);
+     fflush(c8RecFp);              // a program stopped from outside keeps what it recorded
+}
+
+void
+C8_demoRecordStop(void)
+{
+     if (c8RecFp != NULL) {
+          fclose(c8RecFp);
+          c8RecFp=NULL;
+          c8RecDone=1;
+          printf("c8demo: recording done\n");
+     }
 }
 
 

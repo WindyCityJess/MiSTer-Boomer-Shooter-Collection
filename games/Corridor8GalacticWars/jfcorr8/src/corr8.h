@@ -904,6 +904,19 @@ struct moveFIFO {
      char weapon;
 };
 
+// the demo behind the title menu (patch_c8demo.py, 2026-12-15)
+extern int c8DemoPlaying, c8DemoEnded;
+void C8_demoStart(void);
+void C8_demoStop(void);
+int  C8_demoMenu(void);
+void C8_demoInput(struct moveFIFO *m);
+void C8_demoRecordStart(void);
+void C8_demoRecordTic(struct moveFIFO *m);
+void C8_demoRecordStop(void);
+void GAM_saveGameFp(FILE *fp);
+void GAM_loadGameFp(FILE *fp);
+void MEN_demoName(int restore);
+
 struct startSpot {
      int x,y,z;
      short ang,sectnum;

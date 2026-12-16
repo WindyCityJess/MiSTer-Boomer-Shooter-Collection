@@ -605,6 +605,14 @@ MUL_getInput(void)
      }
      switch (gameType) {
      case GAMETYPE_SINGLE:
+          if (c8DemoPlaying) {     // the demo's next tic (patch_c8demo.py); a full queue waits for the frames
+               if (((moveFIFOend+1)&(MOVEFIFOSIZE-1)) == moveFIFObeg) {
+                    break;
+               }
+               C8_demoInput(&moveFIFOBuf[myconnectindex][moveFIFOend]);
+               MUL_moveThings();
+               break;
+          }
           PLR_getInput();
           movePtr=&moveFIFOBuf[myconnectindex][moveFIFOend];
           movePtr->avel=locavel;
@@ -612,6 +620,7 @@ MUL_getInput(void)
           movePtr->svel=locsvel;
           movePtr->moves=player[myconnectindex]->moves;
           movePtr->weapon=PLR_getViewWeapon();
+          C8_demoRecordTic(movePtr);
           MUL_moveThings();
           break;
      case GAMETYPE_MODEM:
