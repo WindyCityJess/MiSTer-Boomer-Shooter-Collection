@@ -25,16 +25,47 @@ def patch(rel, old, new, done):
     print(rel, 'patched')
 
 FNS = '''#ifdef MISTER_HYBRID
+#include <unistd.h>
 // L4 / R4: the quick save in the fifth slot, with the menu's own save and load (''' + TAG + ''')
+
+// saveboard and savedgamename write a few bytes at a time, unbuffered: on the SD card that took longer than 20 s
+// and held the game (SS1, 2026-12-16). They write in /tmp (memory), and each file goes to the game's folder in one
+// buffered copy.
+static int misterCopyFile(const char *from, const char *to)
+{
+    char buf[16384];
+    size_t n;
+    int ok = 1;
+    FILE *in = fopen(from, "rb"), *out;
+    if (!in)
+        return 0;
+    out = fopen(to, "wb");
+    if (!out) { fclose(in); return 0; }
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0)
+        if (fwrite(buf, 1, n, out) != n) { ok = 0; break; }
+    fclose(in);
+    if (fclose(out) != 0)
+        ok = 0;
+    unlink(from);
+    return ok;
+}
+
 void misterQuickSave(struct player *plr)
 {
     extern char displaybuf[];
     extern int displaytime;
+    char cwd[512];
     int i;
+    if (!getcwd(cwd, sizeof cwd) || chdir("/tmp") != 0)
+        return;
     strcpy(savedgamenames[''' + SLOT + '''].name, "QUICK");
     sprintf(tempbuf, "svgm''' + SLOT + '''.map");
-    saveboard(tempbuf, &plr->x, &plr->y, &plr->z, &plr->ang, &plr->sector);
-    i = savedgamename(''' + SLOT + ''');
+    i = saveboard(tempbuf, &plr->x, &plr->y, &plr->z, &plr->ang, &plr->sector) == 0;
+    i = savedgamename(''' + SLOT + ''') && i;
+    if (chdir(cwd) != 0)
+        i = 0;
+    i = i && misterCopyFile("/tmp/svgm''' + SLOT + '''.map", "svgm''' + SLOT + '''.map")
+          && misterCopyFile("/tmp/svgn''' + SLOT + '''.dat", "svgn''' + SLOT + '''.dat");
     printf("mister: quick save %s\\n", i ? "written" : "failed");   // the launcher's log
     fflush(stdout);
     strcpy(displaybuf, i ? "Quick saved" : "Quick save failed");
@@ -62,7 +93,14 @@ void misterQuickLoad(struct player *plr)
 }
 #endif
 '''
-patch('whmenu.c', '', FNS, 'misterQuickSave(struct player *plr)\n{')
+# an earlier version of the block (saves straight to the SD card): taken out first
+p = os.path.join(sys.argv[1], 'src', 'whmenu.c')
+s = open(p, encoding='latin1', newline='').read()
+if 'misterQuickSave(struct player *plr)' in s and 'misterCopyFile' not in s:
+    i = s.index('#ifdef MISTER_HYBRID', s.rindex('#ifdef MISTER_HYBRID', 0, s.index('misterQuickSave(struct player *plr)')))
+    open(p, 'w', encoding='latin1', newline='').write(s[:i].rstrip() + '\n')
+    print('whmenu.c: the earlier quick save taken out')
+patch('whmenu.c', '', FNS, 'misterCopyFile')
 
 HOOK_OLD = 'void processinput(struct player *plr) {\n'
 HOOK_NEW = (HOOK_OLD +
