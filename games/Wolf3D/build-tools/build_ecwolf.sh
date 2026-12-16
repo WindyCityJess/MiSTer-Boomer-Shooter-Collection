@@ -22,6 +22,7 @@ python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecpadmenu.py $R || exit 1   # Op
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecsticks.py $R || exit 1   # L. / R. Stick Sensitivity, the collection's lines (2026-12-14)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecspeed.py $R || exit 1   # Game Speed line on the OSD Cheats page (2026-12-15)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecautodoor.py $R || exit 1   # walking into a closed door opens it (2026-12-16)
+python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecdisplay.py $R || exit 1   # Options > Display: FOV and View Bob (2026-12-16)
 mkdir -p $B/mister/deps/gdtoa
 printf "#define IEEE_8087\n#define Arith_Kind_ASL 1\n" > $B/mister/deps/gdtoa/arith.h
 printf "#define f_QNAN 0x7fc00000\n#define d_QNAN0 0x0\n#define d_QNAN1 0x7ff80000\n" > $B/mister/deps/gdtoa/gd_qnan.h
