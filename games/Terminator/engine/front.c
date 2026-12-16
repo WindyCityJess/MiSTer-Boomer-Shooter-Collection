@@ -89,7 +89,8 @@ static int load_game(void) {
 /* ------------------------------------------------------------------ the settings kept between runs
  * QOL.txt "Persistent per-game settings" (xn_settings.py, 2026-12-16): the difficulty, which was only in the saved
  * game. One line, xnskynet.cfg / xnfshock.cfg next to the saved game; written when it changes. */
-static int s_kept_difficulty = -1;
+static int s_kept_difficulty = -1, s_kept_fov = -1;   /* (xn_fov.py: the field of view too) */
+static int s_opt_row;   /* the Options page's row: 0 difficulty, 1 field of view */
 static void settings_path(char *out, size_t n) { snprintf(out, n, "%s/../xn%s.cfg", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock"); }
 static void settings_load(void) {
     char p[600]; FILE *f; int v;
@@ -97,18 +98,19 @@ static void settings_load(void) {
     f = fopen(p, "r");
     if (!f) return;
     if (fscanf(f, "difficulty %d", &v) == 1 && v >= 0 && v <= 2) g_difficulty = v;
+    if (fscanf(f, " fov %d", &v) == 1) r_set_fov(v);
     fclose(f);
-    s_kept_difficulty = g_difficulty;
+    s_kept_difficulty = g_difficulty; s_kept_fov = g_fov;
 }
 static void settings_keep(void) {
     char p[600]; FILE *f;
-    if (g_difficulty == s_kept_difficulty) return;
+    if (g_difficulty == s_kept_difficulty && g_fov == s_kept_fov) return;
     settings_path(p, sizeof p);
     f = fopen(p, "w");
     if (!f) return;
-    fprintf(f, "difficulty %d\n", g_difficulty);
+    fprintf(f, "difficulty %d\nfov %d\n", g_difficulty, g_fov);
     fclose(f);
-    s_kept_difficulty = g_difficulty;
+    s_kept_difficulty = g_difficulty; s_kept_fov = g_fov;
 }
 
 /* ------------------------------------------------------------------ the campaign */
@@ -181,7 +183,11 @@ void front_tick(const input_t *in, float dt) {
         }
         break;
     case F_OPTIONS:
-        if (in->left || in->right || in->up || in->down || in->ok) g_difficulty = (g_difficulty + (in->left || in->up ? 2 : 1)) % 3;
+        if (in->up || in->down) s_opt_row ^= 1;
+        if (in->left || in->right || in->ok) {
+            if (s_opt_row == 0) g_difficulty = (g_difficulty + (in->left ? 2 : 1)) % 3;
+            else r_set_fov(in->left ? g_fov - 5 : g_fov >= 100 && in->ok ? 60 : g_fov + 5);
+        }
         if (in->back || in->menu) s_f = F_MENU;
         break;
     case F_QUIT:
@@ -344,9 +350,13 @@ void front_draw(void) {
         }
         if (s_f == F_OPTIONS) {
             static const char *D[3] = { "DIFFICULTY:  LOW", "DIFFICULTY:  MEDIUM", "DIFFICULTY:  HIGH" };
-            dim_rect(60, 60, 200, 40);
-            centre_text(70, 0xB7, D[g_difficulty]);
-            centre_text(84, 0xB7, "LEFT / RIGHT CHANGES, B RETURNS");
+            char fv[40];
+            dim_rect(50, 52, 220, 56);
+            snprintf(fv, sizeof fv, "%sFIELD OF VIEW:  %d", s_opt_row == 1 ? "> " : "", g_fov);
+            if (s_opt_row == 0) { char dl[40]; snprintf(dl, sizeof dl, "> %s", D[g_difficulty]); centre_text(60, 0xB7, dl); }
+            else centre_text(60, 0xB7, D[g_difficulty]);
+            centre_text(74, 0xB7, fv);
+            centre_text(92, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
         }
         if (s_f == F_QUIT) yes_no("QUITMAIN.IMG", s_sel);
         break;

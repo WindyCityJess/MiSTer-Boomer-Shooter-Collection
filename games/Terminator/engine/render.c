@@ -24,10 +24,17 @@ static const float CX = 160.f, CY = 80.f;   /* DOS draws a 320 x 160 view above 
 static camera_t s_cam;
 static float s_r[3], s_u[3], s_f[3];     /* camera right, up, forward in world axes */
 
-void r_init(void) {
-    FY = 100.f / tanf(35.f * (float)M_PI / 180.f);
+/* QOL.txt "FOV slider" (xn_fov.py, 2026-12-16): the vertical field of view in degrees, the game's 70 by default;
+ * the Options page sets 60 to 100 */
+int g_fov = 70;
+void r_set_fov(int degrees) {
+    if (degrees < 60) degrees = 60;
+    if (degrees > 100) degrees = 100;
+    g_fov = degrees;
+    FY = 100.f / tanf((float)degrees * 0.5f * (float)M_PI / 180.f);
     FX = FY * 1.2f;
 }
+void r_init(void) { r_set_fov(g_fov); }
 
 static inline void to_cam(float x, float y, float z, float out[3]) {
     float dx = x - s_cam.x, dy = y - s_cam.y, dz = z - s_cam.z;

@@ -138,6 +138,8 @@ extern uint8_t g_fb[SCR_W * SCR_H];
 extern float g_far, g_cue;
 
 void r_init(void);
+extern int g_fov;              /* the vertical field of view, degrees (xn_fov.py) */
+void r_set_fov(int degrees);
 void r_begin(const camera_t *c, int sky_index);
 void r_terrain(const wld_t *w);
 void r_mesh(const mesh_t *m, const float rot[9], float px, float py, float pz);
