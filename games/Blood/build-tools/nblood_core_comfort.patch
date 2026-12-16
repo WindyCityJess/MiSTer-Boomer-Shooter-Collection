@@ -1,0 +1,12 @@
+NBloodD core (C:/Users/Jess/Home/Claude/cores/NBlood_MiSTer, core/NBlood.sv): PowerSlave's motion-comfort lines
+(QOL.txt; WindyCityJess, 2026-12-16), read by games/Blood/build-tools/patch_exhumedcomfort.py. Status bits 53 and 54,
+shown while PowerSlave runs (menu mask bit 3, "h3"), after Limit Vertical Look.
+
+--- a/core/NBlood.sv
++++ b/core/NBlood.sv
+@@ "O[32],Limit Vertical Look,On,Off;",
+ 	"O[32],Limit Vertical Look,On,Off;",
++	// PowerSlave alone (menu mask bit 3): motion comfort, QOL.txt (WindyCityJess, 2026-12-16;
++	// games/Blood/build-tools/patch_exhumedcomfort.py): the camera and weapon bob, the full-screen tints
++	"h3O[53],View Bob,On,Off;",
++	"h3O[54],Screen Flashes,On,Off;",
