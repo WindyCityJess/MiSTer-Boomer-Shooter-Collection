@@ -29,6 +29,9 @@
 #include <sched.h>
 
 #include "gfx_pc.h"
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+#include <arm_neon.h>   /* the RGBA16 import (MiSTer, 2026-12-05) */
+#endif
 #include "gfx_cc.h"
 #include "gfx_window_manager_api.h"
 #include "gfx_rendering_api.h"
@@ -271,6 +274,17 @@ static bool dropped_frame;
 static float buf_vbo[MAX_BUFFERED * (32 * 3)]; // 3 vertices in a triangle and 32 floats per vtx
 static size_t buf_vbo_len;
 static size_t buf_vbo_num_tris;
+/* the emitted floats of each loaded vertex, for the triangles of a run of triangle commands (MiSTer, 2026-12-09) */
+static uint32_t f3d_vtx_epoch = 1;        /* bumped by every command that is not a triangle command */
+static bool f3d_vtx_cache_on = false;     /* inside a G_TRI1, G_TRI2 or G_TRI4 */
+static struct F3dVtxCache { uint32_t epoch, len; float f[64]; } f3d_vtx_cache[MAX_VERTICES];
+static struct F3dCullCache { uint32_t epoch; float xw, yw; } f3d_cull_cache[MAX_VERTICES];
+static inline void f3d_vtx_epoch_bump(void) {
+    if (++f3d_vtx_epoch == 0) {           /* wrapped: no entry may match by chance */
+        for (int k = 0; k < MAX_VERTICES; k++) f3d_vtx_cache[k].epoch = f3d_cull_cache[k].epoch = 0;
+        f3d_vtx_epoch = 1;
+    }
+}
 #ifdef BK_GFX_TRACE
 size_t g_bk_tris_drawn = 0;
 #endif
@@ -861,7 +875,24 @@ static void import_texture_rgba16(int tile, const LoadedTexture& loaded_texture,
     // probably wherever framebuffer effects are used
 
     uint8_t *dest = tex_upload_buffer;
-    for (uint32_t i = 0; i < size_bytes / 2; i++, dest += 4) {
+    uint32_t i = 0;
+    const uint32_t n16 = size_bytes / 2;
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+    /* eight texels a step (MiSTer, 2026-12-05): the words to host order, the fields by shifts, 5 to 8 bits by
+     * (v << 3) | (v >> 2), the four planes interleaved by the store */
+    const uint16x8_t m5 = vdupq_n_u16(31), m1 = vdupq_n_u16(1);
+    for (; i + 8 <= n16; i += 8, dest += 32) {
+        const uint16x8_t col = vreinterpretq_u16_u8(vrev16q_u8(vld1q_u8(addr + 2 * i)));
+        const uint16x8_t r5 = vshrq_n_u16(col, 11), g5 = vandq_u16(vshrq_n_u16(col, 6), m5), b5 = vandq_u16(vshrq_n_u16(col, 1), m5);
+        uint8x8x4_t px;
+        px.val[0] = vmovn_u16(vorrq_u16(vshlq_n_u16(r5, 3), vshrq_n_u16(r5, 2)));
+        px.val[1] = vmovn_u16(vorrq_u16(vshlq_n_u16(g5, 3), vshrq_n_u16(g5, 2)));
+        px.val[2] = vmovn_u16(vorrq_u16(vshlq_n_u16(b5, 3), vshrq_n_u16(b5, 2)));
+        px.val[3] = vmovn_u16(vmulq_n_u16(vandq_u16(col, m1), 255));
+        vst4_u8(dest, px);
+    }
+#endif
+    for (; i < n16; i++, dest += 4) {
         const uint16_t col16 = (addr[2 * i] << 8) | addr[2 * i + 1];
         const uint8_t a = col16 & 1;
         const uint8_t r = col16 >> 11;
@@ -1180,6 +1211,7 @@ static void import_texture(int i, int tile, bool importReplacement) {
 
 #if defined(PLATFORM_PORT) && !defined(PLATFORM_3DS)
     const uint32_t content_sig = tex_content_sig(orig_addr, loaded_texture.size_bytes);
+    if (content_sig) key.texture_addr = (const uint8_t *)(uintptr_t)content_sig;   /* keyed by its content (MiSTer, 2026-12-05) */
 #else
     const uint32_t content_sig = 0;
 #endif
@@ -1620,6 +1652,15 @@ static void gfx_lerp_vtx(struct LoadedVertex* out, const struct LoadedVertex* a,
 #endif
 
 size_t g_turok_tri_calls = 0, g_turok_tri_cliprej = 0;   /* PORT draw-path probe */
+/* the first triangle's state work of a run of triangle commands, for the next ones (MiSTer, 2026-12-09) */
+static struct F3dPre {
+    uint32_t epoch;
+    ColorCombiner *comb;
+    uint32_t tm, tex_width[2], tex_height[2], tex_width2[2], tex_height2[2];
+    uint8_t num_inputs;
+    bool used_textures[2];
+} f3d_pre;
+
 static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx, bool is_rect) {
     g_turok_tri_calls++;
     struct LoadedVertex* v1 = &rsp.loaded_vertices[vtx1_idx];
@@ -1704,10 +1745,23 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx, bo
 #endif
 
     if ((rsp.geometry_mode & G_CULL_BOTH) != 0) {
-        float dx1 = v1->x / (v1->w) - v2->x / (v2->w);
-        float dy1 = v1->y / (v1->w) - v2->y / (v2->w);
-        float dx2 = v3->x / (v3->w) - v2->x / (v2->w);
-        float dy2 = v3->y / (v3->w) - v2->y / (v2->w);
+        /* x / w and y / w once per vertex and epoch (MiSTer, 2026-12-09): the same quotients */
+        float q[3][2];
+        const uint8_t qi[3] = { vtx1_idx, vtx2_idx, vtx3_idx };
+        for (int k = 0; k < 3; k++) {
+            const struct LoadedVertex* qv = k == 0 ? v1 : (k == 1 ? v2 : v3);
+            if (f3d_vtx_cache_on && !is_rect && qi[k] < MAX_VERTICES) {
+                F3dCullCache &cc = f3d_cull_cache[qi[k]];
+                if (cc.epoch != f3d_vtx_epoch) { cc.xw = qv->x / (qv->w); cc.yw = qv->y / (qv->w); cc.epoch = f3d_vtx_epoch; }
+                q[k][0] = cc.xw; q[k][1] = cc.yw;
+            } else {
+                q[k][0] = qv->x / (qv->w); q[k][1] = qv->y / (qv->w);
+            }
+        }
+        float dx1 = q[0][0] - q[1][0];
+        float dy1 = q[0][1] - q[1][1];
+        float dx2 = q[2][0] - q[1][0];
+        float dy2 = q[2][1] - q[1][1];
         float cross = dx1 * dy2 - dy1 * dx2;
 
         if ((v1->w < 0) ^ (v2->w < 0) ^ (v3->w < 0)) {
@@ -1738,6 +1792,8 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx, bo
         }
     }
 
+    /* the state work below is the run's first triangle's (MiSTer, 2026-12-09) */
+    const bool f3d_pre_hit = f3d_vtx_cache_on && !is_rect && f3d_pre.epoch == f3d_vtx_epoch;
     bool depth_test = ((rsp.geometry_mode & G_ZBUFFER) == G_ZBUFFER || (rdp.other_mode_l & G_ZS_PRIM) == G_ZS_PRIM) &&
                       ((rdp.other_mode_h & G_CYC_1CYCLE) == G_CYC_1CYCLE || (rdp.other_mode_h & G_CYC_2CYCLE) == G_CYC_2CYCLE);
     bool depth_update = (rdp.other_mode_l & Z_UPD) == Z_UPD;
@@ -1820,12 +1876,12 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx, bo
     key.combine_mode = rdp.combine_mode;
     key.options = cc_options;
 
-    ColorCombiner* comb = gfx_lookup_or_create_color_combiner(key);
+    ColorCombiner* comb = f3d_pre_hit ? f3d_pre.comb : gfx_lookup_or_create_color_combiner(key);
 
     uint32_t tm = 0;
     uint32_t tex_width[2], tex_height[2], tex_width2[2], tex_height2[2];
 
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 2 && !f3d_pre_hit; i++) {
         // TODO: fix this; for now just ignore smaller mips
         const uint32_t tile = rdp.first_tile_index + gfx_lod_tile_offset(i);
         if (comb->used_textures[i]) {
@@ -1891,6 +1947,13 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx, bo
         }
     }
 
+    if (f3d_pre_hit) {
+        tm = f3d_pre.tm;
+        for (int i = 0; i < 2; i++) {
+            tex_width[i] = f3d_pre.tex_width[i]; tex_height[i] = f3d_pre.tex_height[i];
+            tex_width2[i] = f3d_pre.tex_width2[i]; tex_height2[i] = f3d_pre.tex_height2[i];
+        }
+    }
     struct ShaderProgram* prg = comb->prg[tm];
     if (prg == NULL) {
         comb->prg[tm] = prg =
@@ -1911,12 +1974,32 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx, bo
     uint8_t num_inputs;
     bool used_textures[2];
 
-    gfx_rapi->shader_get_info(prg, &num_inputs, used_textures);
+    if (f3d_pre_hit) { num_inputs = f3d_pre.num_inputs; used_textures[0] = f3d_pre.used_textures[0]; used_textures[1] = f3d_pre.used_textures[1]; }
+    else gfx_rapi->shader_get_info(prg, &num_inputs, used_textures);
 
     struct GfxClipParameters clip_parameters = gfx_rapi->get_clip_parameters();
 
+    /* the texture sizes' reciprocals once per triangle (MiSTer, 2026-12-05: no per-vertex divisions) */
+    float inv_tw[2] = { 0.f, 0.f }, inv_th[2] = { 0.f, 0.f };
+    for (int t = 0; t < 2; t++) {
+        if (used_textures[t]) { inv_tw[t] = 1.0f / tex_width[t]; inv_th[t] = 1.0f / tex_height[t]; }
+    }
+    static const float k_shift_inv[11] = { 1.f, 1.f / 2, 1.f / 4, 1.f / 8, 1.f / 16, 1.f / 32, 1.f / 64, 1.f / 128,
+                                           1.f / 256, 1.f / 512, 1.f / 1024 };
+    const float k_inv255 = 1.0f / 255.0f;
+
     for (int i = 0; i < 3; i++) {
         float z = v_arr[i]->z, w = v_arr[i]->w;
+        const uint8_t f3d_vi = i == 0 ? vtx1_idx : (i == 1 ? vtx2_idx : vtx3_idx);
+        const bool f3d_cache = f3d_vtx_cache_on && !is_rect && f3d_vi < MAX_VERTICES;
+        const size_t f3d_start = buf_vbo_len;
+        if (f3d_cache && f3d_vtx_cache[f3d_vi].epoch == f3d_vtx_epoch) {
+            /* emitted before in this run of triangle commands: the same floats (MiSTer, 2026-12-09) */
+            const F3dVtxCache &c = f3d_vtx_cache[f3d_vi];
+            for (uint32_t k = 0; k < c.len; k++) buf_vbo[buf_vbo_len + k] = c.f[k];
+            buf_vbo_len += c.len;
+            continue;
+        }
         if (clip_parameters.z_is_from_0_to_1) {
 #ifdef PLATFORM_3DS
             // ★ PICA DEPTH PRECISION: emit the FINAL pre-perspective z = (z_orig - w)/2 here on the CPU
@@ -1957,14 +2040,14 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx, bo
             int shiftt = rdp.texture_tile[rdp.first_tile_index + tile].shiftt;
             if (shifts != 0) {
                 if (shifts <= 10) {
-                    u /= 1 << shifts;
+                    u *= k_shift_inv[shifts];
                 } else {
                     u *= 1 << (16 - shifts);
                 }
             }
             if (shiftt != 0) {
                 if (shiftt <= 10) {
-                    v /= 1 << shiftt;
+                    v *= k_shift_inv[shiftt];
                 } else {
                     v *= 1 << (16 - shiftt);
                 }
@@ -1986,25 +2069,25 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx, bo
                 }
             }
 
-            buf_vbo[buf_vbo_len++] = u / tex_width[t];
-            buf_vbo[buf_vbo_len++] = v / tex_height[t];
+            buf_vbo[buf_vbo_len++] = u * inv_tw[t];
+            buf_vbo[buf_vbo_len++] = v * inv_th[t];
 
             bool clampS = tm & (1 << 2 * t);
             bool clampT = tm & (1 << (2 * t + 1));
 
             if (clampS) {
-                buf_vbo[buf_vbo_len++] = (tex_width2[t] - 0.5f) / tex_width[t];
+                buf_vbo[buf_vbo_len++] = (tex_width2[t] - 0.5f) * inv_tw[t];
             }
             if (clampT) {
-                buf_vbo[buf_vbo_len++] = (tex_height2[t] - 0.5f) / tex_height[t];
+                buf_vbo[buf_vbo_len++] = (tex_height2[t] - 0.5f) * inv_th[t];
             }
         }
 
         if (use_fog) {
-            buf_vbo[buf_vbo_len++] = rdp.fog_color.r / 255.0f;
-            buf_vbo[buf_vbo_len++] = rdp.fog_color.g / 255.0f;
-            buf_vbo[buf_vbo_len++] = rdp.fog_color.b / 255.0f;
-            buf_vbo[buf_vbo_len++] = v_arr[i]->fog / 255.0f; // fog factor
+            buf_vbo[buf_vbo_len++] = rdp.fog_color.r * k_inv255;
+            buf_vbo[buf_vbo_len++] = rdp.fog_color.g * k_inv255;
+            buf_vbo[buf_vbo_len++] = rdp.fog_color.b * k_inv255;
+            buf_vbo[buf_vbo_len++] = v_arr[i]->fog * k_inv255; // fog factor
         }
 
         if (use_grayscale) {
@@ -2071,14 +2154,30 @@ static void gfx_sp_tri1(uint8_t vtx1_idx, uint8_t vtx2_idx, uint8_t vtx3_idx, bo
                         break;
                 }
                 if (k == 0) {
-                    buf_vbo[buf_vbo_len++] = color->r / 255.0f;
-                    buf_vbo[buf_vbo_len++] = color->g / 255.0f;
-                    buf_vbo[buf_vbo_len++] = color->b / 255.0f;
+                    buf_vbo[buf_vbo_len++] = color->r * k_inv255;
+                    buf_vbo[buf_vbo_len++] = color->g * k_inv255;
+                    buf_vbo[buf_vbo_len++] = color->b * k_inv255;
                 } else {
-                    buf_vbo[buf_vbo_len++] = color->a / 255.0f;
+                    buf_vbo[buf_vbo_len++] = color->a * k_inv255;
                 }
             }
         }
+        if (f3d_cache && buf_vbo_len - f3d_start <= 64) {
+            F3dVtxCache &c = f3d_vtx_cache[f3d_vi];
+            c.len = (uint32_t)(buf_vbo_len - f3d_start);
+            for (uint32_t k = 0; k < c.len; k++) c.f[k] = buf_vbo[f3d_start + k];
+            c.epoch = f3d_vtx_epoch;
+        }
+    }
+    /* this triangle's state work kept for the next of the run (the preamble skip below; MiSTer, 2026-12-09) */
+    if (!f3d_pre_hit && f3d_vtx_cache_on && !is_rect) {
+        f3d_pre.epoch = f3d_vtx_epoch; f3d_pre.comb = comb; f3d_pre.tm = tm;
+        for (int i = 0; i < 2; i++) {
+            f3d_pre.tex_width[i] = tex_width[i]; f3d_pre.tex_height[i] = tex_height[i];
+            f3d_pre.tex_width2[i] = tex_width2[i]; f3d_pre.tex_height2[i] = tex_height2[i];
+            f3d_pre.used_textures[i] = used_textures[i];
+        }
+        f3d_pre.num_inputs = num_inputs;
     }
 
     if (++buf_vbo_num_tris == MAX_BUFFERED) {
@@ -2931,6 +3030,9 @@ static void gfx_run_dl(Gfx* cmd) {
         if (g_gfx_test_force_clear > 0 && --g_gfx_test_force_clear == 0) gfx_texture_cache_clear();
 #endif
         uint32_t opcode = cmd->words.w0 >> 24;
+        /* the vertex cache: on for the triangle commands, any other command starts a new epoch (MiSTer, 2026-12-09) */
+        f3d_vtx_cache_on = opcode == (uint8_t)G_TRI1 || opcode == (uint8_t)G_TRI2 || opcode == (uint8_t)G_TRI4;
+        if (!f3d_vtx_cache_on) f3d_vtx_epoch_bump();
         // gfx_print_cmd(cmd);
 #ifdef BK_GFX_TRACE
         { static int _cc = 0; if (_cc++ < 80) fprintf(stderr,
@@ -3262,6 +3364,8 @@ static void gfx_run_dl(Gfx* cmd) {
 }
 
 static void gfx_sp_reset() {
+    f3d_vtx_cache_on = false;
+    f3d_vtx_epoch_bump();
     rsp.modelview_matrix_stack_size = 1;
     rsp.current_num_lights = 2;
     rsp.lights_changed = true;

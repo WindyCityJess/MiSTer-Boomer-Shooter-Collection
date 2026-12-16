@@ -25,6 +25,7 @@ int gfx_soft_save_ppm(const char *path);
 void gfx_soft_stats(unsigned *tris, unsigned *pixels, unsigned *tex_uploads);
 unsigned gfx_soft_stat_span(void);
 unsigned gfx_soft_stat_fast(void);
+unsigned gfx_soft_stat_raster_us(void);   /* the last frame's rasterization (execute_frame), wall microseconds */
 void gfx_soft_stat_paths(unsigned px[3], unsigned us[3]);   /* last frame, both threads: pixels and microseconds of the direct (NEON), fast-with-shade() and generic paths */   /* triangles that took the fast path last frame */   /* pixels walked in the spans (shaded or not) last frame */
 
 #ifdef __cplusplus

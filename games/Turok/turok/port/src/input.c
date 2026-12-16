@@ -33,6 +33,7 @@ int g_turok_walk_mode = 0;
 /* Per-frame HELD mouse-look deltas (radians), written by the SDL2 backend (PC) / hid (3DS), consumed +
  * zeroed by the tengine.c mouse-look hook. Held (no spring back to center), gated PLATFORM_PORT. */
 float g_look_yaw = 0.0f, g_look_pitch = 0.0f;
+int g_look_center = 0;   /* MiSTer: Center View asked for (patch_turok_centerview.py) */
 
 /* LOOK sensitivity multiplier (the options-menu "look sensitivity" slider = m_HAnalog/128; default 1.0).
  * Published each frame by tengine.c from m_Options so a backend can read it without the game struct. The PC

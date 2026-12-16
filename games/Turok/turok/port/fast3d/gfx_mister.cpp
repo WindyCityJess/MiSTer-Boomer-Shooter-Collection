@@ -77,6 +77,8 @@ static void close_joystick(void) {
 /* ---- the window --------------------------------------------------------------------------------- */
 
 static void map_jn(void);   /* below, with the input code */
+extern "C" int MH_IsOpen(void);                                   /* the hybrid library (in the hybrid SDL) */
+extern "C" int MH_GameLogo(const char *id, const char *title);
 
 static void gfx_mister_init(const struct GfxWindowInitSettings *set) {
     window_width = (int)set->width > 0 ? (int)set->width : 320;
@@ -92,6 +94,11 @@ static void gfx_mister_init(const struct GfxWindowInitSettings *set) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) != 0) {
         sysFatalError("Could not init SDL:\n%s", SDL_GetError());
     }
+    /* The game's logo on the purple screen (host version 17, Hybrid_MiSTer docs/game_logo.md): "Checking Game
+     * Data...", "Game Data OK", then the logo, logos/TurokDinosaurHunter.mhl next to the program (package/logos/),
+     * with "Loading Turok - Dinosaur Hunter..." under it. The launch script has checked the ROM already. The hybrid
+     * SDL opened the core with the video (SDL_Init); without it (no core) this does nothing. 2026-12-08. */
+    if (MH_IsOpen()) MH_GameLogo("TurokDinosaurHunter", "Turok - Dinosaur Hunter");
     SDL_JoystickEventState(SDL_ENABLE);
 
     wnd = SDL_CreateWindow(set->title ? set->title : "turok", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
@@ -263,6 +270,18 @@ static int jbtn(int b) { return g_joy ? SDL_JoystickGetButton(g_joy, jb_index[b]
  * (hybrid/README.md "Controls"), whatever those buttons do in the game */
 static int jbtn_raw(int i) { return g_joy && i < SDL_JoystickNumButtons(g_joy) ? SDL_JoystickGetButton(g_joy, i) : 0; }
 extern "C" int turokMenuInputWanted(void);   /* tengine.c: a menu is up or the game is not in play */
+extern "C" int MH_ReadPaddles(int* left, int* right);
+// L4 alone is the quick save, R4 the quick load: the back buttons of an 8BitDo pad (MH_ReadPaddles; WindyCityJess, 2026-12-08)
+static void misterPaddles(void)
+{
+    static int l4Was, r4Was;
+    int l4 = 0, r4 = 0;
+
+    MH_ReadPaddles(&l4, &r4);
+    if (l4 && !l4Was) g_quicksave_req = 1;
+    if (r4 && !r4Was) g_quickload_req = 1;
+    l4Was = l4; r4Was = r4;
+}
 static int jaxis(int a) { return g_joy && a < SDL_JoystickNumAxes(g_joy) ? SDL_JoystickGetAxis(g_joy, a) : 0; }
 static Uint8 jhat(void) { return g_joy && SDL_JoystickNumHats(g_joy) > 0 ? SDL_JoystickGetHat(g_joy, 0) : SDL_HAT_CENTERED; }
 /* The d-pad in play without the directions the left stick points in: Main_MiSTer presses the d-pad along
@@ -419,9 +438,13 @@ static void turok_mister_update_input(void) {
           } else {
               if (startWas && !combo) pulse = 2;
               combo = 0;
+              /* R3 let go without Start centers the view, the house layout (patch_turok_centerview.py's
+               * g_look_center; WindyCityJess, 2026-12-14) */
+              if (r3Was && !r3) { extern int g_look_center; g_look_center = 1; }
           }
           if (pulse) { btn |= N64_START; pulse--; }
           startWas = start; l3Was = l3; r3Was = r3; }
+        misterPaddles();
         /* The raw N64 A and B only while a menu is up or the game is not in play (turokMenuInputWanted(),
          * tengine.c): the menus confirm with A (CTControl UseMenu) and the gamepak screen picks with A / B,
          * but in play Turok reads A and B as next / previous weapon (tcontrol.c), so a pad A bound to Jump
@@ -537,7 +560,16 @@ static void gfx_mister_handle_events(void) {
 
 /* ---- frames -------------------------------------------------------------------------------------- */
 
-static bool gfx_mister_start_frame(void) { return true; }
+/* the frame's split (TUROK_SOFT_STATS): handle_events -> start_frame is the game's own work (its logic, sound), start_frame ->
+ * the present is the Fast3D interpreter with the recording, of which the rasterizer's part is timed in gfx_soft */
+static uint64_t ft_start = 0;
+static double ft_game = 0, ft_raster = 0;
+static bool gfx_mister_start_frame(void) {
+    const uint64_t now = SDL_GetPerformanceCounter();
+    if (ft_events) ft_game += (double)(now - ft_events) / (double)qpc_freq;
+    ft_start = now;
+    return true;
+}
 
 static uint64_t qpc_to_100ns(uint64_t qpc) {
     return qpc / qpc_freq * 10000000 + qpc % qpc_freq * 10000000 / qpc_freq;
@@ -585,6 +617,71 @@ static void turok_rumble_tick(void) {
     }
 }
 
+/* MiSTer: the OSD's Cheats page (WindyCityJess, written with AI assistance, 2026-12-04; mister/patch_turok_cheats.py
+ * puts the consumer in tengine.c). Bits 33 and 34 (God Mode, No Clipping) and the triggers 56 (Give) and 57 (Next
+ * Level) are the jfSW core's Cheats page, which Turok runs on from its menu entry (dnk-Turok.mgl); Turok's own core
+ * (core/Turok.sv) has the same and its extras on bits 35..44, read only there (/tmp/CORENAME says which core is
+ * loaded). Returns bit i = switch i is on: 0 God Mode, 1 Fly Mode (the jfSW core's No Clipping), 2 Spirit Mode,
+ * 3 Unlimited Ammo, 4 Infinite Lives, 5 Full Map, 6 Big Heads, 7 Tiny Enemies, 8 Pen and Ink, 9 Purdy Colors,
+ * 10 Disco Mode, 11 Quack Mode; *triggers bit 0 = Give Weapons and Keys, bit 1 = Next Level (once each). The one
+ * place MH_OSDTriggers() is called from, every frame. */
+extern "C" uint64_t MH_OSDStatus(void);
+extern "C" int MH_OSDTriggers(void);
+extern "C" int MH_IsOpen(void);
+extern "C" void MH_SetMenuMask(int mask);
+extern "C" unsigned turok_osd_cheats(int *triggers) {
+    /* the extras on 35..44 are on both cores now: the jfSW core shows its copies while menu-mask bit 1 is set
+     * (its "h1" lines; WindyCityJess, 2026-12-04), so the game sets that bit once; the Turok core ignores it */
+    static int mask_set = 0;
+    *triggers = 0;
+    if (!MH_IsOpen()) return 0;
+    if (!mask_set) { MH_SetMenuMask(1 << 1); mask_set = 1; }
+    uint64_t s = MH_OSDStatus();
+    *triggers = MH_OSDTriggers() & 3;
+    return (unsigned)((s >> 33) & 3) | ((unsigned)((s >> 35) & 0x3ff) << 2);
+}
+
+
+/* A sampling profiler of the program counter (TUROK_PCPROFILE=1; 2026-12-05, as EDuke32's patch_pcprofile.py): SIGPROF
+ * every millisecond of the process's CPU, the PC into 128-byte buckets over the text segment, the top buckets printed
+ * with the stats line every 300 frames, for addr2line against turok.sym. */
+#include <signal.h>
+#include <sys/time.h>
+#include <ucontext.h>
+static uint32_t *pcHist; static uintptr_t pcBase, pcEnd; static volatile uint32_t pcSamples, pcOutside; static int pcOn = -1;
+extern "C" char __executable_start, etext;
+static void pc_handler(int, siginfo_t *, void *ucv) {
+    const uintptr_t pc = ((ucontext_t *)ucv)->uc_mcontext.arm_pc;
+    if (pc >= pcBase && pc < pcEnd) pcHist[(pc - pcBase) >> 7]++; else pcOutside++;
+    pcSamples++;
+}
+static void pc_profile_tick(void) {
+    if (pcOn < 0) {
+        const char *e = getenv("TUROK_PCPROFILE"); pcOn = (e && atoi(e)) ? 1 : 0;
+        if (!pcOn) return;
+        pcBase = (uintptr_t)&__executable_start; pcEnd = (uintptr_t)&etext;
+        pcHist = (uint32_t *)calloc(((pcEnd - pcBase) >> 7) + 1, sizeof(uint32_t));
+        struct sigaction sa; memset(&sa, 0, sizeof sa); sa.sa_sigaction = pc_handler; sa.sa_flags = SA_SIGINFO | SA_RESTART;
+        sigaction(SIGPROF, &sa, nullptr);
+        struct itimerval it; it.it_interval.tv_sec = 0; it.it_interval.tv_usec = 1000; it.it_value = it.it_interval;
+        setitimer(ITIMER_PROF, &it, nullptr);
+        fprintf(stderr, "[pc] sampling the program counter, text %p..%p\n", (void *)pcBase, (void *)pcEnd);
+        return;
+    }
+    if (!pcOn) return;
+    const size_t n = ((pcEnd - pcBase) >> 7) + 1;
+    fprintf(stderr, "[pc] %u samples (%u outside the text):", pcSamples, pcOutside);
+    for (int k = 0; k < 64; k++) {   /* the top 64 buckets */
+        size_t best = 0; uint32_t bv = 0;
+        for (size_t i = 0; i < n; i++) if (pcHist[i] > bv) { bv = pcHist[i]; best = i; }
+        if (!bv) break;
+        fprintf(stderr, " %x:%u", (unsigned)(pcBase + (best << 7)), bv);
+        pcHist[best] = 0;
+    }
+    fprintf(stderr, "\n");
+    memset(pcHist, 0, n * sizeof(uint32_t)); pcSamples = pcOutside = 0;
+}
+
 static void gfx_mister_swap_buffers_begin(void) {
     const uint64_t t_begin = SDL_GetPerformanceCounter();
     if (ft_events) ft_gfx += (double)(t_begin - ft_events) / (double)qpc_freq;
@@ -595,6 +692,17 @@ static void gfx_mister_swap_buffers_begin(void) {
         gfx_soft_color_buffer(&w, &h);
         if (w == s->w && h == s->h) {
             gfx_soft_present_rgb565((uint16_t *)s->pixels, s->pitch);
+            /* The projected crosshair (WindyCityJess, 2026-12-04; Jess: "Give all games a projected crosshair"):
+             * Turok's shots go along the middle of the view, so a small cross there is where a shot lands on the
+             * screen; in play only (the menus and the title have none) */
+            if (!turokMenuInputWanted()) {
+                uint16_t *px = (uint16_t *)s->pixels;
+                const int pitch = s->pitch / 2, cx = s->w / 2, cy = s->h / 2;
+                for (int i = 4; i <= 10; i++) {
+                    px[cy * pitch + cx - i] = 0xFFFF; px[cy * pitch + cx + i] = 0xFFFF;
+                    px[(cy - i) * pitch + cx] = 0xFFFF; px[(cy + i) * pitch + cx] = 0xFFFF;
+                }
+            }
         } else {
             static int warned = 0;
             if (warned++ < 3) fprintf(stderr, "[mister] frame %dx%d does not fit the surface %dx%d\n", w, h, s->w, s->h);
@@ -602,18 +710,23 @@ static void gfx_mister_swap_buffers_begin(void) {
         SDL_UpdateWindowSurface(wnd);
     }
     frames_presented++;
+    ft_raster += gfx_soft_stat_raster_us() / 1000.0;   /* ms */
     turok_rumble_tick();   /* the motors, every frame */
     {
         const uint64_t t_end = SDL_GetPerformanceCounter();
         ft_present += (double)(t_end - t_begin) / (double)qpc_freq;
         ft_present_end = t_end;
     }
+    if (frames_presented == 1) pc_profile_tick();   /* starts the sampler when asked */
     if (soft_stats && (frames_presented % 300) == 0) {
         unsigned tris, pixels, uploads;
         gfx_soft_stats(&tris, &pixels, &uploads);
-        fprintf(stderr, "[soft] frame %ld: %u triangles (%u fast), %u pixels walked, %u shaded, %u texture uploads; per frame: game %.1f ms, gfx %.1f ms, present %.1f ms\n",
+        fprintf(stderr, "[soft] frame %ld: %u triangles (%u fast), %u pixels walked, %u shaded, %u texture uploads; per frame: game %.1f ms, gfx %.1f ms (the game's own %.1f, the interpreter %.1f, the rasterizer %.1f), present %.1f ms\n",
                 frames_presented, tris, gfx_soft_stat_fast(), gfx_soft_stat_span(), pixels, uploads,
-                ft_logic * 1000.0 / 300.0, ft_gfx * 1000.0 / 300.0, ft_present * 1000.0 / 300.0);
+                ft_logic * 1000.0 / 300.0, ft_gfx * 1000.0 / 300.0, ft_game * 1000.0 / 300.0,
+                (ft_gfx - ft_game) * 1000.0 / 300.0 - ft_raster / 300.0, ft_raster / 300.0, ft_present * 1000.0 / 300.0);
+        ft_game = 0; ft_raster = 0;
+        pc_profile_tick();
         {
             unsigned px[3], us[3];
             gfx_soft_stat_paths(px, us);

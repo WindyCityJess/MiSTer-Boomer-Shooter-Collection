@@ -8,6 +8,7 @@
 #endif
 
 #include "tengine.h"
+#include "cheats.h"   /* MiSTer: the OSD cheats (patch_turok_cheats.py) */
 #include "dlists.h"
 #include "scaling.h"
 #include "particle.h"
@@ -3248,6 +3249,33 @@ CFrameData* CEngineApp__CreateGraphicsTask(CEngineApp *pThis)
 
 	pFData = CEngineApp__GetFrameData(pThis);
 
+	{	/* MiSTer: the OSD's Cheats page (mister/patch_turok_cheats.py, 2026-12-04): a switch that changed on the page
+		 * sets or clears the game's cheat flag (the cheat menu still toggles them); the triggers act once each */
+		extern unsigned turok_osd_cheats(int *triggers);   /* mister/gfx_mister.cpp */
+		static const DWORD osdFlag[12] = { CHEATFLAG_INVINCIBILITY, CHEATFLAG_FLYMODE, CHEATFLAG_SPIRITMODE,
+			CHEATFLAG_UNLIMITEDAMMO, CHEATFLAG_INFINITELIVES, CHEATFLAG_ALLMAP, CHEATFLAG_BIGHEADS,
+			CHEATFLAG_TINYENEMYMODE, CHEATFLAG_PENANDINKMODE, CHEATFLAG_PURDYCOLORS, CHEATFLAG_DISCO, CHEATFLAG_QUACKMODE };
+		static const int nextWarp[8] = { 0, 1000, 2000, 3000, 4000, 5000, 6000, 8000 };   /* the start of level 2..8 */
+		static unsigned osdWas = 0;
+		int trig = 0, i;
+		unsigned osd = turok_osd_cheats(&trig), changed = osd ^ osdWas;
+		osdWas = osd;
+		for (i = 0; i < 12; i++)
+			if (changed & (1u << i))
+			{
+				if (osd & (1u << i)) pThis->m_dwCheatFlags |= osdFlag[i];
+				else pThis->m_dwCheatFlags &= ~osdFlag[i];
+			}
+		if (trig & 1)
+			pThis->m_dwCheatFlags |= CHEATFLAG_ALLWEAPONS | CHEATFLAG_ALLKEYS;
+		if ((trig & 2) && pThis->m_Mode == MODE_GAME && pThis->m_Level >= 1 && pThis->m_Level <= 7)
+		{
+			CEngineApp__NewLife(pThis);
+			pThis->m_WarpID = nextWarp[pThis->m_Level];
+			CEngineApp__SetupFadeTo(pThis, MODE_RESETLEVEL);
+		}
+	}
+
 	if ((pThis->m_Mode == MODE_GAME) || (pThis->m_Mode == MODE_GAMEOVER))
 	{
 		// Update on screen overlays
@@ -4953,6 +4981,8 @@ void CEngineApp__UpdateGAME(CEngineApp *pThis)
 	  CGameObjectInstance *_lp = CEngineApp__GetPlayer(pThis);
 	  if (_lp && pThis->m_bPause==FALSE && pThis->m_Warp==WARP_NOT_WARPING && pThis->m_Death==DEATH_NOT_DIEING) {
 	    if (g_look_yaw != 0.0f) _lp->m_RotY = turok_wrap_pi(_lp->m_RotY + g_look_yaw);
+	    { extern int g_look_center;   /* MiSTer: Center View (patch_turok_centerview.py) */
+	      if (g_look_center) { held_pitch = 0.0f; g_look_pitch = 0.0f; g_look_center = 0; } }
 	    held_pitch += g_look_pitch;
 	    if (held_pitch >  1.40f) held_pitch =  1.40f;   /* clamp ~ +/-80 deg */
 	    if (held_pitch < -1.40f) held_pitch = -1.40f;
