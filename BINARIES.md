@@ -91,6 +91,11 @@ never here.
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/rott` | 3,135,752 | `80c421ad69905fc4` | 1c0260c40b 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTTTARA/taradino` | 6,207,428 | `e38e69d07491d76c` | 1c0260c40b 2026-12-08 |
 | `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,612 | `7894662fc89b90f6` | f8e8bed1ff 2026-12-08 |
+| `games/Screamer/_Other/dnk/dnk-OpenScreamer_20261214.rbf` | 2,945,780 | `943f1b1905289245` | (not committed yet) |
+| `games/Screamer/games/dnk/OpenScreamer/OpenScreamer` | 2,835,764 | `39229c98819af1f0` | 84ca83cd59 2026-12-06 |
+| `games/Screamer/games/dnk/OpenScreamer/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd59 2026-12-06 |
+| `games/Screamer/games/dnk/OpenScreamer/mh_message` | 546,024 | `a111bfaa5b39f3e0` | 84ca83cd59 2026-12-06 |
+| `games/Screamer/pinedra/OpenScreamer` | 1,568,752 | `98e6268d4d62c1d6` | (not committed yet) |
 | `games/ShadowWarrior/_Other/dnk/dnk-jfSW_20261028.rbf` | 3,971,716 | `97c638c3a62bed2d` | 84ca83cd59 2026-12-06 |
 | `games/ShadowWarrior/_Other/dnk/dnk-jfSW_20261208.rbf` | 3,958,876 | `3b869b335f823497` | 1c0260c40b 2026-12-08 |
 | `games/ShadowWarrior/games/dnk/jfSW/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd59 2026-12-06 |
@@ -126,7 +131,7 @@ never here.
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe` | 267,084 | `6008739e8efb7f95` | 5d4df29a44 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe_hybrid` | 242,360 | `b9da934f6a85c7f3` | 5d4df29a44 2026-12-14 |
 
-119 files.
+124 files.
 
 ---
 
