@@ -70,5 +70,8 @@ extern float	localDesiredFOV;
 //
 extern  bool		alwaysrun;
 extern  bool		mouseenabled, mouseyaxisdisabled, joystickenabled;
+// MiSTer: the Game Controller Setup menu's settings (patch_ecpadmenu.py)
+extern  bool		mister_invertaim, mister_aimassist;
+extern  int			mister_aimweight, mister_viewcenter;
 
 #endif /* __C_CVARS__ */

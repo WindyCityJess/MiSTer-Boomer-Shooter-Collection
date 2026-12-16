@@ -64,6 +64,9 @@ Menu displayMenu(20, 75, 285, 56);
 Menu automapMenu(40, 55, 260, 56);
 Menu mouseSensitivity(20, 50, 300, 24);
 Menu joySensitivity(20, 30, 300, 24);
+// MiSTer: Game Controller Setup (patch_ecpadmenu.py)
+Menu gcMenu(CTL_X, CTL_Y, CTL_W, 56);
+Menu gcAdvMenu(CTL_X, CTL_Y, CTL_W, 56);
 Menu playerClasses(NM_X, NM_Y, NM_W, 24);
 Menu episodes(NE_X+4, NE_Y-1, NE_W+7, 83);
 Menu skills(NM_X, NM_Y, NM_W, 24);
@@ -266,6 +269,24 @@ MENU_LISTENER(ToggleVsync)
 	screen->SetVSync(vid_vsync);
 	return true;
 }
+// Options > Display: FOV and View Bob, ECWolf's DesiredFOV and MoveBob settings (patch_ecdisplay.py)
+static const float misterFovs[] = { 70.0f, 80.0f, 90.0f, 100.0f, 110.0f };
+static bool misterBob = true;
+MENU_LISTENER(SetMisterFov)
+{
+	if (which < 0 || which >= 5)
+		return true;
+	localDesiredFOV = misterFovs[which];
+	for (unsigned int i = 0; i < MAXPLAYERS; ++i)
+		players[i].SetFOV(localDesiredFOV);
+	return true;
+}
+MENU_LISTENER(SetMisterBob)
+{
+	movebob = misterBob ? FRACUNIT : 0;
+	return true;
+}
+
 MENU_LISTENER(SetAspectRatio)
 {
 	vid_aspect = static_cast<Aspect>(which);
@@ -498,6 +519,7 @@ void CreateMenus()
 	controlBase.addItem(new BooleanMenuItem(language["STR_WINDOWEDMOUSE"], forcegrabmouse, EnterControlBase));
 	controlBase.addItem(new BooleanMenuItem(language["STR_DISABLEYAXIS"], mouseyaxisdisabled, EnterControlBase));
 	controlBase.addItem(new MenuSwitcherMenuItem(language["STR_SENS"], mouseSensitivity));
+	controlBase.addItem(new MenuSwitcherMenuItem("Game Controller Setup", gcMenu));
 	controlBase.addItem(new BooleanMenuItem(language["STR_JOYEN"], joystickenabled, EnterControlBase));
 	controlBase.addItem(new MenuSwitcherMenuItem(language["STR_JOYSENS"], joySensitivity));
 	controlBase.addItem(new MenuSwitcherMenuItem(language["STR_CUSTOM"], controls));
@@ -509,8 +531,8 @@ void CreateMenus()
 		FString label;
 		if(i < 4)
 		{
-			static const char AxisNames[4] = { 'X', 'Y', 'Z', 'R' };
-			label.Format("%c Axis", AxisNames[i]);
+			static const char *const MiSTerAxisNames[4] = { "Left Stick X", "Left Stick Y", "Right Stick X", "Right Stick Y" };
+			label = MiSTerAxisNames[i];
 		}
 		else
 			label.Format("Axis %d", i+1);
@@ -519,6 +541,27 @@ void CreateMenus()
 		joySensitivity.addItem(new SliderMenuItem(JoySensitivity[i].sensitivity, 164, 30, language["STR_SLOW"], language["STR_FAST"]));
 		joySensitivity.addItem(new SliderMenuItem(JoySensitivity[i].deadzone, 150, 20, language["STR_SMALL"], language["STR_LARGE"]));
 	}
+
+	// MiSTer: Game Controller Setup, after EDuke32's
+	gcMenu.setHeadText("GAME CONTROLLER SETUP");
+	gcMenu.addItem(new BooleanMenuItem("Use Controller", joystickenabled, EnterControlBase));
+	if(JoySensitivity && JoyNumAxes >= 4)
+	{
+		gcMenu.addItem(new LabelMenuItem("Horizontal Sensitivity"));
+		gcMenu.addItem(new SliderMenuItem(JoySensitivity[2].sensitivity, 110, 30, language["STR_SLOW"], language["STR_FAST"]));
+		gcMenu.addItem(new LabelMenuItem("Vertical Sensitivity"));
+		gcMenu.addItem(new SliderMenuItem(JoySensitivity[3].sensitivity, 110, 30, language["STR_SLOW"], language["STR_FAST"]));
+	}
+	gcMenu.addItem(new BooleanMenuItem("Inverted Aiming", mister_invertaim));
+	gcMenu.addItem(new MenuSwitcherMenuItem("Button Assignment", controls));
+	gcMenu.addItem(new MenuSwitcherMenuItem("Advanced", gcAdvMenu));
+	gcAdvMenu.setHeadText("ADVANCED");
+	gcAdvMenu.addItem(new LabelMenuItem("Weighted Aiming"));
+	gcAdvMenu.addItem(new SliderMenuItem(mister_aimweight, 100, 8, "Off", "Maximum"));
+	gcAdvMenu.addItem(new LabelMenuItem("View Centering"));
+	gcAdvMenu.addItem(new SliderMenuItem(mister_viewcenter, 100, 8, "Off", "Maximum"));
+	gcAdvMenu.addItem(new BooleanMenuItem("Aim Assist", mister_aimassist));
+	gcAdvMenu.addItem(new MenuSwitcherMenuItem("Edit Analog Inputs", joySensitivity));
 
 	const char* aspectOptions[] = {"Aspect: Auto", "Aspect: 16:9", "Aspect: 16:10", "Aspect: 17:10", "Aspect: 4:3", "Aspect: 5:4", "Aspect: 21:9", "Aspect: 32:9"};
 	displayMenu.setHeadText(language["STR_DISPLAY"]);
@@ -529,6 +572,18 @@ void CreateMenus()
 	displayMenu.addItem(new BooleanMenuItem(language["STR_VSYNC"], vid_vsync, ToggleVsync));
 #endif
 	displayMenu.addItem(new MultipleChoiceMenuItem(SetAspectRatio, aspectOptions, 8, vid_aspect));
+	{	// FOV and View Bob (patch_ecdisplay.py)
+		static const char* fovOptions[] = { "FOV: 70", "FOV: 80", "FOV: 90", "FOV: 100", "FOV: 110" };
+		int fov = 2;
+		for (int i = 0; i < 5; ++i)
+			if (localDesiredFOV >= misterFovs[i] - 5.0f && localDesiredFOV < misterFovs[i] + 5.0f)
+				fov = i;
+		displayMenu.addItem(new MultipleChoiceMenuItem(SetMisterFov, fovOptions, 5, fov));
+		misterBob = movebob != 0;
+		displayMenu.addItem(new BooleanMenuItem("View Bob", misterBob, SetMisterBob));
+		extern bool misterFlashes;   // patch_ecflashes.py
+		displayMenu.addItem(new BooleanMenuItem("Screen Flashes", misterFlashes));
+	}
 #ifndef MISTER_HYBRID
 	// The resolution is an option in the core's menu
 	displayMenu.addItem(new MenuSwitcherMenuItem(language["STR_SELECTRES"], resolutionMenu, EnterResolutionSelection));
@@ -666,7 +721,12 @@ void US_ControlPanel (ScanCode scancode)
 	{
 		mainMenu[0]->setEnabled(Net::InitVars.mode == Net::MODE_SinglePlayer); // Require explicit end game for net games
 		mainMenu[mainMenu.countItems()-3]->setText(language["STR_EG"]);
+#ifdef MISTER_HYBRID
+		mainMenu[mainMenu.countItems()-3]->setEnabled(false); // MiSTer: no End Game / Quit in a running game (WindyCityJess, 2026-12-02)
+		mainMenu[mainMenu.countItems()-1]->setEnabled(false);
+#else
 		mainMenu[mainMenu.countItems()-3]->setEnabled(Net::IsArbiter());
+#endif
 		mainMenu[mainMenu.countItems()-2]->setText(language["STR_BG"]);
 		mainMenu[mainMenu.countItems()-2]->setEnabled(true);
 		mainMenu[mainMenu.countItems()-2]->setHighlighted(true);
@@ -675,6 +735,9 @@ void US_ControlPanel (ScanCode scancode)
 	else
 	{
 		mainMenu[0]->setEnabled(true);
+#ifdef MISTER_HYBRID
+		mainMenu[mainMenu.countItems()-1]->setEnabled(true); // the title screen keeps Quit
+#endif
 		if (gameinfo.TrackHighScores == true && Net::InitVars.mode == Net::MODE_SinglePlayer)
 		{
 			mainMenu[mainMenu.countItems()-3]->setText(language["STR_VS"]);

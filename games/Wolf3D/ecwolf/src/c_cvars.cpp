@@ -55,6 +55,7 @@ bool vid_fullscreen = false;
 bool vid_vsync = false;
 bool quitonescape = false;
 fixed movebob = FRACUNIT;
+bool misterFlashes = true;   // Options > Display Options > Screen Flashes (patch_ecflashes.py)
 
 bool alwaysrun;
 bool mouseenabled, mouseyaxisdisabled, joystickenabled;
@@ -177,6 +178,10 @@ void ReadConfig(void)
 	config.CreateSetting("ForceGrabMouse", false);
 	config.CreateSetting("MouseEnabled", 1);
 	config.CreateSetting("JoystickEnabled", true);
+	config.CreateSetting("MiSTerInvertAim", false);
+	config.CreateSetting("MiSTerAimWeight", 8);
+	config.CreateSetting("MiSTerViewCenter", 8);
+	config.CreateSetting("MiSTerAimAssist", true);
 	config.CreateSetting("ViewSize", 19);
 	config.CreateSetting("MouseXAdjustment", 5);
 	config.CreateSetting("MouseYAdjustment", 5);
@@ -215,6 +220,7 @@ void ReadConfig(void)
 	config.CreateSetting("DesiredFOV", localDesiredFOV);
 	config.CreateSetting("QuitOnEscape", quitonescape);
 	config.CreateSetting("MoveBob", FRACUNIT);
+	config.CreateSetting("MiSTerFlashes", 1);
 	config.CreateSetting("Gamma", 1.0f);
 	config.CreateSetting("AM_Rotate", 0);
 	config.CreateSetting("AM_DrawTexturedWalls", true);
@@ -231,6 +237,10 @@ void ReadConfig(void)
 	forcegrabmouse = config.GetSetting("ForceGrabMouse")->GetInteger() != 0;
 	mouseenabled = config.GetSetting("MouseEnabled")->GetInteger() != 0;
 	joystickenabled = config.GetSetting("JoystickEnabled")->GetInteger() != 0;
+	mister_invertaim = config.GetSetting("MiSTerInvertAim")->GetInteger() != 0;
+	mister_aimweight = clamp(config.GetSetting("MiSTerAimWeight")->GetInteger(), 0, 8);
+	mister_viewcenter = clamp(config.GetSetting("MiSTerViewCenter")->GetInteger(), 0, 8);
+	mister_aimassist = config.GetSetting("MiSTerAimAssist")->GetInteger() != 0;
 	for(unsigned int i = 0;controlScheme[i].button != bt_nobutton;i++)
 	{
 		mysnprintf(joySettingName, 50, "Joystick_%s", controlScheme[i].name);
@@ -300,6 +310,7 @@ void ReadConfig(void)
 	localDesiredFOV = clamp<float>(static_cast<float>(config.GetSetting("DesiredFOV")->GetFloat()), 45.0f, 180.0f);
 	quitonescape = config.GetSetting("QuitOnEscape")->GetInteger() != 0;
 	movebob = config.GetSetting("MoveBob")->GetInteger();
+	misterFlashes = config.GetSetting("MiSTerFlashes")->GetInteger() != 0;
 	screenGamma = static_cast<float>(config.GetSetting("Gamma")->GetFloat());
 	am_rotate = config.GetSetting("AM_Rotate")->GetInteger();
 	am_drawtexturedwalls = config.GetSetting("AM_DrawTexturedWalls")->GetInteger() != 0;
@@ -401,6 +412,10 @@ void WriteConfig(void)
 	config.GetSetting("ForceGrabMouse")->SetValue(forcegrabmouse);
 	config.GetSetting("MouseEnabled")->SetValue(mouseenabled);
 	config.GetSetting("JoystickEnabled")->SetValue(joystickenabled);
+	config.GetSetting("MiSTerInvertAim")->SetValue(mister_invertaim);
+	config.GetSetting("MiSTerAimWeight")->SetValue(mister_aimweight);
+	config.GetSetting("MiSTerViewCenter")->SetValue(mister_viewcenter);
+	config.GetSetting("MiSTerAimAssist")->SetValue(mister_aimassist);
 	for(unsigned int i = 0;controlScheme[i].button != bt_nobutton;i++)
 	{
 		mysnprintf(joySettingName, 50, "Joystick_%s", controlScheme[i].name);
@@ -443,6 +458,7 @@ void WriteConfig(void)
 	config.GetSetting("DesiredFOV")->SetValue(localDesiredFOV);
 	config.GetSetting("QuitOnEscape")->SetValue(quitonescape);
 	config.GetSetting("MoveBob")->SetValue(movebob);
+	config.GetSetting("MiSTerFlashes")->SetValue(misterFlashes ? 1 : 0);
 	config.GetSetting("Gamma")->SetValue(screenGamma);
 	config.GetSetting("AM_Rotate")->SetValue(am_rotate);
 	config.GetSetting("AM_DrawTexturedWalls")->SetValue(am_drawtexturedwalls);

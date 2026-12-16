@@ -32,10 +32,19 @@ int MiSTer_MouseSensitivity()
 	return percent[MH_OSD_GAME_BITS(MH_OSDStatus(), 24, 4)];
 }
 
+// R. Stick Sensitivity (bits 30:28; the old Stick Sensitivity's 4 bits, whose
+// top bit was always 0) and L. Stick Sensitivity (bits 40:38), the
+// collection's lines (patch_ecsticks.py, WindyCityJess, 2026-12-14)
+static const int StickPercent[8] = { 100, 125, 150, 200, 300, 25, 50, 75 };
+
 int MiSTer_StickSensitivity()
 {
-	static const int percent[16] = { 100, 125, 150, 200, 300, 25, 50, 75, 100, 100, 100, 100, 100, 100, 100, 100 };
-	return percent[MH_OSD_GAME_BITS(MH_OSDStatus(), 28, 4)];
+	return StickPercent[MH_OSD_GAME_BITS(MH_OSDStatus(), 28, 3) & 7];
+}
+
+int MiSTer_LStickSensitivity()
+{
+	return StickPercent[MH_OSD_GAME_BITS(MH_OSDStatus(), 38, 3) & 7];
 }
 
 int MiSTer_GodMode()
@@ -111,6 +120,8 @@ void MiSTer_ResetFrameTics()
 	FieldValid = false;
 }
 
+bool misterInPlay;   // PlayLoop runs (patch_ecspeed.py)
+
 bool MiSTer_FrameTics(unsigned &tics, int &frac)
 {
 	if(!MH_IsOpen())
@@ -133,7 +144,25 @@ bool MiSTer_FrameTics(unsigned &tics, int &frac)
 
 	// A field is 262 lines of 400 pixels at 6.25MHz (hybrid_host.sv)
 	const uint32_t ticsPerField = (uint32_t)(((uint64_t)TICRATE * 400 * 262 << FRACBITS) / 6250000);
-	TicAccum += fields * ticsPerField;
+	// the OSD Cheats page's Game Speed, bits 43:41 (patch_ecspeed.py, 2026-12-15): 100, 150, 200, 50, 75 %, while a
+	// level is played (misterInPlay, PlayLoop) and no demo plays
+	static const uint32_t speed[8] = { 100, 150, 200, 50, 75, 100, 100, 100 };
+	const uint32_t pct = misterInPlay && !demoplayback ? speed[MH_OSD_GAME_BITS(MH_OSDStatus(), 41, 3) & 7] : 100;
+	TicAccum += (uint32_t)((uint64_t)fields * ticsPerField * pct / 100);
+	{	// every 600 fields (10 s) at another speed: the game's clock against the fields (the log's proof, 2026-12-16)
+		static uint64_t m_raw, m_scaled;
+		static uint32_t m_fields;
+		m_raw += (uint64_t)fields * ticsPerField;
+		m_scaled += (uint64_t)fields * ticsPerField * pct / 100;
+		if ((m_fields += fields) >= 600)
+		{
+			if (pct != 100 && m_raw)
+				printf("mister: game clock %.2fx real\n", (double)m_scaled / (double)m_raw);
+			fflush(stdout);
+			m_raw = m_scaled = 0;
+			m_fields = 0;
+		}
+	}
 	tics = TicAccum >> FRACBITS;
 	TicAccum &= FRACUNIT - 1;
 	frac = TicAccum;

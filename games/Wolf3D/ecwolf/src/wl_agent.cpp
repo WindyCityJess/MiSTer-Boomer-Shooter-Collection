@@ -31,6 +31,36 @@
 #include "w_wad.h"
 #include "scanner.h"
 
+#ifdef MISTER_HYBRID
+// MiSTer hybrid core: the pad's rumble (patch_ecrumble.py, Corridor 7's scheme). MH_Rumble() is the hybrid
+// library's, linked in with the core's SDL2; the OSD's strength line scales it there.
+#include <SDL.h>
+extern "C" int MH_Rumble(int strong, int weak);
+static Uint32 misterrumbleuntil = 0;
+static int misterrumblestrong = 0, misterrumbleweak = 0;
+void MisterRumble(int strong, int weak, int ms)
+{
+	if (strong < misterrumblestrong) strong = misterrumblestrong;
+	if (weak < misterrumbleweak) weak = misterrumbleweak;
+	misterrumblestrong = strong; misterrumbleweak = weak;
+	misterrumbleuntil = SDL_GetTicks() + ms;
+	MH_Rumble(strong, weak);
+}
+void MisterRumbleTick(void)
+{
+	if (!misterrumbleuntil) return;
+	if ((Sint32)(SDL_GetTicks() - misterrumbleuntil) >= 0) {
+		misterrumblestrong = misterrumbleweak = 0;
+		misterrumbleuntil = 0;
+		MH_Rumble(0, 0);
+	} else {
+		MH_Rumble(misterrumblestrong, misterrumbleweak);
+	}
+}
+#else
+#define MisterRumble(strong, weak, ms) ((void)0)
+#endif
+
 /*
 =============================================================================
 
@@ -316,6 +346,8 @@ void player_t::TakeDamage (int points, AActor *attacker)
 	if (gamestate.victoryflag)
 		return;
 	points = (points*gamestate.difficulty->DamageFactor)>>FRACBITS;
+	if(points > 0 && this == &players[ConsolePlayer])
+		MisterRumble(220, 0, 220);   // MiSTer: hit
 	NetDPrintf("%s %d points\n", __FUNCTION__, points);
 
 	if (!godmode)
@@ -523,6 +555,46 @@ static void CheckWalkTriggers(AActor *ob, int32_t xmove, int32_t ymove)
 ===================
 */
 
+// MiSTer (patch_ecautodoor.py): walking into a closed door opens it, as Use would
+static void AutoOpenDoor (AActor *ob)
+{
+	if (!ob->player)
+		return;
+	int checkx, checky;
+	MapTrigger::Side direction;
+	if (ob->angle < ANGLE_45 || ob->angle > 7*ANGLE_45)
+	{
+		checkx = ob->tilex + 1; checky = ob->tiley; direction = MapTrigger::West;
+	}
+	else if (ob->angle < 3*ANGLE_45)
+	{
+		checkx = ob->tilex; checky = ob->tiley - 1; direction = MapTrigger::South;
+	}
+	else if (ob->angle < 5*ANGLE_45)
+	{
+		checkx = ob->tilex - 1; checky = ob->tiley; direction = MapTrigger::East;
+	}
+	else
+	{
+		checkx = ob->tilex; checky = ob->tiley + 1; direction = MapTrigger::North;
+	}
+	if (!map->IsValidTileCoordinate(checkx, checky, 0))
+		return;
+	MapSpot spot = map->GetSpot(checkx, checky, 0);
+	if (!spot || spot->thinker)       // a door that moves (or stays open) is left alone
+		return;
+	for (unsigned int i = 0; i < spot->triggers.Size(); ++i)
+	{
+		MapTrigger &trig = spot->triggers[i];
+		if (trig.activate[direction] && trig.playerUse
+			&& (trig.action == Specials::Door_Open || trig.action == Specials::Door_Elevator))
+		{
+			map->ActivateTrigger(trig, direction, ob);
+			return;
+		}
+	}
+}
+
 void ClipMove (AActor *ob, int32_t xmove, int32_t ymove)
 {
 	fixed basex = ob->x;
@@ -537,6 +609,7 @@ void ClipMove (AActor *ob, int32_t xmove, int32_t ymove)
 		return;
 	}
 
+	AutoOpenDoor(ob);   // patch_ecautodoor.py
 	if (!SD_SoundPlaying())
 		PlaySoundLocActor ("world/hitwall", ob);
 
@@ -1296,6 +1369,8 @@ ACTION_FUNCTION(A_GunAttack)
 		PlaySoundLocActor(player->ReadyWeapon->attacksound, self, self == players[ConsolePlayer].camera ? SD_WEAPONS : SD_GENERIC);
 	else
 		PlaySoundLocActor(sound, self, self == players[ConsolePlayer].camera ? SD_WEAPONS : SD_GENERIC);
+	if(player == &players[ConsolePlayer])
+		MisterRumble(0, 150, 110);   // MiSTer: a shot
 
 	if(self->MeleeState)
 		self->SetState(self->MeleeState);
@@ -1356,6 +1431,8 @@ ACTION_FUNCTION(A_FireCustomMissile)
 	if(!cls)
 		return false;
 	AActor *newobj = AActor::Spawn(cls, newx, newy, 0, SPAWN_AllowReplacement);
+	if(self->player == &players[ConsolePlayer])
+		MisterRumble(120, 200, 160);   // MiSTer: a projectile
 	newobj->target = self;
 	newobj->angle = iangle;
 

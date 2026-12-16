@@ -270,6 +270,9 @@ int IN_JoyButtons()
 	int i;
 	for(i = 0; i < JoyNumButtons && i < 32; i++)
 		res |= SDL_JoystickGetButton(Joystick, i) << i;
+	// the triggers as buttons (WindyCityJess, 2026-12-04): R2 (axis 5) is the attack, L2 (axis 4) runs
+	if(JoyNumAxes > 5 && SDL_JoystickGetAxis(Joystick, 5) > 8192) res |= 1 << 0;
+	if(JoyNumAxes > 4 && SDL_JoystickGetAxis(Joystick, 4) > 8192) res |= 1 << 2;
 
 	// Need four buttons for hat
 	if(i < 28 && param_joystickhat != -1)
@@ -564,9 +567,15 @@ void IN_WaitAndProcessEvents()
 	while(SDL_PollEvent(&event));
 }
 
+#ifdef MISTER_HYBRID
+void MisterRumbleTick(void);   // wl_agent.cpp (patch_ecrumble.py)
+#endif
 void IN_ProcessEvents()
 {
 	SDL_Event event;
+#ifdef MISTER_HYBRID
+	MisterRumbleTick();
+#endif
 
 #ifdef __ANDROID__
 	if(ShadowingEnabled)

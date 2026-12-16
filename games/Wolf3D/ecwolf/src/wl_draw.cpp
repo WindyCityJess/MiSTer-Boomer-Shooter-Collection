@@ -1433,6 +1433,19 @@ void    ThreeDRefresh (void)
 	InterpolateActors();
 	R_RenderView();
 	RestoreActors();
+	// The projected crosshair (WindyCityJess, 2026-12-04): Wolfenstein's shots go along the center column of
+	// the view, so the point a shot lands on the screen is its middle: a small cross there, in the 8-bit frame
+	{
+		const int cx = viewwidth / 2, cy = viewheight / 2, s = viewheight >= 400 ? 2 : 1;
+		const byte col = 0x1c;   // a light gray of the Wolfenstein palette
+		for(int i = 4 * s; i <= 10 * s; i++)
+		{
+			if(cx - i >= 0) vbuf[cy * vbufPitch + cx - i] = col;
+			if(cx + i < viewwidth) vbuf[cy * vbufPitch + cx + i] = col;
+			if(cy - i >= 0) vbuf[(cy - i) * vbufPitch + cx] = col;
+			if(cy + i < viewheight) vbuf[(cy + i) * vbufPitch + cx] = col;
+		}
+	}
 #else
 	R_RenderView();
 #endif

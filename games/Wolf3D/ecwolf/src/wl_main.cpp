@@ -797,12 +797,19 @@ static void DemoLoop()
 // main game cycle
 //
 
-	if (!param_nowait && (IWad::GetGame().Flags & IWad::REGISTERED))
+#ifdef MISTER_HYBRID
+	// the publisher's notice and rating screens skipped; ECWOLF_LOGO=1 brings them back (patch_eclogos.py)
+	const char *misterLogoEnv = getenv("ECWOLF_LOGO");
+	const bool misterLogos = misterLogoEnv && atoi(misterLogoEnv);
+#else
+	const bool misterLogos = true;
+#endif
+	if (!param_nowait && misterLogos && (IWad::GetGame().Flags & IWad::REGISTERED))
 		NonShareware();
 
 	StartCPMusic(gameinfo.TitleMusic);
 
-	if (!param_nowait)
+	if (!param_nowait && misterLogos)
 		PG13 ();
 
 	IntermissionInfo *demoLoop = IntermissionInfo::Find("DemoLoop");

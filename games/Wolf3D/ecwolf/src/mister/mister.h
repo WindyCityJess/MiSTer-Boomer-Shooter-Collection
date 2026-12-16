@@ -37,6 +37,9 @@ enum
 // the game's own sensitivity settings
 int MiSTer_MouseSensitivity();
 int MiSTer_StickSensitivity();
+// L. Stick Sensitivity, the left stick's move and strafe, in percent; the
+// right stick's is MiSTer_StickSensitivity() (patch_ecsticks.py, 2026-12-14)
+int MiSTer_LStickSensitivity();
 
 // OSD option Resolution: the size of the screen the core is to show, 320 or
 // 640 pixels in each of 200 or 240 lines. The picture is 4:3 at every size

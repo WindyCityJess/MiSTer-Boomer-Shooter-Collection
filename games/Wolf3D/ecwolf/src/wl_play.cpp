@@ -1,8 +1,10 @@
 // WL_PLAY.C
 
 #include "c_cvars.h"
+#include <math.h>
 #include "wl_def.h"
 #include "wl_menu.h"
+#include "wl_loadsave.h"   // GameSave::QuickLoadOrSave for Start + L3 / R3
 #ifdef MISTER_HYBRID
 #include "mister/mister.h"
 #endif
@@ -73,6 +75,9 @@ unsigned tics;
 // control info
 //
 #define JoyAx(x) (32+(x<<1))
+// MiSTer: the Game Controller Setup menu's settings (patch_ecpadmenu.py)
+bool mister_invertaim = false, mister_aimassist = true;
+int mister_aimweight = 8, mister_viewcenter = 8;
 #define CS_AxisDigital -1
 ControlScheme controlScheme[] =
 {
@@ -412,13 +417,47 @@ void PollMouseButtons (void)
 ===================
 */
 
+#ifdef MISTER_HYBRID
+// Start + L3 clicked: 1 (the quick save), Start + R3: 2 (the quick load); CheckKeys takes it (WindyCityJess, 2026-12-04)
+static int misterQuickSave = 0;
+extern "C" int MH_ReadPaddles(int* left, int* right);
+// L4 alone is the quick save, R4 the quick load: the back buttons of an 8BitDo pad (MH_ReadPaddles; WindyCityJess, 2026-12-08)
+static void misterPaddles(void)
+{
+    static int l4Was, r4Was;
+    int l4 = 0, r4 = 0;
+
+    MH_ReadPaddles(&l4, &r4);
+    if (l4 && !l4Was) misterQuickSave = 1;
+    if (r4 && !r4Was) misterQuickSave = 2;
+    l4Was = l4; r4Was = r4;
+}
+#endif
+
 void PollJoystickButtons (void)
 {
 #ifdef MISTER_HYBRID
-	// The core's Menu button opens the menu like Esc, it is not a control
-	// the game lets you assign
-	if(IN_JoyButtons() & (1 << MISTER_JOY_MENU))
-		control[ConsolePlayer].buttonstate[bt_esc] = true;
+	// The core's Menu button opens the menu like Esc, it is not a control the game lets you assign.
+	// Start + L3 is the quick save, Start + R3 the quick load (misterQuickSave); Start alone counts on its
+	// release, so the menu does not open first (WindyCityJess, 2026-12-04)
+	{
+		static bool menuWas = false, combo = false, l3Was = false, r3Was = false;
+		const int jb = IN_JoyButtons();
+		const bool menu = (jb >> MISTER_JOY_MENU) & 1, l3 = (jb >> 30) & 1, r3 = (jb >> 31) & 1;
+		if(menu)
+		{
+			if(l3 && !l3Was) { misterQuickSave = 1; combo = true; }
+			if(r3 && !r3Was) { misterQuickSave = 2; combo = true; }
+		}
+		else if(menuWas)
+		{
+			if(!combo)
+				control[ConsolePlayer].buttonstate[bt_esc] = true;
+			combo = false;
+		}
+		menuWas = menu; l3Was = l3; r3Was = r3;
+		misterPaddles();
+	}
 
 	// The d-pad walks and strafes (it pans the paused
 	// automap). MiSTer also presses the d-pad for a pushed left stick, which
@@ -580,6 +619,38 @@ void PollMouseMove (void)
 ===================
 */
 
+// MiSTer: a stick axis after Inverted Aiming (the right stick's Y) and Weighted Aiming
+// (the right stick's minor axis held back towards the major one)
+static int MiSTer_JoyAxis(int axisnum)
+{
+	int v = IN_GetJoyAxis(axisnum);
+	if(axisnum == 3 && mister_invertaim) v = -v;
+	if(mister_aimweight && (axisnum == 2 || axisnum == 3))
+	{
+		int other = IN_GetJoyAxis(axisnum == 2 ? 3 : 2), av = abs(v), ao = abs(other);
+		if(ao > av && ao)
+			v = (int)(v * (1.0f - (mister_aimweight / 8.0f) * (1.0f - (float)av / ao)));
+	}
+	return v;
+}
+
+// MiSTer: Aim Assist: something shootable within reach, near the crosshair
+static bool MiSTer_EnemyAhead(void)
+{
+	AActor *mo = players[ConsolePlayer].mo;
+	if(!mo) return false;
+	for(AActor::Iterator check = AActor::GetIterator();check.Next();)
+	{
+		if(check == mo || !(check->flags & FL_SHOOTABLE) || check->health <= 0) continue;
+		double dx = FIXED2FLOAT(check->x - mo->x), dy = FIXED2FLOAT(check->y - mo->y);
+		if(dx*dx + dy*dy > 10.0*10.0 || dx*dx + dy*dy < 0.25) continue;
+		angle_t to = (angle_t)(atan2(-dy, dx) * (ANGLE_180 / 3.14159265358979));
+		int diff = (int)(to - mo->angle);
+		if(abs(diff) < (int)(5*ANGLE_1)) return true;
+	}
+	return false;
+}
+
 void PollJoystickMove (void)
 {
 	const bool useam = automap == AMA_Normal && Paused;
@@ -591,7 +662,7 @@ void PollJoystickMove (void)
 			int axisnum = (scheme->joystick-32)>>1;
 			bool positive = (scheme->joystick&1) != 0;
 			// Scale to -100 - 100
-			const int rawaxis = clamp(IN_GetJoyAxis(axisnum), -0x7FFF, 0x7FFF);
+			const int rawaxis = clamp(MiSTer_JoyAxis(axisnum), -0x7FFF, 0x7FFF);
 			const int dzfactor = clamp(JoySensitivity[axisnum].deadzone*0x8000/20, 0, 0x7FFF);
 			int axis = clamp(abs(rawaxis)+1-dzfactor, 0, 0x8000)*5*JoySensitivity[axisnum].sensitivity/(0x8000-dzfactor);
 			if(useam)
@@ -599,15 +670,37 @@ void PollJoystickMove (void)
 			else if(control[ConsolePlayer].buttonstate[bt_run])
 				axis <<= 1;
 #ifdef MISTER_HYBRID
+			// L. / R. Stick Sensitivity from the core's menu for everything but
+			// the turn, by stick: the left stick (axes 0, 1) moves and strafes,
+			// the right stick's Y (axis 3) looks (patch_ecsticks.py,
+			// WindyCityJess, 2026-12-14)
+			if(!useam && scheme->axis != (int)offsetof(TicCmd_t, controlx))
+				axis = axis * (axisnum < 2 ? MiSTer_LStickSensitivity() : MiSTer_StickSensitivity()) / 100;
+#endif
+#ifdef MISTER_HYBRID
 			// Stick Sensitivity from the core's menu, for turning
 			if(!useam && scheme->axis == (int)offsetof(TicCmd_t, controlx))
+			{
 				axis = axis * MiSTer_StickSensitivity() / 100;
+				if(mister_aimassist && MiSTer_EnemyAhead())
+					axis = axis * 11 / 20;
+			}
 #endif
 			if(positive ^ (rawaxis < 0))
 				*(int*)((char*)&control[ConsolePlayer] + scheme->axis) += scheme->negative ? -axis : axis;
 		}
 	}
 	while((++scheme)->axis != CS_AxisDigital);
+#ifdef MISTER_HYBRID
+	// View Centering: moving without looking brings the view back to level
+	if(!useam && mister_viewcenter && players[ConsolePlayer].mo && players[ConsolePlayer].mo->pitch
+	   && control[ConsolePlayer].controly != 0 && abs(IN_GetJoyAxis(3)) < 4096)
+	{
+		int p = (int)players[ConsolePlayer].mo->pitch;
+		p -= p * mister_viewcenter / 32;
+		players[ConsolePlayer].mo->pitch = (angle_t)p;
+	}
+#endif
 }
 
 /*
@@ -850,6 +943,25 @@ void CheckKeys (void)
 	if(Keyboard[sc_Alt] && Keyboard[sc_Enter])
 		VL_ToggleFullscreen();
 
+#ifdef MISTER_HYBRID
+	// Start + L3 / Start + R3 (PollJoystickButtons): the quick save and the quick load, as F8 and F9 below
+	if(misterQuickSave)
+	{
+		const int quick = misterQuickSave;
+		misterQuickSave = 0;
+		if(quick == 1 && players[ConsolePlayer].state != player_t::PST_DEAD)
+		{
+			GameSave::QuickLoadOrSave(false);
+			return;
+		}
+		if(quick == 2)
+		{
+			GameSave::QuickLoadOrSave(true);
+			return;
+		}
+	}
+#endif
+
 //
 // F1-F7/ESC to enter control panel
 //
@@ -1030,6 +1142,9 @@ void StartDamageFlash (int damage)
 void UpdatePaletteShifts (void)
 {
 	int red, white;
+	extern bool misterFlashes;   // Screen Flashes off: no red / gold blend (patch_ecflashes.py)
+	if (!misterFlashes)
+		bonuscount = damagecount = 0;
 
 	if (bonuscount)
 	{
@@ -1168,6 +1283,8 @@ void PlayLoop (void)
 		InitSky();
 #endif
 
+	extern bool misterInPlay;   // Game Speed applies (patch_ecspeed.py)
+	misterInPlay = true;
 	playstate = ex_stillplaying;
 	ResetTimeCount();
 	frameon = 0;
@@ -1272,6 +1389,7 @@ void PlayLoop (void)
 		}
 	}
 	while (!playstate && !startgame);
+	misterInPlay = false;
 
 	if (playstate != ex_died)
 		FinishPaletteShifts ();
