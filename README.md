@@ -118,6 +118,36 @@ unchanged ([shared/DanikDistribution](shared/DanikDistribution/)).
 
 ---
 
+## Crispy Doom's enhancements
+
+[Crispy Doom](https://github.com/fabiangreffrath/crispy-doom) adds optional enhancements to Doom, all in its
+*Crispness* menu (Options > Crispness): crosshairs, level stats, extended automap colors, translucency,
+brightmaps, colored status bar numbers, free look, weapon recoil, jumping and more (the full list is in
+[crispness.md](games/Doom/crispydoom/docs/crispness.md)). They work in the games that run on the CrispyDoom core,
+because that core is built from Crispy Doom's source. Upstream, Heretic, Hexen and Strife got only part of the
+menu. This collection is adding the rest wherever the game's engine allows it, with patch scripts in
+[games/Doom/build-tools](games/Doom/build-tools) (`patch_crispy_*.py`, run by `build_crispy.sh`).
+
+| Game | Crispness enhancements |
+|---|---|
+| Doom, The Ultimate Doom, Doom II, Final Doom (TNT, Plutonia), SIGIL, SIGIL II, No Rest for the Living, the Master Levels, Freedoom: Phase 1 and 2 | all of them, as in Crispy Doom |
+| Heretic | Crispy Heretic's own, and since 2026-12-16 also the crosshair's Color Indicates Health and Highlight on Target, Extended Automap Colors, Level Stats Format, Colorize Status Bar, Randomly Mirrored Corpses, Weapon Recoil Pitch and Allow Jumping (a fourth Crispness page) |
+| Hexen, Deathkings of the Dark Citadel | Crispy Hexen's own, and since 2026-12-16 also the crosshair's Color Indicates Health and Highlight on Target, Show Level Stats, Level Stats Format, Show Level Time, Report Revealed Secrets, Extended Automap Colors, Colorize Status Bar, Randomly Mirrored Corpses and Weapon Recoil Pitch |
+| Strife | Crispy Strife's own, and since 2026-12-16 also Show Level Stats, Level Stats Format, Extended Automap Colors, Randomly Mirrored Corpses, Weapon Recoil Pitch and the crosshair's Highlight on Target |
+
+Some of Doom's enhancements are already built into the other games: Heretic and Hexen draw smooth automap
+lines, Hexen and Strife have jumping of their own, and in Heretic, Hexen and Strife the player passes over and
+under monsters. Not added: Doom-only ones (its sound fixes, its colored blood), Negative Player Health (the status
+bar fonts of Heretic, Hexen and Strife have no minus sign for it), brightmaps, a colorized status bar and
+crosshair shapes for Strife (Crispy has no table of Strife's light textures, Strife's numbers have colored fonts of
+their own, and its crosshair is a single picture) and the demo timers (no demo recording on the MiSTer). The full list per game is in
+[games/Doom/README.md](games/Doom/README.md). The settings apply on the MiSTer as on the PC, except that
+High Resolution, Widescreen and VSync are fixed by the core's resolution on the OSD.
+
+The other games in the collection run on other engines (Build, ECWolf, Quake and so on), which have no Crispness
+menu. Comparable features there, such as a crosshair, level stats or turning off the view bob, are tracked under
+[Quality of life enhancements](#quality-of-life-enhancements).
+
 ## Quality of life enhancements
 
 Every non-Pinedra game here is held to one checklist of WindyCityJess's: about 45 quality-of-life features

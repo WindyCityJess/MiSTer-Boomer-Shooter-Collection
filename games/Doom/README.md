@@ -93,6 +93,16 @@ Run it from the `Scripts` menu again whenever you want to change something. Its 
 
 Crispy Doom's own options are in its menu, under *Options* and *Crispness*. Its uncapped frame rate is on: the game moves 35 times per second, as the original, and the pictures in between are drawn part of the way to the next move. High resolution, widescreen and vsync do nothing on the MiSTer: the core's resolutions are those of the OSD, and the picture always comes with the core's fields.
 
+Since 2026-12-16 Heretic, Hexen and Strife have more of Doom's Crispness options (`build-tools/patch_crispy_heretic.py`, `patch_crispy_hexen.py`, `patch_crispy_strife.py`). Each game's Crispness menu now has a fourth page:
+
+| Game | Added |
+|---|---|
+| Heretic | page 2: Extended Automap Colors (teleporters cyan, exits white, secret sectors purple with the map cheat), Level Stats Format; page 3: the crosshair's Color Indicates Health and Highlight on Target; page 4: Colorize Status Bar (health, armor and ammo), Randomly Mirrored Corpses, Weapon Recoil Pitch, Allow Jumping (the jump key, or the pad's *Run* button while not flying) |
+| Hexen, Deathkings | page 3: the crosshair's Color Indicates Health and Highlight on Target, Show Level Stats (kills and secrets of this visit to the map), Level Stats Format, Show Level Time, Report Revealed Secrets, Extended Automap Colors (secret sectors purple with the map cheat); page 4: Colorize Status Bar (health), Randomly Mirrored Corpses, Weapon Recoil Pitch |
+| Strife | page 4: Randomly Mirrored Corpses, Show Level Stats (kills: Strife counts no items or secrets), Level Stats Format, Extended Automap Colors (teleporters green, secret sectors blue with the map cheat), Weapon Recoil Pitch, Highlight on Target |
+
+Not added: what the game already has in its own way (smooth automap lines in Heretic and Hexen; jumping in Hexen and Strife; walking over and under monsters in Heretic, Hexen and Strife), what belongs to Doom alone (its sound fixes, colored blood), Negative Player Health (the status bar fonts of Heretic, Hexen and Strife have no minus sign for it), Strife's brightmaps (Crispy has no brightmap table for Strife's textures), Strife's colorized status bar (its numbers have colored fonts of their own) and crosshair shapes (its crosshair is a single picture), and the demo timers (no demo recording on the MiSTer).
+
 ## Controls
 
 - **Keyboard and mouse:**
