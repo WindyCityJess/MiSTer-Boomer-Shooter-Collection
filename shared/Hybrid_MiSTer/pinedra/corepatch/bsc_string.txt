@@ -14,7 +14,7 @@ h0O[29:27],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;
 h0O[34:32],L. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;
 h0O[37:35],R. Stick Sensitivity,100%,125%,150%,200%,300%,25%,50%,75%;
 h0O[44],View Bob,On,Off;
-h0O[47:45],Field of View,Game's,80,90,100,110,120,70;
+h0O[47:45],Field of View,Game's,80,90,100,110,120,70,16:9 Wide;
 -;
 P1,Video;
 h0P1-,Set in Pinedra Collection;
