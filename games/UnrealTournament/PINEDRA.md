@@ -262,7 +262,7 @@ the table above.
 
 ## On the SS1 (2026-12-08)
 
-Pinedra Collection 20261207c (core 1.6.2). Build 1e395cf2 (HEAD 02fc9095d7's engine, with the tick and visibility
+Pinedra Collection 20261207c (core 1.6.2). Build 1e395cf2 (HEAD 8adfe0591a's engine, with the tick and visibility
 work, plus this device; `-shared-libgcc`, see "The d8 crash"). DM-Deck16][ with four bots at 640x480, `SURREAL_PROF=120`:
 
 | | software device, hybrid core, 320x240 | GL1 device, Pinedra core, 640x480 |

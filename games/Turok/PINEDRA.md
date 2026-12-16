@@ -2,7 +2,7 @@
 
 A second build of Turok for MiSTer that draws with the Pinedra GPU core (fixed-function OpenGL 1.4 on the MiSTer, two texture units, `GL_COMBINE`) instead of the software rasterizer. It is a separate build target. The hybrid build (`tools/build_mister.sh`, `mister/gfx_soft.cpp`, `mister/gfx_mister.cpp`) and its tree and binaries are untouched.
 
-Status (2026-12-08): it runs on the SS1 and draws level 1 correctly, but CPU-bound at 8 fps (the first measurement is under "Speed"). The renderer's per-vertex work was rewritten for the ARM on 2026-12-08 (same output to the bit); it ran on the SS1 on 2026-12-08 (round 1, committed f580130aa7). Round 2 ran slower in the game and was taken back out; round 3 (the distinct-vertex lookup as a switch, off by default) has not run there yet.
+Status (2026-12-08): it runs on the SS1 and draws level 1 correctly, but CPU-bound at 8 fps (the first measurement is under "Speed"). The renderer's per-vertex work was rewritten for the ARM on 2026-12-08 (same output to the bit); it ran on the SS1 on 2026-12-08 (round 1, committed 0dfde9aed5). Round 2 ran slower in the game and was taken back out; round 3 (the distinct-vertex lookup as a switch, off by default) has not run there yet.
 
 Earlier (2026-12-07): the ARM binary compiled and linked, and the renderer was checked on the PC against the software rasterizer, combiner by combiner (below).
 
@@ -115,7 +115,7 @@ tools/pndbench.sh [out] [backend.cpp]                       # PC + ARM (static) 
 TUROK_PND_CHECK=1 <out>/pndbench hash 2>&1 | grep -c CHECK  # 0
 ```
 
-### Round 2 (2026-12-08, after the SS1 run of f580130aa7)
+### Round 2 (2026-12-08, after the SS1 run of 0dfde9aed5)
 
 **Measured on the SS1** (level 1, the round-1 build 19b18342): Pinedra 56-65 ms a frame (was 92-128); `[pnd] frame` lines: repack 24.3 / 26.9 / 20.0 / 31.7 ms (was 78.4), "Fast3D + GL calls" 74.7 / 34.8 / 61.5 / 45.0 ms; the driver thread 14-16 ms, the GPU 8-10 ms, 210-280 draws a frame, up to 280-326 state snapshots a frame, 41 MB resident. The picture is right.
 

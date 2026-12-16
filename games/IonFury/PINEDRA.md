@@ -123,7 +123,7 @@ From the installed menu entry (Pinedra Collection's daemon starting `run.sh`), w
 
 Three bugs it found, fixed:
 
-- **The bridge read no input at all** after the core restarted its event ring (`shared/Hybrid_MiSTer` 1ab4b782c2): the
+- **The bridge read no input at all** after the core restarted its event ring (`shared/Hybrid_MiSTer` 04542b36cd): the
   reader's position wrapped past the count and no entry's sequence number matched again.
 - **A save stopped the core:** the core keeps at most 4,096 state snapshots a frame, and a save draws the view twice in
   one frame for its picture (5,270). The capture now ends its own frame (`game.cpp`, after `G_ReadGLFrame()`).

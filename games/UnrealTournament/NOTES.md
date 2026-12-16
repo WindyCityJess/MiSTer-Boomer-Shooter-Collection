@@ -283,7 +283,7 @@ call `rand()`), so whatever changes what is drawn changes the game's later rando
 
 ARM binary of this state: `~/ut-cpu-arm/out/surrealengine` (WSL), md5 a80ef0e3a4391e98d9b1f3c130cd255d (linked with
 `-no-pie -static-libstdc++ -static-libgcc`, as build.sh), built from
-HEAD 7147357fec plus these changes only (not the other sessions' uncommitted work: the OpenGL1 device, the gamepad
+HEAD cf5b966053 plus these changes only (not the other sessions' uncommitted work: the OpenGL1 device, the gamepad
 and window changes).
 
 ### On the SS1 (2026-12-08, installed: 7b9c6dea, the old one kept as surrealengine.prev_20261208)
@@ -362,7 +362,7 @@ Checked on the PC (`-DSURREAL_NOSSE`, `SURREAL_FIXEDSTEP=16.6667`, DM-Deck16][ w
 
 ARM binary: `~/ut-cpu-arm/out/surrealengine` (WSL), md5 7c6fa3b8e182aa8b6a5ced947da5a51d, linked `-no-pie -static-libstdc++
 -shared-libgcc` (PINEDRA.md, "The d8 crash"; no static `_Unwind_VRS_Pop` in it, `libgcc_s.so.1` needed, at most
-GCC_4.0.0 / GLIBC_2.27). Built from 7147357fec plus all of this day's CPU changes (as committed in 02fc9095d7) and
+GCC_4.0.0 / GLIBC_2.27). Built from cf5b966053 plus all of this day's CPU changes (as committed in 8adfe0591a) and
 these, not the other sessions' uncommitted work.
 
 ### Installed with the bot spread (2026-12-08)
@@ -527,7 +527,7 @@ sweeps, counted):
   - The next lever for the worst tick is still the ~60 path searches of a decision (above).
 
 ARM binaries, both linked `-no-pie -static-libstdc++ -shared-libgcc`, with no static `_Unwind_VRS_Pop`. They need at
-most GLIBC_2.27 / GCC_4.0.0. Both are built from HEAD (d5520a8e43; no Unreal Tournament change since 390b6d7eab) plus
+most GLIBC_2.27 / GCC_4.0.0. Both are built from HEAD (3f5766f3d2; no Unreal Tournament change since 5f86adae16) plus
 this working tree's changes:
 
 - Hybrid: `~/ut-cpu-arm/out-slice/surrealengine` (WSL), md5 40fce425747296bd00a1e38c1d679646, pk3 beside it (md5

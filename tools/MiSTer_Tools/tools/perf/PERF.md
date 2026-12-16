@@ -276,8 +276,8 @@ by 32-column blocks for the sprite/mask-wall loops; identical pictures in shadow
 LIGHT_SPRITE (GAME.CON ~2417) flies off the map and every tic's setsprite scans all 2,503 sectors; no exact engine
 early-out without a versioned map bounding box (a CON change is the other way; both wait for Jess).
 
-**Unreal Tournament (jfSW_UT).** Bot decisions spread over frames (35f5500a91): worst tick 91-211 -> 65-103 ms. Bot
-reachability cache (`SURREAL_BOTREACHCACHE`, 390b6d7eab), utprof DM-Deck16][ 4 bots, off/on x2: bot `tick` share
+**Unreal Tournament (jfSW_UT).** Bot decisions spread over frames (f7153bc823): worst tick 91-211 -> 65-103 ms. Bot
+reachability cache (`SURREAL_BOTREACHCACHE`, 5f86adae16), utprof DM-Deck16][ 4 bots, off/on x2: bot `tick` share
 29.6 -> 19.4 and 51.4 -> 39.4 ms a frame, whole frames 136 -> 115 and 154 -> 141 ms (the matches differ, compare the
 tick share). Installed 07af17f5 (surrealengine.prev = 59bf7a98). Next: one bot's marking split across frames (the
 single worst tick is unchanged by the cache).
