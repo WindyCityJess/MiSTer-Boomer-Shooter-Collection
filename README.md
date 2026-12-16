@@ -148,9 +148,9 @@ gamepad checks.
 | Free look and aim assist | full 3D camera control, with optional auto-aim | 27 | 14 | 0 | 15 |
 | Inversion, sensitivity, dead zones | per-axis inversion and sensitivity, stick dead-zone tuning | 19 | 31 | 1 | 5 |
 | Toggle or hold, auto-run | hold or toggle for run, crouch and aim; auto-run against hand fatigue (L3 here) | 27 | 17 | 0 | 12 |
-| Rumble | feedback for hits, recoil and the world, with a strength setting and an off switch | 37 | 11 | 3 | 5 |
+| Rumble | feedback for hits, recoil and the world, with a strength setting and an off switch | 38 | 11 | 1 | 6 |
 | Rumble strength in the OSD | that strength setting on the core's OSD | 15 | 32 | 4 | 5 |
-| Stick sensitivity 25% to 300% | left and right stick sensitivity lines on the OSD, the same range in every core | 23 | 16 | 12 | 5 |
+| Stick sensitivity 25% to 300% | left and right stick sensitivity lines on the OSD, the same range in every core | 31 | 16 | 4 | 5 |
 | Weapon wheel and quick swap | radial weapon choice, next / previous, a "last weapon" button | 6 | 37 | 0 | 13 |
 | Target lock-on | the camera snaps to an enemy (3D action games) | 0 | 0 | 0 | 56 |
 | Input buffering, coyote time | a jump pressed a little early still counts; a jump just after a ledge still works | 0 | 0 | 8 | 48 |
@@ -159,7 +159,7 @@ gamepad checks.
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Quick save and quick load | one button each, no menus (L4 / R4 here) | 34 | 3 | 7 | 12 |
+| Quick save and quick load | one button each, no menus (L4 / R4 here) | 37 | 3 | 4 | 12 |
 | Autosaves and checkpoints | saves at level starts, after cutscenes, before bosses | 17 | 8 | 20 | 11 |
 | Save slots with details | plenty of slots, each with a screenshot and a time | 3 | 39 | 3 | 11 |
 | Save states and rewind | instant snapshots and a few seconds of rewind | 0 | 3 | 47 | 6 |
@@ -177,7 +177,7 @@ gamepad checks.
 | True widescreen and FOV slider | a wider view, never stretched, and an adjustable field of view | 1 | 29 | 20 | 6 |
 | Uncapped or interpolated frame rate | smoother than the original's frame cap | 14 | 27 | 9 | 6 |
 | Custom HUD and crosshair | HUD elements switched on and off, HUD size, crosshair choices | 26 | 20 | 2 | 8 |
-| Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 2 | 30 | 12 | 12 |
+| Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 8 | 29 | 4 | 15 |
 | Brightness, gamma, retro filters | calibration, CRT and scanline filters | 45 | 7 | 0 | 4 |
 
 **Navigation and information**
@@ -195,7 +195,7 @@ gamepad checks.
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Auto-open doors, auto-use keys | doors open on contact, keys are used from the inventory | 5 | 33 | 5 | 13 |
+| Auto-open doors, auto-use keys | doors open on contact, keys are used from the inventory | 9 | 33 | 1 | 13 |
 | Auto-pickup | ammo and items collected by walking over them | 46 | 0 | 0 | 10 |
 
 **Pacing**
@@ -204,8 +204,8 @@ gamepad checks.
 |---|---|---|---|---|---|
 | Skippable cutscenes and logos | splash screens and cutscenes can be skipped | 46 | 5 | 0 | 5 |
 | Pause anywhere | in play, in boss fights, in cutscenes | 47 | 5 | 0 | 4 |
-| Fast-forward | a speed-up for slow travel, dialogue or repetitive scenes | 26 | 0 | 25 | 5 |
-| Mid-game difficulty switch | change the difficulty without restarting | 5 | 24 | 19 | 8 |
+| Fast-forward | a speed-up for slow travel, dialogue or repetitive scenes | 27 | 1 | 23 | 5 |
+| Mid-game difficulty switch | change the difficulty without restarting | 5 | 26 | 17 | 8 |
 
 **Cheats, accessibility, audio and settings**
 
@@ -276,6 +276,19 @@ next level. Patches: [patch_gamespeed.py](shared/EDuke32/build-tools/patch_games
 [patch_doomspeed.py](games/Doom/build-tools/patch_doomspeed.py),
 [patch_ecspeed.py](games/Wolf3D/build-tools/patch_ecspeed.py),
 [patch_quakespeed.py](games/Quake/build-tools/patch_quakespeed.py).
+
+**Jess's priority items, 2026-12-16** (motion comfort, auto-open doors, rumble, quick save):
+- The jfSW core (Shadow Warrior, Rise of the Triad, Corridor 8, TekWar, Witchaven, Fate, Rock'n Shaolin, Turok,
+  Terminator, the Alien games, SiN, Unreal Tournament) has Game Speed, Difficulty and a **View Bob** On/Off line for
+  every game on it; Shadow Warrior, Rock'n Shaolin (head bob) and Fate (weapon bob) read View Bob, Shadow Warrior and
+  Corridor 8 read Game Speed and Difficulty. Checked on the SS1: Shadow Warrior logs "game speed 200%".
+- Walking into a closed door opens it in Wolfenstein 3D / Spear of Destiny, Corridor 7 and both Rise of the Triad
+  ports ([patch_ecautodoor.py](games/Wolf3D/build-tools/patch_ecautodoor.py),
+  [patch_rottautodoor.py](games/RiseoftheTriad/build-tools/patch_rottautodoor.py)); switches, secret walls and
+  locked doors still need Use.
+- PowerSlave rumbles for hits and shots ([patch_exrumble.py](games/Blood/build-tools/patch_exrumble.py)).
+- L4 / R4 quick save and quick load in Descent / Descent II, TekWar and Fate.
+- Game Speed is measured on the SS1: at 200% Doom, Heretic and Quake log "game clock 2.00x real".
 
 **Corridor 8's menus in Freedoom's look** (2026-12-15): the menu items stay Corridor 8's own; the letters are
 Freedoom's red menu font, the selected line has Freedoom's blinking skull and the sliders are its thermometers
