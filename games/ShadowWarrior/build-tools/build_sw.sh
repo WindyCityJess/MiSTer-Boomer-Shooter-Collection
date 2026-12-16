@@ -32,6 +32,7 @@ python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggerl.py" jfsw || exit
 python3 "$EDUKE32/games/ShadowWarrior/build-tools/patch_swtriggerl.py" jfsw || exit 1   # L2 = Previous Weapon (2026-12-04)
 python3 "$EDUKE32/games/ShadowWarrior/build-tools/patch_swcheatsextra.py" jfsw || exit 1   # the core's Full Map line (2026-12-04)
 python3 "$E/games/ShadowWarrior/build-tools/patch_swhelp.py" jfsw || exit 1   # the RTCM help pages among the Cool Stuff screens (2026-12-04)
+python3 "$EDUKE32/games/ShadowWarrior/build-tools/patch_swspeed.py" jfsw || exit 1   # Game Speed and Difficulty lines of the jfSW core (2026-12-16)
 BD=$T/build/mister
 if [ ! -f $BD/CMakeCache.txt ]; then
 	cmake -S jfsw -B $BD -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake \

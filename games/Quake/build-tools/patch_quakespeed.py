@@ -20,3 +20,26 @@ else:
     assert s.count(old) == 1, s.count(old)
     open(p, 'w', encoding='utf-8', newline='').write(s.replace(old, new))
     print('mister_port.c patched')
+
+# 2026-12-16: every 10 s at another speed, the log says how fast the game's time ran against the fields
+p2 = p
+s = open(p2, encoding='utf-8', newline='').read()
+nl = '\r\n' if '\r\n' in s else '\n'
+ret = '        return fields * (FIELD_USEC / 1e6) * pct / 100;\n'.replace('\n', nl)
+if 'game clock %.2fx' in s:
+    print('mister_port.c measured already')
+else:
+    assert s.count(ret) == 1
+    meas = ('        {   // the log\'s proof of the line (' + TAG + ', 2026-12-16)\n'
+            '            static double m_raw, m_scaled;\n'
+            '            m_raw += fields * (FIELD_USEC / 1e6);\n'
+            '            m_scaled += fields * (FIELD_USEC / 1e6) * pct / 100;\n'
+            '            if (m_raw >= 10.0) {\n'
+            '                if (pct != 100)\n'
+            '                    printf("mister: game clock %.2fx real\\n", m_scaled / m_raw);\n'
+            '                fflush(stdout);\n'
+            '                m_raw = m_scaled = 0;\n'
+            '            }\n'
+            '        }\n').replace('\n', nl)
+    open(p2, 'w', encoding='utf-8', newline='').write(s.replace(ret, meas + ret))
+    print('mister_port.c measured')

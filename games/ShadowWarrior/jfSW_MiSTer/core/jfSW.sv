@@ -141,6 +141,11 @@ localparam CONF_STR = {
 	"h2P2O[50],Fog,Off,On;",
 	"h2P2O[51],Full Map,Off,On;",
 	"h3P2O[49],Full Map,Off,On;",
+	// Every game of this core that reads them (WindyCityJess with claude-2f, 2026-12-16; QOL.txt fast-forward and
+	// mid-game difficulty): Shadow Warrior (patch_swspeed.py), Terminator (xnengine), Alien Resurrection
+	"P2-;",
+	"P2O[55:53],Game Speed,100%,150%,200%,50%,75%;",
+	"P2O[60:58],Difficulty,As chosen,1,2,3,4,5;",
 	"-;",
 	// The game's reset, as in every other MiSTer core (host version 18; the
 	// USER button does the same): hybrid_host shows its picture at once and
