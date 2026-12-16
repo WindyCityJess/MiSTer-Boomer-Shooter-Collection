@@ -8,6 +8,7 @@ W=~/ionfury; R=$W/third/CrispyDoom_MiSTer/crispydoom; B=$W/third/CrispyDoom_MiST
 export PATH=$W/bin:$PATH
 P=$EDUKE32/games/Doom/build-tools
 python3 $EDUKE32/tools/patch_paddle_quicksave.py --strip crispy $R || exit 1   # out first: the older patches below check their own text whole (2026-12-08)
+python3 $P/patch_crispy_port.py $R || exit 1   # Freedoom in the game list, the library's Rumble line (hand edits until 2026-12-16)
 python3 $P/patch_doomdpad.py $R
 python3 $P/patch_menuquit.py $R          # End Game / Quit gone from the menu of a running game (2026-12-02)
 python3 $P/patch_quicksave_pad.py $R     # Start + L3 / R3 quick save and load (2026-12-03)

@@ -36,10 +36,10 @@ never here.
 | `games/Doom/_Other/dnk/dnk-CrispyDoom_20261028.rbf` | 3,976,992 | `9404588aca6c77bb` | 84ca83cd5 2026-12-06 |
 | `games/Doom/_Other/dnk/dnk-CrispyDoom_20261208.rbf` | 3,986,140 | `f3ceb2c57ed0f7b5` | 1c0260c40 2026-12-08 |
 | `games/Doom/core/output_files/CrispyDoom.rbf` | 3,978,400 | `f757993f36762b0a` | 75de6485d 2026-12-15 |
-| `games/Doom/games/dnk/CrispyDoom/CrispyDoom` | 3,118,564 | `c83c14ce94348b61` | 56380cfe5 2026-12-16 |
-| `games/Doom/games/dnk/CrispyDoom/CrispyHeretic` | 2,870,452 | `3fe7fe757b9cf677` | 8c1e56821 2026-12-16 |
-| `games/Doom/games/dnk/CrispyDoom/CrispyHexen` | 3,020,788 | `42db1d2cb6f5d0c9` | 8c1e56821 2026-12-16 |
-| `games/Doom/games/dnk/CrispyDoom/CrispyStrife` | 2,886,852 | `d57d0ed3534558db` | 8c1e56821 2026-12-16 |
+| `games/Doom/games/dnk/CrispyDoom/CrispyDoom` | 3,118,564 | `b5317060f6d5f17a` | 56380cfe5 2026-12-16 |
+| `games/Doom/games/dnk/CrispyDoom/CrispyHeretic` | 2,870,452 | `b71d81957ae75c1f` | 8c1e56821 2026-12-16 |
+| `games/Doom/games/dnk/CrispyDoom/CrispyHexen` | 3,020,788 | `0c9b42e1fe2653c7` | 8c1e56821 2026-12-16 |
+| `games/Doom/games/dnk/CrispyDoom/CrispyStrife` | 2,886,852 | `0e6928ea89d1ca82` | 8c1e56821 2026-12-16 |
 | `games/Doom/games/dnk/CrispyDoom/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
 | `games/Doom/games/dnk/CrispyDoom/mh_message` | 546,024 | `5017af33e557181b` | 84ca83cd5 2026-12-06 |
 | `games/Doom/pinedra/crispy-doom` | 1,488,480 | `ee8de63c7f2e3c64` | 8c1e56821 2026-12-16 |
