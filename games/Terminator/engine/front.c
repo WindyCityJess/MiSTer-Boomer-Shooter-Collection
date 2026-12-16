@@ -128,12 +128,21 @@ static void settings_keep(void) {
  * visited map's kept state (rules_quick_write). On foot only; robots that were alive start at their posts. */
 void player_place(float x, float eye_y, float z, float yaw);
 static void start_mission(void);
-static void quick_path(char *out, size_t n) { snprintf(out, n, "%s/../xn%s.qsv", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock"); }
+/* QOL.txt "Save states and rewind" (xn_rewind.py, 2026-12-16): s_rw_slot >= 0 makes the quick save and load work
+ * on a rewind snapshot instead (a ring of three in /tmp, the RAM disk on the MiSTer; XN_REWIND_DIR for elsewhere),
+ * without their notices */
+static int s_rw_slot = -1, s_rw_next, s_rw_have;   /* the slot in use, the one written next, how many hold a snapshot */
+static float s_rw_t;                                /* seconds since the last snapshot */
+int g_rewinds;                                      /* rewinds done (tests) */
+static void quick_path(char *out, size_t n) {
+    if (s_rw_slot >= 0) { const char *dir = getenv("XN_REWIND_DIR"); snprintf(out, n, "%s/xn%s.rw%d", dir ? dir : "/tmp", g_game == GAME_SKYNET ? "skynet" : "fshock", s_rw_slot); }
+    else snprintf(out, n, "%s/../xn%s.qsv", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock");
+}
 
 static void quick_save(void) {
     char p[600]; FILE *f; float at[5];
     if (s_f != F_PLAY || g_pl.dead || g_pl.health <= 0) return;
-    if (g_pl.mode != 0) { note("QUICK SAVE: ON FOOT ONLY"); return; }
+    if (g_pl.mode != 0) { if (s_rw_slot < 0) note("QUICK SAVE: ON FOOT ONLY"); return; }
     quick_path(p, sizeof p);
     f = fopen(p, "wb");
     if (!f) { note("CANNOT SAVE"); return; }
@@ -143,7 +152,8 @@ static void quick_save(void) {
     fwrite(&g_mapnum, sizeof g_mapnum, 1, f); fwrite(at, sizeof at, 1, f);
     if (!rules_quick_write(f)) { fclose(f); remove(p); note("CANNOT SAVE"); return; }
     fclose(f);
-    note("QUICK SAVED");
+    if (s_rw_slot < 0) note("QUICK SAVED");
+    else { s_rw_next = (s_rw_slot + 1) % 3; if (s_rw_have < 3) s_rw_have++; }
 }
 
 static void quick_load(void) {
@@ -183,7 +193,24 @@ static void quick_load(void) {
     g_cam.pitch = at[4];
     use_palette(s_game_pal);
     s_f = F_PLAY; s_ingame = 1; s_t = 0;
-    note("QUICK LOADED");
+    note(s_rw_slot < 0 ? "QUICK LOADED" : "REWOUND");
+    if (s_rw_slot >= 0) g_rewinds++;
+}
+
+/* a quiet snapshot every 10 seconds of play (alive, on foot) */
+static void rewind_tick(float dt) {
+    if (s_f != F_PLAY || g_pl.dead || g_pl.health <= 0 || g_pl.mode != 0) return;
+    s_rw_t += dt;
+    if (s_rw_t < 10.f) return;
+    s_rw_t = 0;
+    s_rw_slot = s_rw_next; quick_save(); s_rw_slot = -1;
+}
+/* back to the oldest snapshot: 20 to 30 seconds once three are kept */
+static void rewind_now(void) {
+    if (!s_rw_have) { note("NOTHING TO REWIND TO YET"); return; }
+    s_rw_slot = s_rw_have < 3 ? 0 : s_rw_next;   /* the ring's oldest */
+    quick_load();
+    s_rw_slot = -1; s_rw_t = 0;
 }
 
 /* ------------------------------------------------------------------ the campaign */
@@ -227,6 +254,7 @@ int front_init(const char *datadir, int game, int map) {
     return 1;
 }
 
+void front_rewind(void) { rewind_now(); }   /* (the Options row; tests) */
 int front_quit(void) { return s_quit; }
 int front_playing(void) { return s_f == F_PLAY; }
 
@@ -234,6 +262,7 @@ int front_playing(void) { return s_f == F_PLAY; }
 static const int MENU_X[6] = { 0, 92, 145, 197, 274, 320 };
 
 void front_tick(const input_t *in, float dt) {
+    rewind_tick(dt);
     if (in->quick_save) quick_save();
     if (in->quick_load) { quick_load(); if (s_f == F_PLAY) return; }
     settings_keep();   /* the difficulty, whenever the Options page or the OSD changed it */
@@ -258,13 +287,15 @@ void front_tick(const input_t *in, float dt) {
         }
         break;
     case F_OPTIONS:
-        if (in->up) s_opt_row = (s_opt_row + 4) % 5;
-        if (in->down) s_opt_row = (s_opt_row + 1) % 5;
+        if (in->up) s_opt_row = (s_opt_row + 5) % 6;
+        if (in->down) s_opt_row = (s_opt_row + 1) % 6;
+        if (s_opt_row == 5 && in->ok) { rewind_now(); if (s_f == F_PLAY) return; }
         if (in->left || in->right || in->ok) {
             if (s_opt_row == 0) g_difficulty = (g_difficulty + (in->left ? 2 : 1)) % 3;
             else if (s_opt_row == 1) r_set_fov(in->left ? g_fov - 5 : g_fov >= 100 && in->ok ? 60 : g_fov + 5);
             else if (s_opt_row == 3) r_set_wide(!g_wide);
             else if (s_opt_row == 4) g_aim_assist = !g_aim_assist;
+            else if (s_opt_row == 5) { }   /* the rewind row: A alone, above */
             else { int n; missions(&n); if (s_reached >= n) s_reached = n - 1;
                    s_start_at = in->left ? (s_start_at > 0 ? s_start_at - 1 : s_reached) : (s_start_at < s_reached ? s_start_at + 1 : 0); }
         }
@@ -431,7 +462,7 @@ void front_draw(void) {
         if (s_f == F_OPTIONS) {
             static const char *D[3] = { "DIFFICULTY:  LOW", "DIFFICULTY:  MEDIUM", "DIFFICULTY:  HIGH" };
             char fv[64];
-            dim_rect(8, 46, 304, 82);   /* (the hint line is 300 pixels wide; six lines) */
+            dim_rect(8, 46, 304, 94);   /* (the hint line is 300 pixels wide; seven lines) */
             snprintf(fv, sizeof fv, "%sFIELD OF VIEW:  %d", s_opt_row == 1 ? "> " : "", g_fov);
             if (s_opt_row == 0) { char dl[40]; snprintf(dl, sizeof dl, "> %s", D[g_difficulty]); centre_text(60, 0xB7, dl); }
             else centre_text(60, 0xB7, D[g_difficulty]);   /* (rows: 60, 72, 84, 96; the hint at 106) */
@@ -442,7 +473,9 @@ void front_draw(void) {
             centre_text(96, 0xB7, fv);
             snprintf(fv, sizeof fv, "%sAIM ASSIST:  %s", s_opt_row == 4 ? "> " : "", g_aim_assist ? "ON" : "OFF");
             centre_text(108, 0xB7, fv);
-            centre_text(118, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
+            snprintf(fv, sizeof fv, "%sREWIND 20 TO 30 SECONDS:  PRESS A", s_opt_row == 5 ? "> " : "");
+            centre_text(120, 0xB7, fv);
+            centre_text(130, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
         }
         if (s_f == F_QUIT) yes_no("QUITMAIN.IMG", s_sel);
         break;

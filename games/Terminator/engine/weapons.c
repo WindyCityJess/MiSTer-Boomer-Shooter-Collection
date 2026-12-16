@@ -189,7 +189,7 @@ int g_aim_assists;   /* shots turned so far (tests) */
 #define AIM_CONE 0.105f   /* radians: 6 degrees, as Unreal Tournament's pad aim assist here */
 static int aim_assist(float d[3]) {
     static const float H[5] = { 0.f, 25.f, -25.f, 50.f, -50.f };   /* actor_get gives about the middle of the shape */
-    float e[3] = { g_cam.x, g_cam.y, g_cam.z }, b[3], t, at, best = AIM_CONE, bd[3];
+    float e[3] = { g_cam.x, g_cam.y, g_cam.z }, b[3], t, at, best = AIM_CONE, bd[3] = { 0, 0, 0 };
     int i, n = actors_n(), h, owner, found = 0;
     b[0] = e[0] + d[0] * 8000.f; b[1] = e[1] + d[1] * 8000.f; b[2] = e[2] + d[2] * 8000.f;
     t = world_ray(e, b, &owner, NULL);
