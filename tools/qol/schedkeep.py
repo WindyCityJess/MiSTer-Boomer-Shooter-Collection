@@ -19,7 +19,10 @@ def others():
 while True:
     try:
         os.kill(watch, 0)
-    except OSError:
+        # a finished process waits as a zombie until its parent collects it (a pipe still open): it is gone
+        if open('/proc/%d/stat' % watch).read().rsplit(')', 1)[1].split()[0] == 'Z':
+            break
+    except (OSError, IndexError):
         break
     for p in set(others() + [watch]):
         try:
