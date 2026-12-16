@@ -35,6 +35,7 @@ python3 "$E/games/ShadowWarrior/build-tools/patch_swhelp.py" jfsw || exit 1   # 
 python3 "$EDUKE32/games/ShadowWarrior/build-tools/patch_swspeed.py" jfsw || exit 1   # Game Speed and Difficulty lines of the jfSW core (2026-12-16)
 python3 "$EDUKE32/games/ShadowWarrior/build-tools/patch_swbob.py" jfsw || exit 1   # View Bob line of the jfSW core (2026-12-16)
 python3 "$EDUKE32/games/ShadowWarrior/build-tools/patch_swfov.py" jfsw || exit 1   # Options > Screen > Field of View (2026-12-16)
+python3 "$EDUKE32/games/ShadowWarrior/build-tools/patch_swlogos.py" jfsw || exit 1   # the 3D Realms logo skipped (2026-12-16)
 BD=$T/build/mister
 if [ ! -f $BD/CMakeCache.txt ]; then
 	cmake -S jfsw -B $BD -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=$R/hybrid/toolchain/mister.cmake \

@@ -24,6 +24,7 @@ python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecspeed.py $R || exit 1   # Game
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecautodoor.py $R || exit 1   # walking into a closed door opens it (2026-12-16)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecdisplay.py $R || exit 1   # Options > Display: FOV and View Bob (2026-12-16)
 python3 $EDUKE32/games/Wolf3D/build-tools/patch_ecflashes.py $R || exit 1   # Options > Display: Screen Flashes (2026-12-16)
+python3 $EDUKE32/games/Wolf3D/build-tools/patch_eclogos.py $R || exit 1   # publisher screens skipped (2026-12-16)
 mkdir -p $B/mister/deps/gdtoa
 printf "#define IEEE_8087\n#define Arith_Kind_ASL 1\n" > $B/mister/deps/gdtoa/arith.h
 printf "#define f_QNAN 0x7fc00000\n#define d_QNAN0 0x0\n#define d_QNAN1 0x7ff80000\n" > $B/mister/deps/gdtoa/gd_qnan.h
