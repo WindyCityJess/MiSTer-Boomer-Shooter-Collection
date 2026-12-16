@@ -184,3 +184,12 @@ games/Carmageddon/dethrace/**/*.exe
 games/Carmageddon/dethrace/**/*.lib
 !games/Carmageddon/dethrace/**/makefile.lib
 games/Carmageddon/dethrace/**/*.obj
+
+# Witchaven II: the jfwhaven2 source (its own repository until 2026-12-16), moved in with its history
+!games/Witchaven2/jfwhaven2/**
+# Wolfenstein 3D: the ECWolf engine and core trees (ItsDanik's, with the collection's changes), moved in
+# 2026-12-16 when the forks were deleted; the core has its own .gitignore for the Quartus output
+!games/Wolf3D/ecwolf/**
+!games/Wolf3D/ecwolf_MiSTer/**
+games/Wolf3D/ecwolf_MiSTer/releases/
+games/Wolf3D/ecwolf_MiSTer/build/

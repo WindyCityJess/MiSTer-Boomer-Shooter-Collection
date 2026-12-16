@@ -1,6 +1,6 @@
 # Witchaven II: Blood Vengeance
 
-Witchaven II, ported here from Capstone's released source onto the jfwhaven tree (repository WindyCityJess/jfwhaven2) and run on the **jfSW core** as set `jfSW_WHAVEN2`.
+Witchaven II, ported here from Capstone's released source onto the jfwhaven tree (its source: [`jfwhaven2/`](jfwhaven2/README.md) in this folder) and run on the **jfSW core** as set `jfSW_WHAVEN2`.
 
 ## Layout
 

@@ -7,6 +7,8 @@ These run on ItsDanik's **ECWolf** set. This folder rebuilds the engine (and the
 | Path | What |
 |---|---|
 | `_Other/dnk/dnk-ECWolf_20261028.rbf` | ItsDanik's core as released in [dnk_Distribution_MiSTer](https://github.com/ItsDanik/dnk_Distribution_MiSTer) (downloaded 2026-12-06 for reference; .rbf files are not in the repository) |
+| `ecwolf/` | the engine: [ItsDanik/ecwolf](https://github.com/ItsDanik/ecwolf) (branch mister) with the changes of `build-tools/` applied, as built |
+| `ecwolf_MiSTer/` | the core: [ItsDanik/ecwolf_MiSTer](https://github.com/ItsDanik/ecwolf_MiSTer) with the OSD lines of the collection; its `ecwolf` and `hybrid` are links to `ecwolf/` and `shared/Hybrid_MiSTer` |
 | `build-tools/build_ecwolf.sh` | cross-builds ECWolf |
 | `build-tools/patch_ecdpad.py` | the d-pad strafes |
 | `build-tools/patch_ecpadmenu.py` | a Game Controller Setup menu |

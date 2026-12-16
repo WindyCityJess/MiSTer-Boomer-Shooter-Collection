@@ -17,7 +17,7 @@ cherry-picked onto the fork's `mister-pads` branch. State on 2026-12-16 (WindyCi
 | jeddhor/EC7Wolf#36 | the MiSTer build of Corridor 7 | closed |
 | fabiangreffrath/taradino#140, #141 | joystick buttons by instance id; type-punned reads | merged |
 
-No fork is needed any more (WindyCityJess/jfbuild was deleted too). Repositories that stay for other reasons: jfwhaven2 and the ecwolf forks were not moved. WindyCityJess/MiSTer_Tools
+No fork is needed any more (WindyCityJess/jfbuild was deleted too). jfwhaven2 and the two ecwolf forks, the last ones not moved, came in on 2026-12-16 as `games/Witchaven2/jfwhaven2`, `games/Wolf3D/ecwolf` and `games/Wolf3D/ecwolf_MiSTer`. WindyCityJess/MiSTer_Tools
 was retired on 2026-12-16: its source was already `tools/MiSTer_Tools` here, its Downloader database is built here
 (`.github/workflows/mister_tools_db.yml`, branch `mister-tools-db`) and its releases moved to this repository. Details and the full fork table: `ATTRIBUTION.md`, [pull-requests/PR_NOTES.md](pull-requests/PR_NOTES.md); the patches themselves are in [pull-requests/](pull-requests/).
 
