@@ -39,6 +39,7 @@ def speed_fn(play, apply):
             '    int const play = ' + play + ';\n'
             '    int const want = play ? 120 * percent[misterOption(MISTER_OPT_SPEED, 3)] / 100 : 120;\n'
             '    if (want == applied)\n        return;\n' + apply +
+            '    LOG_F(INFO, "mister: game speed %d tics a second", want);\n'
             '    applied = want;\n}\n\n')
 
 # after Blood's block, which patch_nblood_mister.py checks as one piece

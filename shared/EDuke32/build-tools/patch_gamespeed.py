@@ -37,6 +37,7 @@ edit('static void UpdateCheats(void)\n{\n',
      '    if (want == applied)\n'
      '        return;   // (a CON script\'s own inittimer stays while the line is at 100 %)\n'
      '    G_InitTimer(want);\n'
+     '    LOG_F(INFO, "mister: game speed %d tics a second", want);\n'
      '    applied = want;\n'
      '}\n\n'
      'static void UpdateCheats(void)\n{\n')
