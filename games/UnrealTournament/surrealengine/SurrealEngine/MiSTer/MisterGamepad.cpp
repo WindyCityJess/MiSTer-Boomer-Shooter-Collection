@@ -962,7 +962,7 @@ namespace
 	}
 #endif
 
-#ifdef MISTER_PINEDRA
+#if defined(MISTER_PINEDRA) || defined(MISTER_HYBRID)   // the hybrid core too since 2026-12-16 (the jfSW core's Cheats page)
 	// Pinedra Collection's Cheats page (the OSD; 2026-12-13), through the hybrid library's status word as the run
 	// script's MISTER_HYBRID_BITMAP maps it: bit 33 God mode and 34 No clipping (each press flips them), the
 	// triggers 56 Give all, 57 Full health, 58 Infinite ammo. UT's own cheats, which want bCheatsEnabled: God,
@@ -1008,6 +1008,9 @@ namespace
 		}
 		uint64_t status = MH_OSDStatus();
 		int triggers = MH_OSDTriggers();
+#ifndef MISTER_PINEDRA
+		triggers &= 1;   // the jfSW core's page: Give All is trigger 56; its 57 is Next Level, which UT has not
+#endif
 		bool god = ((status >> 33) & 1) != 0, ghost = ((status >> 34) & 1) != 0;
 		// the test's presses flip what the OSD's bits say; a press while the player is dead takes effect at the
 		// respawn (the wanted state against the one last set)
@@ -1134,8 +1137,8 @@ namespace
 		RumbleTick(engine);
 		AimAssistTick(engine);
 #endif
-#ifdef MISTER_PINEDRA
-		CheatsTick(engine);   // Pinedra Collection's Cheats page; the hybrid core has none
+#if defined(MISTER_PINEDRA) || defined(MISTER_HYBRID)
+		CheatsTick(engine);   // the Cheats page: Pinedra Collection's, and the jfSW core's on the hybrid core (2026-12-16)
 #endif
 		// the triggers: R2 fires as R does, L2 alt-fires as B does
 		bool down[NumButtons];
