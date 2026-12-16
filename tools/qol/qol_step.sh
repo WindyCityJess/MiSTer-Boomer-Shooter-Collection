@@ -19,8 +19,14 @@ start)
 step)
     [ -f /tmp/ss1_inuse.qol ] || { echo "not started"; exit 1; }
     touch /tmp/qol_step.last
-    # shellcheck disable=SC2086
-    python3 "$HERE/vpad.py" $2
+    # vpad.py's throwaway R3 tap (Main drops a new pad's first press) is Back in some menus (PowerSlave, ECWolf's
+    # main menu): STEPS starting "noprime" skip it and spend the first press on L3 instead (2026-12-16)
+    case "$2" in
+    noprime*) # shellcheck disable=SC2086
+              VPAD_NO_PRIME=1 python3 "$HERE/vpad.py" l3*80 wait:0.5 ${2#noprime} ;;
+    *)        # shellcheck disable=SC2086
+              python3 "$HERE/vpad.py" $2 ;;
+    esac
     find /media/fat/screenshots -name '*.png' -newer /tmp/qol_step.last | sort ;;
 stop)
     echo "load_core /media/fat/menu.rbf" > /dev/MiSTer_cmd
