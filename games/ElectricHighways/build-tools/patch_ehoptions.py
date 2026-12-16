@@ -216,3 +216,75 @@ if GM_TAG not in s:
     print('GAME.CON: gm kept and put back')
 else:
     print('GAME.CON gm already')
+
+# The game's font is 16 pixels wide where Duke's menu fonts are about 12, so long lines ran into their values
+# ("ASPECT RATIO:" into "STRETCHED", claude-qol 2026-12-16). Replace the copytile block above with art files of the
+# same glyphs narrowed to three quarters of their width (nearest column), in the tiles of EDuke32's fonts.
+FONT2_TAG = '// MiSTer (' + TAG + '): EDuke32\'s menu fonts, the game\'s font narrowed'
+import glob
+import struct
+
+
+def read_art(folder):
+    tiles = {}
+    for f in sorted(glob.glob(os.path.join(folder, 'TILES*.ART'))):
+        d = open(f, 'rb').read()
+        _, _, a, b = struct.unpack_from('<4i', d, 0)
+        n = b - a + 1
+        xs = struct.unpack_from('<%dh' % n, d, 16)
+        ys = struct.unpack_from('<%dh' % n, d, 16 + 2 * n)
+        pic = struct.unpack_from('<%dI' % n, d, 16 + 4 * n)
+        o = 16 + 8 * n
+        for i in range(n):
+            size = xs[i] * ys[i]
+            if size > 0:
+                tiles[a + i] = (xs[i], ys[i], pic[i], d[o:o + size])
+            o += size
+    return tiles
+
+
+def write_art(path, first, last, tiles):
+    n = last - first + 1
+    xs, ys, pics, data = [], [], [], b''
+    for t in range(first, last + 1):
+        w, h, pic, px = tiles.get(t, (0, 0, 0, b''))
+        xs.append(w); ys.append(h); pics.append(pic); data += px
+    open(path, 'wb').write(struct.pack('<4i', 1, 0, first, last) + struct.pack('<%dh' % n, *xs) +
+                           struct.pack('<%dh' % n, *ys) + struct.pack('<%dI' % n, *pics) + data)
+
+
+def narrow(tile):
+    w, h, pic, px = tile
+    nw = max(1, (w * 3 + 2) // 4)
+    cols = [px[(x * w // nw) * h:(x * w // nw) * h + h] for x in range(nw)]
+    return (nw, h, pic, b''.join(cols))
+
+
+if os.path.isfile(dp):
+    ds = open(dp, encoding='latin1', newline='').read()
+    if FONT2_TAG in ds:
+        print('ehighways_mister.def narrowed font already')
+    else:
+        art = read_art(setdir)
+        g = lambda c: GAMEFONT + ord(c.upper()) - ord('!')
+        want = {}
+        want.update({START + i: g(chr(ord('!') + i)) for i in range(94)})
+        want.update({BIG - 10 + i: g(chr(ord('0') + i)) for i in range(10)})
+        want.update({BIG + i: g(chr(ord('A') + i)) for i in range(26)})
+        want.update({BIG + 26 + i: g(chr(ord('A') + i)) for i in range(26)})
+        want.update({BIG - 11: g('-'), 3002: g('.'), 3003: g(','), 3004: g('!'), 3005: g('?'), 3006: g(';'),
+                     3007: g(':'), BIG + 68: g('/'), BIG + 69: g('%'), 3022: g("'")})
+        new = {dst: narrow(art[src]) for dst, src in want.items() if src in art}
+        os.makedirs(os.path.join(setdir, 'mister', 'art'), exist_ok=True)
+        files = [('ehmenu_small.art', START, START + 93), ('ehmenu_big.art', BIG - 11, BIG + 69),
+                 ('ehmenu_apos.art', 3022, 3022)]
+        for name, a, b in files:
+            write_art(os.path.join(setdir, 'mister', 'art', name), a, b, new)
+        nl = '\r\n' if '\r\n' in ds else '\n'
+        if FONT_TAG in ds:   # drop the copytile block
+            i = ds.index(FONT_TAG)
+            j = ds.find(nl + nl, i)
+            ds = ds[:i] + (ds[j + len(nl) * 2:] if j >= 0 else '')
+        ds = ds.rstrip() + nl + FONT2_TAG + nl + nl.join('artfile { file "mister/art/%s" }' % f[0] for f in files) + nl
+        open(dp, 'w', encoding='latin1', newline='').write(ds)
+        print('ehighways_mister.def: %d narrowed font tiles in %d art files' % (len(new), len(files)))
