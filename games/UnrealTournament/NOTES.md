@@ -20,8 +20,8 @@ What is missing and what could make it faster: [BACKLOG.md](BACKLOG.md).
 Everything builds in Docker on a Linux PC.
 
 ```sh
-git clone --recursive https://github.com/WindyCityJess/SurrealEngine_MiSTer.git
-cd SurrealEngine_MiSTer
+git clone https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection.git
+cd MiSTer-Boomer-Shooter-Collection/games/UnrealTournament
 ./build.sh              # ARM game binary  -> build/mister/surrealengine
 ./core/build_core.sh    # FPGA core (Quartus Lite 17.0.2) -> core/output_files/SurrealEngine.rbf
 ./package.sh            # release zip      -> dist/SurrealEngine_YYYYMMDD.zip

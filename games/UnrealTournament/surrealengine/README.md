@@ -14,19 +14,22 @@ What has been checked:
 - The software render device passes its own test (`SoftwareRenderTest`, synthetic polygons) on both, the ARM build under emulation, with identical frames.
 - Without game data, the engine shows its message on the framework's stand-in for the FPGA core and exits.
 
-What is not known: whether a map is drawn correctly, whether sound plays, and how fast any of it is on the MiSTer's 800MHz CPU. The open items are listed in [BACKLOG.md](https://github.com/WindyCityJess/SurrealEngine_MiSTer/blob/main/BACKLOG.md).
+What is not known: whether a map is drawn correctly, whether sound plays, and how fast any of it is on the MiSTer's 800MHz CPU. The open items are listed in [BACKLOG.md](../BACKLOG.md).
 
-## The two branches
+## Where it lives
 
-| Branch | |
+| Folder | |
 |---|---|
-| [`mister`](https://github.com/WindyCityJess/SurrealEngine_MiSTer/tree/mister) (this one) | The engine with the changes for the MiSTer |
-| [`main`](https://github.com/WindyCityJess/SurrealEngine_MiSTer/tree/main) | The MiSTer core: the FPGA core, build and package scripts, its [README](https://github.com/WindyCityJess/SurrealEngine_MiSTer/blob/main/README.md), notes and backlog. This branch is its `surrealengine/` submodule |
+| `games/UnrealTournament/surrealengine/` (this one) | The engine with the changes for the MiSTer |
+| [`games/UnrealTournament/`](../) | The MiSTer core: the FPGA core, build and package scripts, its [README](../README.md), [notes](../NOTES.md) and [backlog](../BACKLOG.md). This folder is its `surrealengine/` |
 
-To build the port, clone `main` with its submodules:
+Until 2026-11-30 the two were the branches `mister` and `main` of a repository of their own, SurrealEngine_MiSTer, which no longer exists.
+
+To build the port, clone the collection and build in `games/UnrealTournament`:
 
 ```sh
-git clone --recursive -b main https://github.com/WindyCityJess/SurrealEngine_MiSTer
+git clone https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection
+cd MiSTer-Boomer-Shooter-Collection/games/UnrealTournament
 ```
 
 ## What this fork adds

@@ -4,7 +4,7 @@ SurrealEngine for MiSTer
 Unreal Tournament on MiSTer FPGA as a hybrid port.
 
 Everything about it (options, controls, help):
-  https://github.com/WindyCityJess/SurrealEngine_MiSTer
+  https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection/tree/main/games/UnrealTournament
 
 Game files
   Copy everything in your game's folder into this folder,
@@ -25,7 +25,7 @@ Playing
 If something is wrong
   Open the OSD while it happens and pick Save Diagnostic Report, the last
   line. Send the file it saves in games/dnk/diagnostics/ with a few words
-  on what went wrong: https://github.com/WindyCityJess/SurrealEngine_MiSTer/issues
+  on what went wrong: https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection/issues
 
 Credits and licenses
   Surreal Engine by Magnus Norddahl, Lupert Everett and contributors: zlib
@@ -33,4 +33,4 @@ Credits and licenses
   (LICENSE-sdl.txt). MiSTer by Sorgelig and the MiSTer-devel contributors.
   Inspired by MiSTer Frontier by MiSTer Organize. The launcher: GPL-3.0
   (LICENSE-gpl3.txt); the FPGA core: GPL-2.0. Source:
-  https://github.com/WindyCityJess/SurrealEngine_MiSTer
+  https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection/tree/main/games/UnrealTournament
