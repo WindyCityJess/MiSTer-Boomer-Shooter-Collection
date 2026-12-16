@@ -706,6 +706,13 @@ void GL1RenderDevice::SetSceneNode(SceneNode* Frame)
 	s.proj[0] = 2.0f * scale / (float)w;
 	s.proj[8] = 2.0f * centerX / (float)w - 1.0f;
 	s.proj[5] = -2.0f * scale / (float)h;
+#ifdef MISTER_HYBRID
+	{
+		// "16:9 Wide" (ut_wide.py): the frame's frustum is 3/4 as tall for its width (VisibleFrame), so y fills the picture
+		extern bool g_MisterWide;
+		if (g_MisterWide) s.proj[5] *= 4.0f / 3.0f;
+	}
+#endif
 	s.proj[9] = 1.0f - 2.0f * centerY / (float)h;
 	s.proj[10] = 1.0f;
 	s.proj[14] = -2.0f * NearZ;

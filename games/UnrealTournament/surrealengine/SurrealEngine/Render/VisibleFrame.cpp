@@ -96,6 +96,13 @@ void VisibleFrame::SetupSceneFrame(const mat4& worldToView)
 	Frame.WorldToView = worldToView;
 	Frame.FovAngle = engine->CameraFovAngle;
 	float Aspect = Frame.FY / Frame.FX;
+#ifdef MISTER_HYBRID
+	{
+		// "16:9 Wide" (ut_wide.py): the wider angle over the same picture, so the frustum is 3/4 as tall for its width
+		extern bool g_MisterWide;
+		if (g_MisterWide) Aspect *= 0.75f;
+	}
+#endif
 	float RProjZ = (float)std::tan(radians(Frame.FovAngle) * 0.5f);
 	float RFX2 = 2.0f * RProjZ / Frame.FX;
 	float RFY2 = 2.0f * RProjZ * Aspect / Frame.FY;

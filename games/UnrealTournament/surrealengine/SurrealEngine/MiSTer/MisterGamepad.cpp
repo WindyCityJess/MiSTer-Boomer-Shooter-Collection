@@ -17,6 +17,8 @@
 #include <SDL2/SDL.h>
 #if defined(MISTER_PINEDRA) || defined(MISTER_HYBRID)
 #include <mister_hybrid.h>
+
+bool g_MisterWide = false;   // the OSD's "16:9 Wide" (ut_wide.py); read by Engine, VisibleFrame and the GL1 device
 #endif
 #include <cmath>
 #include <cstdio>
@@ -1020,6 +1022,11 @@ namespace
 			static const float fovs[8] = { 0, 80, 90, 100, 110, 120, 70, 0 };
 			int fi = (int)(((status >> 62) & 3) | (((status >> 52) & 1) << 2));
 			if (fovLine < 0) { const char* e = std::getenv("MISTER_FOV_LINE"); fovLine = e && e[0] == '1'; }
+			{
+				// "16:9 Wide" (ut_wide.py): index 7; the game's own field of view, drawn a third wider
+				bool wide = fovLine > 0 && fi == 7;
+				if (wide != g_MisterWide) { g_MisterWide = wide; std::fprintf(stderr, "mister: widescreen %s (OSD)\n", wide ? "on" : "off"); }
+			}
 			if (fovLine && !fovPlayer)
 				std::fprintf(stderr, "mister: field of view at the start %d\n", (int)player->DefaultFOV());
 			if (fovLine && (fi != fovLast || fovPlayer != player))

@@ -243,6 +243,14 @@ void Engine::Run()
 			CameraLocation = viewport->Actor()->Location();
 			CameraRotation = viewport->Actor()->Rotation();
 			CameraFovAngle = viewport->Actor()->FovAngle();
+#ifdef MISTER_HYBRID
+			// "16:9 Wide" (ut_wide.py, 2026-12-16): the angle a 16:9 screen covers when it shows this 4:3 picture
+			{
+				extern bool g_MisterWide;
+				if (g_MisterWide)
+					CameraFovAngle = 2.0f * std::atan(std::tan(CameraFovAngle * 3.14159265f / 360.0f) * (4.0f / 3.0f)) * 180.0f / 3.14159265f;
+			}
+#endif
 			CallEvent(viewport->Actor(), EventName::PlayerCalcView, {
 				ExpressionValue::Variable(&CameraActor, objprop),
 				ExpressionValue::Variable(&CameraLocation, vecprop),
