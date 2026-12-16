@@ -1592,7 +1592,15 @@ static FILE *c8DemoFp, *c8RecFp;
 static int c8RecDone;
 static int c8Keep[6];               // the menu's mission, skill, character, side, map; kept while the demo runs
 static const char c8Magic[8] = "C8DEMO1",    // tics only
-                  c8Magic2[8] = "C8DEMO2";   // tics and sync markers (claude-ac, 2026-12-16)
+                  c8Magic2[8] = "C8DEMO2",   // tics and sync markers (claude-ac, 2026-12-16)
+                  c8Magic3[8] = "C8DEMO3";   // and the build's layout (2026-12-16)
+#define C8_SIGN 8
+static void                        // what a snapshot's reader must share with its writer
+C8_layout(int *sig)
+{
+     sig[0]=sizeof(sectortype); sig[1]=sizeof(walltype); sig[2]=sizeof(spritetype); sig[3]=sizeof(struct player);
+     sig[4]=MAXSPRITES; sig[5]=MAXSECTORS; sig[6]=MAXWALLS; sig[7]=sizeof(void *);
+}
 static int c8DemoVer,c8DemoNum,c8Kept;        // the file's format; which demoN.c8d; the menu's choices kept
 static int c8RecTics,c8PlayTics,c8Desync,c8SyncOk,c8PendTic,c8Pend[3],c8Hist[64][3];
 
@@ -1654,7 +1662,8 @@ C8_demoStart(void)
           }
      }
      fseek(c8DemoFp,0L,SEEK_SET);
-     if (fread(magic,8,1,c8DemoFp) != 1 || (memcmp(magic,c8Magic,8) != 0 && memcmp(magic,c8Magic2,8) != 0)
+     if (fread(magic,8,1,c8DemoFp) != 1
+         || (memcmp(magic,c8Magic,8) != 0 && memcmp(magic,c8Magic2,8) != 0 && memcmp(magic,c8Magic3,8) != 0)
          || fread(hdr,sizeof(int),5,c8DemoFp) != 5) {
           printf("c8demo: demo%d.c8d is not a demo\n",c8DemoNum);
           fclose(c8DemoFp);
@@ -1663,6 +1672,27 @@ C8_demoStart(void)
           return;
      }
      c8DemoVer=magic[6]-'0';
+     {    // the snapshot is the program's memory: only a build with the same layout may load it (2026-12-16: a
+          // hybrid demo crashed the Pinedra build in kopen4load on a stale pointer). C8DEMO3 carries the layout;
+          // the older, unsigned files are the hybrid's and a Pinedra build leaves them alone
+          int  sig[C8_SIGN],own[C8_SIGN],ok=1;
+          if (c8DemoVer >= 3) {
+               C8_layout(own);
+               ok=fread(sig,sizeof(int),C8_SIGN,c8DemoFp) == C8_SIGN && memcmp(sig,own,sizeof(own)) == 0;
+          }
+#ifdef MISTER_PINEDRA
+          else {
+               ok=0;
+          }
+#endif
+          if (!ok) {
+               printf("c8demo: demo%d.c8d was recorded by another build: the menu over its panel\n",c8DemoNum);
+               fclose(c8DemoFp);
+               c8DemoFp=NULL;
+               c8DemoPlaying=0;
+               return;
+          }
+     }
      c8PlayTics=c8Desync=c8SyncOk=c8PendTic=0;
      SND_stopAllSounds();
      keep=newMapLoadedFlag;
@@ -1822,9 +1852,14 @@ C8_demoRecordStart(void)
           return;
      }
      hdr[0]=currentMap; hdr[1]=curAlliance; hdr[2]=curMission; hdr[3]=curSkill; hdr[4]=randomseed;
-     fwrite(c8Magic2,8,1,c8RecFp);
+     fwrite(c8Magic3,8,1,c8RecFp);  // C8DEMO3: C8DEMO2 with the build's layout after the header
      c8RecTics=0;
      fwrite(hdr,sizeof(int),5,c8RecFp);
+     {
+          int  sig[C8_SIGN];
+          C8_layout(sig);
+          fwrite(sig,sizeof(int),C8_SIGN,c8RecFp);
+     }
      GAM_saveGameFp(c8RecFp);
      fflush(c8RecFp);
      printf("c8demo: recording map %d to %s\n",currentMap,path);
