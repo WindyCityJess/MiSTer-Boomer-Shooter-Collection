@@ -1,0 +1,40 @@
+name: Release
+
+# Pushing a tag collection-YYYY-MM-DD publishes a release with the SD-card zip of every game
+# (tools/make_release_zip.py). Game data is never in the repository, so never in the zip. (2026-12-16)
+on:
+  push:
+    tags: ['collection-*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the zip
+        run: python3 tools/make_release_zip.py "MiSTer_Boomer_Shooter_Collection_${GITHUB_REF_NAME#collection-}.zip"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DATE="${GITHUB_REF_NAME#collection-}"
+          ZIP="MiSTer_Boomer_Shooter_Collection_${DATE}.zip"
+          {
+            echo "The collection's SD-card folders as of ${DATE}: every game's menu entries (\`_Other/\`), cores, set folders with their programs and scripts, ready to copy to the root of the SD card (\`/media/fat\`)."
+            echo
+            echo "**Game data is not included.** Copy your own game files into each set folder as its README says."
+            echo
+            echo "The programs and cores with their checksums: BINARIES.md. The Pinedra programs are in each game's \`pinedra/\` folder in the repository."
+            echo
+            echo "Developed with the assistance of AI."
+          } > notes.md
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ZIP" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$ZIP" --title "MiSTer Boomer Shooter Collection ${DATE}" --notes-file notes.md
+          fi

@@ -146,7 +146,7 @@ else:
 # so the Options page opened above was there but invisible. Copy the game's font into EDuke32's three fonts' empty
 # tiles: STARTALPHANUM (2822, the small font), BIGALPHANUM (2940, the menu font, digits at 2930) and its marks;
 # lower case uses the upper-case letters (the game's font has none). Into the mister def module (pack_art.py
-# writes it; run this again after pack_art.py).
+# writes it, and runs this script again afterwards).
 GAMEFONT, START, BIG = 4870, 2822, 2940
 FONT_TAG = '// MiSTer (' + TAG + '): EDuke32\'s menu fonts from the game\'s font'
 dp = os.path.join(setdir, 'mister', 'ehighways_mister.def')

@@ -5,7 +5,7 @@ texture PNG into ART tiles (nearest color of the game's PALETTE.DAT for an opaqu
 255 for the rest), one ART file per run of consecutive tiles in <set>/mister/art/, and writes
 <set>/mister/ehighways_mister.def with the artfile lines (the launcher passes it with -mh).
 The ART replaces the lower-resolution tiles too, so the textures look as the PNGs do.
-usage: pack_art.py <set folder>   (idempotent; PALETTE.DAT and duke3d.def in the set)"""
+usage: pack_art.py <set folder>   (idempotent; PALETTE.DAT and duke3d.def in the set; runs patch_ehoptions.py after)"""
 import os, re, struct, sys, glob
 import numpy as np
 from PIL import Image
@@ -63,3 +63,9 @@ with open(os.path.join(mdir, 'ehighways_mister.def'), 'w', encoding='latin1', ne
             '// tile cache; passed to the game with -mh by danik_hybrid_launch.sh. The game\'s duke3d.def is\n'
             '// loaded as it is before this.\n' + '\n'.join(lines) + '\n')
 print('wrote', os.path.join(mdir, 'ehighways_mister.def'))
+# The def written above replaced the menu-font lines of patch_ehoptions.py (the OPTIONS item's EDuke32 pages would
+# be invisible again): run it again (2026-12-16; it is idempotent for the CON files).
+_opt = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'patch_ehoptions.py')
+if os.path.isfile(_opt):
+    import subprocess
+    subprocess.run([sys.executable, _opt, setdir], check=True)

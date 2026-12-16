@@ -27,3 +27,9 @@ jobs:
 
       - name: README links
         run: python3 .github/scripts/check_links.py
+
+      - name: BINARIES.md up to date
+        run: |
+          python3 tools/binaries_manifest.py --check || {
+            echo "BINARIES.md does not list the programs and cores as committed: run tools/binaries_manifest.py and commit BINARIES.md"
+            exit 1; }

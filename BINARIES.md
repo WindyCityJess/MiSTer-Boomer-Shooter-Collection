@@ -36,14 +36,14 @@ never here.
 | `games/Doom/_Other/dnk/dnk-CrispyDoom_20261028.rbf` | 3,976,992 | `9404588aca6c77bb` | 84ca83cd59 2026-12-06 |
 | `games/Doom/_Other/dnk/dnk-CrispyDoom_20261208.rbf` | 3,986,140 | `f3ceb2c57ed0f7b5` | 1c0260c40b 2026-12-08 |
 | `games/Doom/core/output_files/CrispyDoom.rbf` | 3,978,400 | `f757993f36762b0a` | 75de6485d1 2026-12-15 |
-| `games/Doom/games/dnk/CrispyDoom/CrispyDoom` | 3,512,840 | `4d7b4cd1e6e13c52` | 1c0260c40b 2026-12-08 |
-| `games/Doom/games/dnk/CrispyDoom/CrispyHeretic` | 2,870,452 | `3fe7fe757b9cf677` | 1c0260c40b 2026-12-08 |
-| `games/Doom/games/dnk/CrispyDoom/CrispyHexen` | 3,020,788 | `42db1d2cb6f5d0c9` | b9a987a02e 2026-12-08 |
-| `games/Doom/games/dnk/CrispyDoom/CrispyStrife` | 2,886,852 | `d57d0ed3534558db` | 1c0260c40b 2026-12-08 |
+| `games/Doom/games/dnk/CrispyDoom/CrispyDoom` | 3,118,564 | `c83c14ce94348b61` | 1c0260c40b 2026-12-08 |
+| `games/Doom/games/dnk/CrispyDoom/CrispyHeretic` | 2,870,452 | `3fe7fe757b9cf677` | 8c1e568212 2026-12-16 |
+| `games/Doom/games/dnk/CrispyDoom/CrispyHexen` | 3,020,788 | `42db1d2cb6f5d0c9` | 8c1e568212 2026-12-16 |
+| `games/Doom/games/dnk/CrispyDoom/CrispyStrife` | 2,886,852 | `d57d0ed3534558db` | 8c1e568212 2026-12-16 |
 | `games/Doom/games/dnk/CrispyDoom/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd59 2026-12-06 |
 | `games/Doom/games/dnk/CrispyDoom/mh_message` | 546,024 | `5017af33e557181b` | 84ca83cd59 2026-12-06 |
-| `games/Doom/pinedra/crispy-doom` | 1,488,480 | `ee8de63c7f2e3c64` | (not committed yet) |
-| `games/Doom/pinedra/crispy-strife` | 1,244,304 | `67b28a3358cdd00c` | (not committed yet) |
+| `games/Doom/pinedra/crispy-doom` | 1,488,480 | `ee8de63c7f2e3c64` | 8c1e568212 2026-12-16 |
+| `games/Doom/pinedra/crispy-strife` | 1,244,304 | `67b28a3358cdd00c` | 8c1e568212 2026-12-16 |
 | `games/DukeNukem3D/games/dnk/EDuke32/EDuke32` | 3,774,392 | `8a27b27d596e543e` | 84ca83cd59 2026-12-06 |
 | `games/DukeNukem3D/games/dnk/EDuke32/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd59 2026-12-06 |
 | `games/DukeNukem3D/games/dnk/EDuke32/mh_message` | 546,024 | `3fb0b8e6817ca1f1` | 84ca83cd59 2026-12-06 |

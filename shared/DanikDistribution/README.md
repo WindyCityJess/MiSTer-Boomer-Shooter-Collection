@@ -21,6 +21,11 @@ Each run clones the distribution again (shallow, into a temporary folder) and co
   the run lists it;
 - a file Danik dropped is removed, unless it was changed here.
 
+Replaced here on purpose (2026-12-16): Screamer's core `dnk-OpenScreamer_20261028.rbf` gave way to a local build,
+`dnk-OpenScreamer_20261214.rbf` (the collection's OSD lines), and its `OpenScreamer` program is a local build too.
+The manifest still lists Danik's `_20261028.rbf`: the next update copies it back next to the local core. Delete it
+again, or the MiSTer may load whichever of the two its menu entry finds first.
+
 A new engine or menu entry is reported rather than guessed: add it to `SETS`, `CORES` or `MGL` at the top of
 `update.py`. Review `git status` afterwards and commit, naming the upstream commit (the manifest's second line).
 
