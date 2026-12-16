@@ -48,6 +48,12 @@ def emit(fd, t, c, v):
 def main(argv):
     fd = make()
     try:
+        # Main_MiSTer drops the first press of a newly created pad (claude-2f, 2026-12-16): a throwaway tap of R3
+        # (the view's centering in the games, nothing in a menu) so the script's first press counts
+        if os.environ.get('VPAD_NO_PRIME') is None:
+            time.sleep(0.5)
+            emit(fd, 1, BUTTONS['r3'], 1); emit(fd, 0, 0, 0); time.sleep(0.1)
+            emit(fd, 1, BUTTONS['r3'], 0); emit(fd, 0, 0, 0); time.sleep(0.3)
         for step in argv:
             if step.startswith('wait:'):
                 time.sleep(float(step[5:])); continue
