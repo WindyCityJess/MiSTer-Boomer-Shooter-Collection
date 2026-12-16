@@ -94,6 +94,18 @@ void AllocateSelf(void) {
     }
 }
 
+// MiSTer (carma_wide.py, 2026-12-16): the OSD's "16:9 Wide": the cameras 4/3 as wide over the same picture.
+float gMister_wide_aspect = 1.0f;
+void Mister_SetWideAspect(float factor) {
+    int i;
+    if (factor == gMister_wide_aspect) return;
+    gMister_wide_aspect = factor;
+    for (i = 0; i < COUNT_OF(gCamera_list); i++) {
+        if (gCamera_list[i] != NULL && gCamera_list[i]->type_data != NULL) ((br_camera*)gCamera_list[i]->type_data)->aspect = (float)gWidth / (float)gHeight * factor;
+    }
+    if (gRearview_camera != NULL && gRearview_camera->type_data != NULL) ((br_camera*)gRearview_camera->type_data)->aspect = (float)gWidth / (float)gHeight * factor;
+}
+
 // IDA: void __cdecl AllocateCamera()
 // FUNCTION: CARM95 0x004bbf22
 void AllocateCamera(void) {
@@ -111,7 +123,7 @@ void AllocateCamera(void) {
         camera_ptr->field_of_view = BrDegreeToAngle(gCamera_angle);
         camera_ptr->hither_z = gCamera_hither;
         camera_ptr->yon_z = gCamera_yon;
-        camera_ptr->aspect = (double)gWidth / (double)gHeight;
+        camera_ptr->aspect = (double)gWidth / (double)gHeight * gMister_wide_aspect;
     }
 
     gCamera_list[0] = BrActorAdd(gSelf, gCamera_list[0]);
@@ -134,7 +146,7 @@ void AllocateCamera(void) {
     camera_ptr->field_of_view = BrDegreeToAngle(gCamera_angle);
     camera_ptr->hither_z = gCamera_hither;
     camera_ptr->yon_z = gCamera_yon;
-    camera_ptr->aspect = (double)gWidth / (double)gHeight;
+    camera_ptr->aspect = (double)gWidth / (double)gHeight * gMister_wide_aspect;
     gRearview_camera = BrActorAdd(gSelf, gRearview_camera);
     if (gRearview_camera == NULL) {
         FatalError(kFatalError_AllocateCamera);
@@ -168,7 +180,7 @@ void ReinitialiseForwardCamera(void) {
         w = (float)gRender_screen->height;
 
         gCamera->t.t.mat.m[2][1] = tandeg(the_angle / 2.0f) * d * 2.0f / w;
-        camera_ptr->aspect = (float)gWidth / (float)gHeight;
+        camera_ptr->aspect = (float)gWidth / (float)gHeight * gMister_wide_aspect;
         camera_ptr->yon_z = gYon_multiplier * gCamera_yon;
         switch (gProgram_state.which_view) {
         case eView_left:

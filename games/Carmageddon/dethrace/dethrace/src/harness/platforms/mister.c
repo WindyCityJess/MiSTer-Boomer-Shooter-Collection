@@ -870,6 +870,19 @@ static void update_input(void) {
 #endif
         MiSTer_Input_Map(&input, keys);
         apply_osd_options(input.osd_status);
+        {   /* the collection's Field of View line (carma_wide.py): its value "16:9 Wide" is index 7 of status bits
+             * 63:62 and 52, where the run script says the line exists */
+            extern void Mister_SetWideAspect(float factor);
+            static int fov_line = -1, wide_last = -1;
+            int wide;
+            if (fov_line < 0) { const char* e = getenv("MISTER_FOV_LINE"); fov_line = e != NULL && e[0] == '1'; }
+            wide = fov_line && ((int)(((input.osd_status >> 62) & 3) | (((input.osd_status >> 52) & 1) << 2)) == 7);
+            if (wide != wide_last) {
+                wide_last = wide;
+                Mister_SetWideAspect(wide ? 4.0f / 3.0f : 1.0f);
+                fprintf(stderr, "mister: widescreen %s (OSD)\n", wide ? "on" : "off");
+            }
+        }
         apply_hud_margins(input.osd_status);
         apply_analog(&input);
         apply_rumble(input.osd_status);
