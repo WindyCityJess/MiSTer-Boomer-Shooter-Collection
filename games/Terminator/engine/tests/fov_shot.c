@@ -18,6 +18,9 @@ int main(int argc, char **argv) {
     snprintf(name, sizeof name, "%s_70.ppm", argv[2]); shot(name);
     r_set_fov(100);
     snprintf(name, sizeof name, "%s_100.ppm", argv[2]); shot(name);
+    r_set_fov(70); r_set_wide(1);   /* the widescreen view: a third more to the sides */
+    snprintf(name, sizeof name, "%s_wide.ppm", argv[2]); shot(name);
+    r_set_wide(0);
     printf("fov %d\n", g_fov);
     return 0;
 }

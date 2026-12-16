@@ -27,13 +27,18 @@ static float s_r[3], s_u[3], s_f[3];     /* camera right, up, forward in world a
 /* QOL.txt "FOV slider" (xn_fov.py, 2026-12-16): the vertical field of view in degrees, the game's 70 by default;
  * the Options page sets 60 to 100 */
 int g_fov = 70;
+/* QOL.txt "True widescreen" (xn_wide.py, 2026-12-16): 1 = the view is drawn for a 16:9 screen that stretches the
+ * 4:3 picture across itself: a column covers 4/3 of the angle, so nothing looks wide and the sides show more */
+int g_wide = 0;
 void r_set_fov(int degrees) {
     if (degrees < 60) degrees = 60;
     if (degrees > 100) degrees = 100;
     g_fov = degrees;
     FY = 100.f / tanf((float)degrees * 0.5f * (float)M_PI / 180.f);
     FX = FY * 1.2f;
+    if (g_wide) FX *= 0.75f;
 }
+void r_set_wide(int on) { g_wide = on != 0; r_set_fov(g_fov); }
 void r_init(void) { r_set_fov(g_fov); }
 
 static inline void to_cam(float x, float y, float z, float out[3]) {
