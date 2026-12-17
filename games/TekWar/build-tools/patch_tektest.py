@@ -2,7 +2,7 @@
 in the log ("tek: kill 3"), and a test switch, TEKWAR_TEST_NEAR=1 in the set's eduke32_env.sh, that starts player 0
 beside the level's first hostile (living state, statnum 100-399 but not 301, and an android, hologram or hostile class
 as patch_tekstats.py counts them): the first of eight spots 400 units around it from which it can be seen, facing it.
-Nothing changes without the switch. WindyCityJess, written with AI assistance, 2026-12-17 (v2: line of sight and
+TEKWAR_TEST_MISSION=n (0-6) starts the mission screen on mission n. Nothing changes without the switches. WindyCityJess, written with AI assistance, 2026-12-17 (v2: line of sight and
 facing; the first try put the player against a wall). Idempotent; replaces the v1 block.
 usage: patch_tektest.py <jftekwar tree>"""
 import os, re, sys
@@ -65,3 +65,21 @@ else:
     assert s.count(old) == 1
     s = s.replace(old, old + block.replace('\n', nl))
     open(p, 'w', encoding='latin1', newline='').write(s); print('tekprep.c patched (v2)')
+
+# 3. TEKWAR_TEST_MISSION=n (0-6): the mission screen starts on mission n instead of the first (2026-12-17), so a test
+# can pick a mission whose start has hostiles; A then takes it as usual
+p, s, nl = load('tekmsc.c')
+MTAG = 'TEKWAR_TEST_MISSION'
+if MTAG in s:
+    print('tekmsc.c already')
+else:
+    old = '     mission=0;\n     lastmission=mission;\n'.replace('\n', nl)
+    assert s.count(old) == 1
+    new = ('     mission=0;\n'
+           '     if( getenv("TEKWAR_TEST_MISSION") ) {   // test switch (' + TAG + ')\n'
+           '          int tm = atoi(getenv("TEKWAR_TEST_MISSION"));\n'
+           '          if( tm >= 0 && tm <= 6 ) mission = tm;\n'
+           '     }\n'
+           '     lastmission=mission;\n').replace('\n', nl)
+    s = s.replace(old, new)
+    open(p, 'w', encoding='latin1', newline='').write(s); print('tekmsc.c patched (test mission)')
