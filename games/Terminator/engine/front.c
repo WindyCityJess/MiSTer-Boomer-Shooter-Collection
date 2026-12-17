@@ -366,15 +366,20 @@ void front_tick(const input_t *in, float dt) {
         }
         break;
     case F_OPTIONS:
-        if (in->up) s_opt_row = (s_opt_row + 7) % 8;
-        if (in->down) s_opt_row = (s_opt_row + 1) % 8;
+        if (in->up) s_opt_row = (s_opt_row + 9) % 10;
+        if (in->down) s_opt_row = (s_opt_row + 1) % 10;
+        if (s_opt_row == 9 && in->ok) {   /* RESTART MISSION (xn_opts2.py): the mission again from its start */
+            if (s_ingame) { start_mission(); return; }
+            note("NO MISSION TO RESTART");
+        }
         if (s_opt_row == 5 && in->ok) { rewind_now(); if (s_f == F_PLAY) return; }
         if (in->left || in->right || in->ok) {
             if (s_opt_row == 0) g_difficulty = (g_difficulty + (in->left ? 2 : 1)) % 3;
             else if (s_opt_row == 1) r_set_fov(in->left ? g_fov - 5 : g_fov >= 100 && in->ok ? 60 : g_fov + 5);
             else if (s_opt_row == 3) r_set_wide(!g_wide);
             else if (s_opt_row == 4) g_aim_assist = !g_aim_assist;
-            else if (s_opt_row == 5) { }   /* the rewind row: A alone, above */
+            else if (s_opt_row == 5 || s_opt_row == 9) { }   /* the rewind and restart rows: A alone, above */
+            else if (s_opt_row == 8) g_crosshair = !g_crosshair;
             else if (s_opt_row == 6 || s_opt_row == 7) {   /* the volumes, in tens; A steps up and wraps to 0 */
                 int v = vol_pct(s_opt_row == 6 ? g_sfx_volume : g_music_volume) / 10 * 10;
                 v = in->left ? (v >= 10 ? v - 10 : 0) : in->right ? (v <= 90 ? v + 10 : 100) : (v >= 100 ? 0 : v + 10);
@@ -583,24 +588,28 @@ void front_draw(void) {
         if (s_f == F_OPTIONS) {
             static const char *D[3] = { "DIFFICULTY:  LOW", "DIFFICULTY:  MEDIUM", "DIFFICULTY:  HIGH" };
             char fv[64];
-            dim_rect(8, 46, 304, 118);   /* (the hint line is 300 pixels wide; nine lines) */
+            dim_rect(8, 46, 304, 122);   /* (the hint line is 300 pixels wide; eleven lines, 10 pixels apart) */
             snprintf(fv, sizeof fv, "%sFIELD OF VIEW:  %d", s_opt_row == 1 ? "> " : "", g_fov);
-            if (s_opt_row == 0) { char dl[40]; snprintf(dl, sizeof dl, "> %s", D[g_difficulty]); centre_text(60, 0xB7, dl); }
-            else centre_text(60, 0xB7, D[g_difficulty]);   /* (rows: 60, 72, 84, 96; the hint at 106) */
-            centre_text(72, 0xB7, fv);
+            if (s_opt_row == 0) { char dl[40]; snprintf(dl, sizeof dl, "> %s", D[g_difficulty]); centre_text(56, 0xB7, dl); }
+            else centre_text(56, 0xB7, D[g_difficulty]);   /* (rows: 60, 72, 84, 96; the hint at 106) */
+            centre_text(66, 0xB7, fv);
             snprintf(fv, sizeof fv, "%sNEW GAME STARTS AT MISSION:  %d OF %d REACHED", s_opt_row == 2 ? "> " : "", s_start_at + 1, s_reached + 1);
-            centre_text(84, 0xB7, fv);
+            centre_text(76, 0xB7, fv);
             snprintf(fv, sizeof fv, "%sWIDESCREEN (16:9 SCREEN, FULL SCREEN):  %s", s_opt_row == 3 ? "> " : "", g_wide ? "ON" : "OFF");
-            centre_text(96, 0xB7, fv);
+            centre_text(86, 0xB7, fv);
             snprintf(fv, sizeof fv, "%sAIM ASSIST:  %s", s_opt_row == 4 ? "> " : "", g_aim_assist ? "ON" : "OFF");
-            centre_text(108, 0xB7, fv);
+            centre_text(96, 0xB7, fv);
             snprintf(fv, sizeof fv, "%sREWIND 20 TO 30 SECONDS:  PRESS A", s_opt_row == 5 ? "> " : "");
-            centre_text(120, 0xB7, fv);
+            centre_text(106, 0xB7, fv);
             snprintf(fv, sizeof fv, "%sSOUND VOLUME:  %d", s_opt_row == 6 ? "> " : "", vol_pct(g_sfx_volume));
-            centre_text(132, 0xB7, fv);
+            centre_text(116, 0xB7, fv);
             snprintf(fv, sizeof fv, "%sMUSIC VOLUME:  %d", s_opt_row == 7 ? "> " : "", vol_pct(g_music_volume));
-            centre_text(144, 0xB7, fv);
-            centre_text(154, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
+            centre_text(126, 0xB7, fv);
+            snprintf(fv, sizeof fv, "%sCROSSHAIR:  %s", s_opt_row == 8 ? "> " : "", g_crosshair ? "ON" : "OFF");
+            centre_text(136, 0xB7, fv);
+            snprintf(fv, sizeof fv, "%sRESTART MISSION:  PRESS A", s_opt_row == 9 ? "> " : "");
+            centre_text(146, 0xB7, fv);
+            centre_text(157, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
         }
         if (s_f == F_QUIT) yes_no("QUITMAIN.IMG", s_sel);
         break;

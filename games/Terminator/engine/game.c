@@ -244,7 +244,7 @@ void game_draw(void) {
     {
         hud_t h;
         memset(&h, 0, sizeof h);
-        h.panel = 1; h.crosshair = 1;
+        h.panel = 1; h.crosshair = g_crosshair;
         h.bearing = -g_cam.yaw;
         weapons_hud(&h);
         msg_hud(&h);
@@ -283,6 +283,7 @@ const char *game_status(void) { return s_status; }
  * buildings show as their floor plans; an object with a gate's action is drawn in the brightest colour. The
  * ground itself is not drawn. */
 int g_automap;
+int g_crosshair = 1;   /* the Options page's CROSSHAIR row (xn_opts2.py) */
 static void am_line(int x0, int y0, int x1, int y1, uint8_t c) {
     int dx = abs(x1 - x0), dy = -abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy, n = 0;
     if ((x0 < 0 && x1 < 0) || (x0 >= SCR_W && x1 >= SCR_W) || (y0 < 0 && y1 < 0) || (y0 >= 160 && y1 >= 160)) return;
