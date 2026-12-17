@@ -31,7 +31,7 @@ gamepad checks.
 | Toggle or hold, auto-run | hold or toggle for run, crouch and aim; auto-run against hand fatigue (L3 here) | 29 | 15 | 0 | 12 |
 | Rumble | feedback for hits, recoil and the world, with a strength setting and an off switch | 38 | 11 | 1 | 6 |
 | Rumble strength in the OSD | that strength setting on the core's OSD | 15 | 35 | 1 | 5 |
-| Stick sensitivity 25% to 300% | left and right stick sensitivity lines on the OSD, the same range in every core | 36 | 15 | 0 | 5 |
+| Stick sensitivity 25% to 300% | left and right stick sensitivity lines on the OSD, the same range in every core | 37 | 14 | 0 | 5 |
 | Weapon wheel and quick swap | radial weapon choice, next / previous, a "last weapon" button | 7 | 36 | 0 | 13 |
 | Target lock-on | the camera snaps to an enemy (3D action games) | 1 | 0 | 0 | 55 |
 | Input buffering, coyote time | a jump pressed a little early still counts; a jump just after a ledge still works | 0 | 1 | 7 | 48 |
