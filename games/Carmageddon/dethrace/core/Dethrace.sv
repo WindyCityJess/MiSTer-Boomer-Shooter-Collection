@@ -92,7 +92,9 @@ localparam CONF_STR = {
 	"O[115:113],Field of View,Game's,80,90,100,110,120,70,16:9 Wide;",
 	// the gamepad's rumble when the car is hit (and the analog gas and brake
 	// on the right and left triggers, which need no option)
-	"O[30],Rumble,On,Off;",
+	// Rumble: the house line (QOL.txt C8/C12, as the jfSW core): the hybrid library scales every MH_Rumble() by
+	// status bits 109:107 and stops it at Off; it takes the place of the game's own On/Off line on bit 30
+	"O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;",
 	// Cheats: Invulnerability holds until switched off; the triggers (T, bits
 	// 56..59, MH_OSDTriggers()) do their thing once each time, in a race
 	"P2,Cheats;",
