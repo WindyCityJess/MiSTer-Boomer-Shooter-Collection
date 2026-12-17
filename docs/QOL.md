@@ -94,7 +94,7 @@ gamepad checks.
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
 | Cheat menu in the OSD | per-cheat toggles (health, god, slower game, lives) instead of typed codes | 43 | 7 | 0 | 6 |
-| Separate audio sliders | music, effects and voices each with its own volume | 40 | 9 | 2 | 5 |
+| Separate audio sliders | music, effects and voices each with its own volume | 41 | 8 | 2 | 5 |
 | Persistent per-game settings | controls, display and audio kept per game | 47 | 5 | 0 | 4 |
 
 Counts as of 2026-12-15. The damage direction indicators count as Yes in Half-Life (its own HUD arcs) and the 12
