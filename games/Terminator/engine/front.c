@@ -96,6 +96,8 @@ static int s_opt_row;   /* the Options page's row: 0 difficulty, 1 field of view
 static int s_reached, s_kept_reached = -1, s_start_at;
 static int s_kept_wide = -1;   /* (xn_wide.py: the widescreen row, row 3) */
 static int s_kept_aim = -1;    /* (xn_aim.py: the aim assist row, row 4) */
+static int s_kept_sfx = -1, s_kept_music = -1;   /* (xn_volume.py: the volume rows 6 and 7, in percent) */
+static int vol_pct(float v) { return (int)(v * 100.f + .5f); }
 static void settings_path(char *out, size_t n) { snprintf(out, n, "%s/../xn%s.cfg", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock"); }
 static void settings_load(void) {
     char p[600]; FILE *f; int v;
@@ -107,19 +109,25 @@ static void settings_load(void) {
     if (fscanf(f, " reached %d", &v) == 1 && v >= 0 && v < 64) s_reached = v;
     if (fscanf(f, " wide %d", &v) == 1) r_set_wide(v);
     if (fscanf(f, " aim %d", &v) == 1) g_aim_assist = v != 0;
+    if (fscanf(f, " sfx %d", &v) == 1 && v >= 0 && v <= 100) g_sfx_volume = v / 100.f;
+    if (fscanf(f, " music %d", &v) == 1 && v >= 0 && v <= 100) sound_set_music_volume(v / 100.f);
     fclose(f);
     s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached; s_kept_wide = g_wide; s_kept_aim = g_aim_assist;
+    s_kept_sfx = vol_pct(g_sfx_volume); s_kept_music = vol_pct(g_music_volume);
 }
 static void settings_keep(void) {
     char p[600]; FILE *f;
     if (s_ingame && s_mission > s_reached) s_reached = s_mission;
-    if (g_difficulty == s_kept_difficulty && g_fov == s_kept_fov && s_reached == s_kept_reached && g_wide == s_kept_wide && g_aim_assist == s_kept_aim) return;
+    if (g_difficulty == s_kept_difficulty && g_fov == s_kept_fov && s_reached == s_kept_reached && g_wide == s_kept_wide && g_aim_assist == s_kept_aim
+        && vol_pct(g_sfx_volume) == s_kept_sfx && vol_pct(g_music_volume) == s_kept_music) return;
     settings_path(p, sizeof p);
     f = fopen(p, "w");
     if (!f) return;
-    fprintf(f, "difficulty %d\nfov %d\nreached %d\nwide %d\naim %d\n", g_difficulty, g_fov, s_reached, g_wide, g_aim_assist);
+    fprintf(f, "difficulty %d\nfov %d\nreached %d\nwide %d\naim %d\nsfx %d\nmusic %d\n", g_difficulty, g_fov, s_reached, g_wide, g_aim_assist,
+            vol_pct(g_sfx_volume), vol_pct(g_music_volume));
     fclose(f);
     s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached; s_kept_wide = g_wide; s_kept_aim = g_aim_assist;
+    s_kept_sfx = vol_pct(g_sfx_volume); s_kept_music = vol_pct(g_music_volume);
 }
 
 /* ------------------------------------------------------------------ the quick save (xn_quicksave.py, 2026-12-16)
@@ -296,8 +304,8 @@ void front_tick(const input_t *in, float dt) {
         }
         break;
     case F_OPTIONS:
-        if (in->up) s_opt_row = (s_opt_row + 5) % 6;
-        if (in->down) s_opt_row = (s_opt_row + 1) % 6;
+        if (in->up) s_opt_row = (s_opt_row + 7) % 8;
+        if (in->down) s_opt_row = (s_opt_row + 1) % 8;
         if (s_opt_row == 5 && in->ok) { rewind_now(); if (s_f == F_PLAY) return; }
         if (in->left || in->right || in->ok) {
             if (s_opt_row == 0) g_difficulty = (g_difficulty + (in->left ? 2 : 1)) % 3;
@@ -305,6 +313,12 @@ void front_tick(const input_t *in, float dt) {
             else if (s_opt_row == 3) r_set_wide(!g_wide);
             else if (s_opt_row == 4) g_aim_assist = !g_aim_assist;
             else if (s_opt_row == 5) { }   /* the rewind row: A alone, above */
+            else if (s_opt_row == 6 || s_opt_row == 7) {   /* the volumes, in tens; A steps up and wraps to 0 */
+                int v = vol_pct(s_opt_row == 6 ? g_sfx_volume : g_music_volume) / 10 * 10;
+                v = in->left ? (v >= 10 ? v - 10 : 0) : in->right ? (v <= 90 ? v + 10 : 100) : (v >= 100 ? 0 : v + 10);
+                if (s_opt_row == 6) { g_sfx_volume = v / 100.f; sound_play(0, NULL); }
+                else sound_set_music_volume(v / 100.f);
+            }
             else { int n; missions(&n); if (s_reached >= n) s_reached = n - 1;
                    s_start_at = in->left ? (s_start_at > 0 ? s_start_at - 1 : s_reached) : (s_start_at < s_reached ? s_start_at + 1 : 0); }
         }
@@ -471,7 +485,7 @@ void front_draw(void) {
         if (s_f == F_OPTIONS) {
             static const char *D[3] = { "DIFFICULTY:  LOW", "DIFFICULTY:  MEDIUM", "DIFFICULTY:  HIGH" };
             char fv[64];
-            dim_rect(8, 46, 304, 94);   /* (the hint line is 300 pixels wide; seven lines) */
+            dim_rect(8, 46, 304, 118);   /* (the hint line is 300 pixels wide; nine lines) */
             snprintf(fv, sizeof fv, "%sFIELD OF VIEW:  %d", s_opt_row == 1 ? "> " : "", g_fov);
             if (s_opt_row == 0) { char dl[40]; snprintf(dl, sizeof dl, "> %s", D[g_difficulty]); centre_text(60, 0xB7, dl); }
             else centre_text(60, 0xB7, D[g_difficulty]);   /* (rows: 60, 72, 84, 96; the hint at 106) */
@@ -484,7 +498,11 @@ void front_draw(void) {
             centre_text(108, 0xB7, fv);
             snprintf(fv, sizeof fv, "%sREWIND 20 TO 30 SECONDS:  PRESS A", s_opt_row == 5 ? "> " : "");
             centre_text(120, 0xB7, fv);
-            centre_text(130, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
+            snprintf(fv, sizeof fv, "%sSOUND VOLUME:  %d", s_opt_row == 6 ? "> " : "", vol_pct(g_sfx_volume));
+            centre_text(132, 0xB7, fv);
+            snprintf(fv, sizeof fv, "%sMUSIC VOLUME:  %d", s_opt_row == 7 ? "> " : "", vol_pct(g_music_volume));
+            centre_text(144, 0xB7, fv);
+            centre_text(154, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
         }
         if (s_f == F_QUIT) yes_no("QUITMAIN.IMG", s_sel);
         break;

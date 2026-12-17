@@ -44,6 +44,11 @@ typedef struct { const clip_t *c; uint32_t pos, step; int vl, vr, id; } voice_t;
 static voice_t s_v[VOICES];
 static pthread_mutex_t s_mx = PTHREAD_MUTEX_INITIALIZER;
 float g_sfx_volume = 1.f, g_music_volume = 1.f;
+static int s_cc7[16] = { 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100 };   /* each channel's last volume */
+static int s_music_dirty;   /* the Options page changed the music's volume: the mixer sends the channels' volumes again */
+/* the Options page's MUSIC VOLUME row (QOL.txt U1, xn_volume.py, 2026-12-17): at once, not at the song's next
+ * volume event */
+void sound_set_music_volume(float v) { g_music_volume = v < 0 ? 0 : v > 1 ? 1 : v; s_music_dirty = 1; }
 void (*g_midi_out)(int ahead, int status, int d1, int d2);
 void (*g_midi_reset)(int ahead);
 
@@ -253,13 +258,18 @@ void sound_fill(uint32_t *out, int frames) {
         }
     }
     /* the music: this block's events at their frames */
+    if (s_music_dirty && g_midi_out) {
+        int ch;
+        for (ch = 0; ch < 16; ch++) g_midi_out(0, 0xB0 | ch, 7, (int)(s_cc7[ch] * g_music_volume));
+        s_music_dirty = 0;
+    }
     if (s_ev && g_midi_out) {
         double per = 120.0 / 44100.0, t0 = s_tick, t1 = s_tick + frames * per;
         while (s_iev < s_nev && s_ev[s_iev].tick < t1) {
             const mev_t *e = &s_ev[s_iev++];
             int ahead = e->tick <= t0 ? 0 : (int)((e->tick - t0) / per);
             int d2 = e->d2;
-            if ((e->st & 0xF0) == 0xB0 && e->d1 == 7) d2 = (int)(d2 * g_music_volume);
+            if ((e->st & 0xF0) == 0xB0 && e->d1 == 7) { s_cc7[e->st & 15] = d2; d2 = (int)(d2 * g_music_volume); }
             g_midi_out(ahead < frames ? ahead : frames - 1, e->st, e->d1, d2);
         }
         s_tick = t1;
