@@ -17,7 +17,7 @@ never here.
 | `games/Blood/games/dnk/NBloodD/rednukem` | 5,257,616 | `a49c54089ebbf581` | 1c0260c40 2026-12-08 |
 | `games/BorgNukem/games/dnk/EDuke32_BORGNUKEM/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/Carmageddon/_Other/dnk/dnk-Dethrace_20261214.rbf` | 2,896,524 | `1d5ff7b00d6160e5` | 75f29edde 2026-12-16 |
-| `games/Carmageddon/games/dnk/Dethrace/Dethrace` | 2,429,184 | `55d2be325ea78365` | ea165b209 2026-12-16 |
+| `games/Carmageddon/games/dnk/Dethrace/Dethrace` | 2,433,288 | `654375adbe28f1ba` | 4296d5f89 2026-12-17 |
 | `games/Carmageddon/games/dnk/Dethrace/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
 | `games/Carmageddon/games/dnk/Dethrace/mh_message` | 546,024 | `a20c9a47339e43a3` | 84ca83cd5 2026-12-06 |
 | `games/Corridor7AlienInvasion/games/dnk/ECWolf_CORR7/ec7wolf` | 12,964,680 | `155bb8b8c6ccda0c` | 38faed703 2026-12-08 |
