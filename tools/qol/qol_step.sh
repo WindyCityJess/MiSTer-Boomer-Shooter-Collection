@@ -23,6 +23,7 @@ start)
     fi
     echo "load_core $2" > /dev/MiSTer_cmd
     sleep "${3:-30}"
+    cat /tmp/CORENAME > /tmp/qol_step.core   # the core this test loaded, for stop
     echo "core: $(cat /tmp/CORENAME)" ;;
 step)
     [ -f /tmp/ss1_inuse.qol ] || { echo "not started"; exit 1; }
@@ -40,19 +41,23 @@ stop)
     # never without our own marker: a refused start must not load the menu under someone else's run (2026-12-16)
     [ -f /tmp/ss1_inuse.qol ] || { echo "not started: nothing to stop"; exit 1; }
     # another session's marker up now: the core on screen may be its run, so no menu load and no kills (2026-12-17)
-    # (markers only: ss1_busy.sh counts any loaded core as busy, and ours is loaded)
-    for f in /tmp/ss1_inuse.*; do
-        case "$f" in */ss1_inuse.qol|*/ss1_inuse.jess) continue ;; esac
-        [ -e "$f" ] || continue
-        sh "$HERE/qol_keep.sh" restore; rm -f /tmp/ss1_inuse.qol; echo "left alone, marker $f"; exit 0
-    done
+    # (markers only: ss1_busy.sh counts any loaded core as busy, and ours is loaded). But when the core on screen is
+    # still the one this test loaded, it is ours: stopped as usual, else it is left running with no marker at all and
+    # Main_MiSTer writes its OSD settings back over the restored file at the next core change (07:34, 2026-12-17)
+    if ! { [ -s /tmp/qol_step.core ] && cmp -s /tmp/qol_step.core /tmp/CORENAME; }; then
+        for f in /tmp/ss1_inuse.*; do
+            case "$f" in */ss1_inuse.qol|*/ss1_inuse.jess) continue ;; esac
+            [ -e "$f" ] || continue
+            sh "$HERE/qol_keep.sh" restore; rm -f /tmp/ss1_inuse.qol /tmp/qol_step.core; echo "left alone, marker $f"; exit 0
+        done
+    fi
     echo "load_core /media/fat/menu.rbf" > /dev/MiSTer_cmd
     sleep 6
     for p in $(ps | grep '/media/fat/games/dnk/' | grep -v grep | awk '{print $1}'); do kill "$p" 2>/dev/null; done
     sleep 2
     grep -qx MENU /tmp/CORENAME || { echo "load_core /media/fat/menu.rbf" > /dev/MiSTer_cmd; sleep 6; }
     sh "$HERE/qol_keep.sh" restore   # every setting kept for the test, back as it was
-    rm -f /tmp/ss1_inuse.qol
+    rm -f /tmp/ss1_inuse.qol /tmp/qol_step.core
     echo "back: $(cat /tmp/CORENAME)" ;;
 keep)
     shift; sh "$HERE/qol_keep.sh" keep "$@" ;;
