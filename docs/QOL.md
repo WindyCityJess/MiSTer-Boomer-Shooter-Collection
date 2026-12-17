@@ -70,7 +70,7 @@ gamepad checks.
 | Fast travel, loop-back levels | warps between found areas, or shortcuts back at the end of a level | 2 | 0 | 0 | 54 |
 | Objectives and mission log | the current goals and past instructions on demand | 6 | 4 | 2 | 44 |
 | Damage direction indicators | where incoming attacks come from | 15 | 0 | 29 | 12 |
-| End-of-level stats | kills, secrets and time at the end of a level | 33 | 8 | 9 | 6 |
+| End-of-level stats | kills, secrets and time at the end of a level | 33 | 9 | 8 | 6 |
 | Subtitles and message history | readable text for dialogue and a log of recent messages | 1 | 40 | 2 | 13 |
 
 **Inventory, loot and world interaction**
