@@ -41,7 +41,7 @@ gamepad checks.
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
 | Quick save and quick load | one button each, no menus (L4 / R4 here) | 39 | 3 | 2 | 12 |
-| Autosaves and checkpoints | saves at level starts, after cutscenes, before bosses | 17 | 8 | 20 | 11 |
+| Autosaves and checkpoints | saves at level starts, after cutscenes, before bosses | 18 | 7 | 20 | 11 |
 | Save slots with details | plenty of slots, each with a screenshot and a time | 5 | 38 | 2 | 11 |
 | Save states and rewind | instant snapshots and a few seconds of rewind | 1 | 3 | 46 | 6 |
 | Instant restart | back to the last checkpoint at once, after a death or on demand | 35 | 15 | 0 | 6 |
