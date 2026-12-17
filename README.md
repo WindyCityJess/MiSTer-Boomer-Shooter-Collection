@@ -73,7 +73,7 @@ goes to `/media/fat/games/dnk/jfSW_TEKWAR/` on the card, minus the game data.
 ## The games
 
 One folder per game under `games/`; each has a README with its layout, how it is built and what is open.
-State as of 2026-12-06. "Danik's release" means ItsDanik's core and set as he publishes them, mirrored here
+State as of 2026-12-17. "Danik's release" means ItsDanik's core and set as he publishes them, mirrored here
 unchanged ([shared/DanikDistribution](shared/DanikDistribution/)).
 
 | Game | Core · set | State |
@@ -92,13 +92,16 @@ unchanged ([shared/DanikDistribution](shared/DanikDistribution/)).
 | [Extreme Paintbrawl](games/ExtremePaintbrawl/) | EDuke32 · `EDuke32_PAINTBRAWL` | experiment; team AI unverified |
 | [Duke Nukem 3D and its add-ons](games/DukeNukem3D/) | EDuke32 · Danik's `EDuke32` set | Danik's release, plus an autoload pack |
 | [TekWar](games/TekWar/) | jfSW · `jfSW_TEKWAR` | playing |
-| [Witchaven](games/Witchaven/) | jfSW · `jfSW_WHAVEN` | playing |
+| [Witchaven](games/Witchaven/) | jfSW · `jfSW_WHAVEN` | playing; Select opens the map again (fixed 2026-12-17) |
 | [Witchaven II](games/Witchaven2/) | jfSW · `jfSW_WHAVEN2` | playing; open: a stutter report |
 | [Corridor 8: Galactic Wars (1996 prototype)](games/Corridor8GalacticWars/) | jfSW · `jfSW_CORR8` | playing; music unconfirmed |
-| [Rise of the Triad (rottexpr, Taradino)](games/RiseoftheTriad/) | jfSW · `jfSW_ROTT`, `jfSW_ROTTTARA` | running; pad fixes unverified |
+| [Rise of the Triad (rottexpr, Taradino)](games/RiseoftheTriad/) | jfSW · `jfSW_ROTT`, `jfSW_ROTTTARA` | playing; doors open when walked into, rumble for shots and hits |
 | [Skilander](games/Skilander/) | jfSW · `jfSW_SKILANDER` | runs on the SS1 |
-| [Rock'n Shaolin: Legend of the Seven Paladins 3D](games/RocknRollShaolin/) | jfSW · `jfSW_SHAOLIN` | runs; not yet played with a pad |
-| [Fate (1996 demo)](games/Fate/) | jfSW · `jfSW_FATE` | runs; no menus, inventory panel or saves yet |
+| [Rock'n Shaolin: Legend of the Seven Paladins 3D](games/RocknRollShaolin/) | jfSW · `jfSW_SHAOLIN` | playing; started and played with the pad on the SS1, kill count on the map |
+| [Fate (1996 demo)](games/Fate/) | jfSW · `jfSW_FATE` | playing; inventory panel, L4 / R4 quick save, kill count (2026-12-17) |
+| [SiN](games/SiN/) | jfSW · `jfSW_SIN` | playing, 60 fps |
+| [Alien Resurrection (PlayStation)](games/AlienResurrection/) | jfSW · `jfSW_ALIENRES` | playing; your own disc image |
+| [Alien Trilogy (PlayStation)](games/AlienTrilogy/) | jfSW · `jfSW_ALIENTRI` | playing, 28 fps; your own disc image |
 | [The Terminator: SkyNET, Future Shock](games/Terminator/) | jfSW · `jfSW_SKYNET`, `jfSW_FSHOCK` (own engine, xnengine) | playable since 2026-12-06: combat, robots, doors, missions, menus, sound, jeep and HK; sound and music checked by ear 2026-12-07 |
 | [Shadow Warrior and its add-ons](games/ShadowWarrior/) | jfSW · Danik's `jfSW` set; the core is here | playing |
 | [Corridor 7: Alien Invasion](games/Corridor7AlienInvasion/) | ECWolf · `ECWolf_CORR7` | playing; aiming change unverified |
@@ -110,7 +113,7 @@ unchanged ([shared/DanikDistribution](shared/DanikDistribution/)).
 | [Dark Forces](games/DarkForces/) | TheForceEngine · Danik's set | Danik's release with a rebuilt engine (quick detonator) |
 | [Blood, Cryptic Passage](games/Blood/) | NBloodD · Danik's set | playing; core rebuilt with cheats |
 | [Redneck Rampage, Rides Again](games/RedneckRampage/) | NBloodD · Danik's set | Danik's release (menu entries here) |
-| [PowerSlave (Exhumed)](games/PowerSlave/) | NBloodD · Danik's set | Danik's release (menu entry, pack readmes) |
+| [PowerSlave (Exhumed)](games/PowerSlave/) | NBloodD · Danik's set | Danik's release with a rebuilt program: rumble, Game Speed, View Bob and Screen Flashes lines |
 | [Quake and its mission packs](games/Quake/) | ChocolateQuake · Danik's set | Danik's release |
 | [Quake II and its mission packs](games/Quake2/) | YQuake2 · Danik's set | Danik's release |
 | [Half-Life, Opposing Force, Blue Shift](games/HalfLife/) | Xash3D · Danik's set | Danik's release |
@@ -119,8 +122,8 @@ unchanged ([shared/DanikDistribution](shared/DanikDistribution/)).
 | [Moto Racer](games/MotoRacer/) | OpenMotoRacer · Danik's set | Danik's release |
 | [Screamer, Screamer 2](games/Screamer/) | OpenScreamer · Danik's set | Danik's release |
 | [The Need for Speed SE](games/NeedForSpeed/) | ReNFS · Danik's set | Danik's release |
-| [Turok: Dinosaur Hunter](games/Turok/) | its own core, `Turok` | runs on the SS1, slowly (software rasterizer being optimized) |
-| [Unreal Tournament (Surreal Engine)](games/UnrealTournament/) | its own core; test set `jfSW_UT` | installed; first launch pending |
+| [Turok: Dinosaur Hunter](games/Turok/) | its own core, `Turok` | runs on the SS1, slowly (software rasterizer being optimized); stick sensitivity lines |
+| [Unreal Tournament (Surreal Engine)](games/UnrealTournament/) | its own core; test set `jfSW_UT` | runs on the SS1; View Bob line |
 
 ---
 
@@ -135,6 +138,18 @@ Crispy Doom's *Crispness* options (level stats, crosshair, colored HUD, extended
 ## Quality of life enhancements
 
 Every non-Pinedra game is held to one checklist of about 45 quality-of-life features (pad layout, quick save, comfort options, cheats in the OSD, ...). The checklist, the gamepad standard, where each game stands and how it is tested: **[docs/QOL.md](docs/QOL.md)**; the per-game sheet is [tools/qol/QOL_Status.xlsx](tools/qol/QOL_Status.xlsx).
+
+Latest (2026-12-17):
+- **Rumble measured** in 31 games: a virtual pad on the SS1 reports what the game sends, at the OSD's Rumble 100%
+  and at Off (for example Strife 12 effects and 0, Doom 15 and 0, Duke Nukem 3D 21 and 0).
+- **Kill counts** checked in play: Witchaven II, Rock'n Shaolin and Corridor 8 (its Mission Report screen); Fate has
+  a new KILLS N OF M line at the top left.
+- **Witchaven**: the pad's Select (the map) never reached the game, because the port kept the button bits in a
+  byte; fixed in [patch_whpad.py](shared/jf-mister-tools/patch_whpad.py).
+- **PowerSlave** logs its View Bob and Screen Flashes settings, as Game Speed already was, so all three can be
+  checked from the log.
+- Test-only switches for checks without a player, all off unless set in a set's `eduke32_env.sh`: Witchaven II and
+  TekWar put the player beside an enemy, TekWar starts on a chosen mission, Rock'n Shaolin starts on a chosen map.
 
 ## Layout
 
