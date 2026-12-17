@@ -92,7 +92,7 @@ never here.
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/mh_message` | 546,024 | `2fe4ffc382587aa3` | 1c0260c40 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/rott` | 3,135,752 | `80c421ad69905fc4` | 1c0260c40 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTTTARA/taradino` | 6,207,852 | `9ed07b4b89ab9ef9` | 1c0260c40 2026-12-08 |
-| `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,868 | `dac6fa492a882b3e` | 7cba5ed73 2026-12-16 |
+| `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,868 | `dac6fa492a882b3e` | 3a9e9a8bc 2026-12-17 |
 | `games/Screamer/_Other/dnk/dnk-OpenScreamer_20261214.rbf` | 2,945,780 | `943f1b1905289245` | 2c9de1f15 2026-12-16 |
 | `games/Screamer/games/dnk/OpenScreamer/OpenScreamer` | 2,835,772 | `eae29738a7cfc669` | 75f29edde 2026-12-16 |
 | `games/Screamer/games/dnk/OpenScreamer/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
@@ -106,8 +106,8 @@ never here.
 | `games/ShadowWarrior/jfSW_MiSTer/core/output_files/jfSW.rbf` | 3,981,904 | `9f51553b94331bd0` | 8b149c05f 2026-12-16 |
 | `games/Skilander/games/dnk/jfSW_SKILANDER/jfskilander` | 2,485,536 | `06fb66ba49f9adbe` | 1c0260c40 2026-12-08 |
 | `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,836,672 | `3e210e9b4ca1a97d` | 701fb25b9 2026-12-17 |
-| `games/Terminator/games/dnk/jfSW_FSHOCK/xnengine` | 1,052,028 | `66dcbb2f0dbd1bda` | c9afff315 2026-12-17 |
-| `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,052,028 | `66dcbb2f0dbd1bda` | c9afff315 2026-12-17 |
+| `games/Terminator/games/dnk/jfSW_FSHOCK/xnengine` | 1,052,028 | `8e4b13d3d7106ea7` | 935d67a9b 2026-12-17 |
+| `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,052,028 | `8e4b13d3d7106ea7` | 935d67a9b 2026-12-17 |
 | `games/Turok/core/output_files/Turok.rbf` | 2,885,540 | `aa89d8b2eae80768` | 9baf44784 2026-12-09 |
 | `games/Turok/games/dnk/jfSW_TUROK/mh_message` | 4,563,880 | `99420b6c293adae9` | 5ef9139d0 2026-12-07 |
 | `games/Turok/games/dnk/jfSW_TUROK/turok` | 5,661,784 | `3d3ab1b84bfbfe7e` | 309c7fdff 2026-12-17 |
