@@ -87,7 +87,7 @@ gamepad checks.
 | Skippable cutscenes and logos | splash screens and cutscenes can be skipped | 46 | 5 | 0 | 5 |
 | Pause anywhere | in play, in boss fights, in cutscenes | 47 | 5 | 0 | 4 |
 | Fast-forward | a speed-up for slow travel, dialogue or repetitive scenes | 28 | 1 | 22 | 5 |
-| Mid-game difficulty switch | change the difficulty without restarting | 5 | 26 | 17 | 8 |
+| Mid-game difficulty switch | change the difficulty without restarting | 6 | 26 | 16 | 8 |
 
 **Cheats, accessibility, audio and settings**
 
