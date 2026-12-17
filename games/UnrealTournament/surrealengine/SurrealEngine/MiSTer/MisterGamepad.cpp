@@ -1015,13 +1015,13 @@ namespace
 #endif
 		bool god = ((status >> 33) & 1) != 0, ghost = ((status >> 34) & 1) != 0;
 		{
-			// priority item D4 (fov_line.py, 2026-12-16): the Pinedra collection's Field of View line, status bits 62,
-			// 63 and 52 (Game's, 80, 90, 100, 110, 120, 70), where the run script says the line exists
+			// priority item D4 (fov_line.py, 2026-12-16): the Field of View line, status bits 115:113
+			// (Game's, 80, 90, 100, 110, 120, 70, 16:9 Wide): the same place in the jfSW core and, by the run script's bit map, in Pinedra
 			static int fovLine = -1, fovLast = -1;
 			static UObject* fovPlayer = nullptr;
 			static const float fovs[8] = { 0, 80, 90, 100, 110, 120, 70, 0 };
-			int fi = (int)(((status >> 62) & 3) | (((status >> 52) & 1) << 2));
-			if (fovLine < 0) { const char* e = std::getenv("MISTER_FOV_LINE"); fovLine = e && e[0] == '1'; }
+			int fi = (int)((MH_OSDStatusHigh() >> (113 - 64)) & 7);
+			fovLine = 1;   // (the line is in every core now: bits 115:113 are no other line's)
 			{
 				// "16:9 Wide" (ut_wide.py): index 7; the game's own field of view, drawn a third wider
 				bool wide = fovLine > 0 && fi == 7;

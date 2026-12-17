@@ -26,8 +26,7 @@ export MISTER_HYBRID_PND_ANYPAD=1
 export MISTER_HYBRID_PND_HIDE=1
 # the OSD's L. / R. Stick Sensitivity lines into the fields MisterGamepad.cpp reads (28:26, 31:29) (2026-12-16)
 export MISTER_HYBRID_PND_STICKS=${MISTER_HYBRID_PND_STICKS:-28:26,31:29}
-export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33:62t,34:61t,56:60t,57:59t,58:58t,62:45,63:46,52:47"
-export MISTER_FOV_LINE=1   # the collection's Field of View line (fov_line.py)
+export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,33:62t,34:61t,56:60t,57:59t,58:58t,113:45,114:46,115:47"
 # aim assist for the pad: an enemy within this many degrees of the crosshair pulls the view (0: off)
 export SURREAL_PAD_AUTOAIM=${SURREAL_PAD_AUTOAIM:-6}
 # switches for a test (PINEDRA.md): SURREAL_PADLOG=1, MISTER_HYBRID_RUMBLELOG=1, PND_STATS=60, SURREAL_PROF=120

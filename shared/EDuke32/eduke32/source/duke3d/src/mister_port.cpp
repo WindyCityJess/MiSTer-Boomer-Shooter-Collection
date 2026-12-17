@@ -509,7 +509,10 @@ grpfile_t const *MiSTer_SelectGroup(void)
     int n = 0;
 
     if (!MH_Open())
+    {
+        LOG_F(INFO, "mister: game pick: no core open, the game's own choice (%s)", g_selectedGrp ? g_selectedGrp->filename : "none");
         return g_selectedGrp; // no core: the game's own choice
+    }
 
     // the games of the menu entries, found or not (never there then, whatever
     // file names are in the folder: the shareware's GRP is called DUKE3D.GRP
@@ -585,6 +588,9 @@ grpfile_t const *MiSTer_SelectGroup(void)
     int const pick = MH_PickGame(games, n, NULL, NO_GAME, &PickedFromList);
     if (pick < 0 || of[pick] == NULL)
         exit(0);
+    // which game, and why, in the log (the add-ons did not start from their Pinedra entries, 2026-12-16)
+    LOG_F(INFO, "mister: game pick: %s (%s) of %d, set %s, MISTER_HYBRID_GAME %s", games[pick].id, of[pick]->filename, n,
+          MH_SetName(), getenv("MISTER_HYBRID_GAME") ? getenv("MISTER_HYBRID_GAME") : "-");
     // the add-ons' saved games in a folder of their own: one by its id, one
     // of the list by its GRP's name
     if (pick >= entries || (Bstrcmp(games[pick].id, "DN3D") && Bstrcmp(games[pick].id, "DN3DS") && Bstrcmp(games[pick].id, "FURY")))

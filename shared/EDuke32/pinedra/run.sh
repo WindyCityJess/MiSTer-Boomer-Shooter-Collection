@@ -12,6 +12,21 @@ SET=$1; shift
 B=/media/fat/games/dnk/EDuke32_PND
 # Platoon Leader is an add-on in WWII GI's folder (its hybrid launcher runs there too)
 DS=$SET; [ "$SET" = EDuke32_PLATOONL ] && DS=EDuke32_WW2GI
+# the Duke Nukem 3D add-ons (Duke It Out in D.C., Life's a Beach, Nuclear Winter, Duke!ZONE II, Penthouse Paradise)
+# are in Duke Nukem 3D's folder, as on the hybrid core, and are picked by the set's name (2026-12-16)
+GRPARG=
+case "$SET" in
+    EDuke32_DC) DS=EDuke32; GRPARG="-gamegrp dukedc.grp" ;;
+    EDuke32_VACA) DS=EDuke32; GRPARG="-gamegrp vacation.grp" ;;
+    EDuke32_NW) DS=EDuke32; GRPARG="-gamegrp nwinter.grp" ;;
+    EDuke32_DZ2) DS=EDuke32; GRPARG="-gamegrp DUKEZONE2.GRP" ;;
+    EDuke32_PP) DS=EDuke32; GRPARG="-gamegrp PENTHOUS.ZIP" ;;
+esac
+# (the add-on by its file: the library's pick by MISTER_HYBRID_GAME did not happen in this build on the SS1,
+# 2026-12-16; the id is still given for when it does)
+[ -z "$GRPARG" ] || export MISTER_HYBRID_GAME=${SET#EDuke32_}
+# Platoon Leader shares WWII GI's folder the same way (it started WWII GI until 2026-12-16)
+[ "$SET" = EDuke32_PLATOONL ] && export MISTER_HYBRID_GAME=PLATOONL
 G=/media/fat/games/dnk/$DS
 D=$(for d in /media/usb[0-7]/games/dnk/$DS "$G"; do [ -d "$d" ] && { echo "$d"; break; }; done)
 [ -n "$D" ] || exit 1
@@ -73,4 +88,4 @@ EOF
 # switches for a test: MISTER_PND_SHOTS, MISTER_PND_QUIT, PND_HUD=1, PND_STATS=60
 [ -f "$B/env.sh" ] && . "$B/env.sh"
 exec nice -n ${EDUKE32_PND_NICE:-0} taskset 0x03 env -u HOME -u XDG_DATA_HOME "$B/eduke32" ${MISTER_HYBRID_ARGS:-} \
-    -usecwd -nosetup -j "$D" $ARGS "$@" > /tmp/eduke32_pinedra.log 2>&1
+    -usecwd -nosetup -j "$D" $GRPARG $ARGS "$@" > /tmp/eduke32_pinedra.log 2>&1

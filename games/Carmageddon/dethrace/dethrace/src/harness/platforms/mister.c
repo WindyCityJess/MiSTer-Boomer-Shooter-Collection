@@ -871,12 +871,12 @@ static void update_input(void) {
         MiSTer_Input_Map(&input, keys);
         apply_osd_options(input.osd_status);
         {   /* the collection's Field of View line (carma_wide.py): its value "16:9 Wide" is index 7 of status bits
-             * 63:62 and 52, where the run script says the line exists */
+             * 115:113 (the same place in the hybrid core and, by the run script's bit map, in Pinedra) */
             extern void Mister_SetWideAspect(float factor);
             static int fov_line = -1, wide_last = -1;
             int wide;
-            if (fov_line < 0) { const char* e = getenv("MISTER_FOV_LINE"); fov_line = e != NULL && e[0] == '1'; }
-            wide = fov_line && ((int)(((input.osd_status >> 62) & 3) | (((input.osd_status >> 52) & 1) << 2)) == 7 || getenv("MISTER_WIDE_TEST") != NULL);   /* (MISTER_WIDE_TEST: tests, without the OSD) */
+            fov_line = 1;
+            wide = fov_line && ((int)((MH_OSDStatusHigh() >> (113 - 64)) & 7) == 7 || getenv("MISTER_WIDE_TEST") != NULL);   /* (MISTER_WIDE_TEST: tests, without the OSD) */
             if (wide != wide_last) {
                 wide_last = wide;
                 Mister_SetWideAspect(wide ? 4.0f / 3.0f : 1.0f);

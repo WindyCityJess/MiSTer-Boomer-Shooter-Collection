@@ -20,8 +20,7 @@ export DETHRACE_PND_GAME=${DETHRACE_PND_GAME:-CARMA}
 # lines onto the bits the game reads: God mode 29 (invulnerable; each press flips it), Full health 56 (instant
 # repair), Give all 57 (10000 credits), Next level 58 (the lap finished) (2026-12-13)
 export MISTER_HYBRID_PND_HIDE=1
-export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,29:62t,56:59t,57:60t,58:57t,62:45,63:46,52:47"
-export MISTER_FOV_LINE=1   # the collection's Field of View line: its "16:9 Wide" value (carma_wide.py)
+export MISTER_HYBRID_BITMAP="0:0t,15:25,16:26t,107:27,108:28,109:29,5:30,6:31,29:62t,56:59t,57:60t,58:57t,113:45,114:46,115:47"
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # the entry's own settings (pinedra/settings/<slug>.cfg, the launcher's page for it): crt_240p=1 has the driver draw
