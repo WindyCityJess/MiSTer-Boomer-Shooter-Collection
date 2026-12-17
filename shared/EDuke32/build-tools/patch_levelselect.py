@@ -1,7 +1,7 @@
 """EDuke32 on the MiSTer: level select for levels already reached (QOL.txt "Level select: Replay any previously reached
 level on demand", 2026-12-16). Each level the player enters raises that episode's furthest level (console variables
 cl_mister_reached0..7, saved in the cfg). On the Select Skill screen, Left / Right pick the level to start at, from the
-episode's first to its furthest; a line under the skills names it ("Start at: E1L3 Red Light District"); the skill
+episode's first to its furthest; a line under the skills names it ("< E1L3 Death Row >"); the skill
 chosen then starts there. User maps and episodes with nothing reached yet keep the first level. Every game of the
 EDuke32 core. WindyCityJess, written with AI assistance, 2026-12-16. Idempotent. usage: patch_levelselect.py <tree>"""
 import os, sys
@@ -82,7 +82,7 @@ patch(M, [
      '        {\n'
      '            int const l = ud.m_level_number;\n'
      '            char const *name = g_mapInfo[v * MAXLEVELS + l].name;\n'
-     '            Bsprintf(tempbuf, "Start at: E%dL%d %s  (Left / Right)", v + 1, l + 1, name ? name : "");\n'
+     '            Bsprintf(tempbuf, "< E%dL%d %.26s >", v + 1, l + 1, name ? name : "");   // fits the screen (SS1 2026-12-16)\n'
      '            mgametextcenter(origin.x, origin.y + (170<<16), tempbuf);\n'
      '        }\n'
      '    }\n'

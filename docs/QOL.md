@@ -45,7 +45,7 @@ gamepad checks.
 | Save slots with details | plenty of slots, each with a screenshot and a time | 3 | 39 | 3 | 11 |
 | Save states and rewind | instant snapshots and a few seconds of rewind | 1 | 3 | 46 | 6 |
 | Instant restart | back to the last checkpoint at once, after a death or on demand | 35 | 15 | 0 | 6 |
-| Level select | replay any level already reached | 10 | 36 | 4 | 6 |
+| Level select | replay any level already reached | 11 | 35 | 4 | 6 |
 | Point-of-no-return warnings | a prompt before an action locks out earlier areas | 0 | 1 | 0 | 55 |
 
 **Display and visuals**
