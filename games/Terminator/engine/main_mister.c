@@ -174,7 +174,17 @@ int main(int argc, char **argv) {
             }
             in.prev_weapon = l2 && !prev_l2;
             in.throw_ = (j & MH_JOY_BUTTON(BX)) != 0;
-            in.next_thrown = (edge & MH_JOY_BUTTON(BSEL)) != 0;
+            {   /* Select: a tap is "next thrown weapon" (on release), held a third of a second the automap
+                   (xn_automap.py, 2026-12-17) */
+                static double sel_since = -1; static int sel_done;
+                if (j & MH_JOY_BUTTON(BSEL)) {
+                    if (sel_since < 0) { sel_since = now(); sel_done = 0; }
+                    else if (!sel_done && now() - sel_since >= 0.33) { in.map = 1; sel_done = 1; if (getenv("XN_PADLOG")) fprintf(stderr, "xn: automap key\n"); }
+                } else {
+                    if (sel_since >= 0 && !sel_done) in.next_thrown = 1;
+                    sel_since = -1;
+                }
+            }
             in.menu = (edge & MH_JOY_BUTTON(BSTART)) != 0;
             in.run = run_on;
             /* menus: the d-pad or the left stick pushed past half way, and the MiSTer menu's OK / Back */

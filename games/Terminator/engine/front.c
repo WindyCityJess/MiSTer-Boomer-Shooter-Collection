@@ -374,6 +374,7 @@ void front_tick(const input_t *in, float dt) {
         break;
     case F_PLAY:
         if (in->menu) { s_f = F_MENU; s_sel = 0; break; }
+        if (in->map) g_automap = !g_automap;   /* (xn_automap.py) */
         game_tick(in, dt);
         if (getenv("XN_AUTOWIN") && s_t > 1.f) g_mission.counter = 0;   /* testing: the objectives done */
         if (getenv("XN_AUTODIE") && s_t > 1.f) g_pl.health = 0;        /* testing: killed */

@@ -161,11 +161,13 @@ typedef struct {
     int last_weapon;                             /* edge: back to the gun held before (Y and L2 together) */
     int menu, up, down, left, right, ok, back;   /* edges, for the menus */
     int quick_save, quick_load;                  /* edges: L4 / R4 (xn_quicksave.py) */
+    int map;                                     /* edge: the automap on / off (xn_automap.py) */
 } input_t;
 
 int game_init(const char *datadir, int game, int map);
 void game_tick(const input_t *in, float dt);
 void game_draw(void);
+extern int g_automap;   /* the automap is shown (xn_automap.py) */
 const char *game_status(void);
 extern camera_t g_cam;
 /* the pad's rumble (main_mister.c; a no-op on the PC): strong / weak motor 0..255 for sec seconds (2026-12-14) */

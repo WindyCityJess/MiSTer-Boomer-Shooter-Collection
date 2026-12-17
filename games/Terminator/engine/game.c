@@ -230,6 +230,7 @@ void game_tick(const input_t *in, float dt) {
 
 void game_set_fly(int on) { s_fly = on; }
 
+static void automap_draw(void);   /* (xn_automap.py; below) */
 void game_draw(void) {
     int i;
     r_begin(&g_cam, g_map && g_map->outdoor ? 0x11 : 0);
@@ -269,8 +270,73 @@ void game_draw(void) {
                 }
             }
         }
+        if (g_automap) automap_draw();
         msg_draw_status();
     }
 }
 
 const char *game_status(void) { return s_status; }
+
+/* ------------------------------------------------------------------ the automap (QOL.txt, xn_automap.py 2026-12-17)
+ * Top-down over the view (320x160): north up, the player in the middle. Every face that stands upright (a wall, a
+ * fence, the side of a rock or a wreck) of the objects within reach is drawn as its outline seen from above, so
+ * buildings show as their floor plans; an object with a gate's action is drawn in the brightest colour. The
+ * ground itself is not drawn. */
+int g_automap;
+static void am_line(int x0, int y0, int x1, int y1, uint8_t c) {
+    int dx = abs(x1 - x0), dy = -abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy, n = 0;
+    if ((x0 < 0 && x1 < 0) || (x0 >= SCR_W && x1 >= SCR_W) || (y0 < 0 && y1 < 0) || (y0 >= 160 && y1 >= 160)) return;
+    for (;;) {
+        if (x0 >= 0 && x0 < SCR_W && y0 >= 0 && y0 < 160) g_fb[y0 * SCR_W + x0] = c;
+        if ((x0 == x1 && y0 == y1) || ++n > 700) break;
+        { int e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+    }
+}
+static int am_colour(int r, int g, int b) {
+    int k, best = 1 << 30, at = 0;
+    for (k = 0; k < 256; k++) {
+        int dr = (int)((g_pal[k] >> 16) & 255) - r, dg = (int)((g_pal[k] >> 8) & 255) - g, db = (int)(g_pal[k] & 255) - b;
+        int dd = dr * dr + dg * dg + db * db;
+        if (dd < best) { best = dd; at = k; }
+    }
+    return at;
+}
+static void automap_draw(void) {
+    static uint32_t pal0 = 1; static int black, green, bright, red;
+    const float reach = 3000.f, s = 78.f / reach;
+    int i, x, y;
+    if (pal0 != g_pal[1] + g_pal[200]) {   /* the palette changed: the colours again */
+        pal0 = g_pal[1] + g_pal[200];
+        black = am_colour(0, 0, 0); green = am_colour(40, 200, 60); bright = am_colour(255, 255, 160); red = am_colour(255, 0, 0);
+    }
+    for (y = 0; y < 160; y++) for (x = 0; x < SCR_W; x++) g_fb[y * SCR_W + x] = (uint8_t)black;   /* a plain black ground (a one-pixel checkerboard to dim the view shimmers on a CRT) */
+    for (i = 0; i < g_ninst; i++) {
+        const inst_t *in = &g_inst[i];
+        const mesh_t *m = in->m;
+        int f, gate;
+        if (in->hidden || !m || !in->wv || !in->fn) continue;
+        if (fabsf(in->cx - g_cam.x) > reach + in->rad || fabsf(in->cz - g_cam.z) > reach * 160.f / 320.f * 2.f + in->rad) continue;
+        gate = g_map && in->ent >= 0 && in->ent < g_map->nent && g_map->ent[in->ent].act == 0xEF;
+        for (f = 0; f < m->nf; f++) {
+            const face_t *fc = &m->f[f];
+            int k;
+            if (fabsf(in->fn[f * 4 + 1]) > 0.5f || fc->n < 2) continue;   /* floors, roofs and slopes are left out */
+            for (k = 0; k < fc->n; k++) {
+                const float *a = &in->wv[m->idx[fc->first + k] * 3], *b = &in->wv[m->idx[fc->first + (k + 1) % fc->n] * 3];
+                int ax = 160 + (int)((a[0] - g_cam.x) * s), ay = 80 + (int)((a[2] - g_cam.z) * s);
+                int bx = 160 + (int)((b[0] - g_cam.x) * s), by = 80 + (int)((b[2] - g_cam.z) * s);
+                if (ax == bx && ay == by) continue;   /* an upright edge: a point */
+                am_line(ax, ay, bx, by, (uint8_t)(gate ? bright : green));
+            }
+        }
+    }
+    {   /* the player: an arrow along the view (yaw 0 looks north, up the screen; positive turns left) */
+        float fx = -sinf(g_cam.yaw), fy = -cosf(g_cam.yaw);
+        int tx = 160 + (int)(fx * 9.f), ty = 80 + (int)(fy * 9.f);
+        int lx = 160 + (int)((-fx - fy * .7f) * 6.f), ly = 80 + (int)((-fy + fx * .7f) * 6.f);
+        int rx = 160 + (int)((-fx + fy * .7f) * 6.f), ry = 80 + (int)((-fy - fx * .7f) * 6.f);
+        am_line(tx, ty, lx, ly, (uint8_t)red); am_line(tx, ty, rx, ry, (uint8_t)red); am_line(lx, ly, rx, ry, (uint8_t)red);
+        am_line(160, 80, tx, ty, (uint8_t)red);
+    }
+    am_line(304, 14, 304, 4, (uint8_t)bright); am_line(304, 4, 301, 8, (uint8_t)bright); am_line(304, 4, 307, 8, (uint8_t)bright);   /* north */
+}
