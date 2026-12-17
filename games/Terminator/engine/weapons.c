@@ -47,12 +47,27 @@ int weapon_count(int rec) {
 }
 
 /* the next owned on-foot gun (0..12) in direction dir */
+static int s_last_gun = -1;   /* the gun held before the current one (the last-weapon chord, xn_lastweapon.py) */
+int g_last_swaps;             /* swaps done (tests) */
+void weapon_note_last(int gun) { if (gun >= 0 && gun <= 12) s_last_gun = gun; }   /* (a pickup changed the gun: rules.c) */
 void weapon_cycle(int dir) {
     int r = g_pl.primary, k;
     for (k = 0; k < 13; k++) {
         r = (r + dir + 13) % 13;
-        if (g_pl.owned[r] && r != 13) { g_pl.primary = r; g_pl.anim_t = -1; sound_play(T_WEAPONS[r].select_sound, NULL); return; }
+        if (g_pl.owned[r] && r != 13) {
+            if (r != g_pl.primary) s_last_gun = g_pl.primary;
+            g_pl.primary = r; g_pl.anim_t = -1; sound_play(T_WEAPONS[r].select_sound, NULL); return;
+        }
     }
+}
+/* QOL.txt "quick-swap to the last weapon" (2026-12-17): back to the gun held before this one, if it is still
+ * owned; the two then swap on every press */
+void weapon_last(void) {
+    int r = s_last_gun;
+    if (r < 0 || r > 12 || r == g_pl.primary || !g_pl.owned[r]) return;
+    s_last_gun = g_pl.primary;
+    g_pl.primary = r; g_pl.anim_t = -1; sound_play(T_WEAPONS[r].select_sound, NULL);
+    g_last_swaps++;
 }
 
 void thrown_cycle(int dir) {
@@ -251,8 +266,11 @@ void weapons_tick(const input_t *in, float dt) {
     int i;
     s_clock += dt;
     g_pl.cool -= dt; g_pl.cool2 -= dt;
-    if (in->next_weapon) weapon_cycle(1);
-    if (in->prev_weapon) weapon_cycle(-1);
+    if (in->last_weapon) weapon_last();
+    else {
+        if (in->next_weapon) weapon_cycle(1);
+        if (in->prev_weapon) weapon_cycle(-1);
+    }
     if (in->next_thrown) thrown_cycle(1);
     if (g_pl.health > 0 && g_pl.mode == 0) {
         if (in->fire && g_pl.primary != 13 && try_fire(g_pl.primary, &g_pl.cool)) g_pl.anim_t = 0;

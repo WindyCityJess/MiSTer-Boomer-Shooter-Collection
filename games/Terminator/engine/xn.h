@@ -158,6 +158,7 @@ typedef struct {
     float steer, aim;                /* a vehicle's wheel (left stick and d-pad), its turret (right stick) */
     int run, jump, fire, use, crouch, throw_;
     int next_weapon, prev_weapon, next_thrown;   /* edges */
+    int last_weapon;                             /* edge: back to the gun held before (Y and L2 together) */
     int menu, up, down, left, right, ok, back;   /* edges, for the menus */
     int quick_save, quick_load;                  /* edges: L4 / R4 (xn_quicksave.py) */
 } input_t;
@@ -281,6 +282,9 @@ void music_for_map(const map_t *m);
 extern float g_sfx_volume, g_music_volume;
 void sound_set_music_volume(float v);   /* 0..1, at once (the Options page) */
 extern int g_stat_kills;                /* robots the player destroyed in this mission */
+void weapon_last(void);                 /* swap to the gun held before the current one */
+void weapon_note_last(int gun);         /* the gun that was held, when something else changes it */
+extern int g_last_swaps;
 extern void (*g_midi_out)(int ahead, int status, int d1, int d2);
 extern void (*g_midi_reset)(int ahead);
 

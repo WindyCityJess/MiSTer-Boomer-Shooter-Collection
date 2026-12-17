@@ -596,7 +596,7 @@ static void collect(int si) {
     if (it->pool >= 0) { g_pl.pool[it->pool] += it->amount; if (g_pl.pool[it->pool] > T_POOLS[it->pool].max) g_pl.pool[it->pool] = T_POOLS[it->pool].max; }
     if (it->heal) { g_pl.health += 1000.f * it->heal / 100.f; if (g_pl.health > 1000.f) g_pl.health = 1000.f; }
     if (it->armour) { g_pl.armour += it->armour / 65536.f; if (g_pl.armour > 1.f) g_pl.armour = 1.f; }
-    if (it->weapon >= 0) { g_pl.owned[it->weapon] = 1; g_pl.primary = it->weapon; }
+    if (it->weapon >= 0) { g_pl.owned[it->weapon] = 1; if (it->weapon != g_pl.primary) weapon_note_last(g_pl.primary); g_pl.primary = it->weapon; }
     msg_status(it->msg);
     sound_play(179, NULL);
     s->hidden = 1;

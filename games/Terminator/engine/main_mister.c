@@ -33,6 +33,7 @@ static void *audio_thread(void *arg) {
 }
 
 static double now(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+#define HOLD_LAST 0.33   /* seconds Y is held for the last weapon; shorter is a tap: the next weapon */
 
 /* the pad's rumble (2026-12-14): the strongest asked of a pulse that has not ended, told to the pad again every frame
  * while it lasts (MH_Rumble wants a call every second or two) and stopped after; the OSD's strength line scales it */
@@ -153,7 +154,18 @@ int main(int argc, char **argv) {
             in.use = (edge & MH_JOY_BUTTON(BB)) != 0;
             in.jump = (j & MH_JOY_BUTTON(BA)) != 0;
             in.crouch = (j & MH_JOY_BUTTON(BL)) != 0;
-            in.next_weapon = (edge & MH_JOY_BUTTON(BY)) != 0;
+            {   /* Y: a tap is the next weapon (when it is let go), held for a third of a second it is the last
+                 * weapon, the gun held before this one (QOL.txt quick-swap, xn_lastweapon.py, 2026-12-17). A chord
+                 * with L2 was tried first: the first of the two buttons had already changed the gun */
+                static double y_since = -1; static int y_done;
+                if (j & MH_JOY_BUTTON(BY)) {
+                    if (y_since < 0) { y_since = now(); y_done = 0; }
+                    else if (!y_done && now() - y_since >= HOLD_LAST) { in.last_weapon = 1; y_done = 1; }
+                } else {
+                    if (y_since >= 0 && !y_done) in.next_weapon = 1;
+                    y_since = -1;
+                }
+            }
             in.prev_weapon = l2 && !prev_l2;
             in.throw_ = (j & MH_JOY_BUTTON(BX)) != 0;
             in.next_thrown = (edge & MH_JOY_BUTTON(BSEL)) != 0;
