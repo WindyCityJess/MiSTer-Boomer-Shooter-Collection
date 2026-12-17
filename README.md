@@ -57,7 +57,7 @@ others), or one built here the same way. On the SD card a game is a **set**:
 | `_Other/dnk-<Title>.mgl` | the menu entry: loads the engine's core with a set name, e.g. `jfSW_TEKWAR` |
 | `_Other/dnk/dnk-<Core>_<date>.rbf` | the core itself (the FPGA bitstream) |
 | `games/dnk/<Core>_<ID>/` | the set folder: the program, `danik_hybrid_launch.sh`, `eduke32_env.sh` (switches), the game data, `logos/<ID>.mhl`, README |
-| `games/dnk/<Core>/games.txt` and `Scripts/.danik_hybrid_ports/catalogue.txt` | the launcher's lists (`ID|Title`, `Engine|ID|Title`) |
+| `games/dnk/<Core>/games.txt` and `Scripts/.danik_hybrid_ports/catalogue.txt` | the launcher's lists (`ID\|Title`, `Engine\|ID\|Title`) |
 | `config/<Core>_<ID>.CFG` | the set's OSD settings (a 128-bit status word) |
 | `logs/dnk/<Core>_<ID>/<game>.log` | the game's log, kept after exit (`/tmp/<game>.log` while it runs) |
 
