@@ -1,0 +1,113 @@
+"""EDuke32 on the MiSTer: doors open when walked into (QOL.txt "Auto-open doors", one of Jess's priority items, I1).
+A player walking forward, not pressing Open, with a shut ceiling, floor or splitting door sector right ahead (within
+640 units, the sector's ceiling and floor less than 16 units apart): the door is operated as Open would operate it,
+at most once a second. Left as they were: sliding and swinging doors, elevators and platforms, a door a switch or a
+key opens (an ACTIVATOR or MASTERSWITCH in it, or the 16384 bit, the same tests as Open), a door already open or
+opening. Every EDuke32 game of the collection shares the binary (Duke Nukem 3D and add-ons, NAM, WWII GI, Ion Fury,
+AWOL, Age of Evil and the others). MISTER_AUTODOORS=0 in a set's eduke32_env.sh turns it off. Each door opened this
+way is logged ("mister: door opened by walking into it, sector N").
+  sector.cpp  MiSTer_AutoDoor, called from P_CheckSectors after its dead / typing test
+By WindyCityJess, written with AI assistance, 2026-12-17. Idempotent.
+usage: patch_autodoors.py <eduke32 tree>"""
+import os, sys
+
+TAG = 'patch_autodoors.py'
+p = os.path.join(sys.argv[1], 'source', 'duke3d', 'src', 'sector.cpp')
+s = open(p, encoding='utf-8', errors='surrogateescape', newline='').read()
+if TAG in s:
+    print('sector.cpp already'); sys.exit(0)
+nl = '\r\n' if '\r\n' in s else '\n'
+
+func = '''// MiSTer: doors open when walked into (%s)
+static void MiSTer_AutoDoor(int playerNum, DukePlayer_t *pPlayer)
+{
+    static int32_t nextTry[MAXPLAYERS];
+    static int off = -1;
+    if (off < 0) { const char *v = getenv("MISTER_AUTODOORS"); off = (v && v[0] == '0'); }
+    if (off || pPlayer->newowner >= 0 || pPlayer->cursectnum < 0 || playerNum < 0 || playerNum >= MAXPLAYERS)
+        return;
+    {   // test switch MISTER_AUTODOOR_TEST=1: once, the player put 300 units in front of the first shut ceiling door
+        // no switch or key opens, facing it (for checking this on the SS1 without a person)
+        static int tested = 0;
+        const char *t = getenv("MISTER_AUTODOOR_TEST");
+        if (!tested && t && t[0] == '1')
+        {
+            tested = 1;
+            for (int sec = 0; sec < numsectors && tested == 1; sec++)
+            {
+                if ((sector[sec].lotag & 0xff) != ST_20_CEILING_DOOR || (sector[sec].lotag & 16384) ||
+                    sector[sec].floorz - sector[sec].ceilingz > (16 << 8))
+                    continue;
+                int blocked = 0;
+                for (bssize_t SPRITES_OF_SECT(sec, spriteNum))
+                    if (PN(spriteNum) == ACTIVATOR || PN(spriteNum) == MASTERSWITCH) blocked = 1;
+                if (blocked) continue;
+                for (int w = sector[sec].wallptr; w < sector[sec].wallptr + sector[sec].wallnum && tested == 1; w++)
+                {
+                    int ns = wall[w].nextsector;
+                    if (ns < 0 || sector[ns].floorz - sector[ns].ceilingz < (48 << 8)) continue;
+                    int32_t mx = (wall[w].x + wall[wall[w].point2].x) / 2, my = (wall[w].y + wall[wall[w].point2].y) / 2;
+                    int32_t dx = wall[wall[w].point2].x - wall[w].x, dy = wall[wall[w].point2].y - wall[w].y;
+                    int32_t len = ksqrt(dx * dx + dy * dy);
+                    if (len < 64) continue;
+                    for (int side = -1; side <= 1 && tested == 1; side += 2)
+                    {
+                        vec3_t p = { mx + side * (-dy) * 300 / len, my + side * dx * 300 / len, 0 };
+                        int16_t ps = ns;
+                        updatesector(p.x, p.y, &ps);
+                        if (ps != ns) continue;
+                        p.z = sector[ns].floorz - PHEIGHT;
+                        pPlayer->pos = pPlayer->opos = p;
+                        pPlayer->cursectnum = ns;
+                        pPlayer->q16ang = pPlayer->oq16ang = fix16_from_int(getangle(mx - p.x, my - p.y));
+                        vec3_t sp = { p.x, p.y, p.z + PHEIGHT };
+                        setsprite(pPlayer->i, &sp);
+                        LOG_F(INFO, "mister: autodoor test: player put in front of door sector %%d (from sector %%d)", sec, ns);
+                        tested = 2;
+                    }
+                }
+            }
+            if (tested == 1) LOG_F(INFO, "mister: autodoor test: no shut ceiling door to test");
+        }
+    }
+    if (TEST_SYNC_KEY(g_player[playerNum].input.bits, SK_OPEN) || g_player[playerNum].input.fvel <= 0)
+        return;
+    if ((int32_t) totalclock < nextTry[playerNum])
+        return;
+
+    int16_t nearSector, nearWall, nearSprite;
+    int32_t nearDist;
+    neartag(pPlayer->pos.x, pPlayer->pos.y, pPlayer->pos.z, sprite[pPlayer->i].sectnum, fix16_to_int(pPlayer->q16ang),
+            &nearSector, &nearWall, &nearSprite, &nearDist, 640, 1, our_neartag_blacklist);
+    if (nearSector < 0 || nearSector == pPlayer->cursectnum || (sector[nearSector].lotag & 16384))
+        return;
+    switch (sector[nearSector].lotag & 0xff)
+    {
+        case ST_20_CEILING_DOOR:
+        case ST_21_FLOOR_DOOR:
+        case ST_22_SPLITTING_DOOR:
+            break;
+        default:
+            return;
+    }
+    if (sector[nearSector].floorz - sector[nearSector].ceilingz > (16 << 8))
+        return;   // open, or opening
+    for (bssize_t SPRITES_OF_SECT(nearSector, spriteNum))
+        if (PN(spriteNum) == ACTIVATOR || PN(spriteNum) == MASTERSWITCH)
+            return;   // a switch or a key opens this one
+
+    nextTry[playerNum] = (int32_t) totalclock + 120;
+    LOG_F(INFO, "mister: door opened by walking into it, sector %%d", nearSector);
+    G_OperateSectors(nearSector, pPlayer->i);
+}
+
+''' % TAG
+anchor = 'void P_CheckSectors(int playerNum)\n'
+assert s.count(anchor.replace('\n', nl)) == 1, 'P_CheckSectors'
+s = s.replace(anchor.replace('\n', nl), func.replace('\n', nl) + anchor.replace('\n', nl))
+
+call_old = '    if (pPlayer->gm &MODE_TYPE || sprite[pPlayer->i].extra <= 0)\n        return;\n'
+assert s.count(call_old.replace('\n', nl)) == 1, 'MODE_TYPE test'
+s = s.replace(call_old.replace('\n', nl), (call_old + '\n    MiSTer_AutoDoor(playerNum, pPlayer);   // ' + TAG + '\n').replace('\n', nl))
+open(p, 'w', encoding='utf-8', errors='surrogateescape', newline='').write(s)
+print('sector.cpp patched')
