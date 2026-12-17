@@ -21,7 +21,7 @@ never here.
 | `games/Carmageddon/games/dnk/Dethrace/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
 | `games/Carmageddon/games/dnk/Dethrace/mh_message` | 546,024 | `a20c9a47339e43a3` | 84ca83cd5 2026-12-06 |
 | `games/Corridor7AlienInvasion/games/dnk/ECWolf_CORR7/ec7wolf` | 12,964,680 | `155bb8b8c6ccda0c` | 38faed703 2026-12-08 |
-| `games/Corridor8GalacticWars/games/dnk/jfSW_CORR8/jfcorr8` | 2,820,292 | `0e32cfdb67b4c074` | ab33550f9 2026-12-16 |
+| `games/Corridor8GalacticWars/games/dnk/jfSW_CORR8/jfcorr8` | 2,820,408 | `942b8469c74644e9` | ac0d99e15 2026-12-17 |
 | `games/DarkForces/_Other/dnk/dnk-TheForceEngine_20261028.rbf` | 3,967,668 | `88705293fc425968` | 84ca83cd5 2026-12-06 |
 | `games/DarkForces/games/dnk/TheForceEngine/TheForceEngine` | 6,299,904 | `9e4127e25ef714a9` | 75f29edde 2026-12-16 |
 | `games/DarkForces/games/dnk/TheForceEngine/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
