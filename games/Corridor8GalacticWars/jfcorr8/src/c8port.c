@@ -125,6 +125,21 @@ static void c8_padkeys(void) {
         int sign = sticks[k].sign;
         if (sticks[k].axis == 3 && c8_invertlook) sign = -sign; // Joystick Options: INVERT LOOK
         int v = joynumaxes > sticks[k].axis ? joyaxis[sticks[k].axis] * sign : 0;
+#ifdef MISTER_HYBRID
+        {   // the OSD's L. / R. Stick Sensitivity lines (patch_c8sticksens.py, 2026-12-17): axes 0, 1 the left stick
+            extern int MH_IsOpen(void); extern unsigned long long MH_OSDStatus(void);
+            static const int pct[8] = { 100, 125, 150, 200, 300, 25, 50, 75 };
+            static int lastl = 100, lastr = 100;
+            unsigned long long st = MH_IsOpen() ? MH_OSDStatus() : 0;
+            int l = pct[(st >> 26) & 7], r = pct[(st >> 29) & 7];
+            if (l != lastl || r != lastr) { buildprintf("c8: stick sensitivity left %d%%, right %d%% (OSD)\n", l, r); lastl = l; lastr = r; }
+            {   // (a stick pushed nearly all the way always counts: at 25% the test would ask for more than its travel)
+                int raw = v;
+                v = v * (sticks[k].axis < 2 ? l : r) / 100;
+                if (raw > 26000 && v <= 8192) v = 8193;
+            }
+        }
+#endif
         int down = v > 8192;
         if (down != stickdown[k]) {
             keystatus[(unsigned char)keys[sticks[k].key]] = down;
