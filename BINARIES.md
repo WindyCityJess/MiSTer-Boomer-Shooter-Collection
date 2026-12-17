@@ -105,7 +105,7 @@ never here.
 | `games/ShadowWarrior/games/dnk/jfSW/mh_message` | 546,024 | `2fe4ffc382587aa3` | 84ca83cd5 2026-12-06 |
 | `games/ShadowWarrior/jfSW_MiSTer/core/output_files/jfSW.rbf` | 3,981,904 | `9f51553b94331bd0` | 8b149c05f 2026-12-16 |
 | `games/Skilander/games/dnk/jfSW_SKILANDER/jfskilander` | 2,485,536 | `06fb66ba49f9adbe` | 1c0260c40 2026-12-08 |
-| `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,836,672 | `a1c3586870cea4bc` | 08f4e49fb 2026-12-16 |
+| `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,836,672 | `4e7278fad2f800ca` | 6fac94119 2026-12-17 |
 | `games/Terminator/games/dnk/jfSW_FSHOCK/xnengine` | 1,023,172 | `7ae0447ce8c65322` | 4e0de45b6 2026-12-09 |
 | `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,023,172 | `7ae0447ce8c65322` | 4e0de45b6 2026-12-09 |
 | `games/Turok/core/output_files/Turok.rbf` | 2,885,540 | `aa89d8b2eae80768` | 9baf44784 2026-12-09 |
