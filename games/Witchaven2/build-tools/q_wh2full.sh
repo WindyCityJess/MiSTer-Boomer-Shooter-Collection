@@ -63,6 +63,7 @@ python3 "$EDUKE32/games/Witchaven/build-tools/patch_tier2crosshair.py" $T wh2 ||
 python3 "$EDUKE32/games/Witchaven2/build-tools/patch_wh2paddles.py" $T || exit 1   # L4 quick save, R4 quick load (2026-12-09)
 python3 "$EDUKE32/games/Witchaven2/build-tools/patch_wh2stats.py" $T || exit 1   # kills and treasures on the automap (QOL.txt, 2026-12-16)
 python3 "$EDUKE32/games/Witchaven2/build-tools/patch_wh2killlog.py" $T || exit 1   # each kill in the log too (2026-12-17)
+python3 "$EDUKE32/games/Witchaven2/build-tools/patch_wh2testnear.py" $T || exit 1   # WH2_TEST_NEAR=1: start beside a monster (tests, 2026-12-17)
 # the crash reporter (mister_crash.c, 2026-11-19)
 cp "$EDUKE32/shared/jf-mister-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
 R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix

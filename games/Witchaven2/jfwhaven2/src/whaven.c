@@ -1221,6 +1221,19 @@ setupboard(char *fname)
      // for(i=0;i<(MAXSPRITES>>3);i++) show2dsprite[i] = 0xff;
      for(i=0;i<(MAXSPRITES>>3);i++) show2dsprite[i] = 0x00;
 
+     if (getenv("WH2_TEST_NEAR") && atoi(getenv("WH2_TEST_NEAR"))) {   /* test switch (patch_wh2testnear.py) */
+          short m = headspritestat[FACE], sec = plr->sector;
+          if (m >= 0) {
+               int tx = sprite[m].x - 400, ty = sprite[m].y;
+               updatesector(tx, ty, &sec);
+               if (sec >= 0) {
+                    plr->x = tx; plr->y = ty; plr->sector = sec;
+                    plr->z = sector[sec].floorz - (PLAYERHEIGHT << 8);
+                    plr->ang = 0;
+                    buildprintf("wh2: test: player put beside monster %d (pic %d)\n", m, sprite[m].picnum);
+               }
+          }
+     }
 }
 
 #define   CSIZE  32
