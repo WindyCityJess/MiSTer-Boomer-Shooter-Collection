@@ -143,6 +143,7 @@ static int s_opt_row;   /* the Options page's row: 0 difficulty, 1 field of view
 static int s_reached, s_kept_reached = -1, s_start_at;
 static int s_kept_wide = -1;   /* (xn_wide.py: the widescreen row, row 3) */
 static int s_kept_aim = -1;    /* (xn_aim.py: the aim assist row, row 4) */
+static int s_kept_cross = -1;   /* (xn_crosskeep.py: the crosshair row) */
 static int s_kept_sfx = -1, s_kept_music = -1;   /* (xn_volume.py: the volume rows 6 and 7, in percent) */
 static int vol_pct(float v) { return (int)(v * 100.f + .5f); }
 static void settings_path(char *out, size_t n) { snprintf(out, n, "%s/../xn%s.cfg", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock"); }
@@ -158,23 +159,24 @@ static void settings_load(void) {
     if (fscanf(f, " aim %d", &v) == 1) g_aim_assist = v != 0;
     if (fscanf(f, " sfx %d", &v) == 1 && v >= 0 && v <= 100) g_sfx_volume = v / 100.f;
     if (fscanf(f, " music %d", &v) == 1 && v >= 0 && v <= 100) sound_set_music_volume(v / 100.f);
+    if (fscanf(f, " crosshair %d", &v) == 1) g_crosshair = v != 0;
     fclose(f);
     s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached; s_kept_wide = g_wide; s_kept_aim = g_aim_assist;
-    s_kept_sfx = vol_pct(g_sfx_volume); s_kept_music = vol_pct(g_music_volume);
+    s_kept_sfx = vol_pct(g_sfx_volume); s_kept_music = vol_pct(g_music_volume); s_kept_cross = g_crosshair;
 }
 static void settings_keep(void) {
     char p[600]; FILE *f;
     if (s_ingame && s_mission > s_reached) s_reached = s_mission;
     if (g_difficulty == s_kept_difficulty && g_fov == s_kept_fov && s_reached == s_kept_reached && g_wide == s_kept_wide && g_aim_assist == s_kept_aim
-        && vol_pct(g_sfx_volume) == s_kept_sfx && vol_pct(g_music_volume) == s_kept_music) return;
+        && vol_pct(g_sfx_volume) == s_kept_sfx && vol_pct(g_music_volume) == s_kept_music && g_crosshair == s_kept_cross) return;
     settings_path(p, sizeof p);
     f = fopen(p, "w");
     if (!f) return;
-    fprintf(f, "difficulty %d\nfov %d\nreached %d\nwide %d\naim %d\nsfx %d\nmusic %d\n", g_difficulty, g_fov, s_reached, g_wide, g_aim_assist,
-            vol_pct(g_sfx_volume), vol_pct(g_music_volume));
+    fprintf(f, "difficulty %d\nfov %d\nreached %d\nwide %d\naim %d\nsfx %d\nmusic %d\ncrosshair %d\n", g_difficulty, g_fov, s_reached, g_wide, g_aim_assist,
+            vol_pct(g_sfx_volume), vol_pct(g_music_volume), g_crosshair);
     fclose(f);
     s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached; s_kept_wide = g_wide; s_kept_aim = g_aim_assist;
-    s_kept_sfx = vol_pct(g_sfx_volume); s_kept_music = vol_pct(g_music_volume);
+    s_kept_sfx = vol_pct(g_sfx_volume); s_kept_music = vol_pct(g_music_volume); s_kept_cross = g_crosshair;
 }
 
 /* ------------------------------------------------------------------ the quick save (xn_quicksave.py, 2026-12-16)
