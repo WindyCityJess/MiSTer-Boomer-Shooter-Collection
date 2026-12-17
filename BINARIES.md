@@ -13,7 +13,7 @@ never here.
 | `games/Blood/games/dnk/NBloodD/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
 | `games/Blood/games/dnk/NBloodD/mh_message` | 615,776 | `843570d633b87039` | 84ca83cd5 2026-12-06 |
 | `games/Blood/games/dnk/NBloodD/nblood-bin` | 5,361,784 | `2f63ee58388c80db` | 1c0260c40 2026-12-08 |
-| `games/Blood/games/dnk/NBloodD/pcexhumed` | 4,493,136 | `d9d193bb1d66bffb` | 75f29edde 2026-12-16 |
+| `games/Blood/games/dnk/NBloodD/pcexhumed` | 4,493,136 | `779ae05606df7221` | 75f29edde 2026-12-16 |
 | `games/Blood/games/dnk/NBloodD/rednukem` | 5,257,616 | `a49c54089ebbf581` | 1c0260c40 2026-12-08 |
 | `games/BorgNukem/games/dnk/EDuke32_BORGNUKEM/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/Carmageddon/_Other/dnk/dnk-Dethrace_20261214.rbf` | 2,896,524 | `1d5ff7b00d6160e5` | 75f29edde 2026-12-16 |
@@ -105,7 +105,7 @@ never here.
 | `games/ShadowWarrior/games/dnk/jfSW/mh_message` | 546,024 | `2fe4ffc382587aa3` | 84ca83cd5 2026-12-06 |
 | `games/ShadowWarrior/jfSW_MiSTer/core/output_files/jfSW.rbf` | 3,981,904 | `9f51553b94331bd0` | 8b149c05f 2026-12-16 |
 | `games/Skilander/games/dnk/jfSW_SKILANDER/jfskilander` | 2,485,536 | `06fb66ba49f9adbe` | 1c0260c40 2026-12-08 |
-| `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,840,812 | `479455a618f2daab` | 031da9334 2026-12-17 |
+| `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,840,812 | `479455a618f2daab` | 6362ba09b 2026-12-17 |
 | `games/Terminator/games/dnk/jfSW_FSHOCK/xnengine` | 1,056,156 | `8e671398c3cf79b1` | 8d93b4cdc 2026-12-17 |
 | `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,056,156 | `8e671398c3cf79b1` | 8d93b4cdc 2026-12-17 |
 | `games/Turok/core/output_files/Turok.rbf` | 2,885,540 | `aa89d8b2eae80768` | 9baf44784 2026-12-09 |

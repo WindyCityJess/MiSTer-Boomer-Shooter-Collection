@@ -39,6 +39,22 @@ patch('exhumed/src/mister_port.cpp', [(
     'void MiSTer_Playing(void)\n{\n',
     'int MiSTer_NoBob(void)')])
 
+# both lines in the launcher's log when play starts and whenever one changes, as Game Speed is logged
+# ("mister: view bob off, screen flashes on"; Jess, 2026-12-17: proof on the SS1 without a camera)
+patch('exhumed/src/mister_port.cpp', [(
+    'void MiSTer_Playing(void)\n{\n    PlayingTime = (int)totalclock;\n',
+    'void MiSTer_Playing(void)\n{\n    PlayingTime = (int)totalclock;\n'
+    '    {   // the comfort lines in the log (' + TAG + ')\n'
+    '        static int lastComfort = -1;\n'
+    '        int comfort = MiSTer_NoBob() | (MiSTer_NoFlash() << 1);\n'
+    '        if (comfort != lastComfort) {\n'
+    '            printf("mister: view bob %s, screen flashes %s\\n", (comfort & 1) ? "off" : "on", (comfort & 2) ? "off" : "on");\n'
+    '            fflush(stdout);\n'
+    '            lastComfort = comfort;\n'
+    '        }\n'
+    '    }\n',
+    'the comfort lines in the log')])
+
 # the menu's pad keys while the title demo plays: the demo counts as playing (PlayingSeen), so A / B and the d-pad
 # were held back over it, and a menu opened over the demo missed presses (SS1 tests, 2026-12-16)
 patch('exhumed/src/mister_port.cpp', [(
