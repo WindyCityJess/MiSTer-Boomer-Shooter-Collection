@@ -31,7 +31,7 @@ gamepad checks.
 | Toggle or hold, auto-run | hold or toggle for run, crouch and aim; auto-run against hand fatigue (L3 here) | 29 | 15 | 0 | 12 |
 | Rumble | feedback for hits, recoil and the world, with a strength setting and an off switch | 38 | 11 | 1 | 6 |
 | Rumble strength in the OSD | that strength setting on the core's OSD | 15 | 35 | 1 | 5 |
-| Stick sensitivity 25% to 300% | left and right stick sensitivity lines on the OSD, the same range in every core | 35 | 16 | 0 | 5 |
+| Stick sensitivity 25% to 300% | left and right stick sensitivity lines on the OSD, the same range in every core | 36 | 15 | 0 | 5 |
 | Weapon wheel and quick swap | radial weapon choice, next / previous, a "last weapon" button | 6 | 37 | 0 | 13 |
 | Target lock-on | the camera snaps to an enemy (3D action games) | 1 | 0 | 0 | 55 |
 | Input buffering, coyote time | a jump pressed a little early still counts; a jump just after a ledge still works | 0 | 1 | 7 | 48 |
@@ -42,7 +42,7 @@ gamepad checks.
 |---|---|---|---|---|---|
 | Quick save and quick load | one button each, no menus (L4 / R4 here) | 39 | 3 | 2 | 12 |
 | Autosaves and checkpoints | saves at level starts, after cutscenes, before bosses | 17 | 8 | 20 | 11 |
-| Save slots with details | plenty of slots, each with a screenshot and a time | 4 | 39 | 2 | 11 |
+| Save slots with details | plenty of slots, each with a screenshot and a time | 5 | 38 | 2 | 11 |
 | Save states and rewind | instant snapshots and a few seconds of rewind | 1 | 3 | 46 | 6 |
 | Instant restart | back to the last checkpoint at once, after a death or on demand | 35 | 15 | 0 | 6 |
 | Level select | replay any level already reached | 11 | 35 | 4 | 6 |
@@ -77,7 +77,7 @@ gamepad checks.
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Auto-open doors, auto-use keys | doors open on contact, keys are used from the inventory | 10 | 32 | 1 | 13 |
+| Auto-open doors, auto-use keys | doors open on contact, keys are used from the inventory | 10 | 33 | 0 | 13 |
 | Auto-pickup | ammo and items collected by walking over them | 46 | 0 | 0 | 10 |
 
 **Pacing**
@@ -93,7 +93,7 @@ gamepad checks.
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Cheat menu in the OSD | per-cheat toggles (health, god, slower game, lives) instead of typed codes | 43 | 7 | 0 | 6 |
+| Cheat menu in the OSD | per-cheat toggles (health, god, slower game, lives) instead of typed codes | 44 | 6 | 0 | 6 |
 | Separate audio sliders | music, effects and voices each with its own volume | 41 | 8 | 2 | 5 |
 | Persistent per-game settings | controls, display and audio kept per game | 47 | 5 | 0 | 4 |
 
