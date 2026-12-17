@@ -41,7 +41,7 @@ test)
 set)
     $SSH $H "mkdir -p $R /media/fat/logs/dnk/jfSW_UT"
     $SCP "$SETDIR/surrealengine" "$SETDIR/SurrealEngine.pk3" "$SETDIR/mh_message" "$SETDIR/danik_hybrid_launch.sh" "$SETDIR/eduke32_env.sh" "$H:$R/"
-    $SCP "$HERE/../dnk-Unreal Tournament.mgl" "$H:/media/fat/_Other/"
+    $SCP "$HERE/../_Other/dnk-Unreal Tournament.mgl" "$H:/media/fat/_Other/"
     $SSH $H "chmod +x $R/surrealengine $R/mh_message $R/danik_hybrid_launch.sh
       grep -qx 'UT|Unreal Tournament' /media/fat/games/dnk/jfSW/games.txt 2>/dev/null || echo 'UT|Unreal Tournament' >> /media/fat/games/dnk/jfSW/games.txt
       C=/media/fat/Scripts/.danik_hybrid_ports/catalogue.txt

@@ -16,7 +16,8 @@
 !**/MISTER_README.txt
 !README.txt
 !**/build-tools/**
-!games/*/original-readme.txt
+# each game's own docs/ folder: plans, status, backlogs, design notes, screenshots for its README (2026-12-17)
+!games/*/docs/**
 !shared/DanikDistribution/manifest.txt
 !shared/DanikDistribution/replaced.txt
 !docs/pull-requests/**
@@ -109,9 +110,10 @@ games/UnrealTournament/games/dnk/*/SurrealEngine.pk3
 # ItsDanik's MIDI Player: kept local, not published
 games/MIDIPlayer/
 
-# local-only folders and settings (2026-12-06): this machine's settings, the reference folders with no port
+# local-only folders and settings (2026-12-06): this machine's settings, the reference folders with no port;
+# _local/ holds everything else kept on this machine only: archives, SS1 notes and backups, extras (2026-12-17)
 local.env
-extras/
+_local/
 games/Diablo/
 games/DukeNukem3DWorldTour/
 games/RedneckDeerHuntin/
@@ -199,3 +201,8 @@ games/Wolf3D/ecwolf_MiSTer/build/
 games/AlienTrilogy/EnhancedVersion_*/
 # ...and its import (game data from your own disc: never committed)
 games/AlienTrilogy/game/
+
+# build output and caches inside the whitelisted trees above (2026-12-17)
+**/__pycache__/
+**/*.pyc
+tools/MiSTer_Tools/tools/rtcm_help/build/

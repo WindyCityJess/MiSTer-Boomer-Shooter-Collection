@@ -9,7 +9,7 @@ The first Build game (Accend, 1994), ported here from BuildGDX's Java reimplemen
 | `_Other/dnk-Rock'n Shaolin.mgl` | the menu entry |
 | `games/dnk/jfSW_SHAOLIN/` | the set folder: launcher, switches |
 | `build-tools/` | the port: `src/` (the game in C), `CMakeLists.txt`, `q_shaolin.sh`, the art and host patches, the logo |
-| `PORT_PLAN.md` | the port plan |
+| `docs/PORT_PLAN.md` | the port plan |
 | `data/` | the game's files (not in the repository) |
 
 ## State

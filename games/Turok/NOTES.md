@@ -49,7 +49,7 @@ The toolchain image (Debian bullseye, glibc 2.31 to match the MiSTer) is built f
 
 ### The missing audio sources: turoksnd/abi (WindyCityJess, 2026-11-29)
 
-STATUS.md: upstream turok-port builds need `turoksnd/abi/*.c`, which its repository does not carry. What that is: in the
+docs/STATUS.md: upstream turok-port builds need `turoksnd/abi/*.c`, which its repository does not carry. What that is: in the
 leaked Turok: Dinosaur Hunter (1997) Nintendo 64 source archive, `turoksnd/` is Iguana Entertainment's customized copy of the
 SGI/Nintendo 64 audio library (libaudio: seq.c, sndpgetstate.c and the rest), and `turoksnd/abi/` the Audio Binary Interface:
 the RSP command lists and microcode interface that mix audio, decode ADPCM, run the sound players (alSndp*) and play MIDI

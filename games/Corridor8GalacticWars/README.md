@@ -21,7 +21,7 @@ The unfinished 1996 Corridor 8 prototype, ported here onto [`../jfbuild`](../../
 | `build-tools/publish_port.py` | after a build: refreshes `jfcorr8/src`, `CMakeLists.txt` and the script copy in `jfcorr8/build-tools` |
 | `build-tools/shrink_sounds.py, patch_c8mvtrap.py` | smaller sound files; a debug-build trap for the mixer (`C8DEBUG=1 C8TREE=... q_c8full.sh`) |
 | `build-tools/q_c8full.sh` | the full build |
-| `ARTWORK_IDEAS.md, Corridor8_audio_assets.xlsx` | art and audio planning |
+| `docs/` (`ARTWORK_IDEAS.md`, `Corridor8_audio_assets.xlsx`) | art and audio planning |
 | `data/, manual/` | the prototype's files and documents (only `data/Readme.txt` is in the repository) |
 
 ## State

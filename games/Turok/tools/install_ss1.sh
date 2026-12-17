@@ -23,7 +23,7 @@ if [ "${1:-set}" = binary ]; then
 fi
 $SSH $H "mkdir -p $R /media/fat/logs/dnk/jfSW_TUROK"
 $SCP "$SETDIR/turok" "$SETDIR/mh_message" "$SETDIR/danik_hybrid_launch.sh" "$SETDIR/eduke32_env.sh" "$H:$R/"
-$SCP "$HERE/../dnk-Turok.mgl" "$H:/media/fat/_Other/dnk-Turok.mgl"
+$SCP "$HERE/../_Other/dnk-Turok.mgl" "$H:/media/fat/_Other/dnk-Turok.mgl"
 $SSH $H "chmod +x $R/turok $R/mh_message $R/danik_hybrid_launch.sh
   grep -qx 'TUROK|Turok' /media/fat/games/dnk/jfSW/games.txt 2>/dev/null || echo 'TUROK|Turok' >> /media/fat/games/dnk/jfSW/games.txt
   C=/media/fat/Scripts/.danik_hybrid_ports/catalogue.txt

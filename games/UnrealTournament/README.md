@@ -6,7 +6,7 @@ The game runs on [Surreal Engine](https://github.com/dpjudas/SurrealEngine) by M
 
 Surreal Engine draws through Vulkan, OpenGL or Direct3D, and the MiSTer's ARM has no GPU. This port adds a **software render device** to the engine (`surrealengine/SurrealEngine/RenderDevice/Software/`) and builds it without any of the GPU code.
 
-> **Status: experimental and untested.** The engine compiles for the MiSTer's ARM and the software render device passes its own test with synthetic polygons. It has not yet run with game data, and not on a MiSTer. Nothing is known about its speed there. See [BACKLOG.md](BACKLOG.md).
+> **Status: experimental and untested.** The engine compiles for the MiSTer's ARM and the software render device passes its own test with synthetic polygons. It has not yet run with game data, and not on a MiSTer. Nothing is known about its speed there. See [BACKLOG.md](docs/BACKLOG.md).
 >
 > **Disclaimer:** this port was written mainly with AI assistance (Claude). Surreal Engine asks that such changes are not sent to it as pull requests, so they live in this fork only. Please do not report this port's problems to Surreal Engine.
 
@@ -73,7 +73,7 @@ Change the buttons in the OSD under *Define SurrealEngine buttons*. The gamepad'
 
 ## Building
 
-How the port works and how to build it: [NOTES.md](NOTES.md). What is open: [BACKLOG.md](BACKLOG.md).
+How the port works and how to build it: [NOTES.md](NOTES.md). What is open: [BACKLOG.md](docs/BACKLOG.md).
 
 ## Credits
 

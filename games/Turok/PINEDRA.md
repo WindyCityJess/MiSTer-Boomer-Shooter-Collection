@@ -106,7 +106,7 @@ ARM instructions in the renderer for the synthetic frame: 15.4 million before, 7
 
 **Not done:** sorting opaque batches by texture. Fast3D's order decides which of two equal depths wins (`GL_LESS`), decals need their base drawn first, and Turok clears depth between display lists, so reordering cannot promise an identical picture. At ~4 us a draw on the game's thread, 268 draws are ~1 ms anyway.
 
-**What is left** (in the order of size, estimates): the Fast3D interpreter, ~25 ms on the ARM in the hybrid build (`STATUS.md`); the GL calls, whose per-vertex cost on the game's thread is unknown (the arrays are copied at `glDrawArrays`; `PND_STATS` will tell). To profile with real data: `TUROK_PND_DUMP=/tmp/pnd.bin[:frame]` captures one frame's batches in the game (default the 600th), and `pndbench time 50 /tmp/pnd.bin` / `pndbench hash /tmp/pnd.bin` replay it (on the PC, or `pndbench_arm` on the MiSTer for real ARM timings).
+**What is left** (in the order of size, estimates): the Fast3D interpreter, ~25 ms on the ARM in the hybrid build (`docs/STATUS.md`); the GL calls, whose per-vertex cost on the game's thread is unknown (the arrays are copied at `glDrawArrays`; `PND_STATS` will tell). To profile with real data: `TUROK_PND_DUMP=/tmp/pnd.bin[:frame]` captures one frame's batches in the game (default the 600th), and `pndbench time 50 /tmp/pnd.bin` / `pndbench hash /tmp/pnd.bin` replay it (on the PC, or `pndbench_arm` on the MiSTer for real ARM timings).
 
 ```sh
 tools/pndbench.sh [out] [backend.cpp]                       # PC + ARM (static) builds against the stub GL

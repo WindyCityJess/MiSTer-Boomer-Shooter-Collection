@@ -13,7 +13,7 @@ Surreal Engine's render devices are Vulkan, OpenGL and Direct3D 11. With `-DMIST
 
 No launcher window: the game is the folder named on the command line. The window is 320x240 (`SURREAL_MISTER_MODE=<width>x<height>` for another mode).
 
-What is missing and what could make it faster: [BACKLOG.md](BACKLOG.md).
+What is missing and what could make it faster: [BACKLOG.md](docs/BACKLOG.md).
 
 ## Building
 

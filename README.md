@@ -153,6 +153,8 @@ Latest (2026-12-17):
 
 ## Layout
 
+What goes where in a game folder, and the few that differ: [docs/LAYOUT.md](docs/LAYOUT.md).
+
 | Folder | What |
 |---|---|
 | `games/` | one folder per game: its menu entry (`_Other/`), set folder (`games/dnk/<set>/`), `build-tools/`, and where the engine was forked for it, the engine's source |
@@ -164,7 +166,9 @@ Latest (2026-12-17):
 | `tools/MiSTer_Tools/` | the tools, OSD cheats and gamepad sheets, performance reports, the scripts that run on the card, `Defaults.txt` (the OSD defaults) and `catalogue.txt` (the launcher's list) |
 | `docs/pull-requests/` | the material of the pull requests sent upstream (patches, notes, the scripts that regenerate them) |
 | `tools/env.sh`, `tools/env.ps1` | the settings every build and deploy script reads: `EDUKE32` (this folder), `SS1_HOST`, `SCRATCH`; put this machine's values in `local.env` (git-ignored) |
-| `docs/` | [using and building](docs/USAGE.md), [forks and pull requests](docs/PULL_REQUESTS.md), [performance](docs/PERFORMANCE.md), [known issues](docs/KNOWN_ISSUES.md) |
+| `tools/` (the rest) | `make_release_zip.py`, `binaries_manifest.py` (BINARIES.md), `sync_ss1_binaries.ps1`, `logos/` (the typeset start logos), `qol/` (the quality-of-life sheet), `pad_tests/`, `ss1_linux/` (tools installed on the SS1) |
+| `docs/` | [using and building](docs/USAGE.md), [folder layout](docs/LAYOUT.md), [forks and pull requests](docs/PULL_REQUESTS.md), [performance](docs/PERFORMANCE.md), [known issues](docs/KNOWN_ISSUES.md) |
+| `_local/` | not on GitHub: this machine's archives, SS1 notes and backups, extras |
 
 ---
 

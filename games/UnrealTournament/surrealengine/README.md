@@ -14,14 +14,14 @@ What has been checked:
 - The software render device passes its own test (`SoftwareRenderTest`, synthetic polygons) on both, the ARM build under emulation, with identical frames.
 - Without game data, the engine shows its message on the framework's stand-in for the FPGA core and exits.
 
-What is not known: whether a map is drawn correctly, whether sound plays, and how fast any of it is on the MiSTer's 800MHz CPU. The open items are listed in [BACKLOG.md](../BACKLOG.md).
+What is not known: whether a map is drawn correctly, whether sound plays, and how fast any of it is on the MiSTer's 800MHz CPU. The open items are listed in [BACKLOG.md](../docs/BACKLOG.md).
 
 ## Where it lives
 
 | Folder | |
 |---|---|
 | `games/UnrealTournament/surrealengine/` (this one) | The engine with the changes for the MiSTer |
-| [`games/UnrealTournament/`](../) | The MiSTer core: the FPGA core, build and package scripts, its [README](../README.md), [notes](../NOTES.md) and [backlog](../BACKLOG.md). This folder is its `surrealengine/` |
+| [`games/UnrealTournament/`](../) | The MiSTer core: the FPGA core, build and package scripts, its [README](../README.md), [notes](../NOTES.md) and [backlog](../docs/BACKLOG.md). This folder is its `surrealengine/` |
 
 Until 2026-11-30 the two were the branches `mister` and `main` of a repository of their own, SurrealEngine_MiSTer, which no longer exists.
 
