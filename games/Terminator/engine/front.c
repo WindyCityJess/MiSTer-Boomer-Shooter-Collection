@@ -6,6 +6,8 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <time.h>
 
 int level_load(int mapnum, int set);
 void game_set_fly(int on);
@@ -15,7 +17,7 @@ static const mission_row_t SKYNET_MISSIONS[] = { { 210, 0 }, { 220, 4 }, { 230, 
 static const mission_row_t FSHOCK_MISSIONS[] = { { 10, 0 }, { 20, 4 }, { 30, 0 }, { 50, 0 }, { 60, 8 }, { 70, 0 }, { 90, 0 }, { 100, 4 }, { 110, 8 },
                                                  { 120, 8 }, { 130, 0 }, { 140, 0 }, { 150, 0 }, { 160, 8 }, { 170, 4 }, { 180, 0 }, { 190, 0 } };
 
-enum { F_TITLE, F_MENU, F_OPTIONS, F_QUIT, F_BRIEF, F_PLAY, F_WON, F_FAILED, F_RESTART, F_END };
+enum { F_TITLE, F_MENU, F_OPTIONS, F_QUIT, F_BRIEF, F_PLAY, F_WON, F_FAILED, F_RESTART, F_END, F_SLOTS };
 static int s_f = F_TITLE, s_sel, s_ingame, s_mission, s_quit;
 static float s_t;
 static player_t s_snapshot;
@@ -61,7 +63,34 @@ static int pal_brightest(void) {
 static void note(const char *t) { snprintf(s_note, sizeof s_note, "%s", t); s_note_t = 2.f; }
 
 /* ------------------------------------------------------------------ the save slot */
-static void save_path(char *out, size_t n) { snprintf(out, n, "%s/../xn%s.sav", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock"); }
+/* QOL.txt "Multiple save slots with metadata" (xn_slots.py, 2026-12-17): four slots. Slot 1 is the file the
+ * game always used, the others xnskynet2.sav .. xnskynet4.sav; LOAD and SAVE open a page that lists them. */
+#define SLOTS 4
+static int s_slot, s_slot_save;   /* the slot in use (0..3); the slots page was opened by SAVE (1) or LOAD (0) */
+static void save_path(char *out, size_t n) {
+    char num[12] = "";
+    if (s_slot > 0) snprintf(num, sizeof num, "%d", s_slot + 1);
+    snprintf(out, n, "%s/../xn%s%s.sav", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock", num);
+}
+/* what a slot holds, for the page: "MISSION 3  MEDIUM  12/17 05:20", or "EMPTY" */
+static void slot_line(int slot, char *out, size_t n) {
+    static const char *D[3] = { "LOW", "MEDIUM", "HIGH" };
+    char p[600], tag[4]; FILE *f; int keep = s_slot, mission = 0, difficulty = 0, ok;
+    struct stat st;
+    s_slot = slot; save_path(p, sizeof p); s_slot = keep;
+    f = fopen(p, "rb");
+    ok = f && fread(tag, 1, 4, f) == 4 && !memcmp(tag, "XNSV", 4) && fread(&mission, sizeof mission, 1, f) == 1 &&
+         fread(&difficulty, sizeof difficulty, 1, f) == 1;
+    if (f) fclose(f);
+    if (!ok) { snprintf(out, n, "SLOT %d   EMPTY", slot + 1); return; }
+    snprintf(out, n, "SLOT %d   MISSION %d   %s", slot + 1, mission + 1, D[difficulty < 0 || difficulty > 2 ? 1 : difficulty]);
+    if (!stat(p, &st)) {
+        struct tm *t = localtime(&st.st_mtime);
+        size_t l = strlen(out);
+        if (t && t->tm_year + 1900 >= 2024)   /* (a console without a clock writes 1970: no date then) */
+            snprintf(out + l, n - l, "   %02d/%02d %02d:%02d", t->tm_mon + 1, t->tm_mday, t->tm_hour, t->tm_min);
+    }
+}
 
 static void save_game(void) {
     char p[600]; FILE *f;
@@ -299,10 +328,19 @@ void front_tick(const input_t *in, float dt) {
         if ((in->menu || in->back) && s_ingame) { s_f = F_PLAY; break; }
         if (in->ok) {
             if (s_sel == 0) new_game();
-            else if (s_sel == 1) { if (load_game()) brief(); }
-            else if (s_sel == 2) { if (s_ingame) save_game(); else note("NOTHING TO SAVE"); }
+            else if (s_sel == 1) { s_slot_save = 0; s_f = F_SLOTS; }
+            else if (s_sel == 2) { if (s_ingame) { s_slot_save = 1; s_f = F_SLOTS; } else note("NOTHING TO SAVE"); }
             else if (s_sel == 3) { s_f = F_OPTIONS; }
             else { s_f = F_QUIT; s_sel = 1; }
+        }
+        break;
+    case F_SLOTS:   /* the slots page: up/down, A loads or saves, B goes back */
+        if (in->up) s_slot = (s_slot + SLOTS - 1) % SLOTS;
+        if (in->down) s_slot = (s_slot + 1) % SLOTS;
+        if (in->back || in->menu) { s_f = F_MENU; break; }
+        if (in->ok) {
+            if (s_slot_save) { save_game(); s_f = F_MENU; }
+            else if (load_game()) brief();
         }
         break;
     case F_OPTIONS:
@@ -369,7 +407,7 @@ void front_tick(const input_t *in, float dt) {
         break;
     }
     /* behind the title and the menu out of a game: the first map turning slowly */
-    if (!s_ingame && (s_f == F_TITLE || s_f == F_MENU || s_f == F_OPTIONS || s_f == F_QUIT)) {
+    if (!s_ingame && (s_f == F_TITLE || s_f == F_MENU || s_f == F_OPTIONS || s_f == F_QUIT || s_f == F_SLOTS)) {
         input_t spin = none; spin.turn = 0.08f;
         game_tick(&spin, dt);
     }
@@ -478,7 +516,7 @@ void front_draw(void) {
     use_palette(s_game_pal);
     game_draw();
     switch (s_f) {
-    case F_MENU: case F_OPTIONS: case F_QUIT:
+    case F_MENU: case F_OPTIONS: case F_QUIT: case F_SLOTS:
         menu_bar();
         if (!s_ingame) {
             char t[32];
@@ -492,6 +530,18 @@ void front_draw(void) {
             dim_rect(4, 50, 312, 64);
             centre_text(54, 0xB7, "MISSION OBJECTIVES");
             wrap_text(10, 66, 300, 0xB7, g_mission.objectives, 5);
+        }
+        if (s_f == F_SLOTS) {
+            int k;
+            dim_rect(8, 46, 304, 96);
+            centre_text(52, 0xB7, s_slot_save ? "SAVE TO WHICH SLOT" : "LOAD WHICH SLOT");
+            for (k = 0; k < SLOTS; k++) {
+                char row[96], line[100];
+                slot_line(k, row, sizeof row);
+                snprintf(line, sizeof line, "%s%s", k == s_slot ? "> " : "", row);
+                centre_text(68 + k * 14, 0xB7, line);
+            }
+            centre_text(128, 0xB7, "A: OK   B: BACK");
         }
         if (s_f == F_OPTIONS) {
             static const char *D[3] = { "DIFFICULTY:  LOW", "DIFFICULTY:  MEDIUM", "DIFFICULTY:  HIGH" };
@@ -535,5 +585,5 @@ void front_draw(void) {
     case F_RESTART: yes_no("RESTART.IMG", s_sel); break;
     default: break;
     }
-    if (s_note_t > 0) { dim_rect(80, 90, 160, 16); centre_text(94, 0xB7, s_note); }
+    if (s_note_t > 0) { int ny = (s_f == F_MENU && s_ingame) ? 118 : 90; dim_rect(80, ny, 160, 16); centre_text(ny + 4, 0xB7, s_note); }   /* (below the objectives box) */
 }
