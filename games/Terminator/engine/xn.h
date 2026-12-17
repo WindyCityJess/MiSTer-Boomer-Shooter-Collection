@@ -280,6 +280,7 @@ void music_stop(void);
 void music_for_map(const map_t *m);
 extern float g_sfx_volume, g_music_volume;
 void sound_set_music_volume(float v);   /* 0..1, at once (the Options page) */
+extern int g_stat_kills;                /* robots the player destroyed in this mission */
 extern void (*g_midi_out)(int ahead, int status, int d1, int d2);
 extern void (*g_midi_reset)(int ahead);
 

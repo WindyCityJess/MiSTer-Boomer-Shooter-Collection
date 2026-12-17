@@ -230,8 +230,10 @@ static void brief(void) {
     s_f = F_BRIEF; s_t = 0;
 }
 
+static float s_stat_time;   /* seconds played in this mission (the WELL DONE screen, xn_stats.py, 2026-12-17) */
 static void start_mission(void) {
     int n; const mission_row_t *m = missions(&n);
+    s_stat_time = 0; g_stat_kills = 0;
     s_snapshot.dead = 0;
     g_pl = s_snapshot;
     g_pl.vmode = m[s_mission].mode;
@@ -338,11 +340,12 @@ void front_tick(const input_t *in, float dt) {
         if (getenv("XN_AUTOWIN") && s_t > 1.f) g_mission.counter = 0;   /* testing: the objectives done */
         if (getenv("XN_AUTODIE") && s_t > 1.f) g_pl.health = 0;        /* testing: killed */
         if (g_pl.dead || g_pl.health <= 0 || g_mission.failed) { s_f = F_FAILED; s_t = 0; break; }
+        s_stat_time += dt;
         if (g_mission.won) { s_f = F_WON; s_t = 0; }
         break;
     case F_WON:
         game_tick(&none, dt);
-        if (s_t > 3.f || (s_t > 1.f && (in->ok || in->fire))) {
+        if (s_t > 10.f || (s_t > 1.f && (in->ok || in->fire))) {   /* (ten seconds for the stats; three before) */
             /* the next mission: half the bar back, half the armour (damage-hud.md) */
             s_snapshot = g_pl;
             s_snapshot.health += 500.f; if (s_snapshot.health > 1000.f) s_snapshot.health = 1000.f;
@@ -506,7 +509,20 @@ void front_draw(void) {
         }
         if (s_f == F_QUIT) yes_no("QUITMAIN.IMG", s_sel);
         break;
-    case F_WON: draw_img("WELLDONE.IMG"); break;
+    case F_WON:
+        draw_img("WELLDONE.IMG");
+        {   /* QOL.txt "End-of-level stats": time, robots destroyed, health left */
+            char t[64];
+            int secs = (int)s_stat_time, hp = (int)(g_pl.health / 10.f + .5f);
+            dim_rect(60, 96, 200, 44);   /* (between the picture's words and the status panel) */
+            snprintf(t, sizeof t, "TIME:  %d:%02d", secs / 60, secs % 60);
+            centre_text(100, 0xB7, t);
+            snprintf(t, sizeof t, "ROBOTS DESTROYED:  %d", g_stat_kills);
+            centre_text(112, 0xB7, t);
+            snprintf(t, sizeof t, "HEALTH LEFT:  %d", hp < 0 ? 0 : hp > 100 ? 100 : hp);
+            centre_text(124, 0xB7, t);
+        }
+        break;
     case F_FAILED: draw_img("FAILED.IMG"); break;
     case F_RESTART: yes_no("RESTART.IMG", s_sel); break;
     default: break;

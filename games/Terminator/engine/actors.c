@@ -454,10 +454,12 @@ static void throw_parts(int i) {
     }
 }
 
+int g_stat_kills;   /* robots the player destroyed in this mission (the WELL DONE screen, xn_stats.py) */
 static void kill(int i, int from_enemy) {
     int k;
     if (s_a[i].dead) return;
     s_a[i].dead = 1;
+    if (!from_enemy && s_a[i].parent < 0) g_stat_kills++;
     for (k = i + 1; k < s_na; k++) if (s_a[k].parent == i && !s_a[k].dead) kill(k, from_enemy);
     if (s_a[i].state != 1) throw_parts(i);
     if (T_ENEMY[s_a[i].type].death_kind != 0) {   /* spec 1 and kind 1 explode; kind 0 throws its part only */
