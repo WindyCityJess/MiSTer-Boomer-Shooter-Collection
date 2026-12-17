@@ -222,7 +222,8 @@ int main(int argc, char **argv) {
              * 200, 50, 75 %; the Pinedra collection's Cheats page has the line, the jfSW core none yet: 100 %
              * there). The time a tick covers is scaled (xn_qol.py, 2026-12-15) */
             static const float speed[8] = { 1.f, 1.5f, 2.f, .5f, .75f, 1.f, 1.f, 1.f };
-            { static int ls; int sp = (int)((mi.osd_status >> 53) & 7); if (sp != ls) { fprintf(stderr, "xn: game speed %d%% (OSD)\n", (int)(speed[sp] * 100 + .5f)); ls = sp; } }   /* (xn_osdlog.py) */
+            { static int lw = -1; if ((in.next_weapon || in.last_weapon || in.prev_weapon || g_pl.primary != lw) && getenv("XN_PADLOG")) fprintf(stderr, "xn: weapon keys next %d last %d prev %d, weapon in hand %d, pad %08x\n", in.next_weapon, in.last_weapon, in.prev_weapon, g_pl.primary, (unsigned)j); lw = g_pl.primary; }
+        { static int ls; int sp = (int)((mi.osd_status >> 53) & 7); if (sp != ls) { fprintf(stderr, "xn: game speed %d%% (OSD)\n", (int)(speed[sp] * 100 + .5f)); ls = sp; } }   /* (xn_osdlog.py) */
         front_tick(&in, (float)(t - last) * speed[(mi.osd_status >> 53) & 7]);
         }
         rumble_tick();
