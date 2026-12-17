@@ -1043,6 +1043,23 @@ namespace
 				fovPlayer = player;
 			}
 		}
+		{
+			// QOL.txt motion comfort (ut_viewbob.py, 2026-12-17): the View Bob line, status bit 61 (1 = Off): the
+			// player's Bob 0; On puts back what it was (UT's 0.016 when the kept settings hold 0)
+			static int bobLast = -1;
+			static UObject* bobPlayer = nullptr;
+			static float bobKept = 0.016f;
+			int bobOff = (int)((status >> 61) & 1);
+			if (bobOff != bobLast || bobPlayer != player)
+			{
+				if (bobOff) { if (player->Bob() > 0.0f) bobKept = player->Bob(); player->Bob() = 0.0f; }
+				else if (player->Bob() <= 0.0f) player->Bob() = bobKept;
+				if (bobOff != bobLast && (bobOff || bobLast >= 0))
+					std::fprintf(stderr, "mister: view bob %s (OSD)\n", bobOff ? "off" : "on");
+				bobLast = bobOff;
+				bobPlayer = player;
+			}
+		}
 		// the test's presses flip what the OSD's bits say; a press while the player is dead takes effect at the
 		// respawn (the wanted state against the one last set)
 		static bool testGod = false, testGhost = false;
