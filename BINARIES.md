@@ -92,7 +92,7 @@ never here.
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/mh_message` | 546,024 | `2fe4ffc382587aa3` | 1c0260c40 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/rott` | 3,135,752 | `80c421ad69905fc4` | 1c0260c40 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTTTARA/taradino` | 6,207,852 | `9ed07b4b89ab9ef9` | 1c0260c40 2026-12-08 |
-| `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,868 | `a7a0e07a9a4cae7f` | 3a9e9a8bc 2026-12-17 |
+| `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,868 | `a7a0e07a9a4cae7f` | 4e21819ed 2026-12-17 |
 | `games/Screamer/_Other/dnk/dnk-OpenScreamer_20261214.rbf` | 2,945,780 | `943f1b1905289245` | 2c9de1f15 2026-12-16 |
 | `games/Screamer/games/dnk/OpenScreamer/OpenScreamer` | 2,835,772 | `eae29738a7cfc669` | 75f29edde 2026-12-16 |
 | `games/Screamer/games/dnk/OpenScreamer/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
@@ -116,7 +116,7 @@ never here.
 | `games/UnrealTournament/games/dnk/jfSW_UT/surrealengine` | 11,050,464 | `19b0032a2521c967` | 6ef148b64 2026-12-17 |
 | `games/WWIIGI/games/dnk/EDuke32_WW2GI/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/Witchaven/games/dnk/jfSW_WHAVEN/jfwhaven` | 2,574,020 | `0281edde5cfd3362` | 7e6139641 2026-12-16 |
-| `games/Witchaven2/games/dnk/jfSW_WHAVEN2/jfwhaven2` | 2,707,960 | `c4344b3fdd133acb` | ef1e66293 2026-12-16 |
+| `games/Witchaven2/games/dnk/jfSW_WHAVEN2/jfwhaven2` | 2,707,996 | `ba110853363af102` | ef1e66293 2026-12-16 |
 | `games/Wolf3D/_Other/dnk/dnk-ECWolf_20261028.rbf` | 2,880,056 | `f5669368884e7113` | 84ca83cd5 2026-12-06 |
 | `games/Wolf3D/games/dnk/ECWolf/ECWolf` | 6,116,532 | `14391ad4b4e4e092` | 1c0260c40 2026-12-08 |
 | `games/Wolf3D/games/dnk/ECWolf/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |

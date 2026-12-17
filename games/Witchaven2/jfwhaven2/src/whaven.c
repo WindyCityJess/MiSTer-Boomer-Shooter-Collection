@@ -1772,6 +1772,14 @@ playloop(void)
           OSD_DispatchQueued();
 #ifdef MISTER_HYBRID
           mistercheats(gameactivated == 1 && escapetomenu == 0);
+          {    /* each kill in the log (patch_wh2killlog.py) */
+               extern int kills, killcnt;
+               static int lastkills = -1;
+               if (kills != lastkills) {
+                    if (lastkills >= 0 && kills > lastkills) buildprintf("wh2: kill %d of %d\n", kills, killcnt);
+                    lastkills = kills;
+               }
+          }
           { extern void setjoystickdpad(int); setjoystickdpad(gameactivated == 0 || escapetomenu == 1); }   // MiSTer: the left stick strafes, it is the d-pad only in the menus (patch_stickdpad.py)
 #endif
           if (gameactivated == 0 || escapetomenu == 1) {
