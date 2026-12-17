@@ -8,7 +8,7 @@ never here.
 |---|---:|---|---|
 | `games/AWOL/games/dnk/EDuke32_AWOL/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/AgeofEvil/games/dnk/EDuke32_AGEOFEVIL/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
-| `games/AlienTrilogy/games/dnk/jfSW_ALIENTRI/alientrilogy` | 3,769,340 | `762a69d76f549970` | (not committed yet) |
+| `games/AlienTrilogy/games/dnk/jfSW_ALIENTRI/alientrilogy` | 3,769,340 | `762a69d76f549970` | 9e52d9ec5 2026-12-17 |
 | `games/Blood/_Other/dnk/dnk-NBloodD_20261102.rbf` | 3,992,108 | `50b968361f8ee6cd` | 84ca83cd5 2026-12-06 |
 | `games/Blood/games/dnk/NBloodD/NBlood` | 619,876 | `f7cf9a5555be2e96` | 84ca83cd5 2026-12-06 |
 | `games/Blood/games/dnk/NBloodD/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
