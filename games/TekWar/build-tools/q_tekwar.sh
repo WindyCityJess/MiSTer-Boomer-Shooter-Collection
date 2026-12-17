@@ -25,6 +25,7 @@ python3 "$EDUKE32/games/TekWar/build-tools/patch_tektriggerl.py" $T || exit 1   
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_tier2crosshair.py" $T tekwar || exit 1   # the cross where the shot lands (2026-12-04)
 python3 "$EDUKE32/games/TekWar/build-tools/patch_tekquicksave.py" $T || exit 1   # L4 quick save, R4 quick load (2026-12-16)
 python3 "$EDUKE32/games/TekWar/build-tools/patch_tekstats.py" $T || exit 1   # the level's kills on the map (QOL.txt, 2026-12-16)
+python3 "$EDUKE32/games/TekWar/build-tools/patch_tektest.py" $T || exit 1   # kills in the log, TEKWAR_TEST_NEAR test switch (2026-12-17)
 python3 "$EDUKE32/games/TekWar/build-tools/patch_tekcdmusic.py" $T || exit 1   # the manual's CD music keys, tracks as music/trackNN.ogg (2026-12-17)
 python3 "$EDUKE32/games/TekWar/build-tools/patch_teklogos.py" $T || exit 1   # the publisher logo film skipped, the title and Shatner intro kept (QOL.txt, 2026-12-17)
 # the crash reporter (mister_crash.c, 2026-11-19)
