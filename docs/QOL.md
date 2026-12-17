@@ -66,7 +66,7 @@ gamepad checks.
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Detailed automap | keys, exits, objectives and found secrets marked | 16 | 27 | 5 | 8 |
+| Detailed automap | keys, exits, objectives and found secrets marked | 17 | 27 | 4 | 8 |
 | Fast travel, loop-back levels | warps between found areas, or shortcuts back at the end of a level | 2 | 0 | 0 | 54 |
 | Objectives and mission log | the current goals and past instructions on demand | 7 | 3 | 2 | 44 |
 | Damage direction indicators | where incoming attacks come from | 16 | 0 | 28 | 12 |
