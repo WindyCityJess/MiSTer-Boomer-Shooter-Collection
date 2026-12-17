@@ -69,7 +69,7 @@ gamepad checks.
 | Detailed automap | keys, exits, objectives and found secrets marked | 16 | 27 | 5 | 8 |
 | Fast travel, loop-back levels | warps between found areas, or shortcuts back at the end of a level | 2 | 0 | 0 | 54 |
 | Objectives and mission log | the current goals and past instructions on demand | 7 | 3 | 2 | 44 |
-| Damage direction indicators | where incoming attacks come from | 15 | 0 | 29 | 12 |
+| Damage direction indicators | where incoming attacks come from | 16 | 0 | 28 | 12 |
 | End-of-level stats | kills, secrets and time at the end of a level | 34 | 9 | 7 | 6 |
 | Subtitles and message history | readable text for dialogue and a log of recent messages | 1 | 40 | 2 | 13 |
 
@@ -86,7 +86,7 @@ gamepad checks.
 |---|---|---|---|---|---|
 | Skippable cutscenes and logos | splash screens and cutscenes can be skipped | 46 | 5 | 0 | 5 |
 | Pause anywhere | in play, in boss fights, in cutscenes | 47 | 5 | 0 | 4 |
-| Fast-forward | a speed-up for slow travel, dialogue or repetitive scenes | 27 | 1 | 23 | 5 |
+| Fast-forward | a speed-up for slow travel, dialogue or repetitive scenes | 28 | 1 | 22 | 5 |
 | Mid-game difficulty switch | change the difficulty without restarting | 5 | 26 | 17 | 8 |
 
 **Cheats, accessibility, audio and settings**
