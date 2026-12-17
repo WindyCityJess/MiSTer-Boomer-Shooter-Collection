@@ -55,10 +55,10 @@ gamepad checks.
 | Full screen and HQ2x by default | the OSD defaults of every set | 48 | 4 | 0 | 4 |
 | Launcher screenshot thumbnail | a picture of the game in the launcher | 14 | 0 | 38 | 4 |
 | Full-color logo at start | the game's logo while it loads | 50 | 1 | 1 | 4 |
-| True widescreen and FOV slider | a wider view, never stretched, and an adjustable field of view | 4 | 31 | 15 | 6 |
+| True widescreen and FOV slider | a wider view, never stretched, and an adjustable field of view | 5 | 30 | 15 | 6 |
 | Uncapped or interpolated frame rate | smoother than the original's frame cap | 14 | 28 | 8 | 6 |
 | Custom HUD and crosshair | HUD elements switched on and off, HUD size, crosshair choices | 26 | 20 | 2 | 8 |
-| Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 26 | 12 | 2 | 16 |
+| Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 25 | 13 | 2 | 16 |
 | Brightness, gamma, retro filters | calibration, CRT and scanline filters | 45 | 7 | 0 | 4 |
 | Company logos skipped | publisher, developer and maker logos at start skipped; story intros kept (each skip has a switch to bring the logo back) | 51 | 0 | 0 | 1 |
 
@@ -93,7 +93,7 @@ gamepad checks.
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Cheat menu in the OSD | per-cheat toggles (health, god, slower game, lives) instead of typed codes | 43 | 7 | 0 | 6 |
+| Cheat menu in the OSD | per-cheat toggles (health, god, slower game, lives) instead of typed codes | 42 | 8 | 0 | 6 |
 | Separate audio sliders | music, effects and voices each with its own volume | 40 | 9 | 2 | 5 |
 | Persistent per-game settings | controls, display and audio kept per game | 47 | 5 | 0 | 4 |
 
