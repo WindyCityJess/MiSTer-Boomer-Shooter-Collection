@@ -110,7 +110,7 @@ never here.
 | `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,047,924 | `7ac82daeb23ee229` | cddd73771 2026-12-17 |
 | `games/Turok/core/output_files/Turok.rbf` | 2,885,540 | `aa89d8b2eae80768` | 9baf44784 2026-12-09 |
 | `games/Turok/games/dnk/jfSW_TUROK/mh_message` | 4,563,880 | `99420b6c293adae9` | 5ef9139d0 2026-12-07 |
-| `games/Turok/games/dnk/jfSW_TUROK/turok` | 5,661,776 | `44efd24549365472` | 4f870a47a 2026-12-16 |
+| `games/Turok/games/dnk/jfSW_TUROK/turok` | 5,661,784 | `3d3ab1b84bfbfe7e` | 4f870a47a 2026-12-16 |
 | `games/UnrealTournament/core/output_files/SurrealEngine.rbf` | 2,869,056 | `1c5e6fa5b2bba0d0` | 9baf44784 2026-12-09 |
 | `games/UnrealTournament/games/dnk/jfSW_UT/mh_message` | 4,563,880 | `99420b6c293adae9` | 5ef9139d0 2026-12-07 |
 | `games/UnrealTournament/games/dnk/jfSW_UT/surrealengine` | 11,050,464 | `19b0032a2521c967` | 6ef148b64 2026-12-17 |

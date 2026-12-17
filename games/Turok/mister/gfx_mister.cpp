@@ -37,6 +37,7 @@ static bool is_running = true;
 static void (*on_fullscreen_changed_callback)(bool is_now_fullscreen);
 static SDL_Joystick *g_joy = NULL;
 static SDL_JoystickID g_joy_id = -1;
+extern "C" uint64_t MH_OSDStatus(void);   /* the core's status bits 0..63 (the stick lines below, the cheats) */
 static int target_fps = 0;             /* 0: the core's field rate paces us (SDL_MISTER_VSYNC) */
 static uint64_t previous_time;
 static uint64_t qpc_freq;
@@ -374,9 +375,20 @@ static void turok_mister_update_input(void) {
         if (!lAct) { lx = ly = 0; }
         if (!rAct) { rx = ry = 0; }
         #undef ABSI
+        /* QOL.txt C13 (WindyCityJess, 2026-12-17): the jfSW core's L. / R. Stick Sensitivity lines (status bits
+         * 28:26 and 31:29, Turok's menu entry runs on that core): 100% 125% 150% 200% 300% 25% 50% 75%. The left
+         * stick's walk and strafe are scaled (at most full speed), the right stick's turn rate below */
+        static const float stick_pct[8] = { 1.0f, 1.25f, 1.5f, 2.0f, 3.0f, 0.25f, 0.5f, 0.75f };
+        const uint64_t osd_s = MH_OSDStatus();
+        const float l_sens = stick_pct[(osd_s >> 26) & 7], r_sens = stick_pct[(osd_s >> 29) & 7];
+        { static float l_last = -1.0f, r_last = -1.0f;
+          if (l_sens != l_last || r_sens != r_last) {
+              fprintf(stderr, "[mister] stick sensitivity L %d%% R %d%% (OSD)\n", (int)(l_sens * 100.0f + 0.5f), (int)(r_sens * 100.0f + 0.5f));
+              l_last = l_sens; r_last = r_sens; } }
         { extern float g_turok_forward, g_turok_strafe;
-          g_turok_forward = -(float)axis_to_n64(ly) / 80.0f;
-          g_turok_strafe  =  (float)axis_to_n64(lx) / 80.0f; }
+          float fw = -(float)axis_to_n64(ly) / 80.0f * l_sens, st = (float)axis_to_n64(lx) / 80.0f * l_sens;
+          g_turok_forward = fw > 1.0f ? 1.0f : (fw < -1.0f ? -1.0f : fw);
+          g_turok_strafe  = st > 1.0f ? 1.0f : (st < -1.0f ? -1.0f : st); }
         /* the stick is a RATE: full deflection turns 3.5 rad/s (about 200 deg/s) at look sensitivity 1,
          * by the time since the last update (the port draws few frames a second: a per-frame step of
          * axis * 0.00024 rad spun the view, 2026-12-01); 20% deadzone, squared response for fine aim */
@@ -385,7 +397,7 @@ static void turok_mister_update_input(void) {
           float dt = s_lastticks ? (float)(now - s_lastticks) / 1000.0f : 0.0f;
           s_lastticks = now;
           if (dt > 0.25f) dt = 0.25f;
-          float rate = g_turok_look_sens * 3.5f * dt;
+          float rate = g_turok_look_sens * 3.5f * dt * r_sens;
           #define STICKCURVE(v) ((v) < -6554 || (v) > 6554 ? (((v) < 0 ? -1.0f : 1.0f) * (((float)(v) / 32767.0f) * ((float)(v) / 32767.0f))) : 0.0f)
           g_look_yaw   += STICKCURVE(rx) * rate;
           g_look_pitch += STICKCURVE(ry) * rate * (mouse_invert() ? 1.0f : -1.0f);
