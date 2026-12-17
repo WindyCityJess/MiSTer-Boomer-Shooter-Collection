@@ -20,6 +20,7 @@ python3 "$EDUKE32/games/Witchaven/build-tools/patch_padtriggerl.py" $T || exit 1
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_whtriggerl.py" $T wh || exit 1   # L2 = next weapon (2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_whhelp.py" $T wh || exit 1   # Options > HELP: the RTCM help pages (claude-b0, 2026-12-04)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_whquicksave.py" $T || exit 1   # L4 / R4: quick save and load in the fifth slot (2026-12-16)
+python3 "$EDUKE32/games/Witchaven/build-tools/patch_whstats.py" $T || exit 1   # the level's kills on the map (QOL.txt, 2026-12-16)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_tier2crosshair.py" $T wh || exit 1   # the cross where the shot lands (2026-12-04)
 # the crash reporter (mister_crash.c, 2026-11-19)
 cp "$EDUKE32/shared/jf-mister-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt

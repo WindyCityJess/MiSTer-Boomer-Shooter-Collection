@@ -6,8 +6,8 @@ never here.
 
 | File | Size | SHA-256 | Last changed |
 |---|---:|---|---|
-| `games/AWOL/games/dnk/EDuke32_AWOL/eduke32` | 5,221,728 | `17d55b017c3db762` | ee67d01c0 2026-12-16 |
-| `games/AgeofEvil/games/dnk/EDuke32_AGEOFEVIL/eduke32` | 5,221,728 | `17d55b017c3db762` | ee67d01c0 2026-12-16 |
+| `games/AWOL/games/dnk/EDuke32_AWOL/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
+| `games/AgeofEvil/games/dnk/EDuke32_AGEOFEVIL/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/Blood/_Other/dnk/dnk-NBloodD_20261102.rbf` | 3,992,108 | `50b968361f8ee6cd` | 84ca83cd5 2026-12-06 |
 | `games/Blood/games/dnk/NBloodD/NBlood` | 619,876 | `f7cf9a5555be2e96` | 84ca83cd5 2026-12-06 |
 | `games/Blood/games/dnk/NBloodD/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
@@ -15,7 +15,7 @@ never here.
 | `games/Blood/games/dnk/NBloodD/nblood-bin` | 5,361,784 | `2f63ee58388c80db` | 1c0260c40 2026-12-08 |
 | `games/Blood/games/dnk/NBloodD/pcexhumed` | 4,493,136 | `d9d193bb1d66bffb` | 75f29edde 2026-12-16 |
 | `games/Blood/games/dnk/NBloodD/rednukem` | 5,257,616 | `a49c54089ebbf581` | 1c0260c40 2026-12-08 |
-| `games/BorgNukem/games/dnk/EDuke32_BORGNUKEM/eduke32` | 5,221,728 | `17d55b017c3db762` | ee67d01c0 2026-12-16 |
+| `games/BorgNukem/games/dnk/EDuke32_BORGNUKEM/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/Carmageddon/_Other/dnk/dnk-Dethrace_20261214.rbf` | 2,896,524 | `1d5ff7b00d6160e5` | 75f29edde 2026-12-16 |
 | `games/Carmageddon/games/dnk/Dethrace/Dethrace` | 2,429,168 | `b2acc6ecbfb5aa96` | d8103a2f1 2026-12-08 |
 | `games/Carmageddon/games/dnk/Dethrace/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
@@ -47,10 +47,10 @@ never here.
 | `games/DukeNukem3D/games/dnk/EDuke32/EDuke32` | 3,774,392 | `8a27b27d596e543e` | 84ca83cd5 2026-12-06 |
 | `games/DukeNukem3D/games/dnk/EDuke32/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
 | `games/DukeNukem3D/games/dnk/EDuke32/mh_message` | 546,024 | `3fb0b8e6817ca1f1` | 84ca83cd5 2026-12-06 |
-| `games/DukePlus/games/dnk/EDuke32_DUKEPLUS/eduke32` | 5,221,728 | `17d55b017c3db762` | ee67d01c0 2026-12-16 |
+| `games/DukePlus/games/dnk/EDuke32_DUKEPLUS/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/Dune2/games/dnk/ECWolf_DUNE2/opendune` | 7,831,836 | `5b0670a3bfd9bac2` | 75f29edde 2026-12-16 |
-| `games/ElectricHighways/games/dnk/EDuke32_EHIGHWAYS/eduke32` | 5,221,728 | `17d55b017c3db762` | ee67d01c0 2026-12-16 |
-| `games/ExtremePaintbrawl/games/dnk/EDuke32_PAINTBRAWL/eduke32` | 5,221,728 | `17d55b017c3db762` | ee67d01c0 2026-12-16 |
+| `games/ElectricHighways/games/dnk/EDuke32_EHIGHWAYS/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
+| `games/ExtremePaintbrawl/games/dnk/EDuke32_PAINTBRAWL/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/Fate/games/dnk/jfSW_FATE/jffate` | 2,857,836 | `9636f10cc51b78d0` | 1c0260c40 2026-12-08 |
 | `games/HalfLife/_Other/dnk/dnk-Xash3D_20261028.rbf` | 2,913,268 | `0ad5ab183db65d59` | 84ca83cd5 2026-12-06 |
 | `games/HalfLife/games/dnk/Xash3D/Xash3D` | 5,687,636 | `9246e5a91168b4a2` | cca1fb62e 2026-12-08 |
@@ -66,18 +66,18 @@ never here.
 | `games/IonFury/games/dnk/EDuke32_FURY/eduke32` | 5,188,384 | `a540e2ad447a7347` | ba92bf9e2 2026-12-09 |
 | `games/IonFury/games/dnk/EDuke32_FURY/fury` | 5,819,688 | `1ba23249b502e9fe` | ba92bf9e2 2026-12-09 |
 | `games/IonFury/games/dnk/EDuke32_FURY/mh_message` | 546,024 | `3fb0b8e6817ca1f1` | ba92bf9e2 2026-12-09 |
-| `games/Liquidator/games/dnk/EDuke32_LIQUIDATOR/eduke32` | 5,221,728 | `17d55b017c3db762` | ee67d01c0 2026-12-16 |
+| `games/Liquidator/games/dnk/EDuke32_LIQUIDATOR/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/MotoRacer/_Other/dnk/dnk-OpenMotoRacer_20261104.rbf` | 2,981,364 | `8a3122548652a410` | 84ca83cd5 2026-12-06 |
 | `games/MotoRacer/games/dnk/OpenMotoRacer/OpenMotoRacer` | 1,486,284 | `d001cd26382795e2` | 84ca83cd5 2026-12-06 |
 | `games/MotoRacer/games/dnk/OpenMotoRacer/danik_hybrid_ports_ui` | 402,676 | `fa48b950661c8104` | 84ca83cd5 2026-12-06 |
 | `games/MotoRacer/games/dnk/OpenMotoRacer/mh_message` | 615,776 | `f01e5be5944c895e` | 84ca83cd5 2026-12-06 |
-| `games/NAM/games/dnk/EDuke32_NAM/eduke32` | 5,221,728 | `17d55b017c3db762` | ee67d01c0 2026-12-16 |
+| `games/NAM/games/dnk/EDuke32_NAM/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/NeedForSpeed/_Other/dnk/dnk-ReNFS_20261028.rbf` | 2,935,048 | `88b25317790ecc26` | 84ca83cd5 2026-12-06 |
 | `games/NeedForSpeed/games/dnk/ReNFS/ReNFS` | 2,192,200 | `f3f4089e017cd305` | 75f29edde 2026-12-16 |
 | `games/NeedForSpeed/games/dnk/ReNFS/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
 | `games/NeedForSpeed/games/dnk/ReNFS/mh_message` | 546,024 | `09277a9e10cf0dcb` | 84ca83cd5 2026-12-06 |
 | `games/OutRun/games/dnk/ReNFS_OUTRUN/cannonball` | 10,476,592 | `2f13100a8cf58e46` | 1c0260c40 2026-12-08 |
-| `games/PlunderandPillage/games/dnk/EDuke32_PLUNDER/eduke32` | 5,221,728 | `17d55b017c3db762` | ee67d01c0 2026-12-16 |
+| `games/PlunderandPillage/games/dnk/EDuke32_PLUNDER/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/Quake/_Other/dnk/dnk-ChocolateQuake_20261028.rbf` | 2,914,196 | `0fcbae038e82387d` | 84ca83cd5 2026-12-06 |
 | `games/Quake/games/dnk/ChocolateQuake/ChocolateQuake` | 1,596,416 | `d11ac9ce40a2c6c8` | 84ca83cd5 2026-12-06 |
 | `games/Quake/games/dnk/ChocolateQuake/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
@@ -114,14 +114,14 @@ never here.
 | `games/UnrealTournament/core/output_files/SurrealEngine.rbf` | 2,869,056 | `1c5e6fa5b2bba0d0` | 9baf44784 2026-12-09 |
 | `games/UnrealTournament/games/dnk/jfSW_UT/mh_message` | 4,563,880 | `99420b6c293adae9` | 5ef9139d0 2026-12-07 |
 | `games/UnrealTournament/games/dnk/jfSW_UT/surrealengine` | 11,009,460 | `375b75e09ae054e1` | f9237e4bd 2026-12-08 |
-| `games/WWIIGI/games/dnk/EDuke32_WW2GI/eduke32` | 5,221,728 | `17d55b017c3db762` | ee67d01c0 2026-12-16 |
-| `games/Witchaven/games/dnk/jfSW_WHAVEN/jfwhaven` | 2,573,356 | `5f5931351d2689fc` | 1c0260c40 2026-12-08 |
+| `games/WWIIGI/games/dnk/EDuke32_WW2GI/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
+| `games/Witchaven/games/dnk/jfSW_WHAVEN/jfwhaven` | 2,574,020 | `0281edde5cfd3362` | 1c0260c40 2026-12-08 |
 | `games/Witchaven2/games/dnk/jfSW_WHAVEN2/jfwhaven2` | 2,707,960 | `c4344b3fdd133acb` | ef1e66293 2026-12-16 |
 | `games/Wolf3D/_Other/dnk/dnk-ECWolf_20261028.rbf` | 2,880,056 | `f5669368884e7113` | 84ca83cd5 2026-12-06 |
 | `games/Wolf3D/games/dnk/ECWolf/ECWolf` | 6,116,532 | `14391ad4b4e4e092` | 1c0260c40 2026-12-08 |
 | `games/Wolf3D/games/dnk/ECWolf/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
 | `games/Wolf3D/games/dnk/ECWolf/mh_message` | 546,024 | `23868ad59f419d62` | 84ca83cd5 2026-12-06 |
-| `games/ZombieCrisis/games/dnk/EDuke32_ZOMBIECRISIS/eduke32` | 5,221,728 | `17d55b017c3db762` | ee67d01c0 2026-12-16 |
+| `games/ZombieCrisis/games/dnk/EDuke32_ZOMBIECRISIS/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `shared/DanikDistribution/Scripts/.danik_hybrid_ports/danik_hybrid_ports_ui` | 402,676 | `fa48b950661c8104` | 84ca83cd5 2026-12-06 |
 | `shared/EDuke32/_Other/dnk/dnk-EDuke32_20261101.rbf` | 4,020,304 | `5988e30341ea3035` | 84ca83cd5 2026-12-06 |
 | `shared/EDuke32/_Other/dnk/dnk-EDuke32_20261208.rbf` | 3,974,796 | `3ebebbd91e7d979b` | 1c0260c40 2026-12-08 |
