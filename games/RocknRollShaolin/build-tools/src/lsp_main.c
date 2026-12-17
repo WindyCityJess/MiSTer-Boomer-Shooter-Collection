@@ -193,6 +193,7 @@ int app_main(int argc, char const * const argv[])
     if ((e = getenv("LSP_CAPTURE_FRAME")) != NULL) capture_frame = atoi(e);
     capture_path = getenv("LSP_CAPTURE_PATH");
     if (getenv("MISTER_HYBRID_NOINTRO")) nointro = 1;
+    if ((e = getenv("LSP_START_MAP")) != NULL && *e) startmap = atoi(e);   /* -map for the launcher's env file (tests) */
 
     MiSTer_Loading();
     MiSTer_PickGame();

@@ -92,7 +92,7 @@ never here.
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/mh_message` | 546,024 | `2fe4ffc382587aa3` | 1c0260c40 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/rott` | 3,135,752 | `80c421ad69905fc4` | 1c0260c40 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTTTARA/taradino` | 6,207,852 | `9ed07b4b89ab9ef9` | 1c0260c40 2026-12-08 |
-| `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,868 | `dac6fa492a882b3e` | 3a9e9a8bc 2026-12-17 |
+| `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,868 | `a7a0e07a9a4cae7f` | 3a9e9a8bc 2026-12-17 |
 | `games/Screamer/_Other/dnk/dnk-OpenScreamer_20261214.rbf` | 2,945,780 | `943f1b1905289245` | 2c9de1f15 2026-12-16 |
 | `games/Screamer/games/dnk/OpenScreamer/OpenScreamer` | 2,835,772 | `eae29738a7cfc669` | 75f29edde 2026-12-16 |
 | `games/Screamer/games/dnk/OpenScreamer/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
