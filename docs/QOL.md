@@ -55,7 +55,7 @@ gamepad checks.
 | Full screen and HQ2x by default | the OSD defaults of every set | 48 | 4 | 0 | 4 |
 | Launcher screenshot thumbnail | a picture of the game in the launcher | 14 | 0 | 38 | 4 |
 | Full-color logo at start | the game's logo while it loads | 50 | 1 | 1 | 4 |
-| True widescreen and FOV slider | a wider view, never stretched, and an adjustable field of view | 5 | 30 | 15 | 6 |
+| True widescreen and FOV slider | a wider view, never stretched, and an adjustable field of view | 6 | 29 | 15 | 6 |
 | Uncapped or interpolated frame rate | smoother than the original's frame cap | 14 | 28 | 8 | 6 |
 | Custom HUD and crosshair | HUD elements switched on and off, HUD size, crosshair choices | 26 | 21 | 1 | 8 |
 | Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 27 | 11 | 2 | 16 |
