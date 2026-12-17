@@ -42,7 +42,7 @@ gamepad checks.
 |---|---|---|---|---|---|
 | Quick save and quick load | one button each, no menus (L4 / R4 here) | 39 | 3 | 2 | 12 |
 | Autosaves and checkpoints | saves at level starts, after cutscenes, before bosses | 17 | 8 | 20 | 11 |
-| Save slots with details | plenty of slots, each with a screenshot and a time | 4 | 38 | 3 | 11 |
+| Save slots with details | plenty of slots, each with a screenshot and a time | 4 | 39 | 2 | 11 |
 | Save states and rewind | instant snapshots and a few seconds of rewind | 1 | 3 | 46 | 6 |
 | Instant restart | back to the last checkpoint at once, after a death or on demand | 35 | 15 | 0 | 6 |
 | Level select | replay any level already reached | 11 | 35 | 4 | 6 |
@@ -68,7 +68,7 @@ gamepad checks.
 |---|---|---|---|---|---|
 | Detailed automap | keys, exits, objectives and found secrets marked | 16 | 27 | 5 | 8 |
 | Fast travel, loop-back levels | warps between found areas, or shortcuts back at the end of a level | 2 | 0 | 0 | 54 |
-| Objectives and mission log | the current goals and past instructions on demand | 6 | 4 | 2 | 44 |
+| Objectives and mission log | the current goals and past instructions on demand | 7 | 3 | 2 | 44 |
 | Damage direction indicators | where incoming attacks come from | 15 | 0 | 29 | 12 |
 | End-of-level stats | kills, secrets and time at the end of a level | 34 | 9 | 7 | 6 |
 | Subtitles and message history | readable text for dialogue and a log of recent messages | 1 | 40 | 2 | 13 |
