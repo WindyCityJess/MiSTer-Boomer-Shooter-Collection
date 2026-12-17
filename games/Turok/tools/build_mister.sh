@@ -24,6 +24,7 @@ python3 "$HERE/../mister/patch_turok_mister.py" "$SRC"
 python3 "$HERE/../mister/patch_turok_rumble.py" "$SRC"   # gamepad rumble (2026-12-02)
 python3 "$HERE/../mister/patch_turok_cheats.py" "$SRC"   # the OSD Cheats page (2026-12-04)
 python3 "$HERE/../mister/patch_turok_centerview.py" "$SRC"   # R3 centers the view (g_look_center; 2026-12-14)
+python3 "$HERE/../mister/patch_turok_logos.py" "$SRC"   # legal screen and company logos skipped, bow intro kept (QOL.txt, 2026-12-16)
 # L4 / R4 quick save and load (8BitDo back paddles; tools/patch_paddle_quicksave.py, 2026-12-08). Last: it edits
 # port/fast3d/gfx_mister.cpp, which patch_turok_mister.py copies in fresh at every build, so it never stacks up
 python3 "$HERE/../../../tools/patch_paddle_quicksave.py" turok "$SRC" || exit 1

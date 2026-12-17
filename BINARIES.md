@@ -103,14 +103,14 @@ never here.
 | `games/ShadowWarrior/games/dnk/jfSW/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
 | `games/ShadowWarrior/games/dnk/jfSW/jfSW` | 3,746,980 | `7982709171af828b` | f8e8bed1f 2026-12-08 |
 | `games/ShadowWarrior/games/dnk/jfSW/mh_message` | 546,024 | `2fe4ffc382587aa3` | 84ca83cd5 2026-12-06 |
-| `games/ShadowWarrior/jfSW_MiSTer/core/output_files/jfSW.rbf` | 3,981,904 | `9f51553b94331bd0` | 7316bae44 2026-12-16 |
+| `games/ShadowWarrior/jfSW_MiSTer/core/output_files/jfSW.rbf` | 3,981,904 | `9f51553b94331bd0` | 8b149c05f 2026-12-16 |
 | `games/Skilander/games/dnk/jfSW_SKILANDER/jfskilander` | 2,485,536 | `06fb66ba49f9adbe` | 1c0260c40 2026-12-08 |
 | `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,566,456 | `9386e81434fe57e6` | 1c0260c40 2026-12-08 |
 | `games/Terminator/games/dnk/jfSW_FSHOCK/xnengine` | 1,023,172 | `7ae0447ce8c65322` | 4e0de45b6 2026-12-09 |
 | `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,023,172 | `7ae0447ce8c65322` | 4e0de45b6 2026-12-09 |
 | `games/Turok/core/output_files/Turok.rbf` | 2,885,540 | `aa89d8b2eae80768` | 9baf44784 2026-12-09 |
 | `games/Turok/games/dnk/jfSW_TUROK/mh_message` | 4,563,880 | `99420b6c293adae9` | 5ef9139d0 2026-12-07 |
-| `games/Turok/games/dnk/jfSW_TUROK/turok` | 5,657,672 | `fe0d9f01b65b576f` | 1c0260c40 2026-12-08 |
+| `games/Turok/games/dnk/jfSW_TUROK/turok` | 5,661,776 | `44efd24549365472` | 1c0260c40 2026-12-08 |
 | `games/UnrealTournament/core/output_files/SurrealEngine.rbf` | 2,869,056 | `1c5e6fa5b2bba0d0` | 9baf44784 2026-12-09 |
 | `games/UnrealTournament/games/dnk/jfSW_UT/mh_message` | 4,563,880 | `99420b6c293adae9` | 5ef9139d0 2026-12-07 |
 | `games/UnrealTournament/games/dnk/jfSW_UT/surrealengine` | 11,009,460 | `375b75e09ae054e1` | f9237e4bd 2026-12-08 |

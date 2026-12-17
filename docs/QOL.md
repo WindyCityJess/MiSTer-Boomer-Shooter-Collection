@@ -60,7 +60,7 @@ gamepad checks.
 | Custom HUD and crosshair | HUD elements switched on and off, HUD size, crosshair choices | 26 | 20 | 2 | 8 |
 | Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 26 | 12 | 3 | 15 |
 | Brightness, gamma, retro filters | calibration, CRT and scanline filters | 45 | 7 | 0 | 4 |
-| Company logos skipped | publisher, developer and maker logos at start skipped; story intros kept (each skip has a switch to bring the logo back) | 44 | 0 | 1 | 1 |
+| Company logos skipped | publisher, developer and maker logos at start skipped; story intros kept (each skip has a switch to bring the logo back) | 45 | 0 | 0 | 1 |
 
 **Navigation and information**
 
