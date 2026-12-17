@@ -59,7 +59,7 @@ gamepad checks.
 | Uncapped or interpolated frame rate | smoother than the original's frame cap | 14 | 28 | 8 | 6 |
 | Custom HUD and crosshair | HUD elements switched on and off, HUD size, crosshair choices | 26 | 20 | 2 | 8 |
 | Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 27 | 11 | 2 | 16 |
-| Brightness, gamma, retro filters | calibration, CRT and scanline filters | 45 | 7 | 0 | 4 |
+| Brightness, gamma, retro filters | calibration, CRT and scanline filters | 46 | 6 | 0 | 4 |
 | Company logos skipped | publisher, developer and maker logos at start skipped; story intros kept (each skip has a switch to bring the logo back) | 51 | 0 | 0 | 1 |
 
 **Navigation and information**
