@@ -11,7 +11,7 @@ set -e
 TARGET=${1:-arm}
 KIND=${2:-release}
 W=$HOME/fury-pinedra
-REPO=/mnt/c/Users/Jess/Desktop/EDUKE32
+REPO=/mnt/c/Users/Jess/Desktop/MiSTer_Collection
 R=${PINEDRA_RUNTIME:-$HOME/pinedra/runtime/pinedra-runtime-dev-0.5.74/runtime}
 GLINC=$HOME/pinedra/glinc
 export PATH=$HOME/ionfury/bin:$PATH

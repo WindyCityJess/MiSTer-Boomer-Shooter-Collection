@@ -3,7 +3,7 @@
 #   build_pc.sh  -> ~/alientrilogy/Alien-Trilogy-Remastered/decompilation/cpp/build/alientrilogy
 set -e
 A=${AT_REPO:-$HOME/alientrilogy/Alien-Trilogy-Remastered}
-HYB=${HYB:-/mnt/c/Users/Jess/Desktop/EDUKE32/shared/Hybrid_MiSTer}
+HYB=${HYB:-/mnt/c/Users/Jess/Desktop/MiSTer_Collection/shared/Hybrid_MiSTer}
 CXX=${CXX:-g++}; CC=${CC:-gcc}
 OUT=$A/decompilation/cpp/build; OBJ=$A/mister/obj-${OBJTAG:-pc}; mkdir -p "$OUT" "$OBJ"
 CXXFLAGS="${ARCHFLAGS} -std=c++20 -O2 -g -fwrapv -w -I$A/mister/compat -I$A/decompilation/cpp -I$HYB/hps"
