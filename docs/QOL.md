@@ -30,7 +30,7 @@ gamepad checks.
 | Inversion, sensitivity, dead zones | per-axis inversion and sensitivity, stick dead-zone tuning | 19 | 32 | 0 | 5 |
 | Toggle or hold, auto-run | hold or toggle for run, crouch and aim; auto-run against hand fatigue (L3 here) | 29 | 15 | 0 | 12 |
 | Rumble | feedback for hits, recoil and the world, with a strength setting and an off switch | 38 | 11 | 1 | 6 |
-| Rumble strength in the OSD | that strength setting on the core's OSD | 15 | 32 | 4 | 5 |
+| Rumble strength in the OSD | that strength setting on the core's OSD | 15 | 33 | 3 | 5 |
 | Stick sensitivity 25% to 300% | left and right stick sensitivity lines on the OSD, the same range in every core | 34 | 16 | 1 | 5 |
 | Weapon wheel and quick swap | radial weapon choice, next / previous, a "last weapon" button | 6 | 37 | 0 | 13 |
 | Target lock-on | the camera snaps to an enemy (3D action games) | 1 | 0 | 0 | 55 |
