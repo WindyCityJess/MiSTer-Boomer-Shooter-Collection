@@ -344,8 +344,9 @@ void front_tick(const input_t *in, float dt) {
         if (g_mission.won) { s_f = F_WON; s_t = 0; }
         break;
     case F_WON:
-        game_tick(&none, dt);
-        if (s_t > 10.f || (s_t > 1.f && (in->ok || in->fire))) {   /* (ten seconds for the stats; three before) */
+        /* the world stands still behind the screen: with the stats it stays ten seconds, and robots still firing
+           took the health the next mission starts with (seen on the SS1: 60, 23, 0 while it was held) */
+        if ((s_t > 10.f && !getenv("XN_WONHOLD")) || (s_t > 1.f && (in->ok || in->fire))) {   /* (ten seconds for the stats; three before. Testing: XN_WONHOLD keeps the screen until a button) */
             /* the next mission: half the bar back, half the armour (damage-hud.md) */
             s_snapshot = g_pl;
             s_snapshot.health += 500.f; if (s_snapshot.health > 1000.f) s_snapshot.health = 1000.f;
