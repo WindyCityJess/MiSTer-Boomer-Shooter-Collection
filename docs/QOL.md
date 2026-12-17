@@ -33,7 +33,7 @@ gamepad checks.
 | Rumble strength in the OSD | that strength setting on the core's OSD | 15 | 32 | 4 | 5 |
 | Stick sensitivity 25% to 300% | left and right stick sensitivity lines on the OSD, the same range in every core | 34 | 16 | 1 | 5 |
 | Weapon wheel and quick swap | radial weapon choice, next / previous, a "last weapon" button | 6 | 37 | 0 | 13 |
-| Target lock-on | the camera snaps to an enemy (3D action games) | 0 | 1 | 0 | 55 |
+| Target lock-on | the camera snaps to an enemy (3D action games) | 1 | 0 | 0 | 55 |
 | Input buffering, coyote time | a jump pressed a little early still counts; a jump just after a ledge still works | 0 | 1 | 7 | 48 |
 
 **Saving, loading and progression**
@@ -46,7 +46,7 @@ gamepad checks.
 | Save states and rewind | instant snapshots and a few seconds of rewind | 1 | 3 | 46 | 6 |
 | Instant restart | back to the last checkpoint at once, after a death or on demand | 35 | 15 | 0 | 6 |
 | Level select | replay any level already reached | 11 | 35 | 4 | 6 |
-| Point-of-no-return warnings | a prompt before an action locks out earlier areas | 0 | 1 | 0 | 55 |
+| Point-of-no-return warnings | a prompt before an action locks out earlier areas | 1 | 0 | 0 | 55 |
 
 **Display and visuals**
 
@@ -55,8 +55,8 @@ gamepad checks.
 | Full screen and HQ2x by default | the OSD defaults of every set | 48 | 4 | 0 | 4 |
 | Launcher screenshot thumbnail | a picture of the game in the launcher | 14 | 0 | 38 | 4 |
 | Full-color logo at start | the game's logo while it loads | 50 | 1 | 1 | 4 |
-| True widescreen and FOV slider | a wider view, never stretched, and an adjustable field of view | 2 | 33 | 15 | 6 |
-| Uncapped or interpolated frame rate | smoother than the original's frame cap | 14 | 27 | 9 | 6 |
+| True widescreen and FOV slider | a wider view, never stretched, and an adjustable field of view | 4 | 31 | 15 | 6 |
+| Uncapped or interpolated frame rate | smoother than the original's frame cap | 14 | 28 | 8 | 6 |
 | Custom HUD and crosshair | HUD elements switched on and off, HUD size, crosshair choices | 26 | 20 | 2 | 8 |
 | Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 26 | 12 | 3 | 15 |
 | Brightness, gamma, retro filters | calibration, CRT and scanline filters | 45 | 7 | 0 | 4 |
