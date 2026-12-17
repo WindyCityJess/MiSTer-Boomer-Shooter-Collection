@@ -13,7 +13,14 @@ start)
     grep -qx MENU /tmp/CORENAME || { echo "busy: $(cat /tmp/CORENAME)"; exit 1; }
     if B=$(/media/fat/games/dnk/ss1_busy.sh qol); then echo "busy: $B"; exit 1; fi
     if ps | grep -E 'update_all|downloader|ucf.py|pinedra_setup' | grep -v grep >/dev/null; then echo "update running"; exit 1; fi
+    # marker first, then look again (agreed with MiSTer Session 1, 2026-12-17): two sessions that checked and then
+    # raised their markers both got through within the same few seconds (05:02, 05:11). Raise ours, wait 5 s, and if
+    # another marker or another core is there now, drop ours and back off
     touch /tmp/ss1_inuse.qol /tmp/qol_step.stamp
+    sleep 5
+    if B=$(/media/fat/games/dnk/ss1_busy.sh qol) || ! grep -qx MENU /tmp/CORENAME; then
+        rm -f /tmp/ss1_inuse.qol; echo "busy after marker: ${B:-$(cat /tmp/CORENAME)}"; exit 1
+    fi
     echo "load_core $2" > /dev/MiSTer_cmd
     sleep "${3:-30}"
     echo "core: $(cat /tmp/CORENAME)" ;;
@@ -32,6 +39,13 @@ step)
 stop)
     # never without our own marker: a refused start must not load the menu under someone else's run (2026-12-16)
     [ -f /tmp/ss1_inuse.qol ] || { echo "not started: nothing to stop"; exit 1; }
+    # another session's marker up now: the core on screen may be its run, so no menu load and no kills (2026-12-17)
+    # (markers only: ss1_busy.sh counts any loaded core as busy, and ours is loaded)
+    for f in /tmp/ss1_inuse.*; do
+        case "$f" in */ss1_inuse.qol|*/ss1_inuse.jess) continue ;; esac
+        [ -e "$f" ] || continue
+        sh "$HERE/qol_keep.sh" restore; rm -f /tmp/ss1_inuse.qol; echo "left alone, marker $f"; exit 0
+    done
     echo "load_core /media/fat/menu.rbf" > /dev/MiSTer_cmd
     sleep 6
     for p in $(ps | grep '/media/fat/games/dnk/' | grep -v grep | awk '{print $1}'); do kill "$p" 2>/dev/null; done
