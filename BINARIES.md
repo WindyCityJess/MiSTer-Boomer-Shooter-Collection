@@ -105,9 +105,9 @@ never here.
 | `games/ShadowWarrior/games/dnk/jfSW/mh_message` | 546,024 | `2fe4ffc382587aa3` | 84ca83cd5 2026-12-06 |
 | `games/ShadowWarrior/jfSW_MiSTer/core/output_files/jfSW.rbf` | 3,981,904 | `9f51553b94331bd0` | 8b149c05f 2026-12-16 |
 | `games/Skilander/games/dnk/jfSW_SKILANDER/jfskilander` | 2,485,536 | `06fb66ba49f9adbe` | 1c0260c40 2026-12-08 |
-| `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,840,812 | `3b0d501a696dde7a` | 701fb25b9 2026-12-17 |
-| `games/Terminator/games/dnk/jfSW_FSHOCK/xnengine` | 1,056,140 | `c00392b4dd686bbf` | a85dba697 2026-12-17 |
-| `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,056,140 | `c00392b4dd686bbf` | a85dba697 2026-12-17 |
+| `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,840,812 | `3b0d501a696dde7a` | 031da9334 2026-12-17 |
+| `games/Terminator/games/dnk/jfSW_FSHOCK/xnengine` | 1,056,140 | `c129dd54e6fc2ad5` | 32d11affc 2026-12-17 |
+| `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,056,140 | `c129dd54e6fc2ad5` | 32d11affc 2026-12-17 |
 | `games/Turok/core/output_files/Turok.rbf` | 2,885,540 | `aa89d8b2eae80768` | 9baf44784 2026-12-09 |
 | `games/Turok/games/dnk/jfSW_TUROK/mh_message` | 4,563,880 | `99420b6c293adae9` | 5ef9139d0 2026-12-07 |
 | `games/Turok/games/dnk/jfSW_TUROK/turok` | 5,661,784 | `3d3ab1b84bfbfe7e` | 309c7fdff 2026-12-17 |
