@@ -41,7 +41,7 @@ A new engine or menu entry is reported rather than guessed: add it to `SETS`, `C
 | `manifest.txt` | the mirrored files, their hashes, and the upstream commit |
 | `replaced.txt` | Danik's files a local build replaced under another name: never copied back |
 | `Scripts/danik_hybrid_ports.sh` | the launcher daemon: watches `/tmp/CORENAME` and starts a set's `danik_hybrid_launch.sh` |
-| `Scripts/.danik_hybrid_ports/` | the launcher's chooser UI and `catalogue.txt` (`Engine|ID|Title`) |
+| `Scripts/.danik_hybrid_ports/` | the launcher's chooser UI and `catalogue.txt` (`Engine\|ID\|Title`) |
 | `games/dnk/danik_hybrid_cores.sh` | Danik's core helper script |
 | `games/dnk/SoundFonts/` | GeneralUser GS by S. Christian Collins, the SoundFont the cores' MIDI synthesizer uses, with its license |
 | `ports.txt`, `shared.txt` | the distribution's lists of ports and shared files |
