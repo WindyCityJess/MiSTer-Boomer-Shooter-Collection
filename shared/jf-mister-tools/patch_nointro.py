@@ -18,6 +18,9 @@ def edit(rel, pairs):
     for old, new in pairs:
         if crlf: old, new = old.replace('\n', '\r\n'), new.replace('\n', '\r\n')
         if new in s: continue
+        # applied before and changed since by a later patch (TekWar's patch_teklogos.py rewrites the lines under
+        # the check, 2026-12-17): its own first line, the MISTER_HYBRID_NOINTRO comment, still says so
+        if new.splitlines()[0].strip().startswith('// MISTER_HYBRID_NOINTRO') and new.splitlines()[0] in s: continue
         assert s.count(old) == 1, f'{rel}: {old[:60]!r} x{s.count(old)}'
         s = s.replace(old, new)
     open(p, 'w', encoding='utf-8', newline='').write(s); print('patched', rel)
