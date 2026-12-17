@@ -114,6 +114,14 @@ void drawscreen(int snum, int smoothratio)
             drawmapview(cposx, cposy, czoom, (short)cang);
         }
         drawoverheadmap(cposx, cposy, czoom, (short)cang);
+        {   // the level's kills on the map (QOL.txt live stats; the end-of-level screen has them per enemy kind;
+            // WindyCityJess, written with AI assistance, 2026-12-16)
+            extern int nEnemyKills, nEnemyMax;
+            extern void lsp_text(int x, int y, const char *s, int col, int shade, int shadow);
+            char buf[40];
+            sprintf(buf, "kills %d of %d", nEnemyKills, nEnemyMax);
+            lsp_text(8, 12, buf, 4, 0, 1);
+        }
     }
 }
 
