@@ -191,6 +191,8 @@ void enemydie(int i)
     case PURPLEDUDE: nKills[4]++; nEnemyKills++; break;
     case YELLOWDUDE: nKills[5]++; nEnemyKills++; break;
     }
+    if (dudeset(spr->picnum))   /* the map's kill line, in the log too (QOL.txt N5 check, 2026-12-17) */
+        buildprintf("lsp: kill %d of %d\n", nEnemyKills, nEnemyMax);
     for (sec = 0; sec < numsectors; sec++) {
         for (j = headspritesect[sec]; j != -1; j = nextspritesect[j]) {
             spritetype *ps = &sprite[j];
