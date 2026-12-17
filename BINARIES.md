@@ -52,7 +52,7 @@ never here.
 | `games/Dune2/games/dnk/ECWolf_DUNE2/opendune` | 7,831,836 | `5b0670a3bfd9bac2` | 75f29edde 2026-12-16 |
 | `games/ElectricHighways/games/dnk/EDuke32_EHIGHWAYS/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/ExtremePaintbrawl/games/dnk/EDuke32_PAINTBRAWL/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
-| `games/Fate/games/dnk/jfSW_FATE/jffate` | 2,862,752 | `8967b2d179314525` | ab0cc42f0 2026-12-17 |
+| `games/Fate/games/dnk/jfSW_FATE/jffate` | 2,862,752 | `8967b2d179314525` | 3ca94dc09 2026-12-17 |
 | `games/HalfLife/_Other/dnk/dnk-Xash3D_20261028.rbf` | 2,913,268 | `0ad5ab183db65d59` | 84ca83cd5 2026-12-06 |
 | `games/HalfLife/games/dnk/Xash3D/Xash3D` | 5,687,636 | `9246e5a91168b4a2` | cca1fb62e 2026-12-08 |
 | `games/HalfLife/games/dnk/Xash3D/bshift/cl_dlls/client_armv7hf.so` | 800,708 | `21ac6c352316e467` | 84ca83cd5 2026-12-06 |
@@ -93,7 +93,7 @@ never here.
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/mh_message` | 546,024 | `2fe4ffc382587aa3` | 1c0260c40 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/rott` | 3,135,752 | `80c421ad69905fc4` | 1c0260c40 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTTTARA/taradino` | 6,206,316 | `5ba98c0bb1b9d64d` | 1c0260c40 2026-12-08 |
-| `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,980 | `1acf75fb81667c3a` | 4e21819ed 2026-12-17 |
+| `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,980 | `1acf75fb81667c3a` | 3ca94dc09 2026-12-17 |
 | `games/Screamer/_Other/dnk/dnk-OpenScreamer_20261214.rbf` | 2,945,780 | `943f1b1905289245` | 2c9de1f15 2026-12-16 |
 | `games/Screamer/games/dnk/OpenScreamer/OpenScreamer` | 2,835,772 | `eae29738a7cfc669` | 75f29edde 2026-12-16 |
 | `games/Screamer/games/dnk/OpenScreamer/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
@@ -105,8 +105,8 @@ never here.
 | `games/ShadowWarrior/games/dnk/jfSW/jfSW` | 3,746,980 | `7982709171af828b` | f8e8bed1f 2026-12-08 |
 | `games/ShadowWarrior/games/dnk/jfSW/mh_message` | 546,024 | `2fe4ffc382587aa3` | 84ca83cd5 2026-12-06 |
 | `games/ShadowWarrior/jfSW_MiSTer/core/output_files/jfSW.rbf` | 3,981,904 | `9f51553b94331bd0` | 8b149c05f 2026-12-16 |
-| `games/Skilander/games/dnk/jfSW_SKILANDER/jfskilander` | 2,485,956 | `ba89441f9d8c876e` | 1c0260c40 2026-12-08 |
-| `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,840,924 | `df801fd621107efc` | 6362ba09b 2026-12-17 |
+| `games/Skilander/games/dnk/jfSW_SKILANDER/jfskilander` | 2,485,956 | `ba89441f9d8c876e` | 3ca94dc09 2026-12-17 |
+| `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,840,924 | `df801fd621107efc` | 3ca94dc09 2026-12-17 |
 | `games/Terminator/games/dnk/jfSW_FSHOCK/xnengine` | 1,056,156 | `8e671398c3cf79b1` | 8d93b4cdc 2026-12-17 |
 | `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,056,156 | `8e671398c3cf79b1` | 8d93b4cdc 2026-12-17 |
 | `games/Turok/core/output_files/Turok.rbf` | 2,885,540 | `aa89d8b2eae80768` | 9baf44784 2026-12-09 |
@@ -116,8 +116,8 @@ never here.
 | `games/UnrealTournament/games/dnk/jfSW_UT/mh_message` | 4,563,880 | `99420b6c293adae9` | 5ef9139d0 2026-12-07 |
 | `games/UnrealTournament/games/dnk/jfSW_UT/surrealengine` | 11,050,464 | `19b0032a2521c967` | 6ef148b64 2026-12-17 |
 | `games/WWIIGI/games/dnk/EDuke32_WW2GI/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
-| `games/Witchaven/games/dnk/jfSW_WHAVEN/jfwhaven` | 2,578,256 | `89507f33ee5c4f81` | ab0cc42f0 2026-12-17 |
-| `games/Witchaven2/games/dnk/jfSW_WHAVEN2/jfwhaven2` | 2,708,076 | `c24e83c70d070c1e` | 805708075 2026-12-17 |
+| `games/Witchaven/games/dnk/jfSW_WHAVEN/jfwhaven` | 2,578,256 | `89507f33ee5c4f81` | 3ca94dc09 2026-12-17 |
+| `games/Witchaven2/games/dnk/jfSW_WHAVEN2/jfwhaven2` | 2,708,076 | `c24e83c70d070c1e` | 3ca94dc09 2026-12-17 |
 | `games/Wolf3D/_Other/dnk/dnk-ECWolf_20261028.rbf` | 2,880,056 | `f5669368884e7113` | 84ca83cd5 2026-12-06 |
 | `games/Wolf3D/games/dnk/ECWolf/ECWolf` | 6,116,532 | `14391ad4b4e4e092` | 1c0260c40 2026-12-08 |
 | `games/Wolf3D/games/dnk/ECWolf/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
