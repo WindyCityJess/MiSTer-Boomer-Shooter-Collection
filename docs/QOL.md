@@ -28,7 +28,7 @@ gamepad checks.
 | View centering | one button snaps the view back to the horizon (R3 here) | 35 | 4 | 2 | 15 |
 | Free look and aim assist | full 3D camera control, with optional auto-aim | 27 | 14 | 0 | 15 |
 | Inversion, sensitivity, dead zones | per-axis inversion and sensitivity, stick dead-zone tuning | 19 | 32 | 0 | 5 |
-| Toggle or hold, auto-run | hold or toggle for run, crouch and aim; auto-run against hand fatigue (L3 here) | 29 | 15 | 0 | 12 |
+| Toggle or hold, auto-run | hold or toggle for run, crouch and aim; auto-run against hand fatigue (L3 here) | 30 | 14 | 0 | 12 |
 | Rumble | feedback for hits, recoil and the world, with a strength setting and an off switch | 39 | 10 | 1 | 6 |
 | Rumble strength in the OSD | that strength setting on the core's OSD | 18 | 32 | 1 | 5 |
 | Stick sensitivity 25% to 300% | left and right stick sensitivity lines on the OSD, the same range in every core | 37 | 14 | 0 | 5 |
