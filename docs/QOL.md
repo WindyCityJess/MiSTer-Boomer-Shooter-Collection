@@ -77,7 +77,7 @@ gamepad checks.
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Auto-open doors, auto-use keys | doors open on contact, keys are used from the inventory | 10 | 33 | 0 | 13 |
+| Auto-open doors, auto-use keys | doors open on contact, keys are used from the inventory | 11 | 32 | 0 | 13 |
 | Auto-pickup | ammo and items collected by walking over them | 46 | 0 | 0 | 10 |
 
 **Pacing**
