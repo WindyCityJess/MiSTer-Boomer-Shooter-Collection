@@ -69,7 +69,8 @@ static void note(const char *t) { snprintf(s_note, sizeof s_note, "%s", t); s_no
 static int s_slot, s_slot_save;   /* the slot in use (0..3); the slots page was opened by SAVE (1) or LOAD (0) */
 static void save_path(char *out, size_t n) {
     char num[12] = "";
-    if (s_slot > 0) snprintf(num, sizeof num, "%d", s_slot + 1);
+    if (s_slot == SLOTS) snprintf(num, sizeof num, "auto");   /* the autosave's own file (xn_autosave.py) */
+    else if (s_slot > 0) snprintf(num, sizeof num, "%d", s_slot + 1);
     snprintf(out, n, "%s/../xn%s%s.sav", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock", num);
 }
 /* what a slot holds, for the page: "MISSION 3  MEDIUM  12/17 05:20", or "EMPTY" */
@@ -82,8 +83,13 @@ static void slot_line(int slot, char *out, size_t n) {
     ok = f && fread(tag, 1, 4, f) == 4 && !memcmp(tag, "XNSV", 4) && fread(&mission, sizeof mission, 1, f) == 1 &&
          fread(&difficulty, sizeof difficulty, 1, f) == 1;
     if (f) fclose(f);
+    if (slot == SLOTS) {
+        if (!ok) { snprintf(out, n, "AUTO     EMPTY"); return; }
+        snprintf(out, n, "AUTO     MISSION %d   %s", mission + 1, D[difficulty < 0 || difficulty > 2 ? 1 : difficulty]);
+    } else {
     if (!ok) { snprintf(out, n, "SLOT %d   EMPTY", slot + 1); return; }
     snprintf(out, n, "SLOT %d   MISSION %d   %s", slot + 1, mission + 1, D[difficulty < 0 || difficulty > 2 ? 1 : difficulty]);
+    }
     if (!stat(p, &st)) {
         struct tm *t = localtime(&st.st_mtime);
         size_t l = strlen(out);
@@ -101,6 +107,18 @@ static void save_game(void) {
     fwrite(&s_snapshot, sizeof s_snapshot, 1, f);
     fclose(f);
     note("GAME SAVED");
+}
+
+/* QOL.txt "Autosaves / checkpoints" (xn_autosave.py, 2026-12-17): the game saved by itself when a mission is won
+ * (the next mission with what the player carries over), to its own file; LOAD's page lists it as AUTO */
+static void autosave(void) {
+    char p[600]; FILE *f; int keep = s_slot;
+    s_slot = SLOTS; save_path(p, sizeof p); s_slot = keep;
+    f = fopen(p, "wb");
+    if (!f) return;
+    fwrite("XNSV", 1, 4, f); fwrite(&s_mission, sizeof s_mission, 1, f); fwrite(&g_difficulty, sizeof g_difficulty, 1, f);
+    fwrite(&s_snapshot, sizeof s_snapshot, 1, f);
+    fclose(f);
 }
 
 static int load_game(void) {
@@ -335,8 +353,12 @@ void front_tick(const input_t *in, float dt) {
         }
         break;
     case F_SLOTS:   /* the slots page: up/down, A loads or saves, B goes back */
-        if (in->up) s_slot = (s_slot + SLOTS - 1) % SLOTS;
-        if (in->down) s_slot = (s_slot + 1) % SLOTS;
+        {   /* (LOAD's page has a fifth line, the autosave) */
+            int rows = s_slot_save ? SLOTS : SLOTS + 1;
+            if (s_slot >= rows) s_slot = 0;
+            if (in->up) s_slot = (s_slot + rows - 1) % rows;
+            if (in->down) s_slot = (s_slot + 1) % rows;
+        }
         if (in->back || in->menu) { s_f = F_MENU; break; }
         if (in->ok) {
             if (s_slot_save) { save_game(); s_f = F_MENU; }
@@ -392,6 +414,7 @@ void front_tick(const input_t *in, float dt) {
             s_snapshot.armour += 0.5f; if (s_snapshot.armour > 1.f) s_snapshot.armour = 1.f;
             s_snapshot.mode = 0;
             s_mission++;
+            { int n; missions(&n); if (s_mission < n) autosave(); }
             brief();
         }
         break;
@@ -547,15 +570,15 @@ void front_draw(void) {
         }
         if (s_f == F_SLOTS) {
             int k;
-            dim_rect(8, 46, 304, 96);
+            dim_rect(8, 46, 304, 110);
             centre_text(52, 0xB7, s_slot_save ? "SAVE TO WHICH SLOT" : "LOAD WHICH SLOT");
-            for (k = 0; k < SLOTS; k++) {
+            for (k = 0; k < (s_slot_save ? SLOTS : SLOTS + 1); k++) {
                 char row[96], line[100];
                 slot_line(k, row, sizeof row);
                 snprintf(line, sizeof line, "%s%s", k == s_slot ? "> " : "", row);
                 centre_text(68 + k * 14, 0xB7, line);
             }
-            centre_text(128, 0xB7, "A: OK   B: BACK");
+            centre_text(142, 0xB7, "A: OK   B: BACK");
         }
         if (s_f == F_OPTIONS) {
             static const char *D[3] = { "DIFFICULTY:  LOW", "DIFFICULTY:  MEDIUM", "DIFFICULTY:  HIGH" };
