@@ -265,6 +265,7 @@ int rules_pending_exit(int *map, int *set);
 int rules_is_mover_act(int act);
 void rules_dump(void);
 void msg_box(const char *text);
+const char *msg_last(int back);   /* the box's messages again, 0 the newest (xn_msghist.py) */
 void msg_status(const char *text);
 void msg_hud(hud_t *h);
 void msg_draw_status(void);

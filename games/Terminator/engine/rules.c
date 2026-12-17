@@ -154,7 +154,14 @@ static int s_msg_typed;
 static char s_status[6][40];
 static float s_status_t[6];
 
+/* the message history (QOL.txt, xn_msghist.py 2026-12-17): the box's last messages, newest first */
+static char s_hist[3][512];
+const char *msg_last(int back) { return back >= 0 && back < 3 ? s_hist[back] : ""; }
 void msg_box(const char *text) {
+    if (text && text[0] && strcmp(text, s_hist[0])) {
+        memmove(s_hist[1], s_hist[0], sizeof s_hist[0] * 2);
+        snprintf(s_hist[0], sizeof s_hist[0], "%s", text);
+    }
     snprintf(s_msg, sizeof s_msg, "%s", text);
     s_msg_typed = 0;
     sound_play(0x51, NULL);

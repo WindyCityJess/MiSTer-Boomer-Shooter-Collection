@@ -531,6 +531,19 @@ void front_draw(void) {
             dim_rect(4, 50, 312, 64);
             centre_text(54, 0xB7, "MISSION OBJECTIVES");
             wrap_text(10, 66, 300, 0xB7, g_mission.objectives, 5);
+            if (msg_last(0)[0]) {   /* the last radio message again (xn_msghist.py) */
+                char one[512]; int k, sp = 1, n = 0;
+                const char *t = msg_last(0);
+                for (k = 0; t[k] && n < 510; k++) {   /* the box's line breaks and runs of spaces as one space */
+                    char c = t[k] == 10 || t[k] == 13 ? ' ' : t[k];
+                    if (c == ' ' && sp) continue;
+                    sp = c == ' '; one[n++] = c;
+                }
+                one[n] = 0;
+                dim_rect(4, 116, 312, 42);
+                centre_text(119, 0xB7, "LAST MESSAGE");
+                wrap_text(10, 129, 300, 0xB7, one, 3);
+            }
         }
         if (s_f == F_SLOTS) {
             int k;
@@ -586,5 +599,5 @@ void front_draw(void) {
     case F_RESTART: yes_no("RESTART.IMG", s_sel); break;
     default: break;
     }
-    if (s_note_t > 0) { int ny = (s_f == F_MENU && s_ingame) ? 118 : 90; dim_rect(80, ny, 160, 16); centre_text(ny + 4, 0xB7, s_note); }   /* (below the objectives box) */
+    if (s_note_t > 0) { int ny = (s_f == F_MENU && s_ingame) ? 30 : 90; dim_rect(80, ny, 160, 16); centre_text(ny + 4, 0xB7, s_note); }   /* (below the objectives box) */
 }
