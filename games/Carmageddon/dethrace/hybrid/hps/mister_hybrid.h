@@ -339,6 +339,14 @@ int MH_WheelConnected(void);
 // controller whose driver names them otherwise has none here), pressed on
 // any controller. Returns 0 while no gamepad is connected.
 int MH_ReadStickButtons(int* left, int* right);
+// The right stick read from Linux, -128..127 as the core's sticks (y down positive): for a controller whose
+// right stick Main_MiSTer does not pass to the core (analog_rx / analog_ry stay 0: an 8BitDo pad in D-input
+// mode has it on Z / RZ). Its axes are the pair the triggers are not (MH_ReadTriggers): RX / RY, else Z / RZ.
+// The controller pushed furthest. Returns 0 while no gamepad has such a pair.
+int MH_ReadRightStick(int* x, int* y);
+// The back buttons L4 and R4 (an 8BitDo pad in D-input mode), 1 while pressed, read from Linux as the stick
+// buttons are: the quick save (L4) and quick load (R4) of the ports. Returns 0 while no such pad is connected.
+int MH_ReadPaddles(int* left, int* right);
 // L2 and R2 as buttons, 1 while pressed on any gamepad (not a wheel's pedals):
 // a trigger's button (BTN_TL2 / BTN_TR2: a Switch's ZL / ZR) or an analog
 // trigger pressed past half way. For a menu that uses them (dnkLauncher's
@@ -370,8 +378,14 @@ uint32_t MH_StickDpad(int x, int y);
 // strength until the next call, but a game must repeat the call at least
 // every second or two while it wants rumble (once a frame is fine and costs
 // nothing): left alone the motors stop by themselves after two seconds.
+// The strength is scaled by the OSD's Rumble line before it reaches the
+// controllers (MH_RumbleStrength()), so a game has nothing to do for it.
 // Returns 0 while no controller that can rumble is connected.
 int MH_Rumble(int strong, int weak);
+// The OSD's Rumble line (the template's "O[109:107],Rumble,...", the same
+// bits in every core): 100, 125, 150, 200, 0 (Off), 25, 50 or 75 percent;
+// 100 without the line. For a game that shows it; MH_Rumble() applies it.
+int MH_RumbleStrength(void);
 // Force feedback (a racing wheel, or a joystick that has it): Linux force
 // feedback with constant forces (FF_CONSTANT) on every connected controller
 // that can; Main_MiSTer passes a core none. Effects are in slots of the

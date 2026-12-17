@@ -153,6 +153,7 @@ static int pick_again(const char* core, const mh_game* games, int count, const c
 int MH_PickGame(const mh_game* games, int count, const char* dir, const char* none, int* listed) {
     const char* core = getenv("MISTER_HYBRID_CORE");
     const char* set = MH_SetName();
+    const char* id;
     const char* names[64];
     int found[64];
     size_t len;
@@ -165,10 +166,12 @@ int MH_PickGame(const mh_game* games, int count, const char* dir, const char* no
     if ((pick = pick_again(core, games, count, dir, listed)) >= 0) {
         return pick;
     }
-    // started from a game's menu entry: <core>_<id>
-    if (len != 0 && strncmp(set, core, len) == 0 && set[len] == '_') {
+    // started from a game's menu entry: <core>_<id>. MISTER_HYBRID_GAME=<id> names the game where the set name
+    // cannot (a Pinedra build, started from a menu entry of the Pinedra core: no core name of ours, 2026-12-14)
+    id = len != 0 && strncmp(set, core, len) == 0 && set[len] == '_' ? set + len + 1 : getenv("MISTER_HYBRID_GAME");
+    if (id != NULL && id[0] != 0) {
         for (i = 0; i < count; i++) {
-            if (games[i].shareware_of != NULL || strcasecmp(games[i].id, set + len + 1) != 0) {
+            if (games[i].shareware_of != NULL || strcasecmp(games[i].id, id) != 0) {
                 continue;
             }
             if (MH_GameFound(&games[i], dir)) {

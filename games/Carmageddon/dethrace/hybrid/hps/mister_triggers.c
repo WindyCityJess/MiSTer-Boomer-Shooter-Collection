@@ -59,6 +59,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <linux/input.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,6 +83,8 @@ typedef struct {
     struct input_absinfo left_info, right_info;
     int wheel;   // a wheel Main_MiSTer hands the pedals of (is_wheel)
     int rumbles; // it can, and was opened for writing
+    int hid;     // an 8BitDo pad in D-input mode (no force feedback from the
+                 // kernel): its hidraw device, rumbled with its output report 5
     int effect;  // the stored effect, -1 = none yet
     int forces;  // FF_CONSTANT, and opened for writing (MH_Force*)
     int force_id[MH_FORCE_SLOTS]; // the slots' stored effects, -1 = none yet
@@ -200,6 +203,126 @@ static int is_gamepad(int fd) {
     return 0;
 }
 
+// The hidraw device of the pad behind /dev/input/<event>, for writing: the
+// HID device's folder in sysfs lists it (/sys/class/input/<event>/device/
+// device/hidraw/hidrawN). -1 when there is none or it cannot be opened.
+static int open_hidraw(const char* event) {
+    char path[320];
+    DIR* dir;
+    struct dirent* e;
+    int fd = -1;
+
+    snprintf(path, sizeof path, "/sys/class/input/%s/device/device/hidraw", event);
+    dir = opendir(path);
+    while (dir != NULL && fd < 0 && (e = readdir(dir)) != NULL) {
+        if (strncmp(e->d_name, "hidraw", 6) != 0) {
+            continue;
+        }
+        snprintf(path, sizeof path, "/dev/%s", e->d_name);
+        fd = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    }
+    if (dir != NULL) {
+        closedir(dir);
+    }
+    return fd;
+}
+
+// 8BitDo's rumble report in D-input mode: id 5, then left and right motor and
+// left and right trigger, 0..100 each
+static void hid_rumble(pad* p, int strong, int weak) {
+    unsigned char report[5] = { 5, 0, 0, 0, 0 };
+
+    report[1] = (unsigned char)(strong * 100 / 255);
+    report[2] = (unsigned char)(weak * 100 / 255);
+    if (write(p->hid, report, sizeof report) < 0 && errno == ENODEV) {
+        close(p->hid);
+        p->hid = -1;
+        p->rumbles = 0;
+    }
+}
+
+// An 8BitDo pad in D-input mode keeps the strength of its last report 5 until
+// it is told otherwise: no timeout, as the kernel's effects have, and it does
+// not notice that the program went away (a MiSTer reboot didn't stop it,
+// 2026-12-10). So: every pad's motors off when the pad is opened (a game
+// killed earlier may have left them on), and when the program ends - at
+// exit(), and on the signals that end it (SIGTERM when another core is loaded,
+// an abort), before the program's own handler or the default action.
+static void hid_stop_all(void) {
+    static const unsigned char off[5] = { 5, 0, 0, 0, 0 };
+    int i;
+
+    for (i = 0; i < MAX_PADS; i++) {
+        if (pads[i].hid >= 0) {
+            (void)!write(pads[i].hid, off, sizeof off); // async-signal-safe
+        }
+    }
+}
+
+// Not SIGSEGV/SIGBUS: programs take those on purpose (Carmageddon's overlay tracks its writes by page faults,
+// several a frame), and a write to the pad at each would stop the game's own rumble.
+static const int stop_signals[] = { SIGTERM, SIGINT, SIGHUP, SIGQUIT, SIGILL, SIGFPE, SIGABRT };
+#define STOP_SIGNALS ((int)(sizeof stop_signals / sizeof stop_signals[0]))
+static struct sigaction stop_old[STOP_SIGNALS];
+
+static void hid_stop_on_signal(int sig, siginfo_t* info, void* ctx) {
+    int i;
+
+    hid_stop_all();
+    for (i = 0; i < STOP_SIGNALS && stop_signals[i] != sig; i++) {
+    }
+    if (i == STOP_SIGNALS) {
+        return;
+    }
+    if (stop_old[i].sa_flags & SA_SIGINFO) {
+        if (stop_old[i].sa_sigaction != NULL) {
+            stop_old[i].sa_sigaction(sig, info, ctx);
+        }
+    } else if (stop_old[i].sa_handler == SIG_IGN) {
+        // ignored before: still ignored
+    } else if (stop_old[i].sa_handler == SIG_DFL) {
+        sigaction(sig, &stop_old[i], NULL);
+        raise(sig);
+    } else {
+        stop_old[i].sa_handler(sig);
+    }
+}
+
+static void hid_stop_at_exit(void) {
+    hid_stop_all();
+}
+
+static void hid_stop_install(void) {
+    static int installed;
+    struct sigaction sa;
+    int i;
+
+    if (installed) {
+        return;
+    }
+    installed = 1;
+    atexit(hid_stop_at_exit);
+    memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = hid_stop_on_signal;
+    // stays installed (a handler of the program's runs after it every time); the signal stays blocked while it
+    // runs, so the default action raised again from it happens when it returns
+    sa.sa_flags = SA_SIGINFO;
+    sigemptyset(&sa.sa_mask);
+    for (i = 0; i < STOP_SIGNALS; i++) {
+        sigaction(stop_signals[i], &sa, &stop_old[i]);
+    }
+}
+
+static void hid_close(pad* p) {
+    if (p->hid >= 0) {
+        hid_rumble(p, 0, 0);
+        if (p->hid >= 0) {
+            close(p->hid);
+        }
+        p->hid = -1;
+    }
+}
+
 static void scan(void) {
     DIR* dir = opendir(INPUT_DIR);
     struct dirent* e;
@@ -281,6 +404,16 @@ static void scan(void) {
 
             pads[free_slot].vendor = ioctl(fd, EVIOCGID, &id) < 0 ? 0 : id.vendor;
         }
+        // an 8BitDo pad in D-input mode: rumble through its HID report instead
+        pads[free_slot].hid = -1;
+        if (!pads[free_slot].rumbles && pads[free_slot].vendor == 0x2dc8) {
+            pads[free_slot].hid = open_hidraw(e->d_name);
+            pads[free_slot].rumbles = pads[free_slot].hid >= 0;
+            if (pads[free_slot].hid >= 0) {
+                hid_rumble(&pads[free_slot], 0, 0); // motors left on by a program that was killed
+                hid_stop_install();
+            }
+        }
     }
     if (dir != NULL) {
         closedir(dir);
@@ -289,6 +422,7 @@ static void scan(void) {
         if (pads[i].fd >= 0 && !pads[i].seen) {
             close(pads[i].fd);
             pads[i].fd = -1;
+            hid_close(&pads[i]);
         }
     }
     for (i = 0; i < MAX_OTHERS; i++) {
@@ -358,6 +492,7 @@ static void refresh(void) {
     if (!pads_ready) {
         for (i = 0; i < MAX_PADS; i++) {
             pads[i].fd = -1;
+            pads[i].hid = -1;
         }
         pads_ready = 1;
         scanned = 0;
@@ -375,6 +510,22 @@ static long long now_ms(void) {
     return (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 
+// The OSD's Rumble line, the same bits in every core (hybrid/template/core/
+// @NAME@.sv: "O[109:107],Rumble,100%,125%,150%,200%,Off,25%,50%,75%;"): the
+// strength a game asks for is scaled by it, 200% at most, Off stops the
+// motors. A core without the line has the bits 0, which is 100%.
+int MH_RumbleStrength(void) {
+    static const int percent[8] = { 100, 125, 150, 200, 0, 25, 50, 75 };
+
+    return percent[(MH_OSDStatusHigh() >> (107 - 64)) & 7];
+}
+
+static int rumble_scaled(int level, int percent) {
+    level = level < 0 ? 0 : level > 255 ? 255 : level;
+    level = level * percent / 100;
+    return level > 255 ? 255 : level;
+}
+
 int MH_Rumble(int strong, int weak) {
     static int last_strong, last_weak;
     static long long sent;
@@ -382,8 +533,13 @@ int MH_Rumble(int strong, int weak) {
     int any = 0;
     int i;
 
-    strong = strong < 0 ? 0 : strong > 255 ? 255 : strong;
-    weak = weak < 0 ? 0 : weak > 255 ? 255 : weak;
+    {
+        // the OSD's Rumble line, read every call: a change applies at once
+        int percent = MH_RumbleStrength();
+
+        strong = rumble_scaled(strong, percent);
+        weak = rumble_scaled(weak, percent);
+    }
     refresh();
     if (strong == last_strong && weak == last_weak) {
         // nothing new: only kept going
@@ -406,6 +562,10 @@ int MH_Rumble(int strong, int weak) {
             continue;
         }
         any = 1;
+        if (p->hid >= 0) {
+            hid_rumble(p, strong, weak);
+            continue;
+        }
         memset(&ev, 0, sizeof ev);
         ev.type = EV_FF;
         if (strong == 0 && weak == 0) {
@@ -633,7 +793,7 @@ int mh_osd_hold(int* held, int pressed); // mister_hybrid.c
 // How far a trigger is still let go, of 255
 #define TRIGGER_REST 16
 
-int MH_ReadStickButtons(int* left, int* right) {
+static int MH_ReadStickButtons_now(int* left, int* right) {
     static int left_held, right_held;
     const char* fixed = getenv("MISTER_HYBRID_STICKBUTTONS"); // "left,right": for tests without a controller
     unsigned long keys[KEY_MAX / (8 * sizeof(long)) + 1];
@@ -672,7 +832,37 @@ int MH_ReadStickButtons(int* left, int* right) {
     return found;
 }
 
-int MH_ReadTriggerButtons(int* left, int* right) {
+// The back buttons L4 / R4 of an 8BitDo pad in D-input mode (the Pro 2: BTN_Z and BTN_C, measured on the SS1,
+// WindyCityJess 2026-12-08), 1 while pressed; only on 8BitDo pads, where those codes are no face buttons (a
+// Saturn-style pad's C and Z are). Held back while the OSD is open. Returns 0 while no such pad is connected.
+static int MH_ReadPaddles_now(int* left, int* right) {
+    static int left_held, right_held;
+    unsigned long keys[KEY_MAX / (8 * sizeof(long)) + 1];
+    int found = 0;
+    int i;
+
+    *left = *right = 0;
+    refresh();
+    for (i = 0; i < MAX_PADS; i++) {
+        pad* p = &pads[i];
+
+        if (p->fd < 0 || p->vendor != 0x2dc8) {
+            continue;
+        }
+        memset(keys, 0, sizeof keys);
+        if (ioctl(p->fd, EVIOCGKEY(sizeof keys), keys) < 0) {
+            continue;
+        }
+        found = 1;
+        *left |= has_bit(keys, BTN_Z);
+        *right |= has_bit(keys, BTN_C);
+    }
+    *left = mh_osd_hold(&left_held, *left);
+    *right = mh_osd_hold(&right_held, *right);
+    return found;
+}
+
+static int MH_ReadTriggerButtons_now(int* left, int* right) {
     static int left_held, right_held;
     const char* fixed = getenv("MISTER_HYBRID_TRIGGERBUTTONS"); // "left,right": for tests without a controller
     unsigned long keys[KEY_MAX / (8 * sizeof(long)) + 1];
@@ -792,7 +982,62 @@ int MH_WheelConnected(void) {
     return 0;
 }
 
-int MH_ReadTriggers(int* left, int* right) {
+// MH_ReadRightStick (mister_hybrid.h): the axis value as -128..127 of its range
+static int centred(const struct input_absinfo* a) {
+    int range = a->maximum - a->minimum;
+    int v = range > 0 ? (int)(((long)(a->value - a->minimum) * 255) / range) - 128 : 0;
+
+    return v < -128 ? -128 : v > 127 ? 127 : v;
+}
+
+static int MH_ReadRightStick_now(int* x, int* y) {
+    int bx = 0, by = 0, found = 0, i;
+
+    *x = *y = 0;
+    refresh();
+    for (i = 0; i < MAX_PADS; i++) {
+        pad* p = &pads[i];
+        unsigned long abs_bits[ABS_MAX / (8 * sizeof(long)) + 1];
+        struct input_absinfo ax, ay;
+        int sx, sy;
+
+        if (p->fd < 0 || p->wheel) {
+            continue;
+        }
+        memset(abs_bits, 0, sizeof abs_bits);
+        if (ioctl(p->fd, EVIOCGBIT(EV_ABS, sizeof abs_bits), abs_bits) < 0) {
+            continue;
+        }
+        if (p->left < 0) {
+            find_axes(p);
+        }
+        // the stick is the pair the triggers are not
+        if (p->left == ABS_RX) {
+            sx = ABS_Z, sy = ABS_RZ;
+        } else if (p->left == ABS_Z || has_bit(abs_bits, ABS_RX)) {
+            sx = ABS_RX, sy = ABS_RY;
+        } else {
+            sx = ABS_Z, sy = ABS_RZ;
+        }
+        if (!has_bit(abs_bits, sx) || !has_bit(abs_bits, sy) ||
+            ioctl(p->fd, EVIOCGABS(sx), &ax) < 0 || ioctl(p->fd, EVIOCGABS(sy), &ay) < 0) {
+            continue;
+        }
+        found = 1;
+        {
+            int vx = centred(&ax), vy = centred(&ay);
+            if (vx * vx + vy * vy > bx * bx + by * by) {
+                bx = vx;
+                by = vy;
+            }
+        }
+    }
+    *x = bx;
+    *y = by;
+    return found;
+}
+
+static int MH_ReadTriggers_now(int* left, int* right) {
     static int left_held, right_held;
     const char* fixed = getenv("MISTER_HYBRID_TRIGGERS"); // "left,right": for tests without a controller
     int l = 0, r = 0, found = 0, wheel = 0;
@@ -858,4 +1103,110 @@ int MH_ReadTriggers(int* left, int* right) {
     *left = mh_osd_hold(&left_held, l > TRIGGER_REST) ? l : 0;
     *right = mh_osd_hold(&right_held, r > TRIGGER_REST) ? r : 0;
     return found;
+}
+
+// The five reads above ask Linux with ioctl() at every call. A game may call them far more often than a pad's state
+// can change (Corridor 8 asked at every key query of its menu loop: ioctl() was a third of its CPU time on the
+// MiSTer, 2026-12-14), so an answer is kept for 2 ms.
+static int pad_read_fresh(uint64_t* when) {
+    struct timespec ts;
+    uint64_t now;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    now = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+    if (*when != 0 && now - *when < 2000000ull) {
+        return 1;
+    }
+    *when = now ? now : 1;
+    return 0;
+}
+
+int MH_ReadStickButtons(int* first, int* second) {
+    static uint64_t when;
+    static int a, b, result;
+
+    if (!pad_read_fresh(&when)) {
+        a = first ? *first : 0;
+        b = second ? *second : 0;
+        result = MH_ReadStickButtons_now(&a, &b);
+    }
+    if (first) {
+        *first = a;
+    }
+    if (second) {
+        *second = b;
+    }
+    return result;
+}
+
+int MH_ReadPaddles(int* first, int* second) {
+    static uint64_t when;
+    static int a, b, result;
+
+    if (!pad_read_fresh(&when)) {
+        a = first ? *first : 0;
+        b = second ? *second : 0;
+        result = MH_ReadPaddles_now(&a, &b);
+    }
+    if (first) {
+        *first = a;
+    }
+    if (second) {
+        *second = b;
+    }
+    return result;
+}
+
+int MH_ReadTriggerButtons(int* first, int* second) {
+    static uint64_t when;
+    static int a, b, result;
+
+    if (!pad_read_fresh(&when)) {
+        a = first ? *first : 0;
+        b = second ? *second : 0;
+        result = MH_ReadTriggerButtons_now(&a, &b);
+    }
+    if (first) {
+        *first = a;
+    }
+    if (second) {
+        *second = b;
+    }
+    return result;
+}
+
+int MH_ReadRightStick(int* first, int* second) {
+    static uint64_t when;
+    static int a, b, result;
+
+    if (!pad_read_fresh(&when)) {
+        a = first ? *first : 0;
+        b = second ? *second : 0;
+        result = MH_ReadRightStick_now(&a, &b);
+    }
+    if (first) {
+        *first = a;
+    }
+    if (second) {
+        *second = b;
+    }
+    return result;
+}
+
+int MH_ReadTriggers(int* first, int* second) {
+    static uint64_t when;
+    static int a, b, result;
+
+    if (!pad_read_fresh(&when)) {
+        a = first ? *first : 0;
+        b = second ? *second : 0;
+        result = MH_ReadTriggers_now(&a, &b);
+    }
+    if (first) {
+        *first = a;
+    }
+    if (second) {
+        *second = b;
+    }
+    return result;
 }
