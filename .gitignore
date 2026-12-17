@@ -197,3 +197,5 @@ games/Wolf3D/ecwolf_MiSTer/build/
 
 # Alien Trilogy: the port's Windows release (Enhanced Version), unpacked for testing on the PC; not ours to commit
 games/AlienTrilogy/EnhancedVersion_*/
+# ...and its import (game data from your own disc: never committed)
+games/AlienTrilogy/game/
