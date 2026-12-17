@@ -686,7 +686,19 @@ ENG_drawScreen(short snum,int smoothRatio)
                break;
           }
           DSN_preDraw();
-          drawrooms(renderX,renderY,renderZ,renderAng,hor,renderSect);
+          #ifdef MISTER_HYBRID
+     {    // the OSD's Field of View line (patch_c8fov.py, 2026-12-17): 65536 is 90 degrees, the range goes with
+          // the tangent of half the angle; 16:9 Wide is 90 degrees' height on a screen a third wider
+          extern int MH_IsOpen(void); extern unsigned long long MH_OSDStatusHigh(void);
+          static const int range[8] = { 0, 54991, 65536, 78102, 93595, 113512, 45889, 87381 };
+          static const char *name[8] = { "the game's", "80", "90", "100", "110", "120", "70", "16:9 wide" };
+          static int last = 0;
+          int v = MH_IsOpen() ? (int)((MH_OSDStatusHigh() >> 49) & 7) : 0;
+          if (v != last) { buildprintf("c8: field of view %s (OSD)\n", name[v]); if (!v) setaspect(65536, yxaspect); last = v; }
+          if (v && viewingrange != range[v]) setaspect(range[v], yxaspect);
+     }
+#endif
+     drawrooms(renderX,renderY,renderZ,renderAng,hor,renderSect);
           ENG_analyzeSprites(renderX,renderY);
           drawmasks();
           DSN_postDraw();
