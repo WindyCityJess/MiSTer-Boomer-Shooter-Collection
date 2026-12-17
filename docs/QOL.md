@@ -93,7 +93,7 @@ gamepad checks.
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Cheat menu in the OSD | per-cheat toggles (health, god, slower game, lives) instead of typed codes | 42 | 8 | 0 | 6 |
+| Cheat menu in the OSD | per-cheat toggles (health, god, slower game, lives) instead of typed codes | 43 | 7 | 0 | 6 |
 | Separate audio sliders | music, effects and voices each with its own volume | 40 | 9 | 2 | 5 |
 | Persistent per-game settings | controls, display and audio kept per game | 47 | 5 | 0 | 4 |
 
