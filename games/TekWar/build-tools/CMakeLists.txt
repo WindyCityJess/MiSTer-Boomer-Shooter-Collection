@@ -53,6 +53,7 @@ add_executable(jftekwar
 	${AUDIO}/driver_misterfm.c
 	${AUDIO}/gmtimbre.c
 	${AUDIO}/asssys.c
+	${AUDIO}/vorbis.c
 
 	libsmacker/smacker_jftekwar.c
 
@@ -76,6 +77,7 @@ add_executable(jftekwar
 	src/datascan.c
 	src/version.c
 	src/mister_port.c
+	src/mister_cdmusic.c
 	src/mister_crash.c
 )
 
@@ -83,6 +85,9 @@ target_include_directories(jftekwar PRIVATE
 	src jfbuild/include jfbuild/src jfaudiolib/include jfaudiolib/src libsmacker
 	${SDL2_INCLUDES})
 target_compile_definitions(jftekwar PRIVATE
-	MISTER_HYBRID=1 RENDERTYPESDL=1 HAVE_SDL=2 _GNU_SOURCE)
+	MISTER_HYBRID=1 RENDERTYPESDL=1 HAVE_SDL=2 _GNU_SOURCE HAVE_VORBIS=1)   # HAVE_VORBIS: the CD music (patch_tekcdmusic.py)
 target_compile_options(jftekwar PRIVATE -fno-strict-aliasing -w)
-target_link_libraries(jftekwar PRIVATE SDL2::SDL2-static m)
+find_library(VORBISFILE_LIB vorbisfile REQUIRED)
+find_library(VORBIS_LIB vorbis REQUIRED)
+find_library(OGG_LIB ogg REQUIRED)
+target_link_libraries(jftekwar PRIVATE SDL2::SDL2-static ${VORBISFILE_LIB} ${VORBIS_LIB} ${OGG_LIB} m)   # vorbis: the CD music

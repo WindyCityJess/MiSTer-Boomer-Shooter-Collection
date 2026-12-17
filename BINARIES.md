@@ -92,7 +92,7 @@ never here.
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/mh_message` | 546,024 | `2fe4ffc382587aa3` | 1c0260c40 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/rott` | 3,135,752 | `80c421ad69905fc4` | 1c0260c40 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTTTARA/taradino` | 6,207,852 | `9ed07b4b89ab9ef9` | 1c0260c40 2026-12-08 |
-| `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,868 | `6ef06675bbd1c79a` | f8e8bed1f 2026-12-08 |
+| `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,868 | `6ef06675bbd1c79a` | 7cba5ed73 2026-12-16 |
 | `games/Screamer/_Other/dnk/dnk-OpenScreamer_20261214.rbf` | 2,945,780 | `943f1b1905289245` | 2c9de1f15 2026-12-16 |
 | `games/Screamer/games/dnk/OpenScreamer/OpenScreamer` | 2,835,772 | `eae29738a7cfc669` | 75f29edde 2026-12-16 |
 | `games/Screamer/games/dnk/OpenScreamer/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
@@ -105,7 +105,7 @@ never here.
 | `games/ShadowWarrior/games/dnk/jfSW/mh_message` | 546,024 | `2fe4ffc382587aa3` | 84ca83cd5 2026-12-06 |
 | `games/ShadowWarrior/jfSW_MiSTer/core/output_files/jfSW.rbf` | 3,981,904 | `9f51553b94331bd0` | 8b149c05f 2026-12-16 |
 | `games/Skilander/games/dnk/jfSW_SKILANDER/jfskilander` | 2,485,536 | `06fb66ba49f9adbe` | 1c0260c40 2026-12-08 |
-| `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,571,016 | `c2135cd5ced720de` | 08f4e49fb 2026-12-16 |
+| `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,836,672 | `a1c3586870cea4bc` | 08f4e49fb 2026-12-16 |
 | `games/Terminator/games/dnk/jfSW_FSHOCK/xnengine` | 1,023,172 | `7ae0447ce8c65322` | 4e0de45b6 2026-12-09 |
 | `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,023,172 | `7ae0447ce8c65322` | 4e0de45b6 2026-12-09 |
 | `games/Turok/core/output_files/Turok.rbf` | 2,885,540 | `aa89d8b2eae80768` | 9baf44784 2026-12-09 |
