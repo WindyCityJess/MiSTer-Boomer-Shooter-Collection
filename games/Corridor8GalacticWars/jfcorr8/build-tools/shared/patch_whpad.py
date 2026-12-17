@@ -33,6 +33,17 @@ def edit(rel, pairs):
     print('patched', rel)
 
 edit('src/whinp.c', [
+    # 2026-12-17: oldjoyb and butbit[] were char, so Select's 0x100 and Start's 0x200 read 0 and the Select
+    # map key never reached the game (the Witchaven 2 port already has them as int)
+    ('''char oldjoyb,
+	 oldbstatus,
+''', '''#ifdef MISTER_HYBRID
+int oldjoyb, oldbstatus, // MiSTer: joyb bits 2..9 need more than a char (patch_whpad.py, 2026-12-17)
+#else
+char oldjoyb,
+	 oldbstatus,
+#endif
+'''),
     ('''	 butbit[]={0x1,0x2,0x4,0x8,0x10,0x20,0x40,0x80};
 ''', '''#ifdef MISTER_HYBRID
 	 // MiSTer: the core's eight buttons, joyb bits 2..9 (R B A L Y X Select Start)

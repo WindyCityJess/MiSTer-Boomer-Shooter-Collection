@@ -137,6 +137,15 @@ void draw_hud(void)
         if (gMiddleIcon) rotatesprite(26 << 16, (paneltop + 2) << 16, 65536, 0, 0x829, 0, 0, 0x82, 0, 0, right, bottom);
         if (gRightIcon) rotatesprite(42 << 16, (paneltop + 2) << 16, 65536, 0, 0x82b, 0, 0, 0x82, 0, 0, right, bottom);
     }
+    // the board's kill count at the top left (QOL.txt N5, 2026-12-17)
+    if (pl->mode != 2) {
+        int kills, total;
+        fate_kill_count(&kills, &total);
+        if (total > 0) {
+            snprintf(gStatusBuffer, sizeof gStatusBuffer, "KILLS %d OF %d", kills, total);
+            draw_status_message(4, 4, 0x1f, gStatusBuffer);
+        }
+    }
     // the message of the moment
     if (gMessageIndex >= 0 && totalclock < gMessageUntil) {
         const char *t = gTextLines[gMessageIndex];

@@ -147,6 +147,20 @@ void restore_board_actor_sprites(void)
     }
 }
 
+// The kill count of the board (QOL.txt N5; WindyCityJess, written with AI assistance, 2026-12-17): the board's
+// actors that are dead, of all its actors. Taken from the actors themselves, so a loaded game and a board
+// visited again count right without anything new in the save.
+void fate_kill_count(int *kills, int *total)
+{
+    int k;
+    *kills = *total = 0;
+    for (k = 0; k <= 500; k++) {
+        if (gActorEnabled[k] == -1 || gActorBoard[k] != gCurrentLevel) continue;
+        ++*total;
+        if (gActorKind[k] == 3) ++*kills;
+    }
+}
+
 void save_board_actors(short level)
 {
     int k;
@@ -440,6 +454,7 @@ static void update_actor_common(short a)
         sp->xrepeat *= 2;
         gActorKind[a] = 3;
         start_sequence(s);
+        { int kills, total; fate_kill_count(&kills, &total); buildprintf("fate: kill %d of %d\n", kills, total); }
         return;
     }
     if (gAlternateFireRequested) {

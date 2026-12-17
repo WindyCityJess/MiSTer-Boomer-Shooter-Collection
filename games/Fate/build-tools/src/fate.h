@@ -208,6 +208,7 @@ extern int gLevelSectorX[FATE_MAXBOARDS][32], gLevelSectorY[FATE_MAXBOARDS][32];
 void load_level(short level, int px, int py, short pang, short entry, int modified);
 void update_gameplay(void);
 void restore_board_actor_sprites(void);
+void fate_kill_count(int *kills, int *total);   // the board's dead actors, of all its actors (QOL N5)
 
 // fweapon.c
 void update_weapon_animation(void);
