@@ -486,6 +486,13 @@ void front_draw(void) {
             snprintf(t, sizeof t, "%s", g_game == GAME_SKYNET ? "THE TERMINATOR: SKYNET" : "THE TERMINATOR: FUTURE SHOCK");
             centre_text(176, 0xB7, t);
         }
+        if (s_f == F_MENU && s_ingame && g_mission.objectives[0]) {
+            /* QOL.txt objective log (xn_objectives.py, 2026-12-17): the objectives again, under the menu bar,
+               whenever the menu is opened in a mission (the briefing showed them once) */
+            dim_rect(4, 50, 312, 64);
+            centre_text(54, 0xB7, "MISSION OBJECTIVES");
+            wrap_text(10, 66, 300, 0xB7, g_mission.objectives, 5);
+        }
         if (s_f == F_OPTIONS) {
             static const char *D[3] = { "DIFFICULTY:  LOW", "DIFFICULTY:  MEDIUM", "DIFFICULTY:  HIGH" };
             char fv[64];
