@@ -123,6 +123,10 @@ int main(int argc, char **argv) {
             if (in.strafe > 1) in.strafe = 1; if (in.strafe < -1) in.strafe = -1;
             if (in.steer > 1) in.steer = 1; if (in.steer < -1) in.steer = -1;
             in.turn *= r; in.look *= r; in.aim *= r;
+            {   /* (xn_osdlog.py, 2026-12-17: said in the log when the lines change) */
+                static float ll = 1.f, lr = 1.f;
+                if (l != ll || r != lr) { fprintf(stderr, "xn: stick sensitivity left %d%%, right %d%% (OSD)\n", (int)(l * 100 + .5f), (int)(r * 100 + .5f)); ll = l; lr = r; }
+            }
         }
         if (j & MH_JOY_UP) in.fwd = 1;
         if (j & MH_JOY_DOWN) in.fwd = -1;
@@ -138,6 +142,8 @@ int main(int argc, char **argv) {
             MH_ReadTriggerButtons(&l2, &r2);
             MH_ReadStickButtons(&l3, &r3);
             MH_MenuButtonsPressed(mi.osd_status, j, &ok, &back);
+            if (ok && back) back = 0;   /* one button reported as both (seen on the hybrid core with a pad that has no menu
+                                           mapping of its own, 2026-12-17): it is OK, or A would close the menu it is used in */
             if (l3 && !prev_l3) run_on = !run_on;
             if (r3 && !prev_r3) g_cam.pitch = 0;   /* R3 centers the view, the house layout (2026-12-14) */
             prev_r3 = r3;
@@ -178,7 +184,7 @@ int main(int argc, char **argv) {
             sx = mi.analog_lx[0] < -64 ? -1 : mi.analog_lx[0] > 64 ? 1 : 0;
             in.left = (edge & MH_JOY_LEFT) != 0 || (sx < 0 && prev_sx >= 0);
             in.right = (edge & MH_JOY_RIGHT) != 0 || (sx > 0 && prev_sx <= 0);
-            in.ok = ok && !prev_ok; in.back = back && !prev_back;
+            in.ok = ok && !prev_ok; in.back = back && !prev_back; if ((in.ok || in.back || in.menu || in.up || in.down) && getenv("XN_PADLOG")) fprintf(stderr, "xn: menu keys ok %d back %d start %d up %d down %d, pad %08x\n", in.ok, in.back, in.menu, in.up, in.down, (unsigned)j);
             prev = j; prev_l2 = l2; prev_l3 = l3; prev_ok = ok; prev_back = back; prev_sy = sy; prev_sx = sx;
         }
         {   /* the OSD's Cheats page, the jfSW core's bits (2026-12-15; the engine had the god and god_ammo flags,
@@ -187,6 +193,11 @@ int main(int argc, char **argv) {
             int trig = MH_OSDTriggers(), i;
             g_pl.god = (int)((mi.osd_status >> 33) & 1);
             g_pl.god_ammo = (int)((mi.osd_status >> 36) & 1);
+            {
+                static int lg, la;
+                if (g_pl.god != lg) { fprintf(stderr, "xn: god mode %s (OSD)\n", g_pl.god ? "on" : "off"); lg = g_pl.god; }
+                if (g_pl.god_ammo != la) { fprintf(stderr, "xn: infinite ammo %s (OSD)\n", g_pl.god_ammo ? "on" : "off"); la = g_pl.god_ammo; }
+            }
             if ((trig & 1) && !g_pl.dead) {
                 for (i = 0; i < 26; i++) g_pl.owned[i] = 1;
                 for (i = 0; i < 13; i++) g_pl.pool[i] = T_POOLS[i].max;
