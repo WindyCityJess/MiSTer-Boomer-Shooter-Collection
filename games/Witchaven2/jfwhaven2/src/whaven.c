@@ -1405,6 +1405,14 @@ drawscreen(struct player * plr)
      }
      if (plr->dimension == 2) {
           drawoverheadmap(plr);
+          {    /* the level's stats over the map (patch_wh2stats.py) */
+               extern int kills, killcnt, treasuresfound, treasurescnt;
+               char statbuf[64];
+               sprintf(statbuf, "kills %d of %d", kills, killcnt);
+               fancyfontscreen(18, 44, THEFONT, statbuf);   /* under the game messages (18, 24) */
+               sprintf(statbuf, "treasure %d of %d", treasuresfound, treasurescnt);
+               fancyfontscreen(18, 64, THEFONT, statbuf);   /* two lines: one ran off the screen */
+          }
      }
      monitor();
      screenfx(plr);
