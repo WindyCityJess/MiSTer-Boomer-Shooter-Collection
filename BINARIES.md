@@ -106,8 +106,8 @@ never here.
 | `games/ShadowWarrior/jfSW_MiSTer/core/output_files/jfSW.rbf` | 3,981,904 | `9f51553b94331bd0` | 8b149c05f 2026-12-16 |
 | `games/Skilander/games/dnk/jfSW_SKILANDER/jfskilander` | 2,485,536 | `06fb66ba49f9adbe` | 1c0260c40 2026-12-08 |
 | `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,836,672 | `3e210e9b4ca1a97d` | 701fb25b9 2026-12-17 |
-| `games/Terminator/games/dnk/jfSW_FSHOCK/xnengine` | 1,052,044 | `eb3bd9dc73f12055` | 9f5ca03f6 2026-12-17 |
-| `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,052,044 | `eb3bd9dc73f12055` | 9f5ca03f6 2026-12-17 |
+| `games/Terminator/games/dnk/jfSW_FSHOCK/xnengine` | 1,056,140 | `c00392b4dd686bbf` | a85dba697 2026-12-17 |
+| `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,056,140 | `c00392b4dd686bbf` | a85dba697 2026-12-17 |
 | `games/Turok/core/output_files/Turok.rbf` | 2,885,540 | `aa89d8b2eae80768` | 9baf44784 2026-12-09 |
 | `games/Turok/games/dnk/jfSW_TUROK/mh_message` | 4,563,880 | `99420b6c293adae9` | 5ef9139d0 2026-12-07 |
 | `games/Turok/games/dnk/jfSW_TUROK/turok` | 5,661,784 | `3d3ab1b84bfbfe7e` | 309c7fdff 2026-12-17 |
@@ -116,7 +116,7 @@ never here.
 | `games/UnrealTournament/games/dnk/jfSW_UT/surrealengine` | 11,050,464 | `19b0032a2521c967` | 6ef148b64 2026-12-17 |
 | `games/WWIIGI/games/dnk/EDuke32_WW2GI/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/Witchaven/games/dnk/jfSW_WHAVEN/jfwhaven` | 2,574,020 | `0281edde5cfd3362` | 7e6139641 2026-12-16 |
-| `games/Witchaven2/games/dnk/jfSW_WHAVEN2/jfwhaven2` | 2,707,996 | `ba110853363af102` | 706cc1395 2026-12-17 |
+| `games/Witchaven2/games/dnk/jfSW_WHAVEN2/jfwhaven2` | 2,707,996 | `827c667c9dddfb29` | 706cc1395 2026-12-17 |
 | `games/Wolf3D/_Other/dnk/dnk-ECWolf_20261028.rbf` | 2,880,056 | `f5669368884e7113` | 84ca83cd5 2026-12-06 |
 | `games/Wolf3D/games/dnk/ECWolf/ECWolf` | 6,116,532 | `14391ad4b4e4e092` | 1c0260c40 2026-12-08 |
 | `games/Wolf3D/games/dnk/ECWolf/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
