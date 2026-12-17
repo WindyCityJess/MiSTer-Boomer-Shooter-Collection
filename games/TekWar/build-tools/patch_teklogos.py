@@ -22,7 +22,17 @@ new = ('          if( getenv("TEKWAR_LOGO") && atoi(getenv("TEKWAR_LOGO")) ) {\n
        '               if (i < 1) i = smkplayseq("tekintro");\n'
        '          }\n'
        '          else {   // the publisher\'s logo (TVOPEN) skipped: the title, then the Shatner intro (' + TAG + ')\n'
+       '               // the first film right after the mode change came out wrong on the SS1 while the next was fine\n'
+       '               // (Jess, 2026-12-17): ~1.5 s of black frames first, so the core and the sound have settled\n'
+       '               int w;\n'
+       '               for( w=0; w < 90; w++ ) {\n'
+       '                    clearallviews(0);\n'
+       '                    nextpage();\n'
+       '                    handleevents();\n'
+       '               }\n'
+       '               keystatus[0x1]=keystatus[0x1c]=keystatus[0x39]=keystatus[0x9c]=0;   // no stale key skips a film\n'
        '               smkplayseq("tekintro");\n'
+       '               keystatus[0x1]=keystatus[0x1c]=keystatus[0x39]=keystatus[0x9c]=0;\n'
        '          }\n'
        '          smkplayseq("intro");\n').replace('\n', nl)
 assert s.count(old) == 1, s.count(old)
