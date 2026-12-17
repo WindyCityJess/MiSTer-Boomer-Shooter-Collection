@@ -82,6 +82,7 @@ python3 "$B/patch_c8menufd.py" $T || exit 1   # the menus in Freedoom's manner: 
 python3 "$B/patch_c8demo.py" $T || exit 1   # a recorded demo behind the title menu, as Freedoom's (2026-12-15)
 python3 "$B/patch_c8gameclock.py" $T || exit 1   # a tic clock for the game's own timing: demos play back as recorded (2026-12-16)
 python3 "$B/patch_c8qol.py" $T || exit 1   # the jfSW core's Game Speed and Difficulty lines (2026-12-16)
+python3 "$B/patch_c8runtoggle.py" $T || exit 1   # L3 = run on / off (2026-12-17)
 python3 "$B/patch_c8rename.py" $T || exit 1   # the files and texts take the name Corridor 8 (last: the patches find the original names) (2026-12-15)
 [ -n "$C8DEBUG" ] && { python3 "$B/patch_c8mvtrap.py" $T || exit 1; }   # debug builds: the voice list trap (2026-12-14)
 # the crash reporter (mister_crash.c, 2026-11-19)

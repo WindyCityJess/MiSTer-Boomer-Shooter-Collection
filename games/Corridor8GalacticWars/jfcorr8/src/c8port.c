@@ -96,6 +96,23 @@ static void c8_padkeys(void) {
         int ps = PLR_getPlayerSprite(myconnectindex);
         if (ps >= 0) WEP_changeWeapon((currentWeapon[ps] + 1) % MAXWEAPONS);
     }
+    // L3: run on / off (L3) (QOL.txt toggle run, patch_c8runtoggle.py 2026-12-17): while on, the run key is down
+    // for the game unless L is held, which then walks
+#ifdef MISTER_HYBRID
+    {
+        extern int MH_ReadStickButtons(int *l3, int *r3);
+        static int prev_l3, run_on;
+        int l3 = 0, r3 = 0;
+        MH_ReadStickButtons(&l3, &r3);
+        if (l3 && !prev_l3) {
+            run_on = !run_on;
+            buildprintf("c8: run %s (L3)\n", run_on ? "on" : "off");
+            if (!run_on) keystatus[(unsigned char)keys[KEYRUN]] = (b >> 5) & 1;
+        }
+        prev_l3 = l3;
+        if (run_on) keystatus[(unsigned char)keys[KEYRUN]] = !((b >> 5) & 1);
+    }
+#endif
     lastb = b;
     {
         static int tracenext;
