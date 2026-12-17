@@ -298,6 +298,13 @@ void ExplorerGpu::hudLayer(const unsigned*, unsigned, unsigned, unsigned) {}
 void ExplorerGpu::setDepthOfField(float) {} void ExplorerGpu::finish(bool, unsigned) {} void ExplorerGpu::setPhotoFilter(unsigned) {}
 void ExplorerGpu::screenshot(const std::filesystem::path&) {} const char* ExplorerGpu::name() const { return "none"; }
 unsigned ExplorerGpu::drawCalls() const { return 0; } unsigned ExplorerGpu::triangles() const { return 0; }
+#if __has_include("ExplorerSplitScreen.inc")
+// v0.9.8-beta (2026-12-16): split-screen's hooks. No GPU renderer here and one pad (split-screen lists none on the
+// MiSTer: patch_linux.py 32), so these are never asked to do anything.
+void ExplorerGpu::splitView(int) {}
+void ExplorerGpu::spriteQuad(const std::vector<unsigned>&, unsigned, unsigned, const std::array<float, 8>&, float, float, float, bool) {}
+void ExplorerController::avoid(unsigned instance) { avoided = instance; }
+#endif
 
 // ---------------------------------------------------------------- Windows' Compression API: replays stored as they are
 // (the packed ATFMV002 movies of older imports are not read; the importer now keeps the disc's STR movies)

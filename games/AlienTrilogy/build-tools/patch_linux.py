@@ -20,10 +20,23 @@ def edit(name, old, new, tag):
     done.append(name + ':' + tag)
 
 # 1. HD texture packs (PNG through WIC): not on the MiSTer
+#    The PNG reader (decode) is found by its own first line: v0.9.8-beta (2026-12-16) put a PNG writer (encode, for
+#    texture dumps) with the same CoInitializeEx line above it, and the #ifdef then swallowed everything in between.
+WIC_COM = '        static bool com=SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))||true;(void)com;\n'
 edit('ExplorerHdTextures.h',
-     '        static bool com=SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))||true;(void)com;\n',
-     '#ifdef _WIN32 // MISTER-LINUX wic\n        static bool com=SUCCEEDED(CoInitializeEx(nullptr,COINIT_MULTITHREADED))||true;(void)com;\n',
+     '    static bool decode(const std::filesystem::path& file,Image& out){\n' + WIC_COM,
+     '    static bool decode(const std::filesystem::path& file,Image& out){\n#ifdef _WIN32 // MISTER-LINUX wic\n' + WIC_COM,
      'MISTER-LINUX wic')
+if 'static bool encode(' in open(os.path.join(R, 'ExplorerHdTextures.h'), encoding='latin1').read():
+    edit('ExplorerHdTextures.h',
+         'unsigned w,unsigned h){\n' + WIC_COM,
+         'unsigned w,unsigned h){\n#ifdef _WIN32 // MISTER-LINUX wic encode\n' + WIC_COM,
+         'MISTER-LINUX wic encode')
+    edit('ExplorerHdTextures.h',
+         '&&SUCCEEDED(frame->Commit())&&SUCCEEDED(encoder->Commit());}\n',
+         '&&SUCCEEDED(frame->Commit())&&SUCCEEDED(encoder->Commit());\n#else\n'
+         '        (void)file;(void)pixels;(void)w;(void)h;return false;\n#endif\n    }   // MISTER-LINUX wic encode end\n',
+         'MISTER-LINUX wic encode end')
 edit('ExplorerHdTextures.h',
      'reinterpret_cast<BYTE*>(out.pixels.data())));}\n',
      'reinterpret_cast<BYTE*>(out.pixels.data())));\n#else\n        (void)file;(void)out;return false;\n#endif\n    }   // MISTER-LINUX wic end\n',
@@ -318,8 +331,14 @@ print('patched (25):', ', '.join(done))
 # 26. ExplorerHud.cpp: the status panel (health, ammunition, armour, grenades) was drawn again every frame: 320x240
 #     cleared, its artwork read pixel by pixel through a map, its filled pixels counted (about 14 % of a frame's work in
 #     play on the PC profile of 2026-12-16). It is drawn again only when what it shows changes.
+#     v0.9.8-beta (2026-12-16) clears its HD pieces between the fill and the health (hdPieces.clear()); both forms are
+#     taken. A kept panel keeps its pieces as well (none on the MiSTer: no HD texture packs here).
+STATUS_FILL = 'auto& pixels=statusImage.pixels;std::fill(pixels.begin(),pixels.end(),0);'
+STATUS_OLD = STATUS_FILL + 'statusHealth=m.w(0xa0ab8);'
+if STATUS_OLD not in open(os.path.join(R, 'ExplorerHud.cpp'), encoding='latin1').read():
+    STATUS_OLD = STATUS_FILL + 'hdPieces.clear();statusHealth=m.w(0xa0ab8);'
 edit('ExplorerHud.cpp',
-     'auto& pixels=statusImage.pixels;std::fill(pixels.begin(),pixels.end(),0);statusHealth=m.w(0xa0ab8);',
+     STATUS_OLD,
      '{   // MISTER-LINUX statuskeep: every value the panel is drawn from\n'
      '      static std::array<unsigned,40> kept{};static const ExplorerHud* keptFor=nullptr;static bool have=false;\n'
      '      std::array<unsigned,40> k{};unsigned n=0;\n'
@@ -330,8 +349,7 @@ edit('ExplorerHud.cpp',
      '      for(unsigned d:{173u,174u,39u}){auto r=statusArt.rect(d);if(r){k[n++]=unsigned(r->page);k[n++]=unsigned(r->x);k[n++]=unsigned(r->y)*65536u+unsigned(r->width);}else n+=3;}\n'
      '      if(have&&keptFor==this&&k==kept&&!statusImage.pixels.empty())return statusImage;\n'
      '      kept=k;keptFor=this;have=true;\n'
-     '  }\n'
-     'auto& pixels=statusImage.pixels;std::fill(pixels.begin(),pixels.end(),0);statusHealth=m.w(0xa0ab8);',
+     '  }\n' + STATUS_OLD,
      'MISTER-LINUX statuskeep')
 edit('ExplorerHud.cpp', '#include <stdexcept>' + chr(10), '#include <stdexcept>' + chr(10) + '#include <array>   // MISTER-LINUX statusincludes' + chr(10), 'MISTER-LINUX statusincludes')
 print('patched (26):', ', '.join(done))
@@ -425,3 +443,62 @@ edit('LevelExplorer.cpp', 'for(auto name:{"LEGAL","FOX","ACCLAIM","PROBE","INTRO
      '{static const bool logos=getenv("AT_LOGOS")!=nullptr; /* MISTER-LINUX nologos */ for(auto name:{"LEGAL","FOX","ACCLAIM","PROBE","INTRO"})if(logos||std::string_view(name)=="INTRO")scene.queueMovie(name);}',
      'MISTER-LINUX nologos')
 print('patched (31):', ', '.join(done))
+
+# 32. v0.9.8-beta (2026-12-16): split-screen (ExplorerSplitScreen.inc) lists the controllers through SDL3, which the
+#     MiSTer build has none of. Here it lists none: split-screen has no second player on the MiSTer (yet); the menu
+#     pages still open and say "Connect a controller". Only for a tree that has the file.
+if os.path.exists(os.path.join(R, 'ExplorerSplitScreen.inc')):
+    edit('ExplorerSplitScreen.inc',
+         '        SDL_InitSubSystem(SDL_INIT_GAMEPAD);\n'
+         '        int count = 0;\n'
+         '        SDL_JoystickID* ids = SDL_GetGamepads(&count);\n'
+         '        std::vector<unsigned> list;\n'
+         '        for (int i = 0; i < count; ++i) { list.push_back(unsigned(ids[i])); }\n'
+         '        SDL_free(ids);\n'
+         '        return list;\n',
+         '#ifdef _WIN32 // MISTER-LINUX splitpads\n'
+         '        SDL_InitSubSystem(SDL_INIT_GAMEPAD);\n'
+         '        int count = 0;\n'
+         '        SDL_JoystickID* ids = SDL_GetGamepads(&count);\n'
+         '        std::vector<unsigned> list;\n'
+         '        for (int i = 0; i < count; ++i) { list.push_back(unsigned(ids[i])); }\n'
+         '        SDL_free(ids);\n'
+         '        return list;\n'
+         '#else\n'
+         '        return {};\n'
+         '#endif\n',
+         'MISTER-LINUX splitpads')
+    edit('ExplorerSplitScreen.inc',
+         '        const char* name = SDL_GetGamepadNameForID(SDL_JoystickID(id));\n',
+         '#ifdef _WIN32 // MISTER-LINUX splitname\n'
+         '        const char* name = SDL_GetGamepadNameForID(SDL_JoystickID(id));\n'
+         '#else\n'
+         '        const char* name = nullptr; (void)id;\n'
+         '#endif\n',
+         'MISTER-LINUX splitname')
+print('patched (32):', ', '.join(done))
+
+# 33. The PC version's four extra CD tracks in the arena modes (WindyCityJess 2026-12-17: "Put the four tracks into the
+#     port's own arena modes"). The 1996 PC disc has four pieces the PlayStation disc lacks: PC tracks 14-17, played
+#     there only on the ten network levels L900-L909 (TRILOGY.EXE's level -> track table). Copied from your own PC disc
+#     to GameData/PS1/Music/track27.wav .. track30.wav (after the PlayStation's 2-26; pc_arena_music.py), they play in
+#     Survival (Colony Hive, Foundry Lair, Derelict Lair: 27-29; Queen's Revenge in any arena: 30) and Extermination
+#     (decks 1-4: 27-30). Without the files, or with AT_ARENA_MUSIC=0, the music is the port's own as before.
+edit('LevelExplorer.cpp', 'constexpr int ExterminationLevel2Track=20;',
+     'constexpr int ExterminationLevel2Track=20;\n'
+     '// MISTER-LINUX arenamusic: the PC disc\'s four extra tracks (27-30) in the arena modes, when they are there\n'
+     'static int misterArenaTrack(const std::filesystem::path& root,unsigned extermination,bool survival,bool queens,unsigned arena,int fallback){\n'
+     '    static const bool off=[]{const char* v=getenv("AT_ARENA_MUSIC");return v&&v[0]==\'0\';}();\n'
+     '    int t=0;if(extermination)t=26+int(std::clamp(extermination,1u,4u));else if(survival)t=queens?30:27+int(arena%3);\n'
+     '    if(!t||off)return fallback;char n[32];std::snprintf(n,sizeof n,"track%02d.wav",t);\n'
+     '    const bool have=std::filesystem::exists(root/"GameData/PS1/Music"/n);\n'
+     '    static int told=0;if(told!=(have?t:-t)){told=have?t:-t;std::fprintf(stderr,have?"mister: arena music %s\\n":"mister: arena music %s missing, the original track\\n",n);}\n'
+     '    return have?t:fallback;}',
+     'MISTER-LINUX arenamusic')
+edit('LevelExplorer.cpp', 'front?2:isolationStage==2?ExterminationLevel2Track:explorerPs1Track(root,mission.sourceCode)',
+     'front?2:misterArenaTrack(root,isolationStage,g_survival.active,g_survival.cfg.queensRevenge(),menu.survivalArena,isolationStage==2?ExterminationLevel2Track:explorerPs1Track(root,mission.sourceCode)) /* MISTER-LINUX arenamusic sync */',
+     'MISTER-LINUX arenamusic sync')
+edit('LevelExplorer.cpp', 'int ps1Track=isolationStage==2?ExterminationLevel2Track:explorerPs1Track(root,requestedCode);',
+     'int ps1Track=misterArenaTrack(root,isolationStage,g_survival.active,g_survival.cfg.queensRevenge(),menu.survivalArena,isolationStage==2?ExterminationLevel2Track:explorerPs1Track(root,requestedCode)); /* MISTER-LINUX arenamusic load */',
+     'MISTER-LINUX arenamusic load')
+print('patched (33):', ', '.join(done))

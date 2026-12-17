@@ -159,6 +159,9 @@ HFONT CreateFontW(int height, int, int, int, int weight, DWORD, DWORD, DWORD, DW
 }
 HRGN CreateRectRgn(int l, int t, int r, int b) { auto* g = new GdiObject{GRegion}; g->rect = RECT{l, t, r, b}; return g; }
 int SelectClipRgn(HDC dc, HRGN r) { if (!dc) return ERROR; if (!r) { dc->s.clipped = false; return NULLREGION; } dc->s.clipped = true; dc->s.clip = r->rect; return SIMPLEREGION; }
+// v0.9.8 (2026-12-16) clears only the bars around the picture before copying it in; one clip rectangle is all this
+// GDI keeps, so nothing is excluded: the fill then covers the picture too, and the copy right after draws over it.
+int ExcludeClipRect(HDC dc, int, int, int, int) { return dc ? SIMPLEREGION : ERROR; }
 int IntersectClipRect(HDC dc, int l, int t, int r, int b) {
     if (!dc) return ERROR;
     RECT c{l + dc->s.org.x, t + dc->s.org.y, r + dc->s.org.x, b + dc->s.org.y};

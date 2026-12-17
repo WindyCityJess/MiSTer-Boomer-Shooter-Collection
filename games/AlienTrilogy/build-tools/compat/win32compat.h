@@ -283,6 +283,7 @@ int SaveDC(HDC);
 BOOL RestoreDC(HDC, int);
 int IntersectClipRect(HDC, int, int, int, int);
 int SelectClipRgn(HDC, HRGN);
+int ExcludeClipRect(HDC, int, int, int, int);   // v0.9.8: the bars around the picture; a no-op here
 HRGN CreateRectRgn(int, int, int, int);
 BOOL SetViewportOrgEx(HDC, int, int, LPPOINT);
 BOOL GdiFlush(void);
