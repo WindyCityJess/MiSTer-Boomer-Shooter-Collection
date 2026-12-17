@@ -27,7 +27,7 @@ gamepad checks.
 | Dedicated strafing | sideways movement on the left stick or on buttons | 44 | 0 | 0 | 12 |
 | View centering | one button snaps the view back to the horizon (R3 here) | 35 | 4 | 2 | 15 |
 | Free look and aim assist | full 3D camera control, with optional auto-aim | 27 | 14 | 0 | 15 |
-| Inversion, sensitivity, dead zones | per-axis inversion and sensitivity, stick dead-zone tuning | 19 | 31 | 1 | 5 |
+| Inversion, sensitivity, dead zones | per-axis inversion and sensitivity, stick dead-zone tuning | 19 | 32 | 0 | 5 |
 | Toggle or hold, auto-run | hold or toggle for run, crouch and aim; auto-run against hand fatigue (L3 here) | 29 | 15 | 0 | 12 |
 | Rumble | feedback for hits, recoil and the world, with a strength setting and an off switch | 38 | 11 | 1 | 6 |
 | Rumble strength in the OSD | that strength setting on the core's OSD | 15 | 32 | 4 | 5 |
@@ -58,7 +58,7 @@ gamepad checks.
 | True widescreen and FOV slider | a wider view, never stretched, and an adjustable field of view | 4 | 31 | 15 | 6 |
 | Uncapped or interpolated frame rate | smoother than the original's frame cap | 14 | 28 | 8 | 6 |
 | Custom HUD and crosshair | HUD elements switched on and off, HUD size, crosshair choices | 26 | 20 | 2 | 8 |
-| Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 26 | 12 | 3 | 15 |
+| Motion-comfort toggles | view bob, screen shake, motion blur and flashes switched off | 26 | 12 | 2 | 16 |
 | Brightness, gamma, retro filters | calibration, CRT and scanline filters | 45 | 7 | 0 | 4 |
 | Company logos skipped | publisher, developer and maker logos at start skipped; story intros kept (each skip has a switch to bring the logo back) | 51 | 0 | 0 | 1 |
 
@@ -93,7 +93,7 @@ gamepad checks.
 
 | Item | What it asks for | Yes | Partial | No | NA |
 |---|---|---|---|---|---|
-| Cheat menu in the OSD | per-cheat toggles (health, god, slower game, lives) instead of typed codes | 43 | 6 | 1 | 6 |
+| Cheat menu in the OSD | per-cheat toggles (health, god, slower game, lives) instead of typed codes | 43 | 7 | 0 | 6 |
 | Separate audio sliders | music, effects and voices each with its own volume | 40 | 9 | 2 | 5 |
 | Persistent per-game settings | controls, display and audio kept per game | 47 | 5 | 0 | 4 |
 
