@@ -291,7 +291,7 @@ the real pad active = taken.
 | Weapon next / previous / last | next, previous | yes (L4 / R4) | - | game |
 | Quick save / quick load | yes (L4 / R4) | - (no saves) | - | yes (L4 / R4) |
 | Autosaves / checkpoints | game | - | game | game |
-| Launcher thumbnail, color logo | | | | |
+| Launcher thumbnail, color logo | title logo (2026-12-18) | logo | menu | title |
 | Widescreen / FOV | | | | game |
 | Uncapped frame rate | yes | yes | 60 cap | yes |
 | HUD / crosshair options | | game | game | game |
@@ -321,7 +321,7 @@ looked at on Pinedra yet.
 | Full screen by default | yes (saved state + Collection's setting held) | yes (saved state) | yes (saved state) | yes (saved state) | yes (saved state; OSD Video page) |
 | HQ2x | not on the Pinedra core (no scandoubler) | - | - | - | - |
 | OSD cheat menu | Cheats page in the core since 2026-12-14; each game's entries not walked through | Give all verified in NAM | not tried | not tried | no |
-| Launcher thumbnail, color logo | no (not in Pinedra Collection's list) | no | no | no | no |
+| Launcher thumbnail, color logo | yes since 2026-12-18: a title screen or menu each, in the forked launcher ([pinedra/collection_launcher](../pinedra/collection_launcher/)) | yes | yes | yes | yes |
 | Skippable intros | game | env (NOINTRO) | game | game | game |
 | Button remapping, inversion, sensitivity, audio sliders, HUD options, automap, autosaves, difficulty | the game's own menus, not checked item by item | game | game | game | game |
 

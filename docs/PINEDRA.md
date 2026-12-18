@@ -29,6 +29,10 @@ same OSD: a Cheats page (God mode, No clipping, Give all, Full health, Infinite 
 Difficulty, Rumble strength, left and right stick sensitivity, View Bob, and Field of View with a "16:9 Wide" value.
 A game acts on the lines it has an answer for; each game's `pinedra/run.sh` says which.
 
+Pinedra Collection's launcher lists them too, after its own games, each with its title screen as its picture: a
+fork of the launcher, its patches and the 68 pictures are in
+[shared/Hybrid_MiSTer/pinedra/collection_launcher](../shared/Hybrid_MiSTer/pinedra/collection_launcher/).
+
 **The 61 Pinedra entries**, by the engine each one runs (Pinedra Collection's own entries are not counted):
 
 | Engine | Entries |

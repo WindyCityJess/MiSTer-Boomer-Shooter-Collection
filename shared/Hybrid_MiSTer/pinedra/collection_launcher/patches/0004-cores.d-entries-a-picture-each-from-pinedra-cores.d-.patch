@@ -1,0 +1,229 @@
+From 95423d8c36b4c6ffd436bf8838076215f1e4b658 Mon Sep 17 00:00:00 2001
+From: WindyCityJess <4925666+WindyCityJess@users.noreply.github.com>
+Date: Fri, 18 Dec 2026 00:04:46 -0600
+Subject: [PATCH 4/5] cores.d entries: a picture each from
+ pinedra/cores.d/pictures/SLUG.png, made and kept as the games' are; the name
+ as before without one
+
+---
+ ports/config/art.c    | 12 ++++++
+ ports/config/config.c | 93 +++++++++++++++++++++++++++++--------------
+ 2 files changed, 75 insertions(+), 30 deletions(-)
+
+diff --git a/ports/config/art.c b/ports/config/art.c
+index de7a831..344ae0c 100644
+--- a/ports/config/art.c
++++ b/ports/config/art.c
+@@ -961,6 +961,18 @@ static const recipe *recipe_of(const char *id)
+     for (int i = 0; i < NRECIPES; i++)
+         if (!strcmp(RECIPES[i].id, id))
+             return &RECIPES[i];
++    /* a program of other projects (cores.d, config.c): "SLUG@x" is the picture SLUG.png of the folder it is asked
++     * with (cores.d/pictures), the whole of it over the whole picture (one recipe a thread: the pictures' thread) */
++    size_t n = strlen(id);
++    if (n > 2 && n < 100 && !strcmp(id + n - 2, "@x")) {
++        static __thread recipe xr;
++        static __thread char file[112];
++        snprintf(file, sizeof file, "%.*s.png", (int)(n - 2), id);
++        memset(&xr, 0, sizeof xr);
++        xr.id = id, xr.special = SP_NONE;
++        xr.l[0] = (layer){ "", file, K_PIC, NULL, NULL, WHOLE, WHOLE, FIT_COVER };
++        return &xr;
++    }
+     return NULL;
+ }
+ 
+diff --git a/ports/config/config.c b/ports/config/config.c
+index f52ba03..6534481 100644
+--- a/ports/config/config.c
++++ b/ports/config/config.c
+@@ -4233,18 +4233,20 @@ static int desc_g = -1;
+  * the MiSTer) after them, for the chosen picture's way to the game's page. Its size is the Games page's (gt_size:
+  * w | h << 16); another size makes them again */
+ enum { AR_PENDING, AR_WORKING, AR_READY, AR_NONE };
+-static _Atomic int ar_state[NGAMES], ar_redo[NGAMES], ar_running;
+-static uint8_t *ar_px[NGAMES];          /* the large one's levels one after another (art_levels): the thread's while
++/* the programs of others (cores.d) after Collection's own games: x at NGAMES + x, their pictures from cores.d/pictures */
++#define NART (NGAMES + NXTRA)
++static _Atomic int ar_state[NART], ar_redo[NART], ar_running;
++static uint8_t *ar_px[NART];          /* the large one's levels one after another (art_levels): the thread's while
+                                          * AR_WORKING, the drawing's from AR_READY */
+-static GLuint ar_tex[NGAMES];
+-static float ar_t[NGAMES];              /* when its first texture came: it fades in */
+-static uint8_t *ar_gpx[NGAMES];         /* the grid's copy before the large one: the drawing's once ar_gready is 1 */
+-static _Atomic int ar_gready[NGAMES];   /* 1 that copy is there, 2 taken */
+-static uint8_t *ar_gnew[NGAMES];        /* a copy made with the large one (none kept, or another picture): with it */
+-static int ar_gsz[NGAMES], ar_gnsz[NGAMES];     /* their sizes: w | h << 16 */
+-static GLuint ar_gtex[NGAMES];
+-static int ar_gw[NGAMES], ar_gh[NGAMES], ar_gtry[NGAMES];
+-static float ar_gu[NGAMES], ar_gv[NGAMES];
++static GLuint ar_tex[NART];
++static float ar_t[NART];              /* when its first texture came: it fades in */
++static uint8_t *ar_gpx[NART];         /* the grid's copy before the large one: the drawing's once ar_gready is 1 */
++static _Atomic int ar_gready[NART];   /* 1 that copy is there, 2 taken */
++static uint8_t *ar_gnew[NART];        /* a copy made with the large one (none kept, or another picture): with it */
++static int ar_gsz[NART], ar_gnsz[NART];     /* their sizes: w | h << 16 */
++static GLuint ar_gtex[NART];
++static int ar_gw[NART], ar_gh[NART], ar_gtry[NART];
++static float ar_gu[NART], ar_gv[NART];
+ static _Atomic int gt_size;             /* games_page's grid_layout: 0 not yet */
+ 
+ /* the grid's size in pixels: its w | h << 16, 0 not known */
+@@ -4287,8 +4289,32 @@ static int eng_run(char *const argv[], const char *out, const char *watch);
+  * download (fetch) comes after every game's own picture, so a slow network holds up none of them, and only with
+  * Check for updates On (gl_off: then Pinedra Collection asks GitHub nothing); without the network, none (asked
+  * again at the next start). Its own files win as soon as they give one (art_get2 first) */
++/* the id a picture is kept by (CACHE/ID.art), and the folder of its files: a game's, or for a program of others
++ * (cores.d) "SLUG@x" and cores.d/pictures */
++static const char *art_id(int g, char *buf, size_t n)
++{
++    if (!IS_X(g))
++        return GAMES[g].id;
++    snprintf(buf, n, "%s@x", xg[g - NGAMES].slug);
++    return buf;
++}
++static void x_picdir(char *p, size_t n) { snprintf(p, n, "%s/cores.d/pictures", root); }
++/* where a picture's files are: a game's data and package folders, or cores.d/pictures (PKG then "") */
++static void art_dirs(int g, char *dir, char *pkg, size_t n)
++{
++    if (IS_X(g)) {
++        x_picdir(dir, n);
++        pkg[0] = 0;
++        return;
++    }
++    game_dir(g, dir, n);
++    snprintf(pkg, n, "%s/%s", root, GAMES[g].dir);
++}
++
+ static int art_thumb_get(int g, const char *cache, uint8_t *px, int fetch)
+ {
++    if (IS_X(g))
++        return 0;
+     const char *url = art_thumb(GAMES[g].id);
+     if (!url || gs[g].data < 0)
+         return 0;
+@@ -4325,7 +4351,9 @@ static int art_thumb_get(int g, const char *cache, uint8_t *px, int fetch)
+ static uint64_t art_source(int g, const char *cache, const char *dir, const char *pkg, int own)
+ {
+     uint64_t h = 0;
+-    char tdir[1200], tid[64];
++    char tdir[1200], tid[64], xid[112];
++    if (IS_X(g))
++        return own != 0 && art_kept(cache, dir, NULL, art_id(g, xid, sizeof xid), &h) ? h : 0;
+     if (own != 0 && art_kept(cache, dir, pkg, GAMES[g].id, &h))
+         return h;
+     if (own != 1 && art_thumb(GAMES[g].id) && gs[g].data >= 0) {
+@@ -4345,10 +4373,11 @@ static void art_grid_new(int g, const char *cache, const uint8_t *px, uint64_t h
+     if (!sz || (hash && hash == early))
+         return;
+     uint8_t *q = malloc((size_t)w * h * 4);
++    char xid[112];
+     if (!q)
+         return;
+-    if (!hash || !art_scaled_read(cache, GAMES[g].id, hash, q, w, h))
+-        art_scaled_make(cache, GAMES[g].id, hash, px, q, w, h);
++    if (!hash || !art_scaled_read(cache, art_id(g, xid, sizeof xid), hash, q, w, h))
++        art_scaled_make(cache, art_id(g, xid, sizeof xid), hash, px, q, w, h);
+     ar_gnew[g] = q, ar_gnsz[g] = sz;
+ }
+ 
+@@ -4368,25 +4397,24 @@ static void *art_thread(void *arg)
+     for (int i = 0; i < 200 && !atomic_load(&gt_size); i++)
+         usleep(10000);
+     for (;;) {
+-        int mine[NGAMES] = { 0 }, fetch[NGAMES] = { 0 }, nfetch = 0, nmine = 0, quick = 0, made = 0;
+-        uint64_t early[NGAMES] = { 0 };
++        int mine[NART] = { 0 }, fetch[NART] = { 0 }, nfetch = 0, nmine = 0, quick = 0, made = 0, nall = NGAMES + nxg;
++        uint64_t early[NART] = { 0 };
+         struct timespec t0, tp;
+         double t_quick = 0, t_dec = 0, t_src = 0, t_lv = 0;
+         clock_gettime(CLOCK_MONOTONIC, &t0);
+         /* the grid's copies first, kept beside their pictures: the Games page's pictures at once */
+-        for (int g = 0; g < NGAMES; g++) {
++        for (int g = 0; g < nall; g++) {
+             int exp = AR_PENDING, w, h, sz;
+             if (!atomic_compare_exchange_strong(&ar_state[g], &exp, AR_WORKING))
+                 continue;
+             mine[g] = 1, nmine++;
+             if (!(sz = grid_wh(&w, &h)))
+                 continue;
+-            char dir[1100], pkg[1100];
+-            game_dir(g, dir, sizeof dir);
+-            snprintf(pkg, sizeof pkg, "%s/%s", root, GAMES[g].dir);
++            char dir[1100], pkg[1100], xid[112];
++            art_dirs(g, dir, pkg, sizeof dir);
+             uint64_t hash = art_source(g, cache, dir, pkg, -1);
+             uint8_t *q = hash ? malloc((size_t)w * h * 4) : NULL;
+-            if (q && art_scaled_read(cache, GAMES[g].id, hash, q, w, h)) {
++            if (q && art_scaled_read(cache, art_id(g, xid, sizeof xid), hash, q, w, h)) {
+                 ar_gpx[g] = q, ar_gsz[g] = sz, early[g] = hash, quick++;
+                 atomic_store(&ar_gready[g], 1);
+             } else
+@@ -4394,17 +4422,17 @@ static void *art_thread(void *arg)
+         }
+         t_quick = secs(&t0);
+         /* then the large ones (and a grid copy where none was kept, or of another picture) */
+-        for (int g = 0; g < NGAMES; g++) {
++        for (int g = 0; g < nall; g++) {
+             if (!mine[g])
+                 continue;
+-            char dir[1100], pkg[1100];
+-            game_dir(g, dir, sizeof dir);
+-            snprintf(pkg, sizeof pkg, "%s/%s", root, GAMES[g].dir);
++            char dir[1100], pkg[1100], xid[112];
++            art_dirs(g, dir, pkg, sizeof dir);
+             uint8_t *px = malloc((size_t)ART_W * ART_H * 4), *lv = NULL;
+             clock_gettime(CLOCK_MONOTONIC, &tp);
+-            int own = px ? art_get2(cache, dir, pkg, GAMES[g].id, px) : 0;
++            int own = !px ? 0 : IS_X(g) ? art_get(cache, dir, art_id(g, xid, sizeof xid), px)
++                                        : art_get2(cache, dir, pkg, GAMES[g].id, px);
+             if (px && !own && !art_thumb_get(g, cache, px, 0)) {
+-                nfetch += fetch[g] = art_thumb(GAMES[g].id) != NULL;
++                nfetch += fetch[g] = !IS_X(g) && art_thumb(GAMES[g].id) != NULL;
+                 free(px);
+                 px = NULL;
+             }
+@@ -4448,7 +4476,7 @@ static void *art_thread(void *arg)
+         /* one marked again meanwhile: another round, unless a new thread took it */
+         atomic_store(&ar_running, 0);
+         int more = 0, exp = 0;
+-        for (int g = 0; g < NGAMES; g++)
++        for (int g = 0; g < NGAMES + nxg; g++)
+             more |= atomic_load(&ar_state[g]) == AR_PENDING;
+         if (!more || !atomic_compare_exchange_strong(&ar_running, &exp, 1))
+             return NULL;
+@@ -4551,7 +4579,7 @@ static void art_frame(void)
+         sz_was = sz;
+         memset(ar_gtry, 0, sizeof ar_gtry);
+     }
+-    for (int g = 0; g < NGAMES; g++) {
++    for (int g = 0; g < NGAMES + nxg; g++) {
+         int st = atomic_load(&ar_state[g]);
+         if (atomic_load(&ar_gready[g]) == 1 && early < 8) {
+             art_grid_upload(g, ar_gpx[g], ar_gsz[g]);
+@@ -4591,7 +4619,7 @@ static void art_frame(void)
+     }
+     if (kick)
+         art_kick();
+-    for (int g = 0; g < NGAMES; g++)
++    for (int g = 0; g < NGAMES + nxg; g++)
+         if (atomic_load(&ar_state[g]) == AR_READY && ar_px[g] && !ar_tex[g]) {
+             art_upload(g);
+             break;
+@@ -7472,8 +7500,13 @@ static void sheen(float x, float y, float w, float h, float p, float a)
+ 
+ 
+ /* a program of others (cores.d) has no picture: its name in the panel that stands for one */
++static void game_picture(int g, float x, float y, float w, float h, float a, float dim);
+ static void x_picture(int g, float x, float y, float w, float h, float a)
+ {
++    if (ar_tex[g] || ar_gtex[g]) {      /* its picture, cores.d/pictures/SLUG.png (WindyCityJess) */
++        game_picture(g, x, y, w, h, a, 0);
++        return;
++    }
+     int f = compact ? F_BODY : F_ROW;
+     ui_rect(x, y, w, h, C(P_PANEL, a));
+     ui_text(f, x + w / 2, y + (h - ui_line_height(f)) / 2, fit(f, x_name(g), w - 16), C(P_TEXT, 0.5f * a), 1);
+-- 
+2.56.1.windows.2
+

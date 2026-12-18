@@ -35,6 +35,8 @@ games/Terminator/data/
 !games/IonFury/fury.cfg
 # MiSTer_Tools: the tools repository, merged in (its public repository serves the Downloader database)
 !tools/MiSTer_Tools/**
+# Pinedra Collection's launcher, forked: the program, its patches, the Pinedra entries' pictures (2026-12-18)
+!shared/Hybrid_MiSTer/pinedra/collection_launcher/**
 # Doom: the Crispy Doom core and engine (Doom/README.md), merged in from the two forks
 !games/Doom/*
 !games/Doom/core/**

@@ -1,0 +1,69 @@
+From ea427ec0478a6fa9e1e791c341eeadd8d4ea8808 Mon Sep 17 00:00:00 2001
+From: WindyCityJess <4925666+WindyCityJess@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 18:09:31 -0600
+Subject: [PATCH 2/5] cores.d entries: Launch loads the entry's own shortcut as
+ it is, or one on the 100 MHz core
+
+The daemon starts a program of others only on the core file Pinedra Collection.rbf (/tmp/RBFNAME), and
+since 0.39.1 the games' shortcuts load the 125 MHz core without same_dir. So the entry's shortcut in the
+menu is taken as it is where it names the entry, and the one written to /tmp names the 100 MHz core with
+same_dir, as other projects' shortcuts do.
+---
+ ports/config/config.c | 34 ++++++++++++++++++++++++++++------
+ 1 file changed, 28 insertions(+), 6 deletions(-)
+
+diff --git a/ports/config/config.c b/ports/config/config.c
+index 8becc5f..8a6f79b 100644
+--- a/ports/config/config.c
++++ b/ports/config/config.c
+@@ -4102,19 +4102,41 @@ static void x_load(void)
+ 
+ static int x_save(int x) { return save_file(xg[x].slug, xg[x].name, XSETTINGS, NXSET, xg[x].v); }
+ 
+-/* its shortcut for the daemon to load ("mgl PATH" in /tmp/pinedra_next): the one in MiSTer's menu
+- * (_Other, where such programs' setups put theirs, or Collection's own menu folder) where it loads the
+- * shared core under the entry's name, else one written to /tmp that does */
++/* whether the file MGL is a shortcut that names the core NAME (its <setname>, with or without same_dir) */
++static int x_mgl_names(const char *mgl, const char *name)
++{
++    char set[200], buf[2048];
++    snprintf(set, sizeof set, ">%s</setname>", name);
++    FILE *f = fopen(mgl, "r");
++    if (!f)
++        return 0;
++    size_t k = fread(buf, 1, sizeof buf - 1, f);
++    fclose(f);
++    buf[k] = 0;
++    return strstr(buf, "<rbf>") && strstr(buf, "<setname") && strstr(buf, set);
++}
++
++/* its shortcut for the daemon to load ("mgl PATH" in /tmp/pinedra_next): the one in MiSTer's menu as it
++ * is (_Other, where such programs' setups put theirs, or Collection's own menu folder), so that Launch
++ * does what the menu's entry does; else one written to /tmp. That one loads the 100 MHz core, config/
++ * Pinedra Collection.rbf, as other projects' shortcuts do, never the games' 125 MHz one: the daemon
++ * starts a program of others only where /tmp/RBFNAME is "Pinedra Collection" (pinedrad.sh). Hence not
++ * mgl_write and mgl_names_f, which are for the games' shortcuts (game_core, no same_dir) */
+ static void x_mgl(int x, char *mgl, size_t n)
+ {
+     snprintf(mgl, n, "%s/_Other/%s.mgl", fat_base(), xg[x].menu);
+-    if (mgl_names_f(mgl, xg[x].menu, NULL))
++    if (x_mgl_names(mgl, xg[x].menu))
+         return;
+     snprintf(mgl, n, "%s/%s.mgl", menu_dir(), xg[x].menu);
+-    if (mgl_names_f(mgl, xg[x].menu, NULL))
++    if (x_mgl_names(mgl, xg[x].menu))
+         return;
+     snprintf(mgl, n, "/tmp/pinedra_other.mgl");
+-    mgl_write(mgl, xg[x].menu);
++    FILE *f = fopen(mgl, "w");
++    if (!f)
++        return;
++    fprintf(f, "<mistergamedescription>\n  <rbf>%s/%s</rbf>\n  <setname same_dir=\"1\">%s</setname>\n"
++            "</mistergamedescription>\n", card_rel(), SHARED_CORE, xg[x].menu);
++    fclose(f);
+ }
+ 
+ static void g_open(int open);
+-- 
+2.56.1.windows.2
+

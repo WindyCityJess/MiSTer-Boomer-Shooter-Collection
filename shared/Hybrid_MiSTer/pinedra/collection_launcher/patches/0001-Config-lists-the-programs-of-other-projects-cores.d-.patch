@@ -1,0 +1,479 @@
+From 396a7c31bad6b257f2f9002cde0ea323f566209f Mon Sep 17 00:00:00 2001
+From: WindyCityJess <4925666+WindyCityJess@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 18:07:34 -0600
+Subject: [PATCH 1/5] Config lists the programs of other projects (cores.d)
+ after its games, each with a small settings page
+
+The .txt files of pinedra/cores.d are read at the start (up to 128 entries). An entry shows under its
+menu name without a trailing " (Pinedra)", and its page has Resolution, Vertical sync, L. and R. Stick
+Sensitivity, Rumble and Launch. The values go into settings/SLUG.cfg as res=, vsync=, lstick=, rstick=
+and rumble= lines; other lines of the file stay. Launch hands the entry's shortcut to the daemon
+("mgl PATH" in /tmp/pinedra_next), as gibletto's ports do. Collection's own games are as before.
+---
+ ports/config/config.c | 314 ++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 301 insertions(+), 13 deletions(-)
+
+diff --git a/ports/config/config.c b/ports/config/config.c
+index 4ea8975..8becc5f 100644
+--- a/ports/config/config.c
++++ b/ports/config/config.c
+@@ -264,7 +264,14 @@ static void size_scan(int g);
+ 
+ /* the games page lists the games whose engine is there: a package with some of the games (Quake
+  * II first) shows those, not the others as missing. sel is a place in this list */
+-static int shown[NGAMES], nshown;
++/* Programs of other projects (the .txt files of pinedra/cores.d, which the daemon starts by their menu name) follow
++ * Collection's own games in the list: shown[] holds NGAMES + x for the x-th of them (xg[], x_load below).
++ * Such an entry has a name and a few settings of its own, nothing else of a game's: no gs[], no picture,
++ * no files, no installer. IS_X tells them apart wherever a list entry is used */
++#define NXTRA 128
++#define IS_X(g) ((g) >= NGAMES)
++static int shown[NGAMES + NXTRA], nshown;
++static int nown;                        /* how many of shown[] are Collection's own games (they come first) */
+ 
+ static int exists(const char *dir, const char *rel)
+ {
+@@ -3944,7 +3951,7 @@ static void sys_scan(void)
+     int n = 0;
+     for (int i = 0; i < NGAMES; i++)
+         n += ready(i);
+-    sys_add("Games ready", "%d of %d", n, nshown);
++    sys_add("Games ready", "%d of %d", n, nown);
+ }
+ 
+ /* ---- the state ----------------------------------------------------------------------------- */
+@@ -3971,12 +3978,151 @@ static float now;
+ /* the Games page (games_page): the pictures, a game's page, its settings */
+ typedef struct { int cols, rows; float x0, y0, tw, th, gx, rh; int nf; } grid_geo;
+ static void grid_layout(grid_geo *G);
++/* ---- programs of other projects (cores.d) -----------------------------------------------------
++ * The .txt files of /media/fat/pinedra/cores.d, a line each: "Menu Name|-|PROGRAM" or "Menu Name|/path/to/run.sh"
++ * ('#' starts a comment). The daemon starts the program when a shortcut loads the shared core under
++ * that menu name (pinedrad.sh lookup). Collection lists them after its own games, each with a small
++ * page: a few settings and Launch. The settings go into settings/SLUG.cfg as plain KEY=VALUE lines,
++ * for the program's own start script or library to read (Collection's settings.sh is not involved):
++ *   res=WxH (one of RES), vsync=game|0|1  (the same keys and values as Collection's games)
++ *   lstick=N, rstick=N                    (stick sensitivity in percent; 50 without the line)
++ *   rumble=N                              (rumble strength in percent, 0 off; 100 without the line)
++ * SLUG: the menu name without a trailing " (Pinedra)", in lower case, every run of characters that are
++ * not ASCII letters or digits one '_', none at the start or the end ("Need for Speed SE (Pinedra)":
++ * need_for_speed_se). A line of the file that is not one of these keys stays as it is (save_file) */
++#define NXSET 5
++#define XROW_LAUNCH NXSET               /* the page's last row: Launch */
++typedef struct {
++    char menu[96];                      /* the menu name: its shortcut's setname, the core name the daemon starts it by */
++    char name[96];                      /* as shown: without the trailing " (Pinedra)" */
++    char slug[96];                      /* settings/SLUG.cfg */
++    char prog[512];                     /* its program, a full path */
++    int v[NXSET];                       /* XSETTINGS' values */
++} xgame;
++static xgame xg[NXTRA];
++static int nxg, play_x = -1;            /* how many; the one to start as Collection leaves (as play_game) */
++static setting XSETTINGS[NXSET] = {
++    { 0 }, { 0 },                       /* Resolution and Vertical sync: SETTINGS' first two, copied by x_load */
++    { "L. Stick Sensitivity", "lstick", "How far the left stick's movement counts in this program, in percent.",
++      8, 1, { "25", "50", "75", "100", "125", "150", "200", "300" },
++      { "25", "50", "75", "100", "125", "150", "200", "300" } },
++    { "R. Stick Sensitivity", "rstick", "How far the right stick's movement counts in this program, in percent.",
++      8, 1, { "25", "50", "75", "100", "125", "150", "200", "300" },
++      { "25", "50", "75", "100", "125", "150", "200", "300" } },
++    { "Rumble", "rumble", "The controller's rumble strength in this program, in percent. Off: no rumble.",
++      8, 4, { "Off", "25", "50", "75", "100", "125", "150", "200" },
++      { "0", "25", "50", "75", "100", "125", "150", "200" } },
++};
++
++static const char *x_name(int g) { return IS_X(g) ? xg[g - NGAMES].name : GAMES[g].name; }
++
++static int x_txt(const struct dirent *e)
++{
++    size_t n = strlen(e->d_name);
++    return n > 4 && !strcmp(e->d_name + n - 4, ".txt");
++}
++
++/* one line of a cores.d file into the list; lines that name nothing to start, a name already there, and a
++ * name that is one of Collection's own games (the daemon's table comes first for those) are left out */
++static void x_add(char *line)
++{
++    line[strcspn(line, "\r\n")] = 0;
++    char *bar = strchr(line, '|');
++    if (!line[0] || line[0] == '#' || !bar || nxg >= NXTRA)
++        return;
++    *bar++ = 0;
++    if (!strncmp(bar, "-|", 2))
++        bar += 2;
++    if (!line[0] || !bar[0] || strlen(line) >= sizeof xg[0].menu)
++        return;
++    for (int i = 0; i < nxg; i++)
++        if (!strcmp(xg[i].menu, line))
++            return;
++    for (int g = 0; g < NGAMES; g++)
++        if (!strcmp(core_of(g), line))
++            return;
++    xgame *x = &xg[nxg];
++    memset(x, 0, sizeof *x);
++    snprintf(x->menu, sizeof x->menu, "%s", line);
++    snprintf(x->name, sizeof x->name, "%s", line);
++    size_t n = strlen(x->name), t = strlen(" (Pinedra)");
++    if (n > t && !strcmp(x->name + n - t, " (Pinedra)"))
++        x->name[n - t] = 0;
++    size_t k = 0;
++    for (const char *c = x->name; *c; c++) {
++        if ((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9'))
++            x->slug[k++] = *c;
++        else if (*c >= 'A' && *c <= 'Z')
++            x->slug[k++] = (char)(*c - 'A' + 'a');
++        else if (k > 0 && x->slug[k - 1] != '_')
++            x->slug[k++] = '_';
++    }
++    while (k > 0 && x->slug[k - 1] == '_')
++        k--;
++    x->slug[k] = 0;
++    if (!k)
++        return;                         /* (a name without a letter or digit: no file name to keep its settings by) */
++    if (bar[0] == '/')
++        snprintf(x->prog, sizeof x->prog, "%s", bar);
++    else
++        snprintf(x->prog, sizeof x->prog, "%s/%s", fat_base(), bar);    /* (pinedrad.sh user_prog) */
++    load_file(x->slug, XSETTINGS, NXSET, x->v);
++    nxg++;
++}
++
++/* at the start: the files in the order of their names, each one's lines in its own order. No folder, no
++ * file or no line: no entries */
++static void x_load(void)
++{
++    char dir[1100], p[1500], line[700];
++    struct dirent **list = NULL;
++    XSETTINGS[0] = SETTINGS[0], XSETTINGS[1] = SETTINGS[1];
++    nxg = 0;
++    snprintf(dir, sizeof dir, "%s/cores.d", root);
++    int n = scandir(dir, &list, x_txt, alphasort);
++    for (int i = 0; i < n; i++) {
++        snprintf(p, sizeof p, "%s/%s", dir, list[i]->d_name);
++        free(list[i]);
++        FILE *f = fopen(p, "r");
++        if (!f)
++            continue;
++        while (fgets(line, sizeof line, f)) {
++            int whole = strchr(line, '\n') != NULL || feof(f);
++            if (whole)
++                x_add(line);
++            else                        /* a line longer than any entry's: skipped to its end */
++                for (int c; (c = fgetc(f)) != EOF && c != '\n';)
++                    ;
++        }
++        fclose(f);
++    }
++    if (n >= 0)
++        free(list);
++}
++
++static int x_save(int x) { return save_file(xg[x].slug, xg[x].name, XSETTINGS, NXSET, xg[x].v); }
++
++/* its shortcut for the daemon to load ("mgl PATH" in /tmp/pinedra_next): the one in MiSTer's menu
++ * (_Other, where such programs' setups put theirs, or Collection's own menu folder) where it loads the
++ * shared core under the entry's name, else one written to /tmp that does */
++static void x_mgl(int x, char *mgl, size_t n)
++{
++    snprintf(mgl, n, "%s/_Other/%s.mgl", fat_base(), xg[x].menu);
++    if (mgl_names_f(mgl, xg[x].menu, NULL))
++        return;
++    snprintf(mgl, n, "%s/%s.mgl", menu_dir(), xg[x].menu);
++    if (mgl_names_f(mgl, xg[x].menu, NULL))
++        return;
++    snprintf(mgl, n, "/tmp/pinedra_other.mgl");
++    mgl_write(mgl, xg[x].menu);
++}
++
+ static void g_open(int open);
+ static float g_from, g_to, t_gopen = -10;  /* the opening: from, to, since (g_open_e) */
+ #ifndef OPEN_TIME
+ #define OPEN_TIME 0.38f                 /* (a test build stretches it, to capture the way between) */
+ #endif
+-static float lift[NGAMES];              /* the chosen picture's rise, 0 to 1 */
++static float lift[NGAMES + NXTRA];            /* the chosen picture's rise, 0 to 1 */
+ static float t_sel = -10;               /* when the focus came to the chosen picture */
+ static int fbtn;                        /* Game files' button: Move 0, Delete 1 */
+ static int gmode, gbtn;                 /* 0 the pictures, 1 a game's page (gbtn: Launch 0, Settings 1), 2 its settings */
+@@ -4000,6 +4146,9 @@ static void shown_build(void)
+     for (int i = 0; i < NGAMES; i++)
+         if ((gs[i].installed || gs[i].avail) && (!view_v[0] || ready(i) || i == keep))
+             shown[nshown++] = i;
++    nown = nshown;
++    for (int x = 0; x < nxg; x++)       /* then the programs of others (cores.d), with either view */
++        shown[nshown++] = NGAMES + x;
+     int s = -1;
+     for (int k = 0; k < nshown && s < 0; k++)
+         if (shown[k] == cur)
+@@ -6360,6 +6509,47 @@ static void clk_frame(void);
+ static int news_open, news_closing, nnb;
+ static float news_scroll;
+ 
++/* a program of others (cores.d) starts as a game does: Collection leaves, the daemon loads its shortcut */
++static void x_play(int x)
++{
++    if (access(xg[x].prog, X_OK) != 0) {
++        say("Its program isn't there");
++        return;
++    }
++    play_game = -1, play_x = x;
++    t_exit = now;
++}
++
++/* its page (gmode 1): the settings' rows and Launch. Left and Right step through a row's values, A the
++ * next one (around); each change is saved at once */
++static void x_action(int x, int a)
++{
++    if (a == A_UP && row > 0)
++        row--;
++    else if (a == A_DOWN && row < XROW_LAUNCH)
++        row++;
++    else if (a == A_PLAY || (a == A_OK && row == XROW_LAUNCH))
++        x_play(x);
++    else if (a == A_BACK) {
++        gmode = 0;
++        shown_build();
++        g_open(0);
++        t_sel = now + OPEN_TIME;
++    } else if (row < NXSET && (a == A_LEFT || a == A_RIGHT || a == A_OK)) {
++        int n = XSETTINGS[row].n, was = xg[x].v[row], v = was + (a == A_LEFT ? -1 : 1);
++        if (a == A_OK)
++            v = (v + n) % n;
++        else
++            v = v < 0 ? 0 : v > n - 1 ? n - 1 : v;
++        if (v != was) {
++            xg[x].v[row] = v;
++            t_value = now;
++            if (!x_save(x))
++                say("Couldn't save the setting");
++        }
++    }
++}
++
+ static void action(int a)
+ {
+     if (t_exit >= 0)
+@@ -6660,16 +6850,25 @@ static void action(int a)
+             sel += c;
+         else if (a == A_DOWN && sel / c < (nshown - 1) / c)
+             sel = nshown - 1;           /* the last row, shorter: its last picture */
+-        else if (a == A_OK) {
++        else if (a == A_OK && IS_X(g)) {
++            gmode = 1, row = XROW_LAUNCH, sm_row = (float)row;     /* (Launch chosen, as on a game's page) */
++            g_open(1);
++        } else if (a == A_OK) {
+             gmode = 1, gbtn = 0, sm_btn = 0, sm_set = 0;
+             g_open(1);
+             tv_ask();                   /* the TV as it is now, for Frame rate */
+-        } else if (a == A_PLAY)
++        } else if (a == A_PLAY && IS_X(g))
++            x_play(g - NGAMES);
++        else if (a == A_PLAY)
+             play(g);
+         if (sel != was)
+             t_sel = now;
+         return;
+     }
++    if (IS_X(g)) {
++        x_action(g - NGAMES, a);        /* a program of others: its own small page */
++        return;
++    }
+     if (gmode == 1) {
+         /* the game's page: Launch (or an install), Update (gibletto's newer release: main_newer) and Settings */
+         int upd = main_newer(g);
+@@ -7216,6 +7415,15 @@ static void sheen(float x, float y, float w, float h, float p, float a)
+ }
+ 
+ 
++/* a program of others (cores.d) has no picture: its name in the panel that stands for one */
++static void x_picture(int g, float x, float y, float w, float h, float a)
++{
++    int f = compact ? F_BODY : F_ROW;
++    ui_rect(x, y, w, h, C(P_PANEL, a));
++    ui_text(f, x + w / 2, y + (h - ui_line_height(f)) / 2, fit(f, x_name(g), w - 16), C(P_TEXT, 0.5f * a), 1);
++    ui_rect_outline(x, y, w, h, fmaxf(1.2f, 2 / ui_px), C(P_TEXT, 0.16f * a));
++}
++
+ static void grid_draw(const grid_geo *G, float a, float e)
+ {
+     vb_flush();
+@@ -7234,7 +7442,7 @@ static void grid_draw(const grid_geo *G, float a, float e)
+         ui_fade_band(bottom - band, bottom, (y + G->rh - pad - bottom) / band);
+         if (n == sel && e > 0) {
+             /* on its way to the game's page or back: the picture drawn there, the name here */
+-            ui_text(G->nf, x + G->tw / 2, y + G->th + (compact ? 7 : 9), fit(G->nf, GAMES[g].name, G->tw),
++            ui_text(G->nf, x + G->tw / 2, y + G->th + (compact ? 7 : 9), fit(G->nf, x_name(g), G->tw),
+                     C(P_TEXT, a), 1);
+             continue;
+         }
+@@ -7243,21 +7451,24 @@ static void grid_draw(const grid_geo *G, float a, float e)
+         float px = x + (G->tw - w) / 2, py = y + (G->th - h) / 2 - 3 * l;
+         if (l < 1e-3f)
+             px = snap(px), py = snap(py);
+-        int r = ready(g), style;
+-        const char *st = game_state(g, &style);
++        int r = IS_X(g) ? 1 : ready(g), style = 0;
++        const char *st = IS_X(g) ? "" : game_state(g, &style);
+         if (n == sel) {
+             blend_add();
+             ui_halo(px, py, w, h, 16, C(P_ACCENT, (0.16f + 0.10f * sinf(now * 3)) * a));
+             blend_alpha();
+         }
+-        game_picture(g, px, py, w, h, a, r ? 0 : 1);
++        if (IS_X(g))
++            x_picture(g, px, py, w, h, a);
++        else
++            game_picture(g, px, py, w, h, a, r ? 0 : 1);
+         if (n == sel) {
+             sheen(px, py, w, h, (now - t_sel) / 0.55f, a);
+             focus_box(px - 3, py - 3, w + 6, h + 6, a, 0);
+         }
+         if (st[0])
+             chip(px + w - 8, py + 8, st, style, a, 1);
+-        ui_text(G->nf, x + G->tw / 2, y + G->th + (compact ? 7 : 9), fit(G->nf, GAMES[g].name, G->tw),
++        ui_text(G->nf, x + G->tw / 2, y + G->th + (compact ? 7 : 9), fit(G->nf, x_name(g), G->tw),
+                 C(P_TEXT, (n == sel ? 1 : r ? 0.78f : 0.5f) * a), 1);
+     }
+     vb_flush();
+@@ -7707,6 +7918,52 @@ static void game_settings(int g, float x, float y, float iw, float bottom, float
+     ui_text_wrap(F_SMALL, x + 14, hy, help, C(P_TEXT, 0.62f * a), iw - 14);
+ }
+ 
++static void button(float x, float y, float w, float h, const char *label, float a, int focused);
++/* the page of a program of others (cores.d), in the right side where a game's description and settings
++ * are: its name, what it is, the settings' rows, Launch, and the chosen row's help at the panel's foot */
++static void x_page(int x, float px, float y, float iw, float bottom, float a, float dt)
++{
++    const xgame *g = &xg[x];
++    int tf = compact ? F_HEAD : F_TITLE;
++    char line[300];
++    ui_text(tf, px, y, fit(tf, g->name, iw), C(P_TEXT, a), 0);
++    y += ui_line_height(tf) * 1.25f;
++    ui_text(F_SMALL, px, y, fit(F_SMALL, "Not part of Pinedra Collection: added by another project (cores.d)", iw),
++            C(P_TEXT, 0.62f * a), 0);
++    y += ui_line_height(F_SMALL) * 1.5f;
++    ui_rect(px, y - (compact ? 4 : 6), iw, fmaxf(1.2f, 2 / ui_px), C(P_TEXT, 0.12f * a));
++    y += compact ? 8 : 12;
++    float rh = compact ? 38 : 52, bh = compact ? 40 : 50;
++    float room = bottom - y - bh - (compact ? 3 : 2) * ui_line_height(F_SMALL) * 1.3f - (compact ? 14 : 24);
++    if (NXSET * rh > room)
++        rh = room / NXSET;
++    sm_row = sm(sm_row, (float)row, dt, 18);
++    for (int s = 0; s < NXSET; s++) {
++        int foc = row == s;
++        float pop = foc ? 1 + 0.12f * expf(-(now - t_value) * 10) : 1;
++        const char *vt = XSETTINGS[s].opt[g->v[s]];
++        if (s >= 2 && strcmp(vt, "Off")) {
++            snprintf(line, sizeof line, "%s %%", vt);
++            vt = line;
++        }
++        setting_row(px, y + s * rh, iw, rh - 6, XSETTINGS[s].label, vt, 0, pop, a);
++        if (foc)
++            focus_box(px, y + s * rh, iw, rh - 6, a, 1);
++    }
++    float by = y + NXSET * rh + (compact ? 4 : 8), bw = compact ? 200 : 260;
++    button(px + 14, by, bw, bh, "Launch", a, row == XROW_LAUNCH);
++    if (row < NXSET && row >= 2)
++        snprintf(line, sizeof line, "%s", XSETTINGS[row].help);
++    else if (row == 0)
++        snprintf(line, sizeof line, "The size this program draws at, where it follows this setting: 640 x 480 "
++                 "unless set here (works on 15 kHz CRTs).");
++    else if (row == 1)
++        snprintf(line, sizeof line, "%s Where this program follows this setting.", XSETTINGS[1].help);
++    else
++        snprintf(line, sizeof line, "Starts %s, as its entry in MiSTer's menu does.", g->menu);
++    ui_text_wrap(F_SMALL, px + 14, by + bh + (compact ? 8 : 14), line, C(P_TEXT, 0.62f * a), iw - 14);
++}
++
+ static void games_page(float dt)
+ {
+     float a = page_a();
+@@ -7774,6 +8031,19 @@ static void games_page(float dt)
+     if (fb > 0.01f)
+         ui_halo(x, y, w, h, 16, C(P_ACCENT, (0.16f + 0.10f * sinf(now * 3)) * fb));
+     blend_alpha();
++    if (IS_X(g)) {
++        /* a program of others: its panel, and its own small page on the right */
++        x_picture(g, x, y, w, h, a);
++        if (fb > 0.01f)
++            focus_box(x - 3, y - 3, w + 6, h + 6, fb, 0);
++        if (da < 0.01f)
++            return;
++        float xk = smooth01(0.35f, 1.0f, e), xoff = 40 * (1 - xk), xw = ui_w - M - rx;
++        panel(rx + xoff, TOP, xw, BOTTOM - TOP, da);
++        x_page(g - NGAMES, rx + xoff + (compact ? 20 : 30), TOP + (compact ? 16 : 24), xw - (compact ? 40 : 60),
++               BOTTOM - (compact ? 10 : 16), da, dt);
++        return;
++    }
+     game_picture(g, x, y, w, h, a, ready(g) ? 0 : 1);
+     if (fb > 0.01f) {
+         int style;
+@@ -10443,6 +10713,13 @@ static void footer(void)
+         /* the view shown now (0.29.1, after a player's "Installed Only doesn't respond": the hint named
+          * what Y does next, and read as the state it was not in) */
+         hint(&x, y, "Y", view_v[0] ? "Showing installed only" : "Showing all");
++    } else if (page == PG_GAMES && nshown > 0 && IS_X(shown[sel])) {
++        /* the page of a program of others (cores.d): its rows */
++        hint(&x, y, "Up Down", "Choose");
++        if (row < NXSET)
++            hint(&x, y, "Left Right", "Change");
++        hint(&x, y, "A", row < NXSET ? "Next" : "Launch");
++        hint(&x, y, "B", "Back");
+     } else if (page == PG_GAMES && gmode == 1) {
+         hint(&x, y, "Left Right", "Choose");
+         if (desc_most > 0)
+@@ -10905,7 +11182,7 @@ int main(int argc, char **argv)
+         int n = 0;
+         for (int g = 0; g < NGAMES; g++)
+             n += ready(g);
+-        printf("%d of %d games ready to play\n", n, nshown);
++        printf("%d of %d games ready to play\n", n, nown);
+         return 0;
+     }
+     load_file("config", CSETTINGS, NCSET, csetv);
+@@ -10969,6 +11246,7 @@ int main(int argc, char **argv)
+         *strrchr(exe, '/') = 0;
+         install_tools(exe);
+     }
++    x_load();                   /* the programs of others (cores.d), listed after the games */
+     games_scan();
+     if (!err_mode)
+         main_sync();                    /* the rows gibletto's files hold (0.24.0) */
+@@ -10998,7 +11276,7 @@ int main(int argc, char **argv)
+     if (!err_mode)
+         sizes_start();          /* a few seconds over the card */
+     tv_ask();                   /* what the TV on HDMI takes, for Frame rate */
+-    for (int n = 0; n < nshown; n++)
++    for (int n = 0; n < nown; n++)
+         if (ready(shown[n])) {
+             sel = n;
+             break;
+@@ -11011,7 +11289,7 @@ int main(int argc, char **argv)
+         FILE *f = fopen(p, "r");
+         if (f) {
+             if (fscanf(f, "%63s %63s", d, sc) == 2)
+-                for (int n = 0; n < nshown; n++)
++                for (int n = 0; n < nown; n++)
+                     if (!strcmp(GAMES[shown[n]].dir, d) && !strcmp(GAMES[shown[n]].script, sc))
+                         sel = n;
+             fclose(f);
+@@ -11165,6 +11443,16 @@ int main(int argc, char **argv)
+             fprintf(f, "%s %s\n", GAMES[play_game].dir, GAMES[play_game].script);
+             fclose(f);
+         }
++    } else if (play_x >= 0) {
++        /* a program of others (cores.d): its shortcut, which the daemon loads as it is ("mgl PATH"); the
++         * core's name is then the entry's, and the daemon starts its program by it */
++        char mgl[1500];
++        x_mgl(play_x, mgl, sizeof mgl);
++        FILE *f = fopen("/tmp/pinedra_next", "w");
++        if (f) {
++            fprintf(f, "mgl %s\n", mgl);
++            fclose(f);
++        }
+     }
+     SDL_GL_DeleteContext(ctx);
+     SDL_DestroyWindow(win);
+-- 
+2.56.1.windows.2
+

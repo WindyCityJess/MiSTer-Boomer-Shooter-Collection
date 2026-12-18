@@ -1,0 +1,130 @@
+From b7db9f5c706595f7a3d40a7b1120e596abbd0bf6 Mon Sep 17 00:00:00 2001
+From: WindyCityJess <4925666+WindyCityJess@users.noreply.github.com>
+Date: Mon, 14 Dec 2026 21:53:28 -0600
+Subject: [PATCH 3/5] cores.d entries: only the rows the player changed are
+ written, OSD for the sticks and the rumble, Analog video and 240p
+
+A row never changed on the page leaves the file's line for it as it is, or leaves none: the programs
+take a missing lstick, rstick or rumble line as their own OSD's, which the page now shows as OSD, a
+choice that takes the line out again. Two rows more with a game's keys: Analog video (analog_scan=15
+or 31, no line for As in Settings) and 240p (crt_240p=1, no line for Off).
+---
+ ports/config/config.c | 68 ++++++++++++++++++++++++++++++++-----------
+ 1 file changed, 51 insertions(+), 17 deletions(-)
+
+diff --git a/ports/config/config.c b/ports/config/config.c
+index 8a6f79b..f52ba03 100644
+--- a/ports/config/config.c
++++ b/ports/config/config.c
+@@ -3985,12 +3985,20 @@ static void grid_layout(grid_geo *G);
+  * page: a few settings and Launch. The settings go into settings/SLUG.cfg as plain KEY=VALUE lines,
+  * for the program's own start script or library to read (Collection's settings.sh is not involved):
+  *   res=WxH (one of RES), vsync=game|0|1  (the same keys and values as Collection's games)
+- *   lstick=N, rstick=N                    (stick sensitivity in percent; 50 without the line)
+- *   rumble=N                              (rumble strength in percent, 0 off; 100 without the line)
+- * SLUG: the menu name without a trailing " (Pinedra)", in lower case, every run of characters that are
+- * not ASCII letters or digits one '_', none at the start or the end ("Need for Speed SE (Pinedra)":
+- * need_for_speed_se). A line of the file that is not one of these keys stays as it is (save_file) */
+-#define NXSET 5
++ *   lstick=N, rstick=N                    (stick sensitivity in percent)
++ *   rumble=N                              (rumble strength in percent, 0 off)
++ *   analog_scan=15|31, crt_240p=1         (as a game's Analog video row and its 240p)
++ * A line is written only for a row the player changed on the page (touched): a row never changed
++ * leaves the file's line for it as it is, or leaves none. Without a line: 640 x 480 and the game's
++ * choice of vertical sync are shown; for the sticks and the rumble "OSD" (the program then follows its
++ * own OSD's line), a choice that takes the line out again, as As in Settings and Off do for the last
++ * two (XNONE). SLUG: the menu name without a trailing " (Pinedra)", in lower case, every run of
++ * characters that are not ASCII letters or digits one '_', none at the start or the end ("Need for
++ * Speed SE (Pinedra)": need_for_speed_se). A line of the file that is not one of these keys stays as it
++ * is (save_file).
++ * The daemon does not apply analog_scan and crt_240p to a program of others (pinedrad.sh game_scan
++ * leaves at a cores.d line): the program's own start script or library has to read them */
++#define NXSET 7
+ #define XROW_LAUNCH NXSET               /* the page's last row: Launch */
+ typedef struct {
+     char menu[96];                      /* the menu name: its shortcut's setname, the core name the daemon starts it by */
+@@ -3998,21 +4006,33 @@ typedef struct {
+     char slug[96];                      /* settings/SLUG.cfg */
+     char prog[512];                     /* its program, a full path */
+     int v[NXSET];                       /* XSETTINGS' values */
++    unsigned touched;                   /* bit s: the player changed row s here, so the file's line is this page's */
+ } xgame;
+ static xgame xg[NXTRA];
+ static int nxg, play_x = -1;            /* how many; the one to start as Collection leaves (as play_game) */
+ static setting XSETTINGS[NXSET] = {
+     { 0 }, { 0 },                       /* Resolution and Vertical sync: SETTINGS' first two, copied by x_load */
+-    { "L. Stick Sensitivity", "lstick", "How far the left stick's movement counts in this program, in percent.",
+-      8, 1, { "25", "50", "75", "100", "125", "150", "200", "300" },
+-      { "25", "50", "75", "100", "125", "150", "200", "300" } },
+-    { "R. Stick Sensitivity", "rstick", "How far the right stick's movement counts in this program, in percent.",
+-      8, 1, { "25", "50", "75", "100", "125", "150", "200", "300" },
+-      { "25", "50", "75", "100", "125", "150", "200", "300" } },
+-    { "Rumble", "rumble", "The controller's rumble strength in this program, in percent. Off: no rumble.",
+-      8, 4, { "Off", "25", "50", "75", "100", "125", "150", "200" },
+-      { "0", "25", "50", "75", "100", "125", "150", "200" } },
++    { "L. Stick Sensitivity", "lstick", "How far the left stick's movement counts in this program, in percent. "
++      "OSD: the line in the program's own OSD decides.",
++      9, 0, { "OSD", "25", "50", "75", "100", "125", "150", "200", "300" },
++      { "", "25", "50", "75", "100", "125", "150", "200", "300" } },
++    { "R. Stick Sensitivity", "rstick", "How far the right stick's movement counts in this program, in percent. "
++      "OSD: the line in the program's own OSD decides.",
++      9, 0, { "OSD", "25", "50", "75", "100", "125", "150", "200", "300" },
++      { "", "25", "50", "75", "100", "125", "150", "200", "300" } },
++    { "Rumble", "rumble", "The controller's rumble strength in this program, in percent. Off: no rumble. OSD: the "
++      "line in the program's own OSD decides.",
++      9, 0, { "OSD", "Off", "25", "50", "75", "100", "125", "150", "200" },
++      { "", "0", "25", "50", "75", "100", "125", "150", "200" } },
++    /* the two below: a game's Analog video row and its 240p (SETTINGS' wording), written only while set */
++    { "Analog video", "analog_scan", "This program's analog signal, on HDMI too with direct video. As in Settings "
++      "follows Settings, Display. 15 kHz for TVs, 31 kHz (480p) for VGA monitors and scalers.",
++      3, 0, { "As in Settings", "15 kHz", "31 kHz (480p)" }, { "0", "15", "31" } },
++    { "240p", "crt_240p", "For 15 kHz CRTs: 240 lines, progressive. No flicker, more FPS, half the vertical "
++      "resolution (experimental).", 2, 0, { "Off", "On" }, { "0", "1" } },
+ };
++/* a row's choice that means no line in the file (-1: every choice is a line) */
++static const int XNONE[NXSET] = { -1, -1, 0, 0, 0, 0, 0 };
+ 
+ static const char *x_name(int g) { return IS_X(g) ? xg[g - NGAMES].name : GAMES[g].name; }
+ 
+@@ -4100,7 +4120,20 @@ static void x_load(void)
+         free(list);
+ }
+ 
+-static int x_save(int x) { return save_file(xg[x].slug, xg[x].name, XSETTINGS, NXSET, xg[x].v); }
++/* the rows the player changed here, into the file: each one's line, or none for its XNONE choice. The
++ * other rows are not handed to save_file, so their lines in the file stay as they are, as every line of
++ * another key does */
++static int x_save(int x)
++{
++    setting set[NXSET];
++    int v[NXSET], n = 0;
++    for (int s = 0; s < NXSET; s++)
++        if (xg[x].touched & 1u << s) {
++            set[n] = XSETTINGS[s];
++            v[n++] = xg[x].v[s] == XNONE[s] ? -1 : xg[x].v[s];
++        }
++    return save_file(xg[x].slug, xg[x].name, set, n, v);
++}
+ 
+ /* whether the file MGL is a shortcut that names the core NAME (its <setname>, with or without same_dir) */
+ static int x_mgl_names(const char *mgl, const char *name)
+@@ -6565,6 +6598,7 @@ static void x_action(int x, int a)
+             v = v < 0 ? 0 : v > n - 1 ? n - 1 : v;
+         if (v != was) {
+             xg[x].v[row] = v;
++            xg[x].touched |= 1u << row;
+             t_value = now;
+             if (!x_save(x))
+                 say("Couldn't save the setting");
+@@ -7964,7 +7998,7 @@ static void x_page(int x, float px, float y, float iw, float bottom, float a, fl
+         int foc = row == s;
+         float pop = foc ? 1 + 0.12f * expf(-(now - t_value) * 10) : 1;
+         const char *vt = XSETTINGS[s].opt[g->v[s]];
+-        if (s >= 2 && strcmp(vt, "Off")) {
++        if (vt[0] >= '0' && vt[0] <= '9' && !vt[strspn(vt, "0123456789")]) {     /* (a percentage) */
+             snprintf(line, sizeof line, "%s %%", vt);
+             vt = line;
+         }
+-- 
+2.56.1.windows.2
+
