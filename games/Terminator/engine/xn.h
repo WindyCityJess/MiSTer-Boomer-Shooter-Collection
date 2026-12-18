@@ -167,6 +167,7 @@ typedef struct {
 int game_init(const char *datadir, int game, int map);
 void game_tick(const input_t *in, float dt);
 void game_draw(void);
+extern int g_invert_look, g_dead_zone;   /* the Options page: look inverted, the sticks' dead zone in percent (xn_invert_deadzone.py) */
 extern int g_crosshair;   /* the crosshair is drawn (xn_opts2.py) */
 extern int g_automap;   /* the automap is shown (xn_automap.py) */
 const char *game_status(void);

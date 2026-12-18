@@ -143,7 +143,13 @@ static int s_opt_row;   /* the Options page's row: 0 difficulty, 1 field of view
 static int s_reached, s_kept_reached = -1, s_start_at;
 static int s_kept_wide = -1;   /* (xn_wide.py: the widescreen row, row 3) */
 static int s_kept_aim = -1;    /* (xn_aim.py: the aim assist row, row 4) */
-static int s_kept_cross = -1;   /* (xn_crosskeep.py: the crosshair row) */
+static int s_kept_cross = -1;
+/* QOL.txt C6 (xn_invert_deadzone.py): the right stick's look inverted, and the sticks' dead zone in percent of the
+   travel (main_mister.c reads both); rows 10 and 11 of the Options page */
+int g_invert_look, g_dead_zone = 20;
+static int s_kept_invert = -1, s_kept_dead = -1;
+static const int s_opt_order[12] = { 0, 1, 2, 3, 4, 10, 11, 5, 6, 7, 8, 9 };   /* the rows' order on the page */
+static int s_opt_pos, s_opt_top;                                                /* the cursor's place in it, the first row shown */   /* (xn_crosskeep.py: the crosshair row) */
 static int s_kept_sfx = -1, s_kept_music = -1;   /* (xn_volume.py: the volume rows 6 and 7, in percent) */
 static int vol_pct(float v) { return (int)(v * 100.f + .5f); }
 static void settings_path(char *out, size_t n) { snprintf(out, n, "%s/../xn%s.cfg", g_datadir, g_game == GAME_SKYNET ? "skynet" : "fshock"); }
@@ -160,21 +166,26 @@ static void settings_load(void) {
     if (fscanf(f, " sfx %d", &v) == 1 && v >= 0 && v <= 100) g_sfx_volume = v / 100.f;
     if (fscanf(f, " music %d", &v) == 1 && v >= 0 && v <= 100) sound_set_music_volume(v / 100.f);
     if (fscanf(f, " crosshair %d", &v) == 1) g_crosshair = v != 0;
+    if (fscanf(f, " invert %d", &v) == 1) g_invert_look = v != 0;
+    if (fscanf(f, " deadzone %d", &v) == 1 && v >= 5 && v <= 40) g_dead_zone = v;
     fclose(f);
     s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached; s_kept_wide = g_wide; s_kept_aim = g_aim_assist;
     s_kept_sfx = vol_pct(g_sfx_volume); s_kept_music = vol_pct(g_music_volume); s_kept_cross = g_crosshair;
+    s_kept_invert = g_invert_look; s_kept_dead = g_dead_zone;
 }
 static void settings_keep(void) {
     char p[600]; FILE *f;
     if (s_ingame && s_mission > s_reached) s_reached = s_mission;
     if (g_difficulty == s_kept_difficulty && g_fov == s_kept_fov && s_reached == s_kept_reached && g_wide == s_kept_wide && g_aim_assist == s_kept_aim
-        && vol_pct(g_sfx_volume) == s_kept_sfx && vol_pct(g_music_volume) == s_kept_music && g_crosshair == s_kept_cross) return;
+        && vol_pct(g_sfx_volume) == s_kept_sfx && vol_pct(g_music_volume) == s_kept_music && g_crosshair == s_kept_cross
+        && g_invert_look == s_kept_invert && g_dead_zone == s_kept_dead) return;
     settings_path(p, sizeof p);
     f = fopen(p, "w");
     if (!f) return;
-    fprintf(f, "difficulty %d\nfov %d\nreached %d\nwide %d\naim %d\nsfx %d\nmusic %d\ncrosshair %d\n", g_difficulty, g_fov, s_reached, g_wide, g_aim_assist,
-            vol_pct(g_sfx_volume), vol_pct(g_music_volume), g_crosshair);
+    fprintf(f, "difficulty %d\nfov %d\nreached %d\nwide %d\naim %d\nsfx %d\nmusic %d\ncrosshair %d\ninvert %d\ndeadzone %d\n", g_difficulty, g_fov, s_reached, g_wide, g_aim_assist,
+            vol_pct(g_sfx_volume), vol_pct(g_music_volume), g_crosshair, g_invert_look, g_dead_zone);
     fclose(f);
+    s_kept_invert = g_invert_look; s_kept_dead = g_dead_zone;
     s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached; s_kept_wide = g_wide; s_kept_aim = g_aim_assist;
     s_kept_sfx = vol_pct(g_sfx_volume); s_kept_music = vol_pct(g_music_volume); s_kept_cross = g_crosshair;
 }
@@ -374,8 +385,15 @@ void front_tick(const input_t *in, float dt) {
         }
         break;
     case F_OPTIONS:
-        if (in->up) s_opt_row = (s_opt_row + 9) % 10;
-        if (in->down) s_opt_row = (s_opt_row + 1) % 10;
+        {   /* twelve rows, ten shown: the page scrolls with the cursor */
+            int k;
+            for (k = 0; k < 12; k++) if (s_opt_order[k] == s_opt_row) s_opt_pos = k;
+            if (in->up) s_opt_pos = (s_opt_pos + 11) % 12;
+            if (in->down) s_opt_pos = (s_opt_pos + 1) % 12;
+            s_opt_row = s_opt_order[s_opt_pos];
+            if (s_opt_pos < s_opt_top) s_opt_top = s_opt_pos;
+            if (s_opt_pos > s_opt_top + 9) s_opt_top = s_opt_pos - 9;
+        }
         if (s_opt_row == 9 && in->ok) {   /* RESTART MISSION (xn_opts2.py): the mission again from its start */
             if (s_ingame) { fprintf(stderr, "xn: mission %d restarted from the Options page\n", s_mission + 1); start_mission(); return; }
             note("NO MISSION TO RESTART");
@@ -388,6 +406,8 @@ void front_tick(const input_t *in, float dt) {
             else if (s_opt_row == 4) g_aim_assist = !g_aim_assist;
             else if (s_opt_row == 5 || s_opt_row == 9) { }   /* the rewind and restart rows: A alone, above */
             else if (s_opt_row == 8) g_crosshair = !g_crosshair;
+            else if (s_opt_row == 10) g_invert_look = !g_invert_look;
+            else if (s_opt_row == 11) g_dead_zone = in->left ? (g_dead_zone > 5 ? g_dead_zone - 5 : 5) : in->right ? (g_dead_zone < 40 ? g_dead_zone + 5 : 40) : (g_dead_zone >= 40 ? 5 : g_dead_zone + 5);
             else if (s_opt_row == 6 || s_opt_row == 7) {   /* the volumes, in tens; A steps up and wraps to 0 */
                 int v = vol_pct(s_opt_row == 6 ? g_sfx_volume : g_music_volume) / 10 * 10;
                 v = in->left ? (v >= 10 ? v - 10 : 0) : in->right ? (v <= 90 ? v + 10 : 100) : (v >= 100 ? 0 : v + 10);
@@ -599,28 +619,29 @@ void front_draw(void) {
         }
         if (s_f == F_OPTIONS) {
             static const char *D[3] = { "DIFFICULTY:  LOW", "DIFFICULTY:  MEDIUM", "DIFFICULTY:  HIGH" };
-            char fv[64];
+            char row[80], fv[96]; int k;
             dim_rect(8, 46, 304, 122);   /* (the hint line is 300 pixels wide; eleven lines, 10 pixels apart) */
-            snprintf(fv, sizeof fv, "%sFIELD OF VIEW:  %d", s_opt_row == 1 ? "> " : "", g_fov);
-            if (s_opt_row == 0) { char dl[40]; snprintf(dl, sizeof dl, "> %s", D[g_difficulty]); centre_text(56, 0xB7, dl); }
-            else centre_text(56, 0xB7, D[g_difficulty]);   /* (rows: 60, 72, 84, 96; the hint at 106) */
-            centre_text(66, 0xB7, fv);
-            snprintf(fv, sizeof fv, "%sNEW GAME STARTS AT MISSION:  %d OF %d REACHED", s_opt_row == 2 ? "> " : "", s_start_at + 1, s_reached + 1);
-            centre_text(76, 0xB7, fv);
-            snprintf(fv, sizeof fv, "%sWIDESCREEN (16:9 SCREEN, FULL SCREEN):  %s", s_opt_row == 3 ? "> " : "", g_wide ? "ON" : "OFF");
-            centre_text(86, 0xB7, fv);
-            snprintf(fv, sizeof fv, "%sAIM ASSIST:  %s", s_opt_row == 4 ? "> " : "", g_aim_assist ? "ON" : "OFF");
-            centre_text(96, 0xB7, fv);
-            snprintf(fv, sizeof fv, "%sREWIND 20 TO 30 SECONDS:  PRESS A", s_opt_row == 5 ? "> " : "");
-            centre_text(106, 0xB7, fv);
-            snprintf(fv, sizeof fv, "%sSOUND VOLUME:  %d", s_opt_row == 6 ? "> " : "", vol_pct(g_sfx_volume));
-            centre_text(116, 0xB7, fv);
-            snprintf(fv, sizeof fv, "%sMUSIC VOLUME:  %d", s_opt_row == 7 ? "> " : "", vol_pct(g_music_volume));
-            centre_text(126, 0xB7, fv);
-            snprintf(fv, sizeof fv, "%sCROSSHAIR:  %s", s_opt_row == 8 ? "> " : "", g_crosshair ? "ON" : "OFF");
-            centre_text(136, 0xB7, fv);
-            snprintf(fv, sizeof fv, "%sRESTART MISSION:  PRESS A", s_opt_row == 9 ? "> " : "");
-            centre_text(146, 0xB7, fv);
+            for (k = 0; k < 10; k++) {
+                int id = s_opt_order[s_opt_top + k];
+                switch (id) {
+                case 0: snprintf(row, sizeof row, "%s", D[g_difficulty]); break;
+                case 1: snprintf(row, sizeof row, "FIELD OF VIEW:  %d", g_fov); break;
+                case 2: snprintf(row, sizeof row, "NEW GAME STARTS AT MISSION:  %d OF %d REACHED", s_start_at + 1, s_reached + 1); break;
+                case 3: snprintf(row, sizeof row, "WIDESCREEN (16:9 SCREEN, FULL SCREEN):  %s", g_wide ? "ON" : "OFF"); break;
+                case 4: snprintf(row, sizeof row, "AIM ASSIST:  %s", g_aim_assist ? "ON" : "OFF"); break;
+                case 5: snprintf(row, sizeof row, "REWIND 20 TO 30 SECONDS:  PRESS A"); break;
+                case 6: snprintf(row, sizeof row, "SOUND VOLUME:  %d", vol_pct(g_sfx_volume)); break;
+                case 7: snprintf(row, sizeof row, "MUSIC VOLUME:  %d", vol_pct(g_music_volume)); break;
+                case 8: snprintf(row, sizeof row, "CROSSHAIR:  %s", g_crosshair ? "ON" : "OFF"); break;
+                case 9: snprintf(row, sizeof row, "RESTART MISSION:  PRESS A"); break;
+                case 10: snprintf(row, sizeof row, "INVERT LOOK (UP / DOWN):  %s", g_invert_look ? "ON" : "OFF"); break;
+                default: snprintf(row, sizeof row, "STICK DEAD ZONE:  %d", g_dead_zone); break;
+                }
+                snprintf(fv, sizeof fv, "%s%s", id == s_opt_row ? "> " : "", row);
+                centre_text(56 + 10 * k, 0xB7, fv);
+            }
+            if (s_opt_top > 0) draw_text(4, 300, 56, 0xB7, "^");            /* more rows above / below */
+            if (s_opt_top < 2) draw_text(4, 300, 146, 0xB7, "v");
             centre_text(157, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
         }
         if (s_f == F_QUIT) yes_no("QUITMAIN.IMG", s_sel);

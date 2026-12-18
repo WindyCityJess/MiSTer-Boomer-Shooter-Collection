@@ -57,8 +57,11 @@ static float axis(int v) {
     float f = v / 127.f;
     if (f > 1) f = 1;
     if (f < -1) f = -1;
-    if (fabsf(f) < 0.2f) return 0;
-    return f > 0 ? (f - 0.2f) / 0.8f : (f + 0.2f) / 0.8f;
+    {   /* the dead zone: the Options page's STICK DEAD ZONE, percent of the travel (20 as before; QOL.txt C6) */
+        float z = g_dead_zone / 100.f;
+        if (fabsf(f) < z) return 0;
+        return f > 0 ? (f - z) / (1.f - z) : (f + z) / (1.f - z);
+    }
 }
 
 int main(int argc, char **argv) {
@@ -109,6 +112,12 @@ int main(int argc, char **argv) {
         in.strafe = axis(mi.analog_lx[0]);
         in.turn = -axis(mi.analog_rx[0]);
         in.look = -axis(mi.analog_ry[0]);
+        if (g_invert_look) in.look = -in.look;   /* the Options page's INVERT LOOK (QOL.txt C6) */
+        {   /* said in the log when either changes (and at the start when not the defaults) */
+            static int li, lz = 20;
+            if (g_invert_look != li || g_dead_zone != lz) { li = g_invert_look; lz = g_dead_zone; fprintf(stderr, "xn: look %s, stick dead zone %d%% (Options)\n", li ? "inverted" : "not inverted", lz); }
+            if (getenv("XN_LOOKLOG") && mi.analog_ry[0]) { static int n; if (n++ % 30 == 0) fprintf(stderr, "xn: right stick y %d -> look %.2f\n", mi.analog_ry[0], in.look); }
+        }
         in.steer = axis(mi.analog_lx[0]);
         in.aim = -axis(mi.analog_rx[0]);
         /* the d-pad walks and strafes, as in the other Build games (EDuke32 config.cpp misterButtons, WindyCityJess
