@@ -26,10 +26,14 @@ PNG changes. An entry without a picture shows its name, as before.
 (Pinedra's `pinedra_shot.py` turns it into the GPU's picture):
 `capture/pnd_titles.sh WAIT` loads every entry, waits WAIT seconds and takes one shot;
 `capture/pnd_multi.sh LIST "8 14 20 30 45 60 90"` takes several, for the games whose intro or demo was on screen at
-30 s. Both stop when the SS1 is in use (`games/dnk/ss1_busy.sh`) and when the menu stops taking commands. Where a game
-shows no title screen of its own the picture is the nearest thing to one: Fate loops its story intro (a frame of it),
-TekWar's title is the end of its intro video, the five Duke Nukem 3D add-ons share Duke's menu, and both Rise of the
-Triad entries have the same title.
+30 s. Both stop when the SS1 is in use (`games/dnk/ss1_busy.sh`) and when the menu stops taking commands. Turok's is
+its title screen as it runs on the 20261218 release.
+
+**Pictures made from the games' own art** (`capture/compose.py`), where the screen shows no title of its own:
+TekWar's is its title tile (319 of its `TILES###.ART`), Fate's its logo (part of tile 2104), both pulled out with
+`capture/artdump.py`; the five Duke Nukem 3D add-ons share Duke's menu, so each has its own logo
+(`shared/EDuke32/package/logos`) over its menu (`capture/menus/`), darkened. Both Rise of the Triad entries keep the
+same title: they are the same game on two engines.
 
 ## After a Pinedra update
 
