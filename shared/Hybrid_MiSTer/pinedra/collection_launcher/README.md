@@ -4,16 +4,17 @@ Pinedra Collection's launcher (`pinedra-config`, the Games page) lists only Pine
 folder holds a fork of it that also lists the programs of other projects, the entries in
 `/media/fat/pinedra/cores.d/*.txt` (this collection's 68 Pinedra entries), each with a small settings page and a
 picture on the Games page. Pinedra Collection is its author's work, under the Mozilla Public License 2.0; the changes
-are in `patches/`, on top of Pinedra Collection 0.39.3 (commit `1cec419` of
-[pinedra-collection/collection](https://github.com/pinedra-collection/collection)).
+are in `patches/`, on top of the release tag of
+[pinedra-collection/collection](https://github.com/pinedra-collection/collection) that `patches/BASE` names.
 
 | What | Where |
 |---|---|
-| `bin/pinedra-config` | the forked launcher, built from 0.39.3 with the patches (`ports/config/build.sh`); goes to `/media/fat/pinedra/config/` |
-| `patches/` | the five changes, `git am` onto 0.39.3 |
+| `bin/<release>/pinedra-config` | the forked launcher for one Pinedra release (`/media/fat/pinedra/VERSION`): `20261213e` (Pinedra Collection 0.39.3) and `20261218`; goes to `/media/fat/pinedra/config/` |
+| `patches/` | the five changes, `git am` onto the tag in `patches/BASE` |
+| `rebase_launcher.sh` | puts the patches on a new release's tag and builds the launcher for it (`bin/<release>/`) |
 | `pictures/<slug>.png` | one 640 x 480 picture per entry; go to `/media/fat/pinedra/cores.d/pictures/` |
 | `capture/` | the scripts that took the pictures on the SS1 |
-| `install_on_ss1.sh` | copies both onto the card (run it on the MiSTer, at the menu) |
+| `install_on_ss1.sh` | puts it all back on the card after a Pinedra update, and checks the rest (run it on the MiSTer, at the menu) |
 
 **The picture of an entry** is `cores.d/pictures/<slug>.png`, where the slug is the entry's name without
 " (Pinedra)", in lower case, with every run of other characters than letters and digits made one `_`
@@ -30,9 +31,35 @@ shows no title screen of its own the picture is the nearest thing to one: Fate l
 TekWar's title is the end of its intro video, the five Duke Nukem 3D add-ons share Duke's menu, and both Rise of the
 Triad entries have the same title.
 
-Install: copy this folder to the MiSTer and run `sh install_on_ss1.sh` there, then start Pinedra Collection. The
-launcher it replaces is kept as `pinedra-config.before-pictures`. A Pinedra Collection update puts its own launcher
-back; run the script again after one.
+## After a Pinedra update
+
+A Pinedra update (Update All, or Pinedra's own `pinedra_setup.sh`) replaces everything under `/media/fat/pinedra`
+that Pinedra publishes, so the forked launcher goes and the entries lose their pictures. What the collection keeps
+there of its own is not replaced: the pictures (`cores.d/pictures`), the entries' list (`cores.d/*.txt`), the
+collection's core copies with the Cheats, Rumble and stick lines (`config/bsc/`), and the shortcuts in `_Other`.
+
+1. **On the PC** (WSL `pinedra-build`, which has git, curl and docker), for the release the SS1 now has (its
+   `/media/fat/pinedra/VERSION`, e.g. `20261218`), unless `bin/` already holds it:
+
+       bash rebase_launcher.sh 20261218
+
+   It clones Pinedra Collection (`~/pinedra-upstream`), puts the patches on tag `v20261218`, builds with that
+   release's runtime, and writes `bin/20261218/pinedra-config` and the rebased `patches/`. Commit both. If a patch no
+   longer applies it stops in `git am`: fix the files it names, `git add` them, `git am --continue`, then
+   `REUSE=1 bash rebase_launcher.sh 20261218`.
+2. **On the MiSTer**, at the menu: copy this folder over and run `sh install_on_ss1.sh`. It copies the pictures,
+   installs `bin/<release>/pinedra-config` (the update's own is kept as `pinedra-config.<release>.stock`), and
+   checks that the released cores are still the ones the `config/bsc/` copies were made from, that the entries'
+   shortcuts still load those copies, and that every entry is listed. Lines starting `!!` need a hand.
+   `CHECK=1 sh install_on_ss1.sh` only reports, and runs anywhere.
+3. **A new core** (the `!! core` line: the release's `.rbf` files changed). The `config/bsc/` copies are the
+   released core 1.6.3 with its OSD text rewritten; the update leaves them alone, but they stay core 1.6.3 next to
+   the new driver. Make them again from the new release's cores with
+   [corepatch](../corepatch/README.md) (Mistral and `rampatch` are built in the Ubuntu WSL, `~/mistral-work`), then
+   put the new core's checksums in `install_on_ss1.sh` (`BASE_125`, `BASE_100`).
+
+Pinedra's 20261218 release (the newest when this was written) kept core 1.6.3, so only steps 1 and 2 apply to it;
+its launcher is in `bin/20261218/`.
 
 ---
 

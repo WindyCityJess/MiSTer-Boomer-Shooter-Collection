@@ -1,4 +1,4 @@
-From 7e77dfb4495965db5cc6746430116a50c476147a Mon Sep 17 00:00:00 2001
+From ca022cf11e411192a8d05ba650c1fcabc87947f4 Mon Sep 17 00:00:00 2001
 From: WindyCityJess <4925666+WindyCityJess@users.noreply.github.com>
 Date: Fri, 18 Dec 2026 06:12:03 -0600
 Subject: [PATCH 5/5] cores.d entries' pictures: art_make makes a SLUG@x
@@ -9,10 +9,10 @@ Subject: [PATCH 5/5] cores.d entries' pictures: art_make makes a SLUG@x
  1 file changed, 4 insertions(+), 1 deletion(-)
 
 diff --git a/ports/config/art.c b/ports/config/art.c
-index 344ae0c..08a1c6c 100644
+index b81940e..59c5d39 100644
 --- a/ports/config/art.c
 +++ b/ports/config/art.c
-@@ -1049,7 +1049,10 @@ int art_make(const char *dir, const char *id, uint8_t *rgba)
+@@ -1121,7 +1121,10 @@ int art_make(const char *dir, const char *id, uint8_t *rgba)
      for (int k = 0; k < NRECIPES; k++)
          if (!strcmp(RECIPES[k].id, id) && art_make1(dir, &RECIPES[k], rgba))
              return 1;
@@ -24,6 +24,3 @@ index 344ae0c..08a1c6c 100644
  }
  
  static int art_make1(const char *dir, const recipe *r, uint8_t *rgba)
--- 
-2.56.1.windows.2
-

@@ -1,19 +1,72 @@
 #!/bin/sh
-# Installs the launcher pictures of the collection's Pinedra entries on the MiSTer (run there, from a copy of this
-# folder): pictures/*.png into pinedra/cores.d/pictures, and the forked Pinedra Collection launcher (bin/pinedra-config,
-# which shows them) into pinedra/config, the one it replaces kept as pinedra-config.before-pictures. Only at the menu,
-# with no update running: Pinedra Collection must not be open. WindyCityJess, 2026-12-18.
+# install_on_ss1.sh: puts the collection's changes to Pinedra Collection back after a Pinedra update (and installs them
+# the first time). Run it on the MiSTer, from a copy of this folder, at the menu with no update running:
+#   - pictures/*.png -> pinedra/cores.d/pictures (the Games page's pictures of the collection's entries)
+#   - bin/RELEASE/pinedra-config -> pinedra/config/pinedra-config, RELEASE being pinedra/VERSION: the forked launcher
+#     built for that release (rebase_launcher.sh makes it; without one for this release the update's launcher stays)
+#   - checks what an update does not replace but depends on: the collection's own core copies in pinedra/config/bsc
+#     (made from the released cores below: a new core means corepatch again), the entries' list and their shortcuts.
+# CHECK=1 only reports. WindyCityJess, 2026-12-18.
 HERE=$(cd "$(dirname "$0")" && pwd)
-grep -qx MENU /tmp/CORENAME || { echo "not at the menu"; exit 1; }
-ps | grep -v grep | grep -q -e update_all -e downloader -e ucf.py -e pinedra_setup && { echo "an update is running"; exit 1; }
-C=/media/fat/pinedra/config
-P=/media/fat/pinedra/cores.d/pictures
-[ -d "$C" ] || { echo "no $C: Pinedra Collection is not installed"; exit 1; }
-mkdir -p "$P"
-cp -f "$HERE"/pictures/*.png "$P/"
-if ! cmp -s "$HERE/bin/pinedra-config" "$C/pinedra-config"; then
-    [ -f "$C/pinedra-config.before-pictures" ] || cp "$C/pinedra-config" "$C/pinedra-config.before-pictures"
-    cp -f "$HERE/bin/pinedra-config" "$C/pinedra-config.new" && chmod +x "$C/pinedra-config.new" &&
-        mv -f "$C/pinedra-config.new" "$C/pinedra-config"
+PND=/media/fat/pinedra
+C=$PND/config
+P=$PND/cores.d/pictures
+LIST=$PND/cores.d/boomer_shooter_collection.txt
+# the released cores the copies in config/bsc were made from (core 1.6.3; shared/Hybrid_MiSTer/pinedra/corepatch)
+BASE_125=f936adaac351a1bebc0a99c74a062093   # config/cores/Pinedra Collection 125 MHz.rbf -> bsc/Pinedra Collection 125.rbf
+BASE_100=750beb2a977de4f8d094880111b28084   # config/Pinedra Config.rbf                   -> bsc/Pinedra Collection.rbf
+warn=0
+say() { echo "$*"; }
+bad() { echo "!! $*"; warn=1; }
+
+if [ "${CHECK:-0}" != 1 ]; then
+    grep -qx MENU /tmp/CORENAME || { echo "not at the menu"; exit 1; }
+    ps | grep -v grep | grep -q -e update_all -e downloader -e ucf.py -e pinedra_setup && { echo "an update is running"; exit 1; }
 fi
-echo "installed: $(ls "$HERE"/pictures/*.png | wc -l) pictures, launcher $(md5sum "$C/pinedra-config" | cut -c1-8)"
+[ -d "$C" ] || { echo "no $C: Pinedra Collection is not installed"; exit 1; }
+REL=$(cat "$PND/VERSION" 2> /dev/null)
+say "Pinedra release $REL"
+
+# the pictures
+n=$(ls "$HERE"/pictures/*.png 2> /dev/null | wc -l)
+if [ "${CHECK:-0}" = 1 ]; then
+    m=0; for f in "$HERE"/pictures/*.png; do cmp -s "$f" "$P/$(basename "$f")" || m=$((m+1)); done
+    [ $m = 0 ] && say "pictures: all $n in place" || bad "pictures: $m of $n missing or different"
+else
+    mkdir -p "$P" && cp -f "$HERE"/pictures/*.png "$P/" && say "pictures: $n copied"
+fi
+
+# the launcher
+B="$HERE/bin/$REL/pinedra-config"
+if [ ! -f "$B" ]; then
+    bad "launcher: none built for $REL (built: $(ls "$HERE/bin" | tr '\n' ' ')); on the PC, in WSL pinedra-build:"
+    bad "  bash rebase_launcher.sh $REL   then copy bin/$REL here and run this again"
+elif cmp -s "$B" "$C/pinedra-config"; then
+    say "launcher: the fork for $REL is in place"
+elif [ "${CHECK:-0}" = 1 ]; then
+    bad "launcher: the update's own (the fork for $REL is not installed)"
+else
+    cp -f "$C/pinedra-config" "$C/pinedra-config.$REL.stock"
+    cp -f "$B" "$C/pinedra-config.new" && chmod +x "$C/pinedra-config.new" && mv -f "$C/pinedra-config.new" "$C/pinedra-config" &&
+        say "launcher: the fork for $REL installed (the update's kept as pinedra-config.$REL.stock)"
+fi
+
+# the core copies the entries load
+h125=$(md5sum "$C/cores/Pinedra Collection 125 MHz.rbf" 2> /dev/null | cut -d' ' -f1)
+h100=$(md5sum "$C/Pinedra Config.rbf" 2> /dev/null | cut -d' ' -f1)
+[ -f "$C/bsc/Pinedra Collection 125.rbf" ] || bad "core: no bsc/Pinedra Collection 125.rbf (the entries' core)"
+[ "$h125" = "$BASE_125" ] && say "core: 125 MHz release core unchanged, bsc copy still matches" ||
+    bad "core: the 125 MHz release core changed ($h125): make bsc/Pinedra Collection 125.rbf again from it (corepatch/README.md)"
+[ "$h100" = "$BASE_100" ] || bad "core: the 100 MHz release core changed ($h100): make bsc/Pinedra Collection.rbf again (corepatch/README.md)"
+
+# the entries and their shortcuts
+e=0; s=0
+while IFS='|' read -r name prog; do
+    case "$name" in ''|'#'*) continue ;; esac
+    e=$((e+1))
+    grep -q '<rbf>pinedra/config/bsc/' "/media/fat/_Other/$name.mgl" 2> /dev/null || { s=$((s+1)); bad "shortcut: $name.mgl missing or not on the bsc core"; }
+done < "$LIST"
+[ $s = 0 ] && say "entries: $e listed, every shortcut on the bsc core"
+
+[ $warn = 0 ] && say "all done" || say "see the !! lines"
+exit $warn
