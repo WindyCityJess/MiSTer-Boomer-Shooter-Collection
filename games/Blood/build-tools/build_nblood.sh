@@ -24,6 +24,7 @@ python3 "$HERE/patch_nbloodspeed.py" "$ROOT/nblood"   # Game Speed line on the O
 python3 "$HERE/patch_rrcomfort.py" "$ROOT/nblood"   # Redneck Rampage: View bob / Weapon sway / Screen shake / Screen flashes (2026-12-16)
 python3 "$HERE/patch_bloodcomfort.py" "$ROOT/nblood"   # Blood: Screen shake / Screen flashes in Game Setup (2026-12-16)
 python3 "$HERE/patch_exhumedcomfort.py" "$ROOT/nblood"   # PowerSlave: OSD View Bob / Screen Flashes (2026-12-16)
+python3 "$HERE/patch_extest.py" "$ROOT/nblood"   # PowerSlave: ex_test_level.txt test switch (2026-12-17)
 python3 "$HERE/patch_nbloodlogos.py" "$ROOT/nblood"   # Blood / Redneck Rampage: company logos skipped (2026-12-16)
 python3 "$HERE/patch_nblooddifficulty.py" "$ROOT/nblood"   # Difficulty line on the OSD Cheats page (2026-12-15)
 python3 "$HERE/patch_exrumble.py" "$ROOT/nblood"   # PowerSlave: rumble for hits and recoil (2026-12-16)
