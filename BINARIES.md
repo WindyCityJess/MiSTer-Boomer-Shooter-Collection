@@ -14,7 +14,7 @@ never here.
 | `games/Blood/games/dnk/NBloodD/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
 | `games/Blood/games/dnk/NBloodD/mh_message` | 615,776 | `843570d633b87039` | 84ca83cd5 2026-12-06 |
 | `games/Blood/games/dnk/NBloodD/nblood-bin` | 5,361,784 | `2f63ee58388c80db` | 1c0260c40 2026-12-08 |
-| `games/Blood/games/dnk/NBloodD/pcexhumed` | 4,493,136 | `dee29a78f5f92cd9` | d32068c24 2026-12-17 |
+| `games/Blood/games/dnk/NBloodD/pcexhumed` | 4,493,136 | `dee29a78f5f92cd9` | b1e785ffb 2026-12-17 |
 | `games/Blood/games/dnk/NBloodD/rednukem` | 5,257,616 | `a49c54089ebbf581` | 1c0260c40 2026-12-08 |
 | `games/BorgNukem/games/dnk/EDuke32_BORGNUKEM/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
 | `games/Carmageddon/_Other/dnk/dnk-Dethrace_20261214.rbf` | 2,896,524 | `1d5ff7b00d6160e5` | 75f29edde 2026-12-16 |
@@ -129,6 +129,7 @@ never here.
 | `shared/EDuke32/_Other/dnk/dnk-EDuke32_20261208.rbf` | 3,974,796 | `3ebebbd91e7d979b` | 1c0260c40 2026-12-08 |
 | `shared/EDuke32/core/output_files/EDuke32.rbf` | 3,996,864 | `a6aa2bfcd9300b03` | cd3d67dc7 2026-12-15 |
 | `shared/EDuke32/pinedra/eduke32` | 4,128,756 | `0f03bc2957aafc60` | a5424ef22 2026-12-17 |
+| `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/pinedra-config` | 506,120 | `a60dc1de6f1a5f82` | e4eb3c9cc 2026-12-18 |
 | `shared/Hybrid_MiSTer/pinedra/out/guard_test_hybrid` | 234,872 | `f24bbecf87d92e54` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/guard_test_pinedra` | 416,624 | `1115fde4b876a8e3` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/mister_hybrid_hybrid.o` | 127,628 | `ede91d50b1f6dcf0` | 5d4df29a4 2026-12-14 |
@@ -136,7 +137,7 @@ never here.
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe` | 267,084 | `6008739e8efb7f95` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe_hybrid` | 242,360 | `b9da934f6a85c7f3` | 5d4df29a4 2026-12-14 |
 
-129 files.
+130 files.
 
 ---
 
