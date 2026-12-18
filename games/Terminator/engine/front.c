@@ -343,6 +343,25 @@ void front_tick(const input_t *in, float dt) {
             if (k >= 0 && k < g_map->nent) player_place((float)g_map->ent[k].x, (float)-g_map->ent[k].y + 40.f, (float)-g_map->ent[k].z, 0);
         }
     }
+    {   /* tests on the hardware: XN_FACEROBOT=<n> puts the player 1000 units from the first map's n-th live robot,
+           looking 5 degrees beside it (as tests/aim_assist.c does), in play and again every two seconds (the robot
+           and the player move on): the aim assist's effect with the fire button held */
+        static int faced; static float again;
+        const char *e = getenv("XN_FACEROBOT");
+        again -= dt;
+        if (e && s_f == F_PLAY && g_map && again <= 0) {
+            int want = atoi(e), i, n = actors_n(), seen = 0;
+            again = 2.f;
+            for (i = 0; i < n; i++) {
+                float x, y, z, yaw; int ent;
+                if (!actor_root_alive(i) || seen++ != want) continue;
+                actor_get(i, &x, &y, &z, &yaw, &ent);
+                player_place(x, y + 75.f, z + 1000.f, 0.09f);
+                if (!faced++) fprintf(stderr, "xn: placed 1000 units from robot %d (entity %d), looking 5 degrees beside it, again every two seconds\n", i, ent);
+                break;
+            }
+        }
+    }
     if (in->quick_save) quick_save();
     if (in->quick_load) { quick_load(); if (s_f == F_PLAY) return; }
     settings_keep();   /* the difficulty, whenever the Options page or the OSD changed it */
