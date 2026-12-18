@@ -1,0 +1,85 @@
+# AS.ELF (SLUS-21009 Alien Syndrome) function names worked out by hand: address<TAB>name<TAB>note
+# Names found automatically (task names, enemy table) are not listed here; see build-tools/annotate_decomp.py.
+00143c60	hdAsCtlProc	game control task: creates camera, stage, player, enemy, shadow tasks per stage
+00147ea0	TaskCreate	(func, priority, stack size, arg, name)
+00147d80	TaskYield	give up the rest of this frame
+0015e570	hdAsStageInit	clear stage work, instance models, start door and item tasks
+0015e640	hdAsStageSetupModels	walk the stage .fbc groups: map, items, group 3, doors
+0015f030	hdAsDoorInit	read door table 0x2E4B20[stage], create hdAsDoorCtlProc
+0015f5b0	hdAsDoorAnimEnd	animation callback: opening->open, closing->closed
+0015ecc0	hdAsItemPrisInit	read item table 0x2E4B00[stage], create hdAsItemPrisCtlProc
+0015fe10	hdAsItemPickup	(type, player) apply item/prisoner effect, return score
+0015d9b0	hdAsStageTriggerTest	(id) test trigger boxes 0x2E4B40[stage] against players
+00263580	PointInBox	(box max/min, point)
+0015dce0	hdAsStageLineHitWalls	line vs wall model and doors
+0015de50	hdAsStageSphereHitWalls	(radius, result, pos, useY, apply) sphere push-out vs walls and doors
+0015dbe0	hdAsStageLineHitFloor	line vs floor model (pit test)
+00153180	hdAsResource	(slots, op 0 clear/1 load/2 free, mask, which)
+00153640	hdAsGlobalsInit	reset game globals
+001436c0	hdAsMainProc	outer mode loop; runs hdAsCtlProc and the per-frame game update
+00144a90	hdAsGameUpdate	per frame: exit, boss room transition, boss defeated, pause changes
+00147f40	TaskGetCurrent	returns the running task
+00147e40	TaskExit	end of a task
+00194ee0	hdAsPlayerProc	per-player task
+00197d00	hdAsPlayerCtlInit	build player-control work and both player structures
+00198430	hdAsPlayerModelCreate	body, 7 weapon models, option models (0xDC0 block)
+00198620	hdAsPlayerStatusInit	name, hit points and damage multiplier by difficulty
+00198740	hdAsPlayerStatsEvent	(stats, mode) 0 reset, 1 option, 2 hurt, 3 death, 4 continue
+00196d40	hdAsPlayerInput	pad to move/fire angles, timers, option attack
+001977d0	hdAsPadMove	(out angle, port) move stick or D-pad, returns magnitude
+001976b0	hdAsPadFire	(facing, out angle, port, out button) fire stick or Circle/Cross
+00126280	PadStickAngle	(port, stick, out centered, out magnitude, dead zone) returns degrees
+00195cb0	hdAsPlayerMove	movement, damage, wall/pit collision, death, animation choice
+00195980	hdAsPlayerUpdateModel	place model, read muzzle, feed weapon and option
+001968f0	hdAsPlayerTakeHit	(E, port) apply pending hit: 0 none, 1 hurt, 2 dead
+00196a10	hdAsPlayerHitEffect	hit spark and pad vibration
+001967c0	hdAsPlayerDeathEnd	death animation callback: respawn request or drop out
+00196b80	hdAsPlayerSetAnim	(model, legs, body, blend)
+00197960	hdAsPlayerShow	(player, show) show or hide body, weapon, option
+00197aa0	hdAsPlayerSetWeapon	(player, weapon)
+00193b30	hdAsPlayerNearest	(pos) nearest in-play player or 0
+001937f0	hdAsPlayerAddScore	(player, points) cap 99,999,999
+001938e0	hdAsPlayerRestore	restore statistics and lives at stage start
+001939c0	hdAsPlayerSave	save statistics and lives at stage end
+00193c70	hdAsPlayerPlaceAtStart	(room 0 stage/1 boss)
+00193e10	hdAsStageStartPos	(out vec, room) start point per stage
+00193fe0	hdAsPlayerJoin	(player) activate with 3 lives next to the other player
+00194470	hdAsPlayerKillAll	set kill request on active players (time over)
+001944e0	hdAsPlayerSetInPlay	set flag 0x40000000 on active players
+00194560	hdAsPlayerClearShots	tell weapons and options to drop their shots
+001946f0	hdAsPlayerHide	(player) hide and stop blinking
+00194650	hdAsPlayerUnhide	(player)
+001947d0	hdAsPlayerReenter	(player) make an exited player active again
+001948c0	hdAsPlayerExitStage	(player) hide, deactivate, flag 0x20000
+00194a50	hdAsPlayerSetNoDamage	(player) set flag 0x200
+00194a10	hdAsPlayerClearNoDamage	(player) clear flag 0x200
+00194ac0	hdAsPlayerFreeze	(player) stop firing, set flag 0x4000
+001945f0	hdAsPlayerUnfreezeAll	clear flag 0x4000
+00194b60	hdAsPlayerInputEnable	(player, fire, move)
+00194b40	hdAsPlayerAddOption	set option flag 0x2
+001a3e60	hdAsWeaponCreate	(index, slot, owner E, 0, world) create task from table 0x2D71C0
+001a3ee0	hdAsWeaponSetParams	(index, slot) max shots, speed, damage, delay, life, sounds
+001a3df0	hdAsWeaponSetAim	(slot, muzzle pos, muzzle dir, rot, camera dir)
+001a2030	hdAsWeapon00_Proc	from table 0x2D71C0
+001a1070	hdAsWeapon01_Proc	from table 0x2D71C0
+0019fa20	hdAsWeapon02_Proc	from table 0x2D71C0
+0019e1a0	hdAsWeapon03_Proc	from table 0x2D71C0
+0019b650	hdAsWeapon04_Proc	from table 0x2D71C0
+0019a3f0	hdAsWeapon05_Proc	from table 0x2D71C0
+00199480	hdAsWeapon06_Proc	from table 0x2D71C0
+001a3d70	hdAsOptionCreate	create HdAsOption_Proc
+001a3d10	hdAsOptionSetAim	(option, weapon, pos, rot, camera dir)
+00190cf0	hdAsEnemyHitByLine	(mode 0 nearest/1 all, point, tail, hit)
+00190f20	hdAsEnemyHitBySphere	(radius, single, point, hit)
+00152eb0	HitRecordAdd	(list head, description) pool 0x3DF6A0
+00152e20	HitRecordFreeList	(list)
+00146810	AngleWrap360	wrap degrees to 0..360
+00157a70	TimeToMinSecCenti	(frames, out min, out sec, out 1/100)
+001b8280	hdAsUiGameInit	in-game UI init; sets the stage time limit
+001b7fc0	hdAsUiGameMain	in-game UI main state; counts the time down, sets time over
+001b7b90	hdAsUiGameClear	result screen state; sets flag 0x20
+001a7fe0	hdAsApplyMenuOptions	players, mode, difficulty, prisoner quota, start stage
+001b7070	hdAsUiPopup	(kind, pos, value) score and effect popups
+001b7180	hdAsUiRequest	(n) request to the in-game UI
+001b5c70	hdAsSePlay	(id) sound effect
+001b6a50	hdAsShadowRequest	(size, pos) blob shadow
