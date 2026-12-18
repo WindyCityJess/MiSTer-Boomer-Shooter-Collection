@@ -117,7 +117,7 @@ never here.
 | `games/UnrealTournament/games/dnk/jfSW_UT/mh_message` | 4,563,880 | `99420b6c293adae9` | 5ef9139d0 2026-12-07 |
 | `games/UnrealTournament/games/dnk/jfSW_UT/surrealengine` | 11,050,464 | `19b0032a2521c967` | 6ef148b64 2026-12-17 |
 | `games/WWIIGI/games/dnk/EDuke32_WW2GI/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
-| `games/Witchaven/games/dnk/jfSW_WHAVEN/jfwhaven` | 2,578,256 | `89507f33ee5c4f81` | 3ca94dc09 2026-12-17 |
+| `games/Witchaven/games/dnk/jfSW_WHAVEN/jfwhaven` | 2,578,324 | `6b39370933264713` | 3ca94dc09 2026-12-17 |
 | `games/Witchaven2/games/dnk/jfSW_WHAVEN2/jfwhaven2` | 2,708,076 | `c24e83c70d070c1e` | 3ca94dc09 2026-12-17 |
 | `games/Wolf3D/_Other/dnk/dnk-ECWolf_20261028.rbf` | 2,880,056 | `f5669368884e7113` | 84ca83cd5 2026-12-06 |
 | `games/Wolf3D/games/dnk/ECWolf/ECWolf` | 6,116,532 | `14391ad4b4e4e092` | 1c0260c40 2026-12-08 |
