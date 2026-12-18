@@ -1,11 +1,14 @@
 """EDuke32 on the MiSTer: doors open when walked into (QOL.txt "Auto-open doors", one of Jess's priority items, I1).
-A player walking forward, not pressing Open, with a shut ceiling, floor or splitting door sector right ahead (within
-640 units, the sector's ceiling and floor less than 16 units apart): the door is operated as Open would operate it,
-at most once a second. Left as they were: sliding and swinging doors, elevators and platforms, a door a switch or a
-key opens (an ACTIVATOR or MASTERSWITCH in it, or the 16384 bit, the same tests as Open), a door already open or
-opening. Every EDuke32 game of the collection shares the binary (Duke Nukem 3D and add-ons, NAM, WWII GI, Ion Fury,
-AWOL, Age of Evil and the others). MISTER_AUTODOORS=0 in a set's eduke32_env.sh turns it off. Each door opened this
-way is logged ("mister: door opened by walking into it, sector N").
+A player walking forward, not pressing Open, with a door sector right ahead (within 640 units): the door is operated
+as Open would operate it, at most once a second. A ceiling, floor or splitting door only when shut (its ceiling and
+floor less than 16 units apart); a sliding, swinging or splitting-sliding door (no height to tell shut from open)
+only when the player has been held up in front of it for four game tics while pushing forward (12/17 evening: the
+first levels of NAM, WWII GI, AWOL, Paintbrawl and Plunder have only those kinds). Left as they were: elevators and
+platforms, a door a switch or a key opens (an ACTIVATOR or MASTERSWITCH in it, or the 16384 bit, the same tests as
+Open). Every EDuke32 game of the collection shares the binary (Duke Nukem 3D and add-ons, NAM, WWII GI, AWOL, Age of
+Evil and the others; Ion Fury has its own build). MISTER_AUTODOORS=0 in a set's eduke32_env.sh turns it off. Each
+door opened this way is logged ("mister: door opened by walking into it, sector N (kind K)"). Test switch
+MISTER_AUTODOOR_TEST=1: the player put in front of the first door of these kinds, and what the check sees logged.
   sector.cpp  MiSTer_AutoDoor, called from P_CheckSectors after its dead / typing test
 By WindyCityJess, written with AI assistance, 2026-12-17. Idempotent.
 usage: patch_autodoors.py <eduke32 tree>"""
@@ -26,6 +29,13 @@ static void MiSTer_AutoDoor(int playerNum, DukePlayer_t *pPlayer)
     if (off < 0) { const char *v = getenv("MISTER_AUTODOORS"); off = (v && v[0] == '0'); }
     if (off || pPlayer->newowner >= 0 || pPlayer->cursectnum < 0 || playerNum < 0 || playerNum >= MAXPLAYERS)
         return;
+    // stuck: walking forward without moving (a sliding or swinging door has no height to tell shut from open, so a
+    // door of those kinds is operated only when the player is held up in front of it)
+    static vec2_t lastPos[MAXPLAYERS];
+    static int stuck[MAXPLAYERS];
+    int const moved = klabs(pPlayer->pos.x - lastPos[playerNum].x) + klabs(pPlayer->pos.y - lastPos[playerNum].y);
+    lastPos[playerNum].x = pPlayer->pos.x;
+    lastPos[playerNum].y = pPlayer->pos.y;
     {   // test switch MISTER_AUTODOOR_TEST=1: once, the player put 300 units in front of the first shut ceiling, floor or splitting door
         // no switch or key opens, facing it (for checking this on the SS1 without a person)
         static int tested = 0;
@@ -36,8 +46,11 @@ static void MiSTer_AutoDoor(int playerNum, DukePlayer_t *pPlayer)
             for (int sec = 0; sec < numsectors && tested == 1; sec++)
             {
                 int const st = sector[sec].lotag & 0xff;
-                if ((st != ST_20_CEILING_DOOR && st != ST_21_FLOOR_DOOR && st != ST_22_SPLITTING_DOOR) || (sector[sec].lotag & 16384) ||
-                    sector[sec].floorz - sector[sec].ceilingz > (16 << 8))
+                int const lifting = st == ST_20_CEILING_DOOR || st == ST_21_FLOOR_DOOR || st == ST_22_SPLITTING_DOOR;
+                int const sliding = st == ST_9_SLIDING_ST_DOOR || st == ST_23_SWINGING_DOOR || st == ST_25_SLIDING_DOOR ||
+                                    st == ST_26_SPLITTING_ST_DOOR;
+                if ((!lifting && !sliding) || (sector[sec].lotag & 16384) ||
+                    (lifting && sector[sec].floorz - sector[sec].ceilingz > (16 << 8)))
                     continue;
                 int blocked = 0;
                 for (bssize_t SPRITES_OF_SECT(sec, spriteNum))
@@ -63,12 +76,12 @@ static void MiSTer_AutoDoor(int playerNum, DukePlayer_t *pPlayer)
                         pPlayer->q16ang = pPlayer->oq16ang = fix16_from_int(getangle(mx - p.x, my - p.y));
                         vec3_t sp = { p.x, p.y, p.z + PHEIGHT };
                         setsprite(pPlayer->i, &sp);
-                        LOG_F(INFO, "mister: autodoor test: player put in front of door sector %%d (from sector %%d)", sec, ns);
+                        LOG_F(INFO, "mister: autodoor test: player put in front of door sector %%d, kind %%d (from sector %%d)", sec, st, ns);
                         tested = 2;
                     }
                 }
             }
-            if (tested == 1) LOG_F(INFO, "mister: autodoor test: no shut ceiling, floor or splitting door to test");
+            if (tested == 1) LOG_F(INFO, "mister: autodoor test: no door to test");
         }
     }
     if (TEST_SYNC_KEY(g_player[playerNum].input.bits, SK_OPEN))
@@ -93,7 +106,11 @@ static void MiSTer_AutoDoor(int playerNum, DukePlayer_t *pPlayer)
                   ds >= 0 ? (sector[ds].floorz - sector[ds].ceilingz) >> 8 : -1);
         }
         if (ahead <= 0)
+        {
+            stuck[playerNum] = 0;
             return;
+        }
+        stuck[playerNum] = moved < 16 ? stuck[playerNum] + 1 : 0;
     }
     if ((int32_t) totalclock < nextTry[playerNum])
         return;
@@ -104,23 +121,32 @@ static void MiSTer_AutoDoor(int playerNum, DukePlayer_t *pPlayer)
             &nearSector, &nearWall, &nearSprite, &nearDist, 640, 1, our_neartag_blacklist);
     if (nearSector < 0 || nearSector == pPlayer->cursectnum || (sector[nearSector].lotag & 16384))
         return;
-    switch (sector[nearSector].lotag & 0xff)
+    int const kind = sector[nearSector].lotag & 0xff;
+    switch (kind)
     {
         case ST_20_CEILING_DOOR:
         case ST_21_FLOOR_DOOR:
         case ST_22_SPLITTING_DOOR:
+            if (sector[nearSector].floorz - sector[nearSector].ceilingz > (16 << 8))
+                return;   // open, or opening
+            break;
+        case ST_9_SLIDING_ST_DOOR:
+        case ST_23_SWINGING_DOOR:
+        case ST_25_SLIDING_DOOR:
+        case ST_26_SPLITTING_ST_DOOR:
+            if (stuck[playerNum] < 4)
+                return;   // not held up by it: open, or the player is not pushing against it
             break;
         default:
             return;
     }
-    if (sector[nearSector].floorz - sector[nearSector].ceilingz > (16 << 8))
-        return;   // open, or opening
     for (bssize_t SPRITES_OF_SECT(nearSector, spriteNum))
         if (PN(spriteNum) == ACTIVATOR || PN(spriteNum) == MASTERSWITCH)
             return;   // a switch or a key opens this one
 
     nextTry[playerNum] = (int32_t) totalclock + 120;
-    LOG_F(INFO, "mister: door opened by walking into it, sector %%d", nearSector);
+    stuck[playerNum] = 0;
+    LOG_F(INFO, "mister: door opened by walking into it, sector %%d (kind %%d)", nearSector, kind);
     G_OperateSectors(nearSector, pPlayer->i);
 }
 
