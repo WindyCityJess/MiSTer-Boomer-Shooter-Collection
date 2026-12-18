@@ -190,6 +190,25 @@ index 66fe952..1672c55 100644
  void polymost_finishBufferedDrawing(int mode);
  
  int32_t polymost_maskWallHasTranslucency(uwalltype const * const wall);
+diff --git a/source/build/src/2d.cpp b/source/build/src/2d.cpp
+index 1c0b518..c77a214 100644
+--- a/source/build/src/2d.cpp
++++ b/source/build/src/2d.cpp
+@@ -265,8 +265,14 @@ void drawlinergb(int32_t x1, int32_t y1, int32_t x2, int32_t y2, palette_t p)
+     drawlinepixels(x1, y1, x2, y2, col);
+ }
+ 
++#ifdef MISTER_PINEDRA
++extern int32_t misterPndCapLine(int32_t x1, int32_t y1, int32_t x2, int32_t y2, char col);
++#endif
+ void renderDrawLine(int32_t x1, int32_t y1, int32_t x2, int32_t y2, char col)
+ {
++#ifdef MISTER_PINEDRA
++    if (misterPndCapLine(x1, y1, x2, y2, col)) return;
++#endif
+     col = palookup[0][col];
+ 
+ #ifdef USE_OPENGL
 diff --git a/source/build/src/baselayer.cpp b/source/build/src/baselayer.cpp
 index 711f60e..18b5c70 100644
 --- a/source/build/src/baselayer.cpp
@@ -224,7 +243,7 @@ index 711f60e..18b5c70 100644
  #endif
  
 diff --git a/source/build/src/engine.cpp b/source/build/src/engine.cpp
-index 1aa149f..6a5c5f9 100644
+index 1aa149f..ac5022b 100644
 --- a/source/build/src/engine.cpp
 +++ b/source/build/src/engine.cpp
 @@ -8003,7 +8003,7 @@ void dorotspr_handle_bit2(int32_t *sxptr, int32_t *syptr, int32_t *z, int32_t da
@@ -360,6 +379,196 @@ index 1aa149f..6a5c5f9 100644
      {
          int32_t const pixw = divscale16(ydim*4, xdim*3);
          int32_t const xd = setaspect_new_use_dimen ? xdimen : xdim;
+@@ -14136,8 +14214,16 @@ void videoSetCorrectedAspect()
+ //
+ // setview
+ //
++#ifdef MISTER_PINEDRA
++struct pndcap_t;
++extern int32_t misterPndCapOn;
++void misterPndCapViewNote(int32_t x1, int32_t y1, int32_t x2, int32_t y2);
++#endif
+ void videoSetViewableArea(int32_t x1, int32_t y1, int32_t x2, int32_t y2)
+ {
++#ifdef MISTER_PINEDRA
++    if (misterPndCapOn) misterPndCapViewNote(x1, y1, x2, y2);
++#endif
+     windowxy1.x = x1; wx1 = (x1<<12);
+     windowxy1.y = y1; wy1 = (y1<<12);
+     windowxy2.x = x2; wx2 = ((x2+1)<<12);
+@@ -14161,11 +14247,110 @@ void videoSetViewableArea(int32_t x1, int32_t y1, int32_t x2, int32_t y2)
+ }
+ 
+ 
++#ifdef MISTER_PINEDRA
++// The HUD's 2D drawing noted for later (duke3d/src/game.cpp, the view on its own thread, 2026-12-17): while
++// misterPndCapOn is set, rotatesprite, lines, text and clears are only written to this list, and the changes of the
++// aspect and the viewable area between them are done and written too; misterPndCapReplay() does them all in order.
++enum { PNDCAP_SPRITE, PNDCAP_ASPECT, PNDCAP_VIEW, PNDCAP_LINE, PNDCAP_TEXT, PNDCAP_CLEAR, PNDCAP_CLEARVIEW };
++struct pndcap_t { int32_t op, a[14], uniq, smooth, newaspect, plain, classic2d; };
++int32_t misterPndCapOn;
++static pndcap_t *pndCap;
++static int32_t pndCapN, pndCapMax, pndCapDropped;
++static char pndCapText[8192];
++static int32_t pndCapTextN;
++extern int32_t mister2DForcePlain, mister2DClassic;
++
++static pndcap_t *pndCapAdd(int32_t op)
++{
++    if (pndCapN == pndCapMax)
++    {
++        if (pndCapMax >= 16384) { pndCapDropped++; return NULL; }
++        pndCapMax = pndCapMax ? pndCapMax * 2 : 1024;
++        pndCap = (pndcap_t *)Xrealloc(pndCap, pndCapMax * sizeof(pndcap_t));
++    }
++    pndcap_t *c = &pndCap[pndCapN++];
++    c->op = op; c->uniq = guniqhudid; c->smooth = rotatespritesmoothratio; c->newaspect = newaspect_enable;
++    c->plain = mister2DForcePlain; c->classic2d = mister2DClassic;
++    return c;
++}
++
++void misterPndCapBegin(void)
++{
++    pndCapN = 0; pndCapTextN = 0;
++    pndcap_t *c;
++    // the state the list starts in
++    if ((c = pndCapAdd(PNDCAP_VIEW))) { c->a[0] = windowxy1.x; c->a[1] = windowxy1.y; c->a[2] = windowxy2.x; c->a[3] = windowxy2.y; }
++    if ((c = pndCapAdd(PNDCAP_ASPECT))) { c->a[0] = viewingrange; c->a[1] = yxaspect; }
++    misterPndCapOn = 1;
++}
++
++void misterPndCapEnd(void)
++{
++    misterPndCapOn = 0;
++    pndcap_t *c;
++    // the state the list ends in
++    if ((c = pndCapAdd(PNDCAP_VIEW))) { c->a[0] = windowxy1.x; c->a[1] = windowxy1.y; c->a[2] = windowxy2.x; c->a[3] = windowxy2.y; }
++    if ((c = pndCapAdd(PNDCAP_ASPECT))) { c->a[0] = viewingrange; c->a[1] = yxaspect; }
++    if (pndCapDropped) { LOG_F(WARNING, "mister: %d 2D draws of a frame's HUD did not fit the list", pndCapDropped); pndCapDropped = 0; }
++}
++
++int32_t misterPndCapCount(void) { return pndCapN; }
++
++void misterPndCapReplay(void)
++{
++    int32_t const n = pndCapN;
++    int32_t const ouniq = guniqhudid, osmooth = rotatespritesmoothratio, oplain = mister2DForcePlain, oclassic = mister2DClassic;
++    int32_t newaspect = newaspect_enable;
++    pndCapN = 0;
++    misterPndCapOn = 0;
++    for (int32_t i = 0; i < n; i++)
++    {
++        pndcap_t const &c = pndCap[i];
++        int32_t const *a = c.a;
++        guniqhudid = c.uniq; rotatespritesmoothratio = c.smooth; newaspect_enable = newaspect = c.newaspect;
++        mister2DForcePlain = c.plain; mister2DClassic = c.classic2d;
++        switch (c.op)
++        {
++            case PNDCAP_SPRITE:
++                rotatesprite_(a[0], a[1], a[2], (int16_t)a[3], (int16_t)a[4], (int8_t)a[5], (char)a[6], a[7], (uint8_t)a[8], (uint8_t)a[9], a[10], a[11], a[12], a[13]);
++                break;
++            case PNDCAP_ASPECT: renderSetAspect(a[0], a[1]); break;
++            case PNDCAP_VIEW: videoSetViewableArea(a[0], a[1], a[2], a[3]); break;
++            case PNDCAP_LINE: renderDrawLine(a[0], a[1], a[2], a[3], (char)a[4]); break;
++            case PNDCAP_TEXT: printext256(a[0], a[1], (int16_t)a[2], (int16_t)a[3], &pndCapText[a[5]], (char)a[4]); break;
++            case PNDCAP_CLEAR: videoClearScreen(a[0]); break;
++            case PNDCAP_CLEARVIEW: videoClearViewableArea(a[0]); break;
++        }
++    }
++    guniqhudid = ouniq; rotatespritesmoothratio = osmooth; mister2DForcePlain = oplain; mister2DClassic = oclassic;
++    newaspect_enable = newaspect;
++    pndCapTextN = 0;
++}
++
++void misterPndCapViewNote(int32_t x1, int32_t y1, int32_t x2, int32_t y2)
++{
++    pndcap_t *c = pndCapAdd(PNDCAP_VIEW);
++    if (c) { c->a[0] = x1; c->a[1] = y1; c->a[2] = x2; c->a[3] = y2; }
++}
++
++// (2d.cpp, the text) a line, a string
++int32_t misterPndCapLine(int32_t x1, int32_t y1, int32_t x2, int32_t y2, char col)
++{
++    if (!misterPndCapOn) return 0;
++    pndcap_t *c = pndCapAdd(PNDCAP_LINE);
++    if (c) { c->a[0] = x1; c->a[1] = y1; c->a[2] = x2; c->a[3] = y2; c->a[4] = col; }
++    return 1;
++}
++#endif
++
+ //
+ // setaspect
+ //
+ void renderSetAspect(int32_t daxrange, int32_t daaspect)
+ {
++#ifdef MISTER_PINEDRA
++    if (misterPndCapOn) { pndcap_t *c = pndCapAdd(PNDCAP_ASPECT); if (c) { c->a[0] = daxrange; c->a[1] = daaspect; } }
++#endif
+     viewingrange = daxrange;
+     viewingrangerecip = divscale32(1,daxrange);
+ #ifdef USE_OPENGL
+@@ -14202,6 +14387,18 @@ void rotatesprite_(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t picnum,
+ 
+     if ((cx1 > cx2) || (cy1 > cy2)) return;
+     if (z <= 16) return;
++#ifdef MISTER_PINEDRA
++    if (misterPndCapOn)
++    {
++        pndcap_t *c = pndCapAdd(PNDCAP_SPRITE);
++        if (c)
++        {
++            c->a[0] = sx; c->a[1] = sy; c->a[2] = z; c->a[3] = a; c->a[4] = picnum; c->a[5] = dashade; c->a[6] = (uint8_t)dapalnum;
++            c->a[7] = dastat; c->a[8] = daalpha; c->a[9] = dablend; c->a[10] = cx1; c->a[11] = cy1; c->a[12] = cx2; c->a[13] = cy2;
++        }
++        return;
++    }
++#endif
+     tileUpdatePicnum(&picnum, (int16_t)0xc000);
+     if ((tilesiz[picnum].x <= 0) || (tilesiz[picnum].y <= 0)) return;
+ 
+@@ -14292,6 +14489,9 @@ void rotatesprite_(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t picnum,
+ void videoClearViewableArea(int32_t dacol)
+ {
+     if (!in3dmode() && dacol != -1) return;
++#ifdef MISTER_PINEDRA
++    if (misterPndCapOn) { pndcap_t *c = pndCapAdd(PNDCAP_CLEARVIEW); if (c) c->a[0] = dacol; return; }
++#endif
+ 
+     if (dacol == -1) dacol = 0;
+ 
+@@ -14331,6 +14531,9 @@ void videoClearViewableArea(int32_t dacol)
+ void videoClearScreen(int32_t dacol)
+ {
+     if (!in3dmode()) return;
++#ifdef MISTER_PINEDRA
++    if (misterPndCapOn) { pndcap_t *c = pndCapAdd(PNDCAP_CLEAR); if (c) c->a[0] = dacol; return; }
++#endif
+     //dacol += (dacol<<8); dacol += (dacol<<16);
+ 
+ #ifdef USE_OPENGL
+@@ -15173,6 +15376,22 @@ int32_t printext16(int32_t xpos, int32_t ypos, int16_t col, int16_t backcol, con
+ //
+ void printext256(int32_t xpos, int32_t ypos, int16_t col, int16_t backcol, const char *name, char fontsize)
+ {
++#ifdef MISTER_PINEDRA
++    if (misterPndCapOn)
++    {
++        int32_t const len = (int32_t)strlen(name) + 1;
++        if (pndCapTextN + len <= (int32_t)sizeof(pndCapText))
++        {
++            pndcap_t *c = pndCapAdd(PNDCAP_TEXT);
++            if (c)
++            {
++                c->a[0] = xpos; c->a[1] = ypos; c->a[2] = col; c->a[3] = backcol; c->a[4] = fontsize; c->a[5] = pndCapTextN;
++                memcpy(&pndCapText[pndCapTextN], name, len); pndCapTextN += len;
++            }
++        }
++        return;
++    }
++#endif
+     int32_t stx, i, x, y, charxsiz;
+     char *fontptr, *letptr, *ptr;
+ 
 diff --git a/source/build/src/glbuild.cpp b/source/build/src/glbuild.cpp
 index df6d4ba..1b0b7e2 100644
 --- a/source/build/src/glbuild.cpp
@@ -1141,26 +1350,32 @@ index 693ccc4..edf3366 100644
      {
          polymost_dorotatespritemodel(sx, sy, z, a, picnum, dashade, dapalnum, dastat, daalpha, dablend, uniqid);
 diff --git a/source/build/src/sdlayer.cpp b/source/build/src/sdlayer.cpp
-index a2db71c..856b35e 100644
+index a2db71c..e333b59 100644
 --- a/source/build/src/sdlayer.cpp
 +++ b/source/build/src/sdlayer.cpp
-@@ -286,6 +286,15 @@ static int sdl_minimized;
+@@ -286,6 +286,21 @@ static int sdl_minimized;
  #if SDL_MAJOR_VERSION >= 2
  static SDL_Window *sdl_window;
  static SDL_GLContext sdl_context;
 +#ifdef MISTER_PINEDRA
 +// The OpenGL context from thread to thread (the 3D view on the second CPU, duke3d/src/mister_port.cpp,
 +// 2026-12-13): a context is one thread's at a time. take 0: this thread lets go of it; 1: this thread has it.
++uint64_t misterPndCtx[4];   // MISTER_PND_PHASELOG: ns letting go, ns taking, counts
 +void misterPndGLContext(int take)
 +{
++    struct timespec t0, t1;
++    clock_gettime(CLOCK_MONOTONIC, &t0);
 +    if (sdl_window && sdl_context && SDL_GL_MakeCurrent(sdl_window, take ? sdl_context : NULL) != 0)
 +        LOG_F(ERROR, "mister: SDL_GL_MakeCurrent(%d): %s", take, SDL_GetError());
++    clock_gettime(CLOCK_MONOTONIC, &t1);
++    __atomic_fetch_add(&misterPndCtx[take ? 1 : 0], (uint64_t)((t1.tv_sec - t0.tv_sec) * 1000000000ll + (t1.tv_nsec - t0.tv_nsec)), __ATOMIC_RELAXED);
++    __atomic_fetch_add(&misterPndCtx[take ? 3 : 2], 1, __ATOMIC_RELAXED);
 +}
 +#endif
  static int vsync_unsupported;
  #endif
  
-@@ -368,7 +377,7 @@ int32_t wm_msgbox(const char *name, const char *fmt, ...)
+@@ -368,7 +383,7 @@ int32_t wm_msgbox(const char *name, const char *fmt, ...)
      buf[MSGBOX_PRINTF_MAX-1] = 0;
  #ifdef MISTER_HYBRID
      // on the screen of the core, until the player leaves it
@@ -1169,7 +1384,7 @@ index a2db71c..856b35e 100644
      {
          LOG_F(ERROR, "%s: %s", name, buf);
          MH_UI_Message(name, buf, MH_UI_WAIT | MH_UI_ERROR);
-@@ -1120,11 +1129,171 @@ static int numjoysticks;
+@@ -1120,11 +1135,177 @@ static int numjoysticks;
  // item instead (Inventory_Left / Inventory_Right) and the d-pad does not turn;
  // let go without that, Use Item uses it, held for a few fields so that a
  // tic of the game sees it.
@@ -1247,7 +1462,13 @@ index a2db71c..856b35e 100644
 +            if (r3) bits |= 1 << MISTER_CB_R3;
 +            if (l3 && !l3Was && !getenv("MISTER_NO_ADS")) misterAds ^= 1;
 +        }
-+        if (pulse) { bits |= 1 << MISTER_CB_MENU; pulse--; }
++        // the menu button's pulse lasts until two frames have been shown with it (it was two reads of the pad:
++        // with the view on its own thread the loop reads the pad more often than it shows frames, 2026-12-17)
++        {
++            static int32_t pulseFrames;
++            if (pulse) { bits |= 1 << MISTER_CB_MENU; if (numframes != pulseFrames) pulse--; }
++            pulseFrames = numframes;
++        }
 +        menuWas = menu; l3Was = l3; r3Was = r3;
 +        misterPaddles();
 +    }
@@ -1341,7 +1562,22 @@ index a2db71c..856b35e 100644
      if (!joydev || !joystick.isGameController || controller)
          return;
      if (!appactive)
-@@ -1241,6 +1410,30 @@ void joyScanDevices()
+@@ -1163,7 +1344,13 @@ static void misterJoyUpdate(void)
+             // (WindyCityJess, 2026-12-04)
+             if (r3 && !r3Was && !getenv("MISTER_NO_ADS")) misterAds ^= 1;
+         }
+-        if (pulse) { bits |= 1 << MISTER_CB_MENU; pulse--; }
++        // the menu button's pulse lasts until two frames have been shown with it (it was two reads of the pad:
++        // with the view on its own thread the loop reads the pad more often than it shows frames, 2026-12-17)
++        {
++            static int32_t pulseFrames;
++            if (pulse) { bits |= 1 << MISTER_CB_MENU; if (numframes != pulseFrames) pulse--; }
++            pulseFrames = numframes;
++        }
+         menuWas = menu; l3Was = l3; r3Was = r3;
+         misterPaddles();
+     }
+@@ -1241,6 +1428,30 @@ void joyScanDevices()
          joydev = nullptr;
      }
  
@@ -1372,7 +1608,7 @@ index a2db71c..856b35e 100644
      numjoysticks = SDL_NumJoysticks();
  
      if (numjoysticks < 1)
-@@ -1799,7 +1992,7 @@ void videoGetModes(int display)
+@@ -1799,7 +2010,7 @@ void videoGetModes(int display)
      // The core's modes that are 15kHz with one frame per field (320x200,
      // 640x200, 320x240, 640x240), of those the loaded core has: its display
      // modes. Not 640x400 and 640x480, which are interlaced on a 15kHz screen.
@@ -1381,7 +1617,7 @@ index a2db71c..856b35e 100644
      {
          for (i = 0; i < SDL_GetNumDisplayModes(display); i++)
          {
-@@ -2159,7 +2352,7 @@ int setvideomode_sdlcommonpost(int32_t x, int32_t y, int32_t c, int32_t fs, int3
+@@ -2159,7 +2370,7 @@ int setvideomode_sdlcommonpost(int32_t x, int32_t y, int32_t c, int32_t fs, int3
  
  #ifdef MISTER_HYBRID
      // the size of the window picks the core's video mode (hybrid/sdl2)
@@ -1390,7 +1626,7 @@ index a2db71c..856b35e 100644
      {
          SDL_SetWindowSize(sdl_window, x, y);
          refreshfreq = 59.64;
-@@ -2287,6 +2480,11 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+@@ -2287,6 +2498,11 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
              int32_t value;
          } sdlayer_gl_attributes[] =
          {
@@ -1402,7 +1638,7 @@ index a2db71c..856b35e 100644
                { SDL_GL_CONTEXT_FLAGS,
  #ifndef NDEBUG
                SDL_GL_CONTEXT_DEBUG_FLAG |
-@@ -2298,6 +2496,7 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+@@ -2298,6 +2514,7 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
                { SDL_GL_STENCIL_SIZE, 1 },
                { SDL_GL_ACCELERATED_VISUAL, 1 },
                { SDL_GL_DEPTH_SIZE, 24 },
@@ -1410,7 +1646,7 @@ index a2db71c..856b35e 100644
            };
  
          SDL_GL_ATTRIBUTES(i, sdlayer_gl_attributes);
-@@ -2324,11 +2523,22 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+@@ -2324,11 +2541,22 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
  #else
          gladLoadGLES2Loader(SDL_GL_GetProcAddress);
  #endif
@@ -1433,7 +1669,7 @@ index a2db71c..856b35e 100644
  
          if (nogl)
          {
-@@ -2340,7 +2550,10 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+@@ -2340,7 +2568,10 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
          SDL_GL_SetSwapInterval(sdlayer_getswapinterval(vsync_renderlayer));
          vsync_renderlayer = sdlayer_checkvsync(vsync_renderlayer);
  
@@ -1444,7 +1680,7 @@ index a2db71c..856b35e 100644
      }
      else
  #endif  // defined USE_OPENGL
-@@ -2348,7 +2561,7 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+@@ -2348,7 +2579,7 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
          // init
  #ifdef MISTER_HYBRID
          // the size of the window picks the core's video mode (hybrid/sdl2)
@@ -1453,7 +1689,7 @@ index a2db71c..856b35e 100644
              sdl_window = SDL_CreateWindow("", 0, 0, x, y, 0);
          else
  #endif
-@@ -2552,6 +2765,57 @@ void videoShowFrame(int32_t w)
+@@ -2552,6 +2783,57 @@ void videoShowFrame(int32_t w)
          }
  #endif
  
@@ -1511,7 +1747,7 @@ index a2db71c..856b35e 100644
          {
              MICROPROFILE_SCOPEI("Engine", "SDL_GL_SwapWindow", MP_GREEN3);
  #if SDL_MAJOR_VERSION >= 2
-@@ -2629,7 +2893,7 @@ void videoShowFrame(int32_t w)
+@@ -2629,7 +2911,7 @@ void videoShowFrame(int32_t w)
      // copied as it is and the core looks the palette up. SDL_MISTER_VSYNC
      // makes SDL_UpdateWindowSurface() wait for the field, or, drawing ahead,
      // the frame is shown at the field it was drawn for.
@@ -1533,6 +1769,28 @@ index c97a96a..d1911e9 100644
      if (misterClock)
          misterFieldBase = MH_FieldCounter(), misterLastTick = 0;
  }
+diff --git a/source/duke3d/src/actors.cpp b/source/duke3d/src/actors.cpp
+index 9cbb279..72ead0e 100644
+--- a/source/duke3d/src/actors.cpp
++++ b/source/duke3d/src/actors.cpp
+@@ -36,6 +36,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ extern double misterWorldMs[16];
+ static double misterWorldT;
+ static int    misterWorldOn;
++// a frame drawn inside the tic (the CON VM's preemption) is not the tic's time (MISTER_PND_PHASELOG)
++void MiSTer_WorldSkip(double ms) { if (misterWorldOn) misterWorldT += ms; }
+ #define MISTER_WORLD_STAMP(i) do { if (misterWorldOn) { double const t_ = timerGetFractionalTicks(); misterWorldMs[i] += t_ - misterWorldT; misterWorldT = t_; } } while (0)
+ #endif
+ 
+@@ -9349,7 +9351,7 @@ static void G_DoEventGame(int const nEventID, bool const allowDrawing = true)
+ void G_MoveWorld(void)
+ {
+ #ifdef MISTER_HYBRID
+-    misterWorldOn = getenv("MISTER_HYBRID_CONPROFILE") && atoi(getenv("MISTER_HYBRID_CONPROFILE"));
++    misterWorldOn = (getenv("MISTER_HYBRID_CONPROFILE") && atoi(getenv("MISTER_HYBRID_CONPROFILE"))) || getenv("MISTER_PND_PHASELOG");
+     if (misterWorldOn) misterWorldT = timerGetFractionalTicks();
+ #endif
+     //Bassert(mco_running() != co_drawframe);
 diff --git a/source/duke3d/src/config.cpp b/source/duke3d/src/config.cpp
 index 7466c6f..066019b 100644
 --- a/source/duke3d/src/config.cpp
@@ -1551,12 +1809,85 @@ index 7466c6f..066019b 100644
          { CONTROLLER_BUTTON_DPAD_DOWN, gamefunc_Move_Backward },
          { CONTROLLER_BUTTON_DPAD_LEFT, gamefunc_Strafe_Left },     // MiSTer: the d-pad strafes (Jess, 2026-11-19)
 diff --git a/source/duke3d/src/game.cpp b/source/duke3d/src/game.cpp
-index 4e3b720..c5442d4 100644
+index 4e3b720..4ab8b3a 100644
 --- a/source/duke3d/src/game.cpp
 +++ b/source/duke3d/src/game.cpp
-@@ -982,7 +982,11 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+@@ -859,13 +859,33 @@ static void G_ReadGLFrame(void)
+ // once the camera is set and returns; G_MiSTerViewFinish() waits for it and
+ // does the rest of G_DrawRooms(), before the HUD is drawn over it.
+ static int misterDrawRoomsThreadable;
+-static struct { int pending, playerNum, viewingRange; } misterView;
++static struct { int pending, playerNum, viewingRange, kicked, smooth, hud; } misterView;   // (hud: Pinedra, the frame's HUD is noted)
++#ifdef MISTER_PINEDRA
++extern void misterPndCapBegin(void);
++extern void misterPndCapEnd(void);
++extern void misterPndCapReplay(void);
++extern int32_t misterPndCapCount(void);
++#endif
+ 
+ int G_MiSTerViewPending(void)
+ {
+     return misterView.pending;
+ }
+ #endif
++#ifdef MISTER_PINEDRA
++#include <time.h>
++uint64_t pndMarks[12]; static uint64_t pndMarkT; int pndMarksOn;
++static inline void pndMark(int k)
++{
++    if (!pndMarksOn) return;
++    struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
++    uint64_t const n = (uint64_t)t.tv_sec * 1000000000ull + t.tv_nsec;
++    if (k >= 0) pndMarks[k] += n - pndMarkT;
++    pndMarkT = n;
++}
++#else
++#define pndMark(k)
++#endif
+ 
+ // The rest of G_DrawRooms() once the view is drawn
+ static void G_DrawRoomsEpilogue(int32_t playerNum, int32_t viewingRange)
+@@ -916,15 +936,33 @@ void G_MiSTerViewFinish(void)
+         return;
+     MiSTer_RenderWait();
+     misterView.pending = 0;
++#ifdef MISTER_PINEDRA
++    if (misterView.hud)
++    {
++        // Pinedra: the frame's EVENT_DISPLAYROOMSEND and HUD ran before the view was handed over (drawframe_do());
++        // the HUD's noted 2D drawing goes over the view now
++        misterView.hud = 0;
++        misterPndCapReplay();
++        return;
++    }
++#endif
+     G_DrawRoomsEpilogue(misterView.playerNum, misterView.viewingRange);
+ }
+ #endif
+ 
+ // The 3D view with the camera as set (ud.camera*): mirrors, TROR, walls and
+ // floors, the sprites. The part of G_DrawRooms() the renderer's thread draws.
++#ifdef MISTER_PINEDRA
++extern int misterShowViewDefer;
++extern void G_MiSTerShowViewsRun(void);
++extern void G_MiSTerShowViewsDrop(void);
++#endif
+ void G_DrawRoomsView(int32_t smoothRatio)
+ {
+     MISTER_TRACE(renderPhase, 11);
++#ifdef MISTER_PINEDRA
++    G_MiSTerShowViewsRun();   // (the scripts' showviews of this frame's EVENT_DISPLAYROOMS: Ion Fury's skybox)
++#endif
+     G_HandleMirror(CAMERA(pos.x), CAMERA(pos.y), CAMERA(pos.z), CAMERA(q16ang), CAMERA(q16horiz), smoothRatio);
+     G_ClearGotMirror();
+     MISTER_TRACE(renderPhase, 12);
+@@ -980,9 +1018,15 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+     // is drawn there while the game moves on (mister_port.cpp) when it is the
+     // game's own frame (drawframe_do()) and nothing needs the view at once:
      // the screenshot of a saved game, the camera view, the tilted screen.
++    pndMark(-1);
      G_MiSTerViewFinish();
++    pndMark(0);
      bool const misterThreaded = misterDrawRoomsThreadable && !g_screenCapture && ud.camerasprite < 0
 +#ifdef MISTER_PINEDRA
 +                                && !(ud.screen_tilting && pPlayer->rotscrnang)
@@ -1566,7 +1897,81 @@ index 4e3b720..c5442d4 100644
                                  && MiSTer_RenderThreaded();
  #endif
  
-@@ -1364,6 +1368,12 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+@@ -997,8 +1041,10 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+             G_DrawBackground();
+         pub = 0;
+     }
++    pndMark(1);
+ 
+     VM_OnEvent(EVENT_DISPLAYSTART, pPlayer->i, playerNum);
++    pndMark(2);
+ 
+     if ((ud.overhead_on == 2 && !automapping) || ud.show_help || (pPlayer->cursectnum == -1 && videoGetRenderMode() != REND_CLASSIC))
+     {
+@@ -1027,7 +1073,9 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+     if (!misterThreaded)
+ #endif
+     G_DoInterpolations(smoothRatio);
++    pndMark(3);
+     G_AnimateCamSprite(smoothRatio);
++    pndMark(4);
+ #ifdef MISTER_HYBRID
+     if (!misterThreaded)
+ #endif
+@@ -1035,6 +1083,7 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+         G_DoConveyorInterp(smoothRatio);
+         G_InterpolateLights(smoothRatio);
+     }
++    pndMark(5);
+ 
+     if (g_screenCapture)
+     {
+@@ -1325,7 +1374,29 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+ 
+         // NOTE: might be rendering off-screen here, so CON commands that draw stuff
+         //  like showview must cope with that situation or bail out!
++        pndMark(6);
++#ifdef MISTER_PINEDRA
++        {
++            // who draws the scripts' showview (Ion Fury's skybox): the view thread when it has the time (its last
++            // view alone under MISTER_PND_SHOWVIEWMS, 30 ms), the game's thread otherwise;
++            // MISTER_PND_SHOWVIEWTHREAD=0 / 1 fixes it
++            extern int32_t misterPndViewOnlyUs;
++            static int mode = -2, limitUs;
++            if (mode == -2)
++            {
++                mode = getenv("MISTER_PND_SHOWVIEWTHREAD") ? atoi(getenv("MISTER_PND_SHOWVIEWTHREAD")) : -1;
++                limitUs = (getenv("MISTER_PND_SHOWVIEWMS") ? atoi(getenv("MISTER_PND_SHOWVIEWMS")) : 30) * 1000;
++            }
++            misterShowViewDefer = misterThreaded && (mode < 0 ? __atomic_load_n(&misterPndViewOnlyUs, __ATOMIC_RELAXED) < limitUs : mode != 0);
++        }
++#endif
+         int const noDraw = VM_OnEventWithReturn(EVENT_DISPLAYROOMS, pPlayer->i, playerNum, 0);
++#ifdef MISTER_PINEDRA
++        misterShowViewDefer = 0;
++        if (noDraw == 1)
++            G_MiSTerShowViewsDrop();
++#endif
++        pndMark(7);
+ 
+         CAMERA(q16horiz) = fix16_clamp(CAMERA(q16horiz), F16(HORIZ_MIN), F16(HORIZ_MAX));
+ 
+@@ -1343,7 +1414,14 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+                 misterView.pending      = 1;
+                 misterView.playerNum    = playerNum;
+                 misterView.viewingRange = viewingRange;
++#ifdef MISTER_PINEDRA
++                // Pinedra: drawframe_do() runs the frame's other display events first, then hands the view over
++                misterView.kicked = 0;
++                misterView.smooth = smoothRatio;
++                return;
++#endif
+                 MiSTer_RenderKick(smoothRatio);
++                pndMark(8);
+                 return;
+             }
+ #endif
+@@ -1364,6 +1442,12 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
              {
                  G_ReadGLFrame();
                  tileInvalidate(TILE_SAVESHOT, 0, 255);
@@ -1579,7 +1984,7 @@ index 4e3b720..c5442d4 100644
              }
  #endif
          }
-@@ -1408,7 +1418,7 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
+@@ -1408,7 +1492,7 @@ void G_DrawRooms(int32_t playerNum, int32_t smoothRatio)
                  tiltZoom >>= tiltcs;  // JBF 20030807
  #ifdef MISTER_HYBRID
                  // 2D art is 200 lines in the middle of 240: the view fills them all
@@ -1588,7 +1993,7 @@ index 4e3b720..c5442d4 100644
                      tiltZoom = tiltZoom * ydim / 200;
  #endif
  
-@@ -5234,9 +5244,16 @@ FAKE_F3:
+@@ -5234,9 +5318,16 @@ FAKE_F3:
          {
              CONTROL_ClearButton(gamefunc_Quick_Save);
  
@@ -1606,7 +2011,7 @@ index 4e3b720..c5442d4 100644
                  goto FAKE_F2;
  
              KB_FlushKeyboardQueue();
-@@ -5251,10 +5268,13 @@ FAKE_F3:
+@@ -5251,10 +5342,13 @@ FAKE_F3:
              G_DrawRooms(myconnectindex,65536);
              g_screenCapture = 0;
  
@@ -1621,7 +2026,210 @@ index 4e3b720..c5442d4 100644
                  // dirty hack... char 127 in last position indicates an auto-filled name
                  if (sv.name[MAXSAVEGAMENAME] == 127)
                  {
-@@ -7176,7 +7196,7 @@ int app_main(int argc, char const* const* argv)
+@@ -6662,11 +6756,96 @@ void Net_DedicatedServerStdin(void)
+ }
+ #endif
+ 
++#ifdef MISTER_PINEDRA
++// MISTER_PND_PHASELOG=1: where a frame's time goes (2026-12-17)
++#include <time.h>
++static uint64_t pndPhase[10];   // tics, rooms, rest, page, tic count, events, loop frames, idles, owed units, rounds with tics
++static uint64_t pndNow(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (uint64_t)t.tv_sec * 1000000000ull + t.tv_nsec; }
++static int pndPhaseOn = -1;
++#define PND_PHASE_T0() uint64_t pndT0 = pndPhaseOn > 0 ? pndNow() : 0
++#define PND_PHASE_ADD(k) do { if (pndPhaseOn > 0) { uint64_t n = pndNow(); pndPhase[k] += n - pndT0; pndT0 = n; } } while (0)
++extern double misterWorldMs[16];
++extern uint64_t misterPndRT[8];
++extern uint64_t misterPndCtx[4];
++extern void MiSTer_WorldSkip(double ms);
++static int pndInTic; static uint64_t pndNested;
++static void pndVarLog(void)
++{
++    static const char *names; static int every = -1, n;
++    if (every < 0) { names = getenv("MISTER_PND_VARLOG"); every = getenv("MISTER_PND_VARLOG_EVERY") ? atoi(getenv("MISTER_PND_VARLOG_EVERY")) : 60; if (every < 1) every = 1; }
++    if (!names || (n++ % every)) return;
++    char buf[768]; int len = 0;
++    auto const p = g_player[myconnectindex].ps;
++    len += snprintf(buf + len, sizeof buf - len, "vars: frame %d tic %d horiz %d horizoff %d fade %d", n - 1, (int)g_moveThingsCount, (int)fix16_to_int(p->q16horiz), (int)fix16_to_int(p->q16horizoff), (int)p->pals.f);
++    len += snprintf(buf + len, sizeof buf - len, " bits %x local %x q16horz %d ammo %d kick %d ang %d", (unsigned)g_player[myconnectindex].input.bits, (unsigned)localInput.bits, (int)g_player[myconnectindex].input.q16horz, (int)p->ammo_amount[p->curr_weapon], (int)p->kickback_pic, (int)fix16_to_int(p->q16ang));
++    len += snprintf(buf + len, sizeof buf - len, " gm %x map %d help %d pause %d rot %d cam %d tilt %d view %d", (unsigned)p->gm, (int)ud.overhead_on, (int)ud.show_help, (int)ud.pause_on, (int)p->rotscrnang, (int)ud.camerasprite, (int)ud.screen_tilting, misterView.pending);
++    char name[64];
++    for (const char *c = names; *c && len < (int)sizeof buf - 80;)
++    {
++        int k = 0;
++        while (*c && *c != ',' && k < 63) name[k++] = *c++;
++        name[k] = 0;
++        if (*c == ',') c++;
++        len += snprintf(buf + len, sizeof buf - len, " %s %d", name, Gv_GetVarByLabel(name, -99999, p->i, myconnectindex));
++    }
++    fprintf(stderr, "%s\n", buf);
++}
++static void pndPhaseFrame(void)
++{
++    pndVarLog();
++    static uint64_t last; static int frames; static int32_t clock0;
++    if (pndPhaseOn < 0) pndMarksOn = pndPhaseOn = getenv("MISTER_PND_PHASELOG") ? 1 : 0;
++    if (pndPhaseOn <= 0) return;
++    if (!last) { last = pndNow(); clock0 = (int32_t)totalclock; }
++    if (++frames < 300) return;
++    uint64_t now = pndNow();
++    double f = 1e-6 / frames;
++    fprintf(stderr, "phases: game clock %.1f units a second (120 = real time), %.1f tics a second (30 = the game's real speed), %.1f frames a second\n",
++            ((int32_t)totalclock - clock0) * 1e9 / (double)(now - last), pndPhase[4] * 1e9 / (double)(now - last), frames * 1e9 / (double)(now - last));
++    clock0 = (int32_t)totalclock;
++    fprintf(stderr, "phases: %.1f ms a frame: tics %.1f (%.2f a frame, %.1f ms each), rooms %.1f, rest %.1f, page %.1f, other %.1f\n",
++            (now - last) * f, pndPhase[0] * f, (double)pndPhase[4] / frames, pndPhase[4] ? pndPhase[0] * 1e-6 / pndPhase[4] : 0.0,
++            pndPhase[1] * f, pndPhase[2] * f, pndPhase[3] * f,
++            ((now - last) - pndPhase[0] - pndPhase[1] - pndPhase[2] - pndPhase[3]) * f);
++    fprintf(stderr, "phases: events %.1f ms a frame, %.2f frames started by the loop, %.1f idle calls a frame, %.1f clock units owed at a round with tics (%.2f rounds a frame)\n",
++            pndPhase[5] * f, (double)pndPhase[6] / frames, (double)pndPhase[7] / frames, pndPhase[9] ? (double)pndPhase[8] / pndPhase[9] : 0.0, (double)pndPhase[9] / frames);
++    {
++        static const char *nm[13] = { "pre", "zombie", "weapons", "transports", "players", "fallers", "misc", "actors", "effectors",
++                                      "standables", "events", "lights+anim", "fx" };
++        double tics = pndPhase[4] ? (double)pndPhase[4] : 1.0, w = 0;
++        char buf[512]; int len = 0;
++        for (int i = 0; i < 13; i++) { w += misterWorldMs[i]; len += snprintf(buf + len, sizeof buf - len, " %s %.2f", nm[i], misterWorldMs[i] / tics); misterWorldMs[i] = 0; }
++        fprintf(stderr, "phases: a tic alone %.1f ms (frames drawn inside tics taken out): world %.1f =%s; the rest of the tic %.1f\n",
++                (pndPhase[0] - pndNested) * 1e-6 / tics, w / tics, buf, (pndPhase[0] - pndNested) * 1e-6 / tics - w / tics);
++        pndNested = 0;
++        if (misterPndRT[5])
++            fprintf(stderr, "phases: view thread: %.2f views a frame, %.1f ms drawing each (its waits for the game's thread in it); the game's thread a frame: world copy %.1f ms, %.1f requests served in %.1f ms, waiting for the view %.1f ms\n",
++                    (double)misterPndRT[5] / frames, misterPndRT[4] * 1e-6 / misterPndRT[5], misterPndRT[0] * f, (double)misterPndRT[2] / frames, misterPndRT[1] * f, misterPndRT[3] * f);
++        if (misterPndCtx[2] | misterPndCtx[3])
++            fprintf(stderr, "phases: OpenGL context a frame: let go %.2f times in %.1f ms, taken %.2f times in %.1f ms\n",
++                    (double)misterPndCtx[2] / frames, misterPndCtx[0] * f, (double)misterPndCtx[3] / frames, misterPndCtx[1] * f);
++        fprintf(stderr, "phases: G_DrawRooms on the game's thread a frame: finish the last view %.1f, background %.1f, display start event %.1f, to the interpolations %.1f, camera screens %.1f, conveyors + lights %.1f, camera %.1f, display rooms event %.1f, hand-over %.1f; HUD %.1f, page %.1f, sound %.1f ms\n",
++                pndMarks[0] * f, pndMarks[1] * f, pndMarks[2] * f, pndMarks[3] * f, pndMarks[4] * f, pndMarks[5] * f, pndMarks[6] * f, pndMarks[7] * f, pndMarks[8] * f, pndMarks[9] * f, pndMarks[10] * f, pndMarks[11] * f);
++        memset(pndMarks, 0, sizeof pndMarks);
++        memset(misterPndCtx, 0, sizeof misterPndCtx);
++        memset(misterPndRT, 0, sizeof misterPndRT);
++    }
++    memset(pndPhase, 0, sizeof pndPhase); frames = 0; last = now;
++}
++#else
++#define PND_PHASE_T0()
++#define PND_PHASE_ADD(k)
++#endif
++
+ void drawframe_do(void)
+ {
+     MICROPROFILE_SCOPEI("Game", EDUKE32_FUNCTION, MP_YELLOWGREEN);
+ 
+     g_lastFrameStartTime = timerGetNanoTicks();
++#ifdef MISTER_PINEDRA
++    uint64_t const pndFrame0 = pndPhaseOn > 0 && pndInTic ? pndNow() : 0;
++    double const pndFrameT0 = pndFrame0 ? timerGetFractionalTicks() : 0;
++#endif
+ 
+ #ifdef MISTER_HYBRID
+     MiSTer_UpdateConScreen();
+@@ -6675,16 +6854,33 @@ void drawframe_do(void)
+     // and is shown with the next frame.
+     if (G_MiSTerViewPending())
+     {
+-        G_MiSTerViewFinish();
++#ifdef MISTER_PINEDRA
++        int const pndHud = misterView.hud;
++#else
++        int const pndHud = 0;
++#endif
++        pndMark(-1);
++        G_MiSTerViewFinish();   // (Pinedra: with the frame's noted HUD)
++        pndMark(0);
+         MISTER_TRACE(mainPhase, 6);
+-        G_DisplayRest(calc_smoothratio(totalclock, ototalclock));
++        pndMark(-1);
++        if (!pndHud)
++            G_DisplayRest(calc_smoothratio(totalclock, ototalclock));
++        pndMark(9);
+         MISTER_TRACE(mainPhase, 7);
+         g_frameJustDrawn = true;
+         g_lastFrameEndTime = timerGetNanoTicks();
+         g_lastFrameDuration = g_lastFrameEndTime - g_lastFrameStartTime;
+         g_frameCounter++;
++        pndMark(-1);
+         videoNextPage();
++        pndMark(10);
++#ifdef MISTER_PINEDRA
++        pndPhaseFrame();
++#endif
++        pndMark(-1);
+         S_Update();
++        pndMark(11);
+     }
+ #endif
+ 
+@@ -6708,10 +6904,44 @@ void drawframe_do(void)
+ 
+ #ifdef MISTER_HYBRID
+     misterDrawRoomsThreadable = (g_player[myconnectindex].ps->gm & MODE_GAME) && !g_saveRequested;
++#ifdef MISTER_PINEDRA
++    // Pinedra: the HUD of a threaded frame is noted and drawn later (below): not with a menu, the overhead map or
++    // the help screens open, which draw more than the list keeps
++    if ((g_player[myconnectindex].ps->gm & MODE_MENU) || ud.overhead_on || ud.show_help || ud.pause_on)
++        misterDrawRoomsThreadable = 0;
+ #endif
++#endif
++    PND_PHASE_T0();
+     G_DrawRooms(screenpeek, smoothratio);
++    PND_PHASE_ADD(1);
+ #ifdef MISTER_HYBRID
+     misterDrawRoomsThreadable = 0;
++#ifdef MISTER_PINEDRA
++    if (G_MiSTerViewPending() && !misterView.kicked)
++    {
++        // Pinedra, the view on its own thread: the frame's other display events at once, as without the thread
++        // (the scripts keep state across them: no game tic may come between), the HUD's 2D drawing only noted;
++        // the render state the view is drawn with (aspect, viewable area) is put back before the view is handed over
++        int32_t const vr = viewingrange, ya = yxaspect, na = newaspect_enable;
++        vec2_t const w1 = windowxy1, w2 = windowxy2;
++        pndMark(-1);
++        misterPndCapBegin();
++        G_DrawRoomsEpilogue(misterView.playerNum, misterView.viewingRange);
++        if (videoGetRenderMode() >= REND_POLYMOST)
++            G_DrawBackground();
++        G_DisplayRest(smoothratio);
++        misterPndCapEnd();
++        pndMark(9);
++        newaspect_enable = na;
++        videoSetViewableArea(w1.x, w1.y, w2.x, w2.y);
++        renderSetAspect(vr, ya);
++        misterView.hud = 1;
++        misterView.kicked = 1;
++        pndMark(-1);
++        MiSTer_RenderKick(misterView.smooth);
++        pndMark(8);
++    }
++#endif
+     if (G_MiSTerViewPending())
+     {
+         // being drawn on the other CPU: shown with the next frame
+@@ -6725,6 +6955,7 @@ void drawframe_do(void)
+         G_DrawBackground();
+ 
+     G_DisplayRest(smoothratio);
++    PND_PHASE_ADD(2);
+ 
+     g_frameJustDrawn = true;
+     g_lastFrameEndTime = timerGetNanoTicks();
+@@ -6732,9 +6963,16 @@ void drawframe_do(void)
+     g_frameCounter++;
+ 
+     videoNextPage();
++    PND_PHASE_ADD(3);
++#ifdef MISTER_PINEDRA
++    pndPhaseFrame();
++#endif
+     S_Update();
+     g_lastFrameEndTime2 = timerGetNanoTicks();
+     g_lastFrameDuration2 = g_lastFrameEndTime2 - g_lastFrameStartTime;
++#ifdef MISTER_PINEDRA
++    if (pndFrame0) { pndNested += pndNow() - pndFrame0; MiSTer_WorldSkip(timerGetFractionalTicks() - pndFrameT0); }
++#endif
+ }
+ 
+ //static void drawframe_entry(mco_coro *co)
+@@ -7176,7 +7414,7 @@ int app_main(int argc, char const* const* argv)
      if (quitevent) app_exit(4);
  
  #ifdef MISTER_HYBRID
@@ -1630,7 +2238,53 @@ index 4e3b720..c5442d4 100644
      {
          MiSTer_ScreenSize(&ud.setup.xdim, &ud.setup.ydim);
          ud.setup.bpp = 8;
-@@ -7461,6 +7481,16 @@ MAIN_LOOP_RESTART:
+@@ -7358,11 +7596,13 @@ MAIN_LOOP_RESTART:
+ 
+     do //main loop
+     {
++        PND_PHASE_T0();
+         if (gameHandleEvents() && quitevent)
+         {
+             KB_KeyDown[sc_Escape] = 1;
+             quitevent = 0;
+         }
++        PND_PHASE_ADD(5);
+ 
+         //if (g_restartFrameRoutine)
+         //{
+@@ -7380,6 +7620,9 @@ MAIN_LOOP_RESTART:
+ #endif
+         if (((g_netClient || g_netServer) || (myplayer.gm & (MODE_MENU|MODE_DEMO)) == 0) && (int32_t)(totalclock - ototalclock) >= TICSPERFRAME)
+         {
++#ifdef MISTER_PINEDRA
++            if (pndPhaseOn > 0) { pndPhase[8] += (int32_t)(totalclock - ototalclock); pndPhase[9]++; }
++#endif
+             do
+             {
+                 do
+@@ -7400,7 +7643,20 @@ MAIN_LOOP_RESTART:
+                     {
+                         g_frameJustDrawn = false;
+                         Net_GetPackets();
+-                        G_DoMoveThings();
++                        {
++                            PND_PHASE_T0();
++#ifdef MISTER_PINEDRA
++                            pndInTic = 1;
++#endif
++                            G_DoMoveThings();
++#ifdef MISTER_PINEDRA
++                            pndInTic = 0;
++#endif
++                            PND_PHASE_ADD(0);
++#ifdef MISTER_PINEDRA
++                            if (pndPhaseOn > 0) pndPhase[4]++;
++#endif
++                        }
+                     }
+ 
+                 }
+@@ -7461,6 +7717,22 @@ MAIN_LOOP_RESTART:
          {
              idle();
          }
@@ -1640,27 +2294,154 @@ index 4e3b720..c5442d4 100644
 +        // the other thread (2026-12-13)
 +        else if (G_MiSTerViewPending() && MiSTer_RenderBusy() && !g_saveRequested)
 +        {
-+            MiSTer_RenderPoll();
-+            usleep(300);
++            // waited for here, not by going round the loop: the loop reads the pad once a round, and some of its
++            // presses last a count of rounds (the menu button's pulse was over before a frame looked, 2026-12-17)
++            do
++            {
++                MiSTer_RenderPoll();
++                usleep(300);
++                timerUpdateClock();
++            } while (MiSTer_RenderBusy() && (int32_t)(totalclock - ototalclock) < TICSPERFRAME);
 +        }
 +#endif
          else if (engineFPSLimit((myplayer.gm & MODE_MENU) == MODE_MENU) || g_saveRequested)
          {
              if (!g_saveRequested)
-@@ -7476,7 +7506,7 @@ MAIN_LOOP_RESTART:
+@@ -7473,11 +7745,19 @@ MAIN_LOOP_RESTART:
+             }
+ 
+             //g_switchRoutine(co_drawframe);
++#ifdef MISTER_PINEDRA
++            if (pndPhaseOn > 0) pndPhase[6]++;
++#endif
              drawframe_do();
          }
  #ifdef MISTER_HYBRID
 -        else if (MH_IsOpen())
 +        else if (MISTER_SCREEN())
++        {
++#ifdef MISTER_PINEDRA
++            if (pndPhaseOn > 0) pndPhase[7]++;
++#endif
              idle(); // a menu: its frame comes with the next field
++        }
  #endif
  
+         // handle CON_SAVE and CON_SAVENN
+diff --git a/source/duke3d/src/game.h b/source/duke3d/src/game.h
+index 8a7f9a3..e8cd6ab 100644
+--- a/source/duke3d/src/game.h
++++ b/source/duke3d/src/game.h
+@@ -327,8 +327,18 @@ extern int32_t g_vm_preempt;
+ //extern void g_switchRoutine(mco_coro *co);
+ extern void drawframe_do(void);
+ 
++#ifdef MISTER_PINEDRA
++extern "C++" int G_MiSTerViewPending(void);
++extern "C++" int MiSTer_RenderBusy(void);
++#endif
+ static FORCE_INLINE int dukeMaybeDrawFrame(void)
+ {
++#ifdef MISTER_PINEDRA
++    // the view on its own thread: the game's speed comes first. No frame from inside a tic: the loop runs the tics
++    // that are due (as many as MISTER_HYBRID_MAXTICS allows), then shows the view when its thread is done with it
++    if (G_MiSTerViewPending())
++        return 0;
++#endif
+     // g_frameJustDrawn is set by G_DrawFrame() (and thus by the coroutine)
+     // it isn't cleared until the next game tic is processed.
+     auto ticks = timerGetNanoTicks();
+diff --git a/source/duke3d/src/gameexec.cpp b/source/duke3d/src/gameexec.cpp
+index f0ff6d8..0c13b29 100644
+--- a/source/duke3d/src/gameexec.cpp
++++ b/source/duke3d/src/gameexec.cpp
+@@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ #include "colmatch.h"
+ #include "communityapi.h"
+ #include "compat.h"
++#include <time.h>
+ #include "duke3d.h"
+ #include "gamestructures.h"
+ #include "input.h"
+@@ -1361,6 +1362,47 @@ static int G_StartTrackSlotWrap(int const volumeNum, int const levelNum)
+     return 0;
+ }
+ 
++#ifdef MISTER_PINEDRA
++// The view on its own thread (game.cpp, mister_port.cpp): a showview of EVENT_DISPLAYROOMS is kept here and drawn by
++// that thread before the frame's view (G_MiSTerShowViewsRun(), from G_DrawRoomsView())
++int misterShowViewDefer;
++static struct { vec3_t vec; fix16_t a, horiz; int sect, x1, y1, x2, y2, smooth, mirror; } misterShowViews[4];
++static int misterShowViewCount;
++void G_MiSTerShowViewsDrop(void) { misterShowViewCount = 0; }
++uint64_t misterShowViewNs;   // the time the last frame's showviews took on the view thread
++void G_MiSTerShowViewsRun(void)
++{
++    int const n = misterShowViewCount;
++    misterShowViewNs = 0;
++    if (!n)
++        return;
++    misterShowViewCount = 0;
++    struct timespec svT0; clock_gettime(CLOCK_MONOTONIC, &svT0);
++    // the render state of the frame's view, put back after
++    int const viewingRange = viewingrange, yxAspect = yxaspect;
++    vec2_t const w1 = windowxy1, w2 = windowxy2;
++    for (int i = 0; i < n; i++)
++    {
++        auto const &v = misterShowViews[i];
++        videoSetViewableArea(v.x1, v.y1, v.x2, v.y2);
++        renderSetAspect(viewingRange, yxAspect);
++        if (!v.mirror)
++            G_HandleMirror(v.vec.x, v.vec.y, v.vec.z, v.a, v.horiz, v.smooth);
++        yax_preparedrawrooms();
++        renderDrawRoomsQ16(v.vec.x, v.vec.y, v.vec.z, v.a, v.horiz, v.sect);
++        yax_drawrooms(G_DoSpriteAnimations, v.sect, 0, v.smooth);
++        display_mirror = 2;
++        G_DoSpriteAnimations(v.vec.x, v.vec.y, v.vec.z, fix16_to_int(v.a), v.smooth);
++        display_mirror = 0;
++        renderDrawMasks();
++    }
++    videoSetViewableArea(w1.x, w1.y, w2.x, w2.y);
++    renderSetAspect(viewingRange, yxAspect);
++    struct timespec svT1; clock_gettime(CLOCK_MONOTONIC, &svT1);
++    misterShowViewNs = (uint64_t)((svT1.tv_sec - svT0.tv_sec) * 1000000000ll + (svT1.tv_nsec - svT0.tv_nsec));
++}
++#endif
++
+ static void G_ShowView(vec3_t vec, fix16_t a, fix16_t horiz, int sect, int ix1, int iy1, int ix2, int iy2, int unbiasedp)
+ {
+     int x1 = min(ix1, ix2);
+@@ -1390,6 +1432,16 @@ static void G_ShowView(vec3_t vec, fix16_t a, fix16_t horiz, int sect, int ix1,
+ 
+     horiz = fix16_clamp(horiz, F16(HORIZ_MIN), F16(HORIZ_MAX));
+ 
++#ifdef MISTER_PINEDRA
++    if (misterShowViewDefer && misterShowViewCount < (int)ARRAY_SIZE(misterShowViews))
++    {
++        auto &v = misterShowViews[misterShowViewCount++];
++        v.vec = vec; v.a = a; v.horiz = horiz; v.sect = sect; v.x1 = x1; v.y1 = y1; v.x2 = x2; v.y2 = y2;
++        v.smooth = calc_smoothratio(totalclock, ototalclock); v.mirror = display_mirror;
++        return;
++    }
++#endif
++
+     int const viewingRange = viewingrange;
+     int const yxAspect = yxaspect;
+ 
 diff --git a/source/duke3d/src/mister_port.cpp b/source/duke3d/src/mister_port.cpp
-index 5d51839..4ec1059 100644
+index 5d51839..7796aa1 100644
 --- a/source/duke3d/src/mister_port.cpp
 +++ b/source/duke3d/src/mister_port.cpp
-@@ -51,7 +51,7 @@ static int ScreenMode(void)
+@@ -37,6 +37,8 @@
+ #define OPT_UNLOCK     39
+ #define OPT_ITEMS      40
+ #define OPT_HYPER      41
++#define OPT_SKILL      45 // Difficulty, bits 47:45 (patch_middifficulty.py, 2026-12-15)
++#define OPT_SPEED      42 // Game Speed, bits 44:42 (patch_gamespeed.py, 2026-12-15)
+ 
+ static int OSDOption(int lsb, int width)
+ {
+@@ -51,7 +53,7 @@ static int ScreenMode(void)
      static const int option[4] = { MH_MODE_320x200, MH_MODE_640x200, MH_MODE_320x240, MH_MODE_640x240 };
      int mode;
  
@@ -1669,7 +2450,7 @@ index 5d51839..4ec1059 100644
          return MH_MODE_320x200;
      // development: MISTER_HYBRID_RESOLUTION=640x200 etc. instead of the OSD
      if (char const *env = getenv("MISTER_HYBRID_RESOLUTION"))
-@@ -109,7 +109,7 @@ int MiSTer_HudBottom(void)
+@@ -109,7 +111,7 @@ int MiSTer_HudBottom(void)
  
  int MiSTer_StatusBarOverlay(void)
  {
@@ -1678,7 +2459,7 @@ index 5d51839..4ec1059 100644
  }
  
  // 1: the pad rumbles. The OSD's Rumble line (strength, Off) is the hybrid
-@@ -137,9 +137,12 @@ static void UpdateResolution(void)
+@@ -137,9 +139,12 @@ static void UpdateResolution(void)
  {
      int32_t x, y;
  
@@ -1692,7 +2473,57 @@ index 5d51839..4ec1059 100644
      if (!in3dmode() || (x == xdim && y == ydim))
          return;
      MiSTer_RenderSync();
-@@ -299,6 +302,10 @@ void MiSTer_UpdateOptions(void)
+@@ -208,6 +213,49 @@ static void NextLevel(DukePlayer_t *pPlayer)
+     }
+ }
+ 
++// Game Speed (patch_gamespeed.py): the game's clock at 100, 150, 200, 50 or 75 % of TICRATE while a level is
++// played alone; 120 Hz again in the menus, demos and the title
++static void UpdateSpeed(void)
++{
++    static int const percent[8] = { 100, 150, 200, 50, 75, 100, 100, 100 };
++    static int applied = TICRATE;
++    int const gm = g_player[myconnectindex].ps->gm;
++    int const play = (gm & MODE_GAME) && !(gm & (MODE_DEMO | MODE_MENU | MODE_EOL)) && numplayers < 2
++                     && ud.recstat == 0;
++    int const want = play ? TICRATE * percent[OSDOption(OPT_SPEED, 3)] / 100 : TICRATE;
++    if (want == applied)
++        return;   // (a CON script's own inittimer stays while the line is at 100 %)
++    G_InitTimer(want);
++    applied = want;
++}
++
++// Difficulty (patch_middifficulty.py): the number picked on the OSD becomes the game's skill, once, when the line
++// changes (picked in the title: once a game runs)
++static void UpdateDifficulty(void)
++{
++    static int last = -1;
++    auto const pPlayer = g_player[myconnectindex].ps;
++    int const want = OSDOption(OPT_SKILL, 3);
++    int const playing = (pPlayer->gm & MODE_GAME) && !(pPlayer->gm & (MODE_DEMO | MODE_EOL | MODE_RESTART))
++                        && numplayers < 2 && ud.recstat == 0;
++    if (last < 0)
++        last = want;    // the setting the game started with is no change
++    if (!playing || want == last)
++        return;
++    last = want;
++    if (want == 0 || want > 5)
++        return;         // As chosen
++    int skills = 0;
++    while (skills < MAXSKILLS && g_skillNames[skills][0])
++        skills++;
++    int const skill = want < skills ? want : skills;
++    if (skill < 1)
++        return;
++    ud.player_skill = ud.m_player_skill = skill;
++    Bsprintf(apStrings[QUOTE_RESERVED4], "Difficulty: %s", g_skillNames[skill - 1]);
++    P_DoQuote(QUOTE_RESERVED4, pPlayer);
++}
++
+ static void UpdateCheats(void)
+ {
+     auto const pPlayer = g_player[myconnectindex].ps;
+@@ -299,6 +347,10 @@ void MiSTer_UpdateOptions(void)
          int const gm = g_player[myconnectindex].ps->gm;
          if ((gm & MODE_GAME) && !(gm & MODE_MENU))
              g_doQuickSave = misterQuickSave;
@@ -1703,7 +2534,16 @@ index 5d51839..4ec1059 100644
          misterQuickSave = 0;
      }
      if (!MH_IsOpen())
-@@ -452,6 +459,9 @@ static const MiSTerGame Games[] = {
+@@ -306,6 +358,8 @@ void MiSTer_UpdateOptions(void)
+     UpdateResolution();
+     UpdateSticks();
+     UpdateCheats();
++    UpdateSpeed();
++    UpdateDifficulty();
+     // the d-pad Main_MiSTer presses with the left stick moves the menus, and
+     // not the player, whom the stick moves itself
+     int const gm = g_player[myconnectindex].ps->gm;
+@@ -452,6 +506,9 @@ static const MiSTerGame Games[] = {
  // faulting pc, lr and sp from the signal context (addr2line -e eduke32.debug -f -C -i)
  // and hands the signal on to the default action (the launcher reports the exit code).
  #include <signal.h>
@@ -1713,7 +2553,18 @@ index 5d51839..4ec1059 100644
  #include <ucontext.h>
  #include <unistd.h>
  static void misterCrashHex(char *p, unsigned long v)
-@@ -608,7 +618,16 @@ grpfile_t const *MiSTer_SelectGroup(void)
+@@ -535,7 +592,10 @@ grpfile_t const *MiSTer_SelectGroup(void)
+     int n = 0;
+ 
+     if (!MH_Open())
++    {
++        LOG_F(INFO, "mister: game pick: no core open, the game's own choice (%s)", g_selectedGrp ? g_selectedGrp->filename : "none");
+         return g_selectedGrp; // no core: the game's own choice
++    }
+ 
+     // the games of the menu entries, found or not (never there then, whatever
+     // file names are in the folder: the shareware's GRP is called DUKE3D.GRP
+@@ -608,9 +668,27 @@ grpfile_t const *MiSTer_SelectGroup(void)
          games[n++] = game;
      }
  
@@ -1721,6 +2572,12 @@ index 5d51839..4ec1059 100644
 +    // the Pinedra GPU core: the menu entry names the game, and the library's
 +    // list needs the hybrid core's screen: the first game of the table found
 +    int pick = -1;
++    // the menu entry names a game by its id (run.sh: MISTER_HYBRID_GAME, for the add-ons that share Duke Nukem
++    // 3D's folder): that one, when it is there (2026-12-16: the add-ons' entries all started Duke Nukem 3D)
++    if (char const *want = getenv("MISTER_HYBRID_GAME"))
++        for (int i = 0; i < entries && pick < 0; i++)
++            if (of[i] && !Bstrcasecmp(games[i].id, want))
++                pick = i;
 +    for (int i = 0; i < entries && pick < 0; i++)
 +        if (of[i])
 +            pick = i;
@@ -1729,8 +2586,13 @@ index 5d51839..4ec1059 100644
 +#endif
      if (pick < 0 || of[pick] == NULL)
          exit(0);
++    // which game, and why, in the log (the add-ons did not start from their Pinedra entries, 2026-12-16)
++    LOG_F(INFO, "mister: game pick: %s (%s) of %d, set %s, MISTER_HYBRID_GAME %s", games[pick].id, of[pick]->filename, n,
++          MH_SetName(), getenv("MISTER_HYBRID_GAME") ? getenv("MISTER_HYBRID_GAME") : "-");
      // the add-ons' saved games in a folder of their own: one by its id, one
-@@ -715,14 +734,28 @@ int32_t misterConYdim = 240, misterConWindowY1, misterConWindowY2 = 239;
+     // of the list by its GRP's name
+     if (pick >= entries || (Bstrcmp(games[pick].id, "DN3D") && Bstrcmp(games[pick].id, "DN3DS") && Bstrcmp(games[pick].id, "FURY")))
+@@ -715,14 +793,28 @@ int32_t misterConYdim = 240, misterConWindowY1, misterConWindowY2 = 239;
  
  void MiSTer_UpdateConScreen(void)
  {
@@ -1761,7 +2623,17 @@ index 5d51839..4ec1059 100644
      misterConWindowY1 = windowxy1.y * misterConYdim / ydim;
      misterConWindowY2 = (windowxy2.y + 1) * misterConYdim / ydim - 1;
  
-@@ -824,6 +857,10 @@ static pthread_mutex_t renderLock = PTHREAD_MUTEX_INITIALIZER;
+@@ -818,12 +910,20 @@ static void TraceOpen(void)
+     close(fd);
+ }
+ 
++#include <time.h>
++int32_t misterPndViewOnlyUs;   // the last view's drawing time on its thread, without the showviews
++uint64_t misterPndRT[8];   // MISTER_PND_PHASELOG (game.cpp): ns of the world copy, the served requests, their count, the wait, the view thread's drawing, views
++static uint64_t pndRtNow(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return (uint64_t)ts.tv_sec * 1000000000ull + ts.tv_nsec; }
+ static pthread_t renderThread;
+ static int renderThreadStarted;
+ static pthread_mutex_t renderLock = PTHREAD_MUTEX_INITIALIZER;
  static pthread_cond_t renderToGame = PTHREAD_COND_INITIALIZER; // the view is drawn, or an animation is wanted
  static pthread_cond_t gameToRender = PTHREAD_COND_INITIALIZER; // a view to draw, or the animation is done
  static int renderOn = -1;
@@ -1772,7 +2644,7 @@ index 5d51839..4ec1059 100644
  static int renderBusy;             // a view is being drawn
  static int32_t renderSmooth;
  static volatile int renderWanted;  // the renderer waits for renderCallFn(renderCallArg)
-@@ -872,7 +909,13 @@ int MiSTer_RenderThreaded(void)
+@@ -872,7 +972,13 @@ int MiSTer_RenderThreaded(void)
      if (renderOn < 0)
      {
          char const *env = getenv("MISTER_HYBRID_RENDERTHREAD");
@@ -1787,7 +2659,7 @@ index 5d51839..4ec1059 100644
          LOG_F(INFO, "mister: the 3D view is drawn %s", renderOn ? "on the second CPU while the game moves on (MISTER_HYBRID_RENDERTHREAD=1)"
                                                                  : "by the game's thread (MISTER_HYBRID_RENDERTHREAD=0)");
      }
-@@ -892,6 +935,22 @@ int MiSTer_RenderBusy(void)
+@@ -892,6 +998,22 @@ int MiSTer_RenderBusy(void)
  static void *RenderMain(void *)
  {
      MH_PinThreadToCPU1();
@@ -1810,23 +2682,35 @@ index 5d51839..4ec1059 100644
      CrashTraceStack();
      // this thread reads the world from its copy
      sector         = renderWorld.sector;
-@@ -919,7 +978,13 @@ static void *RenderMain(void *)
+@@ -919,7 +1041,21 @@ static void *RenderMain(void *)
              if (crashAt && views == crashAt)
                  *(volatile int *)8 = views;
          }
 +#ifdef MISTER_PINEDRA
++        uint64_t const pndV0 = pndRtNow();
 +        misterPndGLContext(1);
 +#endif
          G_DrawRoomsView(smooth);
 +#ifdef MISTER_PINEDRA
 +        misterPndGLContext(0);
++        {
++            extern uint64_t misterShowViewNs;
++            uint64_t const all = pndRtNow() - pndV0;
++            misterPndRT[4] += all; misterPndRT[5]++;
++            // the view alone, without the scripts' showviews (game.cpp chooses who draws those by it)
++            __atomic_store_n(&misterPndViewOnlyUs, (int32_t)((all - min(all, misterShowViewNs)) / 1000), __ATOMIC_RELAXED);
++        }
 +#endif
          MISTER_TRACE(renderPhase, 0);
  #ifdef MISTER_PROFILE
          misterProfAdd(MPROF_RTHREAD, misterProfNow() - t0);
-@@ -953,6 +1018,10 @@ void MiSTer_RenderKick(int32_t smoothRatio)
+@@ -951,8 +1087,14 @@ void MiSTer_RenderKick(int32_t smoothRatio)
+         renderThreadStarted = 1;
+     }
      MISTER_TRACE(mainPhase, 2);
++    uint64_t const pndC0 = pndRtNow();
      RenderWorldCopy();
++    misterPndRT[0] += pndRtNow() - pndC0;
      MISTER_TRACE(mainPhase, 3);
 +#ifdef MISTER_PINEDRA
 +    misterPndGLContext(0);   // the renderer's thread takes it (RenderMain); back in MiSTer_RenderWait()
@@ -1835,8 +2719,29 @@ index 5d51839..4ec1059 100644
      pthread_mutex_lock(&renderLock);
      renderBusy = 1;
      renderSmooth = smoothRatio;
-@@ -993,6 +1062,13 @@ void MiSTer_RenderWait(void)
+@@ -970,7 +1112,9 @@ static void RenderServe(void)
+     pthread_mutex_unlock(&renderLock);
+     if (misterTrace)
+         misterTrace->mainRpcDepth++;
++    uint64_t const pndS0 = pndRtNow();
+     fn(arg);
++    misterPndRT[1] += pndRtNow() - pndS0; misterPndRT[2]++;
+     MISTER_TRACE(mainRpcDepth, misterTrace->mainRpcDepth - 1);
+     pthread_mutex_lock(&renderLock);
+     renderServed = 1;
+@@ -984,6 +1128,7 @@ void MiSTer_RenderWait(void)
+ #endif
+     pthread_mutex_lock(&renderLock);
+     MISTER_TRACE(mainPhase, 4);
++    uint64_t const pndW0 = pndRtNow(), pndWS = misterPndRT[1];
+     while (renderBusy)
+     {
+         if (renderWanted)
+@@ -991,8 +1136,16 @@ void MiSTer_RenderWait(void)
+         else
+             pthread_cond_wait(&renderToGame, &renderLock);
      }
++    misterPndRT[3] += pndRtNow() - pndW0 - (misterPndRT[1] - pndWS);
      MISTER_TRACE(mainPhase, 5);
      pthread_mutex_unlock(&renderLock);
 +#ifdef MISTER_PINEDRA
@@ -1849,7 +2754,7 @@ index 5d51839..4ec1059 100644
  }
  
  
-@@ -1007,7 +1083,11 @@ extern "C" char __executable_start, etext;
+@@ -1007,7 +1160,11 @@ extern "C" char __executable_start, etext;
  static void MiSTer_PcHandler(int, siginfo_t *, void *ucv)
  {
      ucontext_t *uc = (ucontext_t *)ucv;
@@ -1861,6 +2766,43 @@ index 5d51839..4ec1059 100644
      if (pc >= pcBase && pc < pcEnd) pcHist[(pc - pcBase) >> 7]++; else pcOutside++;
      pcSamples++;
  }
+diff --git a/source/duke3d/src/player.cpp b/source/duke3d/src/player.cpp
+index 9eae875..12f240f 100644
+--- a/source/duke3d/src/player.cpp
++++ b/source/duke3d/src/player.cpp
+@@ -3165,7 +3165,16 @@ void P_UpdateAngles(int const playerNum, input_t &input)
+     }
+     else if (pPlayer->return_to_center > 0 || thisPlayer.horizRecenter)
+     {
++#ifdef MISTER_HYBRID
++        {
++            // the exact decay for the time passed: a third of what is left per tic (a step of two thirds of it times the
++            // tics passed went past level when frames are more than a tic and a half apart)
++            double const tics = scaleToInterval(1.0);
++            pPlayer->q16horiz = F16(100) + (fix16_t)Blrintf((float)((pPlayer->q16horiz - F16(100)) * pow(1.0 / 3.0, tics)));
++        }
++#else
+         pPlayer->q16horiz = fix16_sadd(pPlayer->q16horiz, fix16_from_float(scaleToInterval(fix16_to_float(F16(66.666) - fix16_sdiv(pPlayer->q16horiz, F16(1.5))))));
++#endif
+ 
+         if ((!pPlayer->return_to_center && thisPlayer.horizRecenter) || (pPlayer->q16horiz >= F16(99.9) && pPlayer->q16horiz <= F16(100.1)))
+         {
+@@ -5966,7 +5975,15 @@ RECHECK:
+     }
+ 
+     if (pPlayer->return_to_center > 0)
++    {
+         pPlayer->return_to_center--;
++#ifdef MISTER_HYBRID
++        // the countdown's end leaves the view level (frames slower than tics did not get it there)
++        if (pPlayer->return_to_center == 0 && !thisPlayer.horizRecenter && !thisPlayer.horizAngleAdjust
++            && klabs(pPlayer->q16horiz - F16(100)) < F16(64))
++            pPlayer->q16horiz = F16(100);
++#endif
++    }
+ 
+     if (TEST_SYNC_KEY(playerBits, SK_CENTER_VIEW) || pPlayer->hard_landing)
+         if (VM_OnEvent(EVENT_RETURNTOCENTER, pPlayer->i,playerNum) == 0)
 diff --git a/source/glad/src/glad.c b/source/glad/src/glad.c
 index 81fcb0c..b0bb51d 100644
 --- a/source/glad/src/glad.c

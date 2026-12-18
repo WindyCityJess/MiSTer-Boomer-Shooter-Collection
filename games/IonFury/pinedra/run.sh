@@ -20,6 +20,13 @@ W=${pnd_w:-640}; H=${pnd_h:-480}
 export PND_MODE=${PND_MODE:-${W}x$H}
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# the 3D view on its own thread (the second CPU) while the game's thread runs the game's tics (2026-12-17): a tic
+# takes 25-30 ms here and 30 are due a second, so on one thread the game ran at 13 tics a second (43 % of its
+# speed) at 13 frames a second; with the view's thread the same frame rate at 87-100 % of the game's speed
+# (PINEDRA.md). MISTER_PND_RENDERTHREAD=0 is the old way. MISTER_HYBRID_MAXTICS (2): the most game tics between two
+# frames; 3 keeps the game at full speed in the heaviest views at about 11 frames a second instead of 13.
+export MISTER_PND_RENDERTHREAD=${MISTER_PND_RENDERTHREAD:-1}
+export MISTER_PND_RENDERCPU=${MISTER_PND_RENDERCPU:-1}
 # the logos and the title sequence play (MISTER_HYBRID_NOINTRO=1 skips them, as the hybrid set does): the main
 # menu's painted background is set up by the title sequence, and was black without it (2026-12-12)
 export MISTER_HYBRID_NOINTRO=${MISTER_HYBRID_NOINTRO:-0}

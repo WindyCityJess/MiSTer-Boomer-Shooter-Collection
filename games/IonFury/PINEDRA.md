@@ -168,7 +168,7 @@ MiSTer work, as built for the hybrid `fury`) plus `eduke32-pinedra.patch` (this 
 
 | Where | What |
 |---|---|
-| `games/dnk/EDuke32_FURY/pinedra/fury` | the program (`out/arm/fury`, md5 90a71766) |
+| `games/dnk/EDuke32_FURY/pinedra/fury` | the program (`out/arm/fury`; this folder's `pinedra/fury`, md5 0a450055 since 2026-12-17) |
 | `games/dnk/EDuke32_FURY/pinedra/run.sh`, `ashock.def` | from this folder (`run.sh` writes `fury.cfg` and `autoexec.cfg` at every start) |
 | `_Other/Ion Fury (Pinedra).mgl` | the menu entry (Pinedra Collection's core, set name `Ion Fury (Pinedra)`) |
 | `pinedra/cores.d/boomer_shooter_collection.txt` | the line `Ion Fury (Pinedra)\|/media/fat/games/dnk/EDuke32_FURY/pinedra/run.sh` (the file before it: `ss1tool_backups/fury_pinedra/`) |
@@ -228,10 +228,58 @@ This build was developed with the assistance of AI.
   with the OpenGL context handed between the threads. It runs, but on the SS1 it is no faster (87-95 ms a frame
   against 84, whichever CPU has the view, with the game's tics running meanwhile), and the picture is dark (the
   game's full-screen mask stays on). Likely the hand-over makes each thread wait for Pinedra's driver thread. Not
-  for use; a version with all OpenGL calls on one thread would be the next try.
+  for use; a version with all OpenGL calls on one thread would be the next try. (Done differently on 2026-12-17: see "The game's speed" below; the hand-over itself costs nothing.)
 - Turok at `-O3` against `-O2`: the same 50-51 ms.
 
 - Link-time optimization (`LTO=1`): 86.8 ms a frame against 86.0 without, level 2 (2026-12-14): nothing. With PGO,
   the render thread and `-O3` (Turok) that makes four build-level tries without a gain: what is left is in the
   work itself (the CON scripts' tics, about 1,800 draws a frame), and the GPU's own 39 ms a frame is the next wall.
 - The first quick save (L4) with no saved game yet saves at once instead of opening the Save menu.
+
+## The game's speed: the view on its own thread (2026-12-17)
+
+A new profile (`MISTER_PND_PHASELOG=1`, level 2 on the SS1) showed what the frame rate had hidden: the game ran at
+less than half its speed.
+
+| | frames a second | game tics a second (30 = real speed) |
+|---|---|---|
+| before (one thread) | 13 | 13 (43 %) |
+| now, the heaviest view of level 2's start | 13 | 27 (90 %) |
+| now, a light view (facing a wall) | 14 | 28-29 (95 %) |
+| now with `MISTER_HYBRID_MAXTICS=3`, the heavy view | 10.8 | 30 (100 %) |
+
+- **Where the time goes.** A game tic alone takes 25-31 ms (the scripts: actors 9-14 ms, `EVENT_GAME` /
+  `EVENT_WORLD` 9-11 ms, `EVENT_PREWORLD` / `EVENT_PREGAME` 4.7 ms) and 30 are due a second: nearly a whole CPU. A
+  frame takes 46 ms more (the scripts' skybox, a second view drawn by `showview` in `EVENT_DISPLAYROOMS`, 13-17 ms;
+  the view 31 ms; the HUD 2 ms). On one thread the loop ran one tic and one frame in turn and dropped the tics it
+  owed. The second CPU has Pinedra's driver thread (25 %), SDL's audio thread (18 %), the bridge (4 %) and
+  MiSTer_ConsoleMode at low priority.
+- **Now** (`MISTER_PND_RENDERTHREAD=1`, set by `run.sh`; `=0` is the old way): the view is drawn by its own thread
+  on the second CPU from a copy of the world while the game's thread runs the tics.
+  - A frame's display events run back to back on the game's thread, as without the thread: `EVENT_DISPLAYSTART`,
+    `EVENT_DISPLAYROOMS`, `EVENT_DISPLAYROOMSEND`, the HUD (`G_DisplayRest`). The HUD's 2D drawing is only noted
+    (`engine.cpp`: `misterPndCap...`: rotatesprite, lines, text, clears, the aspect and viewable-area changes
+    between them) and drawn over the view when the view thread is done. The first try (2026-12-13) let tics run
+    between those events: Ion Fury's scripts keep player state across them, so the palette fade stayed at 63 and the
+    pitch never came back (a black or tilted picture).
+  - The scripts' skybox is drawn by the view thread when its last view alone took under 30 ms
+    (`MISTER_PND_SHOWVIEWMS`), by the game's thread otherwise (`MISTER_PND_SHOWVIEWTHREAD=0` / `1` fixes it): with a
+    heavy view both CPUs are full either way; with a light one the game's thread needs the time for the tics.
+  - No frame is started from inside a tic (the CON VM's preemption): the loop runs the tics that are due, at most
+    `MISTER_HYBRID_MAXTICS` (2) a round, then shows the view. `MISTER_HYBRID_MAXTICS=3` keeps full speed in the
+    heaviest views at fewer frames.
+  - The loop waits for the view without going round (it reads the pad once a round), and the menu button's pulse
+    lasts until two frames were shown with it.
+  - Frames with a menu, the overhead map, the help screens or the pause are drawn the old way.
+- **The view's return to center** (`player.cpp`, `P_UpdateAngles`): the per-frame step overshot when frames are more
+  than a tic and a half apart, and the nine tics of the countdown ended with the view 8 to 50 units off level. Now
+  the exact decay for the time passed, and the countdown's end leaves the view level.
+- Seen on the SS1 from the menu entry with the virtual pad: walk, fire, the menu opened and closed with Start, quick
+  save (L4), quick load (R4), fire after the load; screenshots with the HUD, the level's timer near real time
+  (1:03 on the clock at 80 s, 0:28 before).
+- Test switches (off by default): `MISTER_PND_PHASELOG=1` (every 300 frames: frames and tics a second, a tic's
+  parts, the view thread's times, the game thread's share of `G_DrawRooms`), `MISTER_PND_VARLOG=name,name`
+  (`MISTER_PND_VARLOG_EVERY=n` frames: those script variables, the player's pitch, fade, input bits, ammo, mode).
+  `MISTER_HYBRID_CONPROFILE=1` crashes this build (not looked into).
+- Not done: the tic itself (the CON VM) is the wall now; the audio thread's 18 % of the second CPU has not been
+  looked at.
