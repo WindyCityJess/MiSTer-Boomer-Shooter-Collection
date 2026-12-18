@@ -187,11 +187,51 @@ void game_tick(const input_t *in, float dt) {
         {   /* QOL.txt input buffering and coyote time (xn_more.py, 2026-12-16): a jump pressed within 0.12 s before
              * the landing happens at the landing; for 0.12 s after walking off an edge a jump still starts */
             static float coyote, buffered; static int was_down;
-            if (in->jump && !was_down) buffered = 0.12f; else if (buffered > 0) buffered -= dt;
-            was_down = in->jump;
+            int jump = in->jump, fired = 0;
+            /* a test on the hardware (XN_JUMPTEST=1, QOL.txt C11): the game presses jump by itself and the log says
+             * what happened, timed by the game's own clock as it runs there. 1: a jump, its time in the air.
+             * 2: a jump, and jump pressed again 0.08 s before the landing: it must happen at the landing (the 0.12 s
+             * buffer). 3: the same pressed 0.25 s before the landing: it must not. Each starts after a second on
+             * the ground. */
+            static int jt = -1, jt_step, jt_pressed, jt_landed; static float jt_t, jt_air, jt_since_land;
+            if (jt < 0) jt = getenv("XN_JUMPTEST") ? 1 : 0;
+            if (jt && jt_step < 7) {
+                jump = 0;
+                jt_t += dt;
+                switch (jt_step) {
+                case 0: case 2: case 4:   /* a second on the ground, then the jump */
+                    if (!s_onground) jt_t = 0;
+                    else if (jt_t >= 1.f) { jump = 1; jt_t = 0; jt_pressed = 0; jt_landed = 0; jt_since_land = 0; jt_step++; }
+                    break;
+                case 1:   /* the time in the air */
+                    if (s_onground && jt_t > 0.05f) { jt_air = jt_t; fprintf(stderr, "xn: jump test: %.3f s in the air\n", jt_air); jt_t = 0; jt_step++; }
+                    break;
+                case 3: case 5: {   /* the second press before the landing, and what follows it */
+                    float lead = jt_step == 3 ? 0.08f : 0.25f;
+                    if (!jt_pressed && jt_t >= jt_air - lead) { jump = 1; jt_pressed = 1; }
+                    if (!jt_landed && s_onground && jt_t > 0.05f) jt_landed = 1;
+                    if (jt_landed) jt_since_land += dt;
+                    if (jt_landed && jt_since_land >= 0.3f) {
+                        fprintf(stderr, "xn: jump test: jump pressed %.2f s before the landing: %s\n", lead,
+                                jt_step == 3 ? "NOT jumped at the landing (the buffer failed)" : "not jumped, as it should (outside the 0.12 s buffer)");
+                        jt_t = 0; jt_step++;
+                    }
+                    break; }
+                default: break;
+                }
+                if (jt_step == 6) { fprintf(stderr, "xn: jump test done\n"); jt_step = 7; }
+            }
+            if (jump && !was_down) buffered = 0.12f; else if (buffered > 0) buffered -= dt;
+            was_down = jump;
             if (s_onground) coyote = 0.12f; else if (coyote > 0) coyote -= dt;
-            if ((s_onground && (in->jump || buffered > 0)) || (!s_onground && coyote > 0 && s_vy <= 0 && in->jump)) {
-                s_vy = 177.f; s_onground = 0; coyote = 0; buffered = 0;
+            if ((s_onground && (jump || buffered > 0)) || (!s_onground && coyote > 0 && s_vy <= 0 && jump)) {
+                s_vy = 177.f; s_onground = 0; coyote = 0; buffered = 0; fired = 1;
+            }
+            if (jt && fired && (jt_step == 3 || jt_step == 5) && jt_pressed && jt_t > 0.05f) {
+                /* a jump after the second press: at the landing, from the buffer */
+                fprintf(stderr, "xn: jump test: jump pressed %.2f s before the landing: %s\n", jt_step == 3 ? 0.08f : 0.25f,
+                        jt_step == 3 ? "jumped at the landing (buffered)" : "JUMPED (it should not: outside the buffer)");
+                jt_t = 0; jt_step++;
             }
         }
         s_vy -= 392.f * dt;
