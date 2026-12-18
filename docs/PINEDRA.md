@@ -20,7 +20,7 @@ Three kinds of port came out of it:
 | Software renderer, shown through the GPU | the game's 8-bit or 16-bit frame as one texture (`pinedra/mister_pinedra_present.h`, or the SDL shim `pinedra/mister_pinedra_sdl.h`) | Wolfenstein 3D and its family, Rise of the Triad, Strife and the Doom sets, Shadow Warrior, TekWar, Witchaven, Corridor 7 and 8, Terminator: SkyNET and Future Shock, SiN, Alien Trilogy, Alien Resurrection, Dark Forces, Dune II, OutRun |
 | Another port as it is | ItsDanik's hybrid ports on the shim | Moto Racer, The Need for Speed SE, Screamer, Screamer 2, Descent and Descent II |
 
-On the SS1 they are 61 menu entries, `_Other/<name> (Pinedra).mgl`, next to the hybrid ones, listed in
+On the SS1 they are 68 menu entries, `_Other/<name> (Pinedra).mgl`, next to the hybrid ones, listed in
 `/media/fat/pinedra/cores.d/boomer_shooter_collection.txt` on the SD card. All of them load one core file: Pinedra's released 125 MHz core with
 its OSD text replaced (no compile: the text is one memory block of the bitstream, rewritten with
 [Mistral](https://github.com/Ravenslofty/mistral);
@@ -33,11 +33,11 @@ Pinedra Collection's launcher lists them too, after its own games, each with its
 fork of the launcher, its patches and the 68 pictures are in
 [shared/Hybrid_MiSTer/pinedra/collection_launcher](../shared/Hybrid_MiSTer/pinedra/collection_launcher/).
 
-**The 61 Pinedra entries**, by the engine each one runs (Pinedra Collection's own entries are not counted):
+**The 68 Pinedra entries**, by the engine each one runs (Pinedra Collection's own entries are not counted):
 
 | Engine | Entries |
 |---|---|
-| EDuke32 | [Ion Fury](../games/IonFury/), A.W.O.L., Age of Evil, Borg Nukem, Duke Plus, Electric Highways, Liquidator, NAM, Extreme Paintbrawl, Plunder and Pillage, WWII GI, WWII GI Platoon, Zombie Crisis (13) |
+| EDuke32 | [Ion Fury](../games/IonFury/), A.W.O.L., Age of Evil, Borg Nukem, Duke Plus, Electric Highways, Liquidator, NAM, Extreme Paintbrawl, Plunder and Pillage, WWII GI, WWII GI Platoon, Zombie Crisis, and Duke Nukem 3D's add-ons Duke in D.C., Life's a Beach, Nuclear Winter, Duke!ZONE II, Penthouse (18) |
 | jfbuild ports (jfSW, jfwhaven, jftekwar and the others) | Shadow Warrior, Wanton Destruction, Twin Dragon, Witchaven, Witchaven II, TekWar, Corridor 8, Rock'n Shaolin, Skilander, Fate (10) |
 | Crispy Doom / Crispy Strife | Freedoom Phase 1, Freedoom Phase 2, Doom SIGIL, SIGIL II, Doom II No Rest, Doom II Master Levels, Strife (7) |
 | NBlood, Rednukem, PCExhumed | Blood, Cryptic Passage, Redneck Rampage, Redneck Rides Again, PowerSlave (5) |
@@ -46,7 +46,7 @@ fork of the launcher, its patches and the 68 pictures are in
 | DXX-Rebirth | Descent, Descent II (2) |
 | xnengine | Terminator: SkyNET, Future Shock (2) |
 | OpenScreamer | Screamer, Screamer 2 (2) |
-| one engine each | [Turok](../games/Turok/) (its own), [Unreal Tournament](../games/UnrealTournament/) (SurrealEngine), [Carmageddon](../games/Carmageddon/) (Dethrace), [SiN](../games/SiN/), [Alien Trilogy](../games/AlienTrilogy/), [Alien Resurrection](../games/AlienResurrection/), Corridor 7 (EC7Wolf), Rise of the Triad (rottexpr), Dark Forces (The Force Engine), Dune II (OpenDUNE), OutRun (CannonBall), Moto Racer (OpenMotoRacer), The Need for Speed SE (ReNFS) (13) |
+| one engine each | [Turok](../games/Turok/) (its own), [Unreal Tournament](../games/UnrealTournament/) (SurrealEngine), [Carmageddon](../games/Carmageddon/) and its Splat Pack (Dethrace), [SiN](../games/SiN/), [Alien Trilogy](../games/AlienTrilogy/), [Alien Resurrection](../games/AlienResurrection/), Corridor 7 (EC7Wolf), Rise of the Triad (rottexpr) and ROTT Taradino (taradino), Dark Forces (The Force Engine), Dune II (OpenDUNE), OutRun (CannonBall), Moto Racer (OpenMotoRacer), The Need for Speed SE (ReNFS) (15) |
 
 **Measured on the SS1** (each game's own log, 2026-12-16; DE10-Nano, CPU at 1000 MHz while a game runs):
 
