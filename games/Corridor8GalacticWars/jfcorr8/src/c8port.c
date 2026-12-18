@@ -77,8 +77,8 @@ extern int c8_invertlook; // readcfg.c, [MISTER] INVERT LOOK
 extern int c8_deadzone;   // readcfg.c, [MISTER] DEAD ZONE
 static void c8_padkeys(void) {
     static const struct { int bit, key; } buttons[] = {
-        { 2, KEYFIRE }, { 3, KEYUSE }, { 4, KEYJUMP }, { 5, KEYRUN },
-        { 6, KEYCROUCH }, { 7, KEYSTRAFE }, { 8, KEYMAP },
+        { 2, KEYFIRE }, { 3, KEYUSE }, { 4, KEYJUMP }, { 5, KEYCROUCH },   // (L crouch, Y next weapon: patch_c8layout.py)
+        { 7, KEYSTRAFE }, { 8, KEYMAP },
     };
     static const struct { int axis, sign, key; } sticks[] = {
         { 1, -1, KEYFWD }, { 1, 1, KEYBACK }, { 0, -1, KEYSTFL }, { 0, 1, KEYSTFR },
@@ -93,9 +93,14 @@ static void c8_padkeys(void) {
         }
     }
     // L2 (joyb bit 10, the engine's MISTERJOY_TRIGGERL): the next weapon (patch_c8triggerl.py, 2026-12-04)
-    if ((changed & (1 << 10)) && (b & (1 << 10))) {
+    // (patch_c8layout.py, 2026-12-17: L2 is the previous weapon, Y, joyb bit 6, the next)
+    if (((changed & (1 << 10)) && (b & (1 << 10))) || ((changed & (1 << 6)) && (b & (1 << 6)))) {
         int ps = PLR_getPlayerSprite(myconnectindex);
-        if (ps >= 0) WEP_changeWeapon((currentWeapon[ps] + 1) % MAXWEAPONS);
+        int step = ((changed & (1 << 6)) && (b & (1 << 6))) ? 1 : MAXWEAPONS - 1;
+        if (ps >= 0) {
+            WEP_changeWeapon((currentWeapon[ps] + step) % MAXWEAPONS);
+            buildprintf("c8: weapon %d (Y / L2)\n", (currentWeapon[ps] + step) % MAXWEAPONS);
+        }
     }
     // L3: run on / off (L3) (QOL.txt toggle run, patch_c8runtoggle.py 2026-12-17): while on, the run key is down
     // for the game unless L is held, which then walks
@@ -108,10 +113,10 @@ static void c8_padkeys(void) {
         if (l3 && !prev_l3) {
             run_on = !run_on;
             buildprintf("c8: run %s (L3)\n", run_on ? "on" : "off");
-            if (!run_on) keystatus[(unsigned char)keys[KEYRUN]] = (b >> 5) & 1;
+            if (!run_on) keystatus[(unsigned char)keys[KEYRUN]] = 0;
         }
         prev_l3 = l3;
-        if (run_on) keystatus[(unsigned char)keys[KEYRUN]] = !((b >> 5) & 1);
+        if (run_on) keystatus[(unsigned char)keys[KEYRUN]] = 1;   // (L is crouch now: patch_c8layout.py)
     }
 #endif
     // R3 held a third of a second: the game's LOOK CENTER key (QOL.txt center view, patch_c8center.py 2026-12-17);
