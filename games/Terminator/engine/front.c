@@ -279,6 +279,7 @@ static void brief(void) {
     s_f = F_BRIEF; s_t = 0;
 }
 
+static int s_msg_back;      /* which kept radio message the menu page shows: 0 the newest (QOL.txt N6) */
 static float s_stat_time;   /* seconds played in this mission (the WELL DONE screen, xn_stats.py, 2026-12-17) */
 static void start_mission(void) {
     int n; const mission_row_t *m = missions(&n);
@@ -343,6 +344,11 @@ void front_tick(const input_t *in, float dt) {
         if (in->ok || in->menu || in->back || in->fire || in->use) { s_f = F_MENU; s_sel = 0; }
         break;
     case F_MENU:
+        {   /* the fire button pages back through the kept radio messages (QOL.txt N6: three are kept) */
+            static int was;
+            if (in->fire && !was && s_ingame) s_msg_back = msg_last(s_msg_back + 1)[0] ? s_msg_back + 1 : 0;
+            was = in->fire;
+        }
         if (in->left || in->up) s_sel = (s_sel + 4) % 5;
         if (in->right || in->down) s_sel = (s_sel + 1) % 5;
         if ((in->menu || in->back) && s_ingame) { s_f = F_PLAY; break; }
@@ -371,7 +377,7 @@ void front_tick(const input_t *in, float dt) {
         if (in->up) s_opt_row = (s_opt_row + 9) % 10;
         if (in->down) s_opt_row = (s_opt_row + 1) % 10;
         if (s_opt_row == 9 && in->ok) {   /* RESTART MISSION (xn_opts2.py): the mission again from its start */
-            if (s_ingame) { start_mission(); return; }
+            if (s_ingame) { fprintf(stderr, "xn: mission %d restarted from the Options page\n", s_mission + 1); start_mission(); return; }
             note("NO MISSION TO RESTART");
         }
         if (s_opt_row == 5 && in->ok) { rewind_now(); if (s_f == F_PLAY) return; }
@@ -402,7 +408,7 @@ void front_tick(const input_t *in, float dt) {
         if (s_t > 0.5f && (in->ok || in->menu || in->fire)) start_mission();
         break;
     case F_PLAY:
-        if (in->menu) { s_f = F_MENU; s_sel = 0; break; }
+        if (in->menu) { s_f = F_MENU; s_sel = 0; s_msg_back = 0; break; }
         if (in->map) g_automap = !g_automap;   /* (xn_automap.py) */
         game_tick(in, dt);
         if (getenv("XN_AUTOWIN") && s_t > 1.f) g_mission.counter = 0;   /* testing: the objectives done */
@@ -561,9 +567,11 @@ void front_draw(void) {
             dim_rect(4, 50, 312, 64);
             centre_text(54, 0xB7, "MISSION OBJECTIVES");
             wrap_text(10, 66, 300, 0xB7, g_mission.objectives, 5);
-            if (msg_last(0)[0]) {   /* the last radio message again (xn_msghist.py) */
-                char one[512]; int k, sp = 1, n = 0;
-                const char *t = msg_last(0);
+            if (!msg_last(s_msg_back)[0]) s_msg_back = 0;
+            if (msg_last(0)[0]) {   /* the last radio message again (xn_msghist.py); RT pages back to the older two */
+                char one[512], head[48]; int k, sp = 1, n = 0, kept = 1;
+                const char *t = msg_last(s_msg_back);
+                while (kept < 3 && msg_last(kept)[0]) kept++;
                 for (k = 0; t[k] && n < 510; k++) {   /* the box's line breaks and runs of spaces as one space */
                     char c = t[k] == 10 || t[k] == 13 ? ' ' : t[k];
                     if (c == ' ' && sp) continue;
@@ -571,7 +579,9 @@ void front_draw(void) {
                 }
                 one[n] = 0;
                 dim_rect(4, 116, 312, 42);
-                centre_text(119, 0xB7, "LAST MESSAGE");
+                if (kept > 1) snprintf(head, sizeof head, "MESSAGE %d OF %d   (RT: OLDER)", s_msg_back + 1, kept);
+                else snprintf(head, sizeof head, "LAST MESSAGE");
+                centre_text(119, 0xB7, head);
                 wrap_text(10, 129, 300, 0xB7, one, 3);
             }
         }
