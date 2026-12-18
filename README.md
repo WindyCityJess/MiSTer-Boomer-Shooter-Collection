@@ -101,7 +101,7 @@ unchanged ([shared/DanikDistribution](shared/DanikDistribution/)).
 | [Fate (1996 demo)](games/Fate/) | jfSW · `jfSW_FATE` | playing; inventory panel, L4 / R4 quick save, kill count (2026-12-17) |
 | [SiN](games/SiN/) | jfSW · `jfSW_SIN` | playing, 60 fps |
 | [Alien Resurrection (PlayStation)](games/AlienResurrection/) | jfSW · `jfSW_ALIENRES` | playing; your own disc image |
-| [Alien Trilogy (PlayStation)](games/AlienTrilogy/) | jfSW · `jfSW_ALIENTRI` | playing, 28 fps; your own disc image |
+| [Alien Trilogy (PlayStation)](games/AlienTrilogy/) | jfSW · `jfSW_ALIENTRI` | playing (the port's v0.9.8), 56-58 fps in the first level; the PC CD's extra music in the arena modes; your own disc image |
 | [The Terminator: SkyNET, Future Shock](games/Terminator/) | jfSW · `jfSW_SKYNET`, `jfSW_FSHOCK` (own engine, xnengine) | playable since 2026-12-06: combat, robots, doors, missions, menus, sound, jeep and HK; sound and music checked by ear 2026-12-07 |
 | [Shadow Warrior and its add-ons](games/ShadowWarrior/) | jfSW · Danik's `jfSW` set; the core is here | playing |
 | [Corridor 7: Alien Invasion](games/Corridor7AlienInvasion/) | ECWolf · `ECWolf_CORR7` | playing; aiming change unverified |
@@ -139,17 +139,35 @@ Crispy Doom's *Crispness* options (level stats, crosshair, colored HUD, extended
 
 Every non-Pinedra game is held to one checklist of about 45 quality-of-life features (pad layout, quick save, comfort options, cheats in the OSD, ...). The checklist, the gamepad standard, where each game stands and how it is tested: **[docs/QOL.md](docs/QOL.md)**; the per-game sheet is [tools/qol/QOL_Status.xlsx](tools/qol/QOL_Status.xlsx).
 
-Latest (2026-12-17):
-- **Rumble measured** in 31 games: a virtual pad on the SS1 reports what the game sends, at the OSD's Rumble 100%
-  and at Off (for example Strife 12 effects and 0, Doom 15 and 0, Duke Nukem 3D 21 and 0).
-- **Kill counts** checked in play: Witchaven II, Rock'n Shaolin and Corridor 8 (its Mission Report screen); Fate has
-  a new KILLS N OF M line at the top left.
+Latest (2026-12-17; the sheet stands at 1,140 Yes, 524 Partial, 232 No, 564 NA):
+- **Every game with a MiSTer entry passed a pad-only start test** on the SS1 (menus navigated by pad, text legible in
+  the screenshots, a game started); the four without one are reference folders (manuals, a Dreamcast image).
+- **Walk-up doors** in the EDuke32 games ([patch_autodoors.py](shared/EDuke32/build-tools/patch_autodoors.py)):
+  walking into a door opens it, rising and dropping doors at once, sliding and swinging doors after a moment of
+  pushing; switches, keycards and lifts still need Open. Seen opening on the SS1 in Duke Nukem 3D, DukePlus, Age of
+  Evil, NAM, AWOL and Plunder and Pillage. `MISTER_AUTODOORS=0` turns it off.
+- **Stick sensitivity** (the OSD's L. / R. Stick lines) in the jfbuild ports, one engine patch
+  ([patch_sticksens.py](shared/jf-mister-tools/patch_sticksens.py)): Witchaven, Witchaven II, TekWar, Fate,
+  Rock'n Shaolin and Skilander each logged the values set on the SS1.
+- **Rumble measured** in 33 games: a virtual pad on the SS1 reports what the game sends, at the OSD's Rumble 100%
+  and at Off (Strife 12 effects and 0, Doom 15 and 0, Duke Nukem 3D 21 and 0, Age of Evil 8 and 0).
 - **Witchaven**: the pad's Select (the map) never reached the game, because the port kept the button bits in a
-  byte; fixed in [patch_whpad.py](shared/jf-mister-tools/patch_whpad.py).
+  byte; fixed in [patch_whpad.py](shared/jf-mister-tools/patch_whpad.py) and seen on the SS1: Select opens the map
+  with its KILLS line and closes it again.
+- **Kill counts**: Witchaven II, Rock'n Shaolin and Corridor 8 (its Mission Report screen) counted kills in play;
+  Fate's new KILLS N OF M line and TekWar's map line are seen on screen, not yet counting up.
+- **Alien Trilogy** runs the port's v0.9.8, and its Survival and Extermination modes play the four music tracks only
+  the 1996 PC CD has (copied from your own disc by
+  [pc_arena_music.py](games/AlienTrilogy/build-tools/pc_arena_music.py); logged in Survival on the SS1).
+- **Terminator** (SkyNET, Future Shock): an in-game CONTROLS page remaps the pad, look inversion and a stick dead
+  zone, aim assist, a message history, restart mission and a crosshair switch, all seen working on the SS1.
+- **Corridor 8**: the pad follows the house layout, with a PAD BUTTONS page to remap it, invert look, a dead zone,
+  and the view centered by holding R3.
 - **PowerSlave** logs its View Bob and Screen Flashes settings, as Game Speed already was, so all three can be
   checked from the log.
 - Test-only switches for checks without a player, all off unless set in a set's `eduke32_env.sh`: Witchaven II and
-  TekWar put the player beside an enemy, TekWar starts on a chosen mission, Rock'n Shaolin starts on a chosen map.
+  TekWar put the player beside an enemy, TekWar starts on a chosen mission, Rock'n Shaolin starts on a chosen map,
+  the EDuke32 games put the player in front of a door.
 
 ## Layout
 
