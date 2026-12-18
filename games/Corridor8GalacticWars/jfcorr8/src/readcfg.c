@@ -183,6 +183,7 @@ readHMICFGFile(PSTR szName,PSTR szDIGIName,PSTR szMIDIName)
 
 // MiSTer (2026-11-18): the pad's settings, [MISTER] in corr8.ini
 int c8_invertlook = 0;
+int c8_deadzone = 25;   // the sticks' dead zone, percent of the travel (Joystick Options: DEAD ZONE)
 
 void
 readMiSTerConfig(_INI_INSTANCE *sInstance)
@@ -193,6 +194,11 @@ readMiSTerConfig(_INI_INSTANCE *sInstance)
      if (hmiINIGetItemString(sInstance,"INVERT LOOK",tempBuf,16)) {
           if (strlen(tempBuf) > 0) {
                c8_invertlook=atoi(tempBuf) != 0;
+          }
+     }
+     if (hmiINIGetItemString(sInstance,"DEAD ZONE",tempBuf,16)) {
+          if (strlen(tempBuf) > 0 && atoi(tempBuf) >= 5 && atoi(tempBuf) <= 60) {
+               c8_deadzone=atoi(tempBuf);
           }
      }
 }
@@ -209,6 +215,13 @@ writeMiSTerConfig(_INI_INSTANCE *sInstance)
      }
      else {
           hmiINIWriteDecimal(sInstance,(WORD)c8_invertlook);
+     }
+     if (!hmiINILocateItem(sInstance,"DEAD ZONE")) {
+          hmiINIAddItemDecimal(sInstance,"DEAD ZONE",(WORD)c8_deadzone,
+                               strlen("DEAD ZONE")+4,16);
+     }
+     else {
+          hmiINIWriteDecimal(sInstance,(WORD)c8_deadzone);
      }
 }
 

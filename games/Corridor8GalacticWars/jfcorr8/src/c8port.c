@@ -74,6 +74,7 @@ void keytimerstuff(void) { }
 // R fire, B use, A jump (2026-11-19: as the OSD labels), L run, Y crouch, X strafe, Select map. Sticks:
 // left moves and strafes, right turns and looks, as keys past a quarter.
 extern int c8_invertlook; // readcfg.c, [MISTER] INVERT LOOK
+extern int c8_deadzone;   // readcfg.c, [MISTER] DEAD ZONE
 static void c8_padkeys(void) {
     static const struct { int bit, key; } buttons[] = {
         { 2, KEYFIRE }, { 3, KEYUSE }, { 4, KEYJUMP }, { 5, KEYRUN },
@@ -136,11 +137,15 @@ static void c8_padkeys(void) {
             {   // (a stick pushed nearly all the way always counts: at 25% the test would ask for more than its travel)
                 int raw = v;
                 v = v * (sticks[k].axis < 2 ? l : r) / 100;
-                if (raw > 26000 && v <= 8192) v = 8193;
+                if (raw > 26000 && v <= c8_deadzone * 32767 / 100) v = c8_deadzone * 32767 / 100 + 1;
             }
         }
 #endif
-        int down = v > 8192;
+        {   // Joystick Options: DEAD ZONE (patch_c8deadzone.py): said in the log when it is not 25 or changes
+            static int last = 25;
+            if (c8_deadzone != last) { buildprintf("c8: stick dead zone %d%% (Joystick Options)\n", c8_deadzone); last = c8_deadzone; }
+        }
+        int down = v > c8_deadzone * 32767 / 100;
         if (down != stickdown[k]) {
             keystatus[(unsigned char)keys[sticks[k].key]] = down;
             stickdown[k] = down;

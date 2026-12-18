@@ -310,15 +310,19 @@ struct menuOption mouseNamesArr[NUMMOUSEOPTIONS]={
 // as a stub; its one setting is kept in corr8.ini (readcfg.c)
 enum {
      JMENU_INVERTLOOK,
+     JMENU_DEADZONE,
      JMENU_EXIT,
      NUMJOYSTICKOPTIONS
 };
 
 int  curJoystick;
 extern int c8_invertlook;
+extern int c8_deadzone;
+static char joystickDeadZoneLabel[24]="DEAD ZONE  25";
 
 struct menuOption joystickNamesArr[NUMJOYSTICKOPTIONS]={
      {1,MENUOPTION_BOOLEAN,"INVERT LOOK",0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,joystickDeadZoneLabel,0,0,0,0,FONT_BIGFONT},
      {1,MENUOPTION_LEFTJUST,"PREVIOUS MENU",0,0,0,0,FONT_BIGFONT}
 },*joystickNames[NUMJOYSTICKOPTIONS];
 
@@ -1078,6 +1082,7 @@ MEN_joystickOptions(void)
 
      joystickNames[JMENU_INVERTLOOK]->misc1=c8_invertlook;
      while (r) {
+          sprintf(joystickDeadZoneLabel,"DEAD ZONE  %d",c8_deadzone);
           pic=menuBackgroundPic;
           r=MEN_doMenu(&curJoystick,NUMJOYSTICKOPTIONS,pic,
                        "JOYSTICK OPTIONS",joystickNames);
@@ -1085,6 +1090,14 @@ MEN_joystickOptions(void)
                switch (curJoystick) {
                case JMENU_INVERTLOOK:
                     joystickNames[curJoystick]->misc1^=1;
+                    break;
+               case JMENU_DEADZONE:   // 10, 15, 20, 25, 30, 40, 50, and round again
+                    {
+                         static const int steps[7]={10,15,20,25,30,40,50};
+                         int k;
+                         for (k=0 ; k < 7 && steps[k] <= c8_deadzone ; k++);
+                         c8_deadzone=steps[k < 7 ? k : 0];
+                    }
                     break;
                case JMENU_EXIT:
                     r=0;
