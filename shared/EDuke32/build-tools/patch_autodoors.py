@@ -26,7 +26,7 @@ static void MiSTer_AutoDoor(int playerNum, DukePlayer_t *pPlayer)
     if (off < 0) { const char *v = getenv("MISTER_AUTODOORS"); off = (v && v[0] == '0'); }
     if (off || pPlayer->newowner >= 0 || pPlayer->cursectnum < 0 || playerNum < 0 || playerNum >= MAXPLAYERS)
         return;
-    {   // test switch MISTER_AUTODOOR_TEST=1: once, the player put 300 units in front of the first shut ceiling door
+    {   // test switch MISTER_AUTODOOR_TEST=1: once, the player put 300 units in front of the first shut ceiling, floor or splitting door
         // no switch or key opens, facing it (for checking this on the SS1 without a person)
         static int tested = 0;
         const char *t = getenv("MISTER_AUTODOOR_TEST");
@@ -35,7 +35,8 @@ static void MiSTer_AutoDoor(int playerNum, DukePlayer_t *pPlayer)
             tested = 1;
             for (int sec = 0; sec < numsectors && tested == 1; sec++)
             {
-                if ((sector[sec].lotag & 0xff) != ST_20_CEILING_DOOR || (sector[sec].lotag & 16384) ||
+                int const st = sector[sec].lotag & 0xff;
+                if ((st != ST_20_CEILING_DOOR && st != ST_21_FLOOR_DOOR && st != ST_22_SPLITTING_DOOR) || (sector[sec].lotag & 16384) ||
                     sector[sec].floorz - sector[sec].ceilingz > (16 << 8))
                     continue;
                 int blocked = 0;
@@ -67,7 +68,7 @@ static void MiSTer_AutoDoor(int playerNum, DukePlayer_t *pPlayer)
                     }
                 }
             }
-            if (tested == 1) LOG_F(INFO, "mister: autodoor test: no shut ceiling door to test");
+            if (tested == 1) LOG_F(INFO, "mister: autodoor test: no shut ceiling, floor or splitting door to test");
         }
     }
     if (TEST_SYNC_KEY(g_player[playerNum].input.bits, SK_OPEN))
