@@ -6,7 +6,8 @@
 #     built for that release (rebase_launcher.sh makes it; without one for this release the update's launcher stays)
 #   - checks what an update does not replace but depends on: the collection's own core copies in pinedra/config/bsc
 #     (made from the released cores below: a new core means corepatch again), the entries' list and their shortcuts.
-# CHECK=1 only reports. WindyCityJess, 2026-12-18.
+# CHECK=1 only reports. A copy of this folder kept in pinedra/cores.d/collection_launcher (Pinedra's update leaves
+# cores.d alone) is run by Update All Check First after every Update All. WindyCityJess, 2026-12-18.
 HERE=$(cd "$(dirname "$0")" && pwd)
 PND=/media/fat/pinedra
 C=$PND/config
@@ -21,7 +22,8 @@ bad() { echo "!! $*"; warn=1; }
 
 if [ "${CHECK:-0}" != 1 ]; then
     grep -qx MENU /tmp/CORENAME || { echo "not at the menu"; exit 1; }
-    ps | grep -v grep | grep -q -e update_all -e downloader -e ucf.py -e pinedra_setup && { echo "an update is running"; exit 1; }
+    # (update_all.sh, not update_all_check_first.sh: that one runs this at its end, Update All done)
+    ps | grep -v grep | grep -q -e update_all.sh -e downloader -e ucf.py -e pinedra_setup && { echo "an update is running"; exit 1; }
 fi
 [ -d "$C" ] || { echo "no $C: Pinedra Collection is not installed"; exit 1; }
 REL=$(cat "$PND/VERSION" 2> /dev/null)

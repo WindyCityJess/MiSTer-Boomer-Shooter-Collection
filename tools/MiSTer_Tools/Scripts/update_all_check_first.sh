@@ -326,6 +326,19 @@ for UCF_DIR in "${LOCATION_STR}/_Other/dnk" "${LOCATION_STR}/_Other" ; do
 done
 set -e
 
+# CHECK FIRST (added 2026-12-18): a Pinedra update puts Pinedra Collection's own launcher back, without the
+# collection's entries' pictures. The collection's kit on the card (shared/Hybrid_MiSTer/pinedra/collection_launcher,
+# copied to pinedra/cores.d/collection_launcher) installs its launcher for the new release again and checks the
+# rest; it says what needs a hand when there is no launcher built for that release yet or the core changed.
+UCF_PND_KIT="${LOCATION_STR}/pinedra/cores.d/collection_launcher/install_on_ss1.sh"
+if [ -f "${UCF_PND_KIT}" ] ; then
+    echo ; echo "Pinedra Collection: the collection's launcher and pictures"
+    set +e
+    sh "${UCF_PND_KIT}" 2>&1 | tee /tmp/ucf_pinedra_kit.log
+    set -e
+    echo
+fi
+
 if [[ ${UA_RET} -ne 0 ]] ; then
     echo -e "Update All failed!\n"
     exit 1
