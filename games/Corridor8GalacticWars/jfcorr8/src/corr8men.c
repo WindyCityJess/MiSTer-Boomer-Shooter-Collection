@@ -329,22 +329,22 @@ struct menuOption joystickNamesArr[NUMJOYSTICKOPTIONS]={
 },*joystickNames[NUMJOYSTICKOPTIONS];
 
 // MiSTer (patch_c8padbind.py, 2026-12-17): the PAD BUTTONS page: the action of each of the pad's buttons
-// (the small font: eight rows of the big one ran into the status bar)
-#define   NUMPADBUTTONOPTIONS 8
+// (seven rows: an eighth, PREVIOUS MENU, ran into the status bar, and the small font was not readable; B or
+// Start, the Escape key, goes back)
+#define   NUMPADBUTTONOPTIONS 7
 extern int c8_padbind[7];
 int  curPadButton;
 static char padButtonLabel[7][40];
 static char *padButtonName[7]={"R","B","A","L","Y","X","L2"};
 static char *padActionName[10]={"NOTHING","FIRE","USE","JUMP","CROUCH","STRAFE","RUN","NEXT WEAPON","PREV WEAPON","CENTER VIEW"};
 struct menuOption padButtonNamesArr[NUMPADBUTTONOPTIONS]={
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[0],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[1],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[2],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[3],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[4],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[5],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[6],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,"PREVIOUS MENU",0,0,0,0,FONT_SMALLFONT}
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[0],0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[1],0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[2],0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[3],0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[4],0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[5],0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[6],0,0,0,0,FONT_BIGFONT}
 },*padButtonNames[NUMPADBUTTONOPTIONS];
 
 #if 0
@@ -1114,12 +1114,7 @@ MEN_padButtons(void)
           r=MEN_doMenu(&curPadButton,NUMPADBUTTONOPTIONS,pic,
                        "PAD BUTTONS",padButtonNames);
           if (r) {
-               if (curPadButton < 7) {
-                    c8_padbind[curPadButton]=(c8_padbind[curPadButton]+1)%10;
-               }
-               else {
-                    r=0;
-               }
+               c8_padbind[curPadButton]=(c8_padbind[curPadButton]+1)%10;
           }
      }
      return(r);

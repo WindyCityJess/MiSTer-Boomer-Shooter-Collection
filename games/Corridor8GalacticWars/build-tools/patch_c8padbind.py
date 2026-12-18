@@ -1,6 +1,6 @@
 """patch_c8padbind.py <jfcorr8 tree>: QOL.txt C1 for Corridor 8: an in-game page for the pad's buttons.
 Options > Controller Options > Joysticks > PAD BUTTONS lists R, B, A, L, Y, X and L2 with the action each has; A on a
-row gives the button the next action: NOTHING, FIRE, USE, JUMP, CROUCH, STRAFE, RUN, NEXT WEAPON, PREVIOUS WEAPON,
+row gives the button the next action (B or Start goes back): NOTHING, FIRE, USE, JUMP, CROUCH, STRAFE, RUN, NEXT WEAPON, PREVIOUS WEAPON,
 CENTER VIEW. The house layout (patch_c8layout.py) is the default: R fire, B use, A jump, L crouch, Y next weapon,
 X strafe, L2 previous weapon. Kept in corr8.ini under [MISTER] as PAD R .. PAD L2. Select (the map), Start, the
 stick clicks and the sticks keep their jobs. The log says "c8: pad buttons R a B b ..." when the layout is not the
@@ -113,22 +113,22 @@ if 'MEN_padButtons' not in s:
 ''', '''},*joystickNames[NUMJOYSTICKOPTIONS];
 
 // MiSTer (patch_c8padbind.py, 2026-12-17): the PAD BUTTONS page: the action of each of the pad's buttons
-// (the small font: eight rows of the big one ran into the status bar)
-#define   NUMPADBUTTONOPTIONS 8
+// (seven rows: an eighth, PREVIOUS MENU, ran into the status bar, and the small font was not readable; B or
+// Start, the Escape key, goes back)
+#define   NUMPADBUTTONOPTIONS 7
 extern int c8_padbind[7];
 int  curPadButton;
 static char padButtonLabel[7][40];
 static char *padButtonName[7]={"R","B","A","L","Y","X","L2"};
 static char *padActionName[10]={"NOTHING","FIRE","USE","JUMP","CROUCH","STRAFE","RUN","NEXT WEAPON","PREV WEAPON","CENTER VIEW"};
 struct menuOption padButtonNamesArr[NUMPADBUTTONOPTIONS]={
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[0],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[1],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[2],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[3],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[4],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[5],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,padButtonLabel[6],0,0,0,0,FONT_SMALLFONT},
-     {1,MENUOPTION_LEFTJUST,"PREVIOUS MENU",0,0,0,0,FONT_SMALLFONT}
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[0],0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[1],0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[2],0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[3],0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[4],0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[5],0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[6],0,0,0,0,FONT_BIGFONT}
 },*padButtonNames[NUMPADBUTTONOPTIONS];
 ''', 'corr7men.c')
     s = rep(s, '''          joystickNames[i]=&joystickNamesArr[i];
@@ -156,12 +156,7 @@ MEN_padButtons(void)
           r=MEN_doMenu(&curPadButton,NUMPADBUTTONOPTIONS,pic,
                        "PAD BUTTONS",padButtonNames);
           if (r) {
-               if (curPadButton < 7) {
-                    c8_padbind[curPadButton]=(c8_padbind[curPadButton]+1)%10;
-               }
-               else {
-                    r=0;
-               }
+               c8_padbind[curPadButton]=(c8_padbind[curPadButton]+1)%10;
           }
      }
      return(r);
