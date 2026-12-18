@@ -2425,8 +2425,12 @@ EFF_showMessages(void)
           msg->delay-=TICWAITPERFRAME;
           if (msg->delay > 0) {
                if (qsetmode == 200L) {
+                    // a shadow under the line, and the brighter half of the colour's shades (patch_c8msgtext.py)
+                    printext256(windowx1+1,windowy2-((j+1)<<3)+1,
+                                0,
+                                -1,msg->buf,0);
                     printext256(windowx1,windowy2-((j+1)<<3),
-                                PMSGCOLOR-(cycle&15)-i,
+                                PMSGCOLOR-(cycle&7)-(i < 4 ? i : 4),
                                 -1,msg->buf,0);
                }
           }
