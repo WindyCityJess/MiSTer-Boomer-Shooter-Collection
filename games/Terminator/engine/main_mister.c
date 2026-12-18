@@ -165,15 +165,30 @@ int main(int argc, char **argv) {
                 in.quick_load = r4 && !prev_r4;
                 prev_l4 = l4; prev_r4 = r4;
             }
-            in.fire = (j & MH_JOY_BUTTON(BR)) != 0 || r2;
-            in.use = (edge & MH_JOY_BUTTON(BB)) != 0;
-            in.jump = (j & MH_JOY_BUTTON(BA)) != 0;
-            in.crouch = (j & MH_JOY_BUTTON(BL)) != 0;
+            /* QOL.txt C1 (xn_controls.py, 2026-12-17): the Options page's CONTROLS gives each of the eight action
+             * buttons (R, B, A, L, Y, X, L2, R2) one of the game's actions; act[a] is "a button with action a is
+             * down" (1 fire, 2 open / use, 3 jump, 4 crouch, 5 weapon, 6 throw, 7 previous weapon) */
+            int act[8] = { 0 }; static int act_was[8];
+            {
+                int p, down[8];
+                down[0] = (j & MH_JOY_BUTTON(BR)) != 0; down[1] = (j & MH_JOY_BUTTON(BB)) != 0; down[2] = (j & MH_JOY_BUTTON(BA)) != 0;
+                down[3] = (j & MH_JOY_BUTTON(BL)) != 0; down[4] = (j & MH_JOY_BUTTON(BY)) != 0; down[5] = (j & MH_JOY_BUTTON(BX)) != 0;
+                down[6] = l2 != 0; down[7] = r2 != 0;
+                for (p = 0; p < 8; p++) if (down[p] && g_bind[p] >= 1 && g_bind[p] <= 7) act[g_bind[p]] = 1;
+                {   /* said in the log when the layout is not the house one, and when it changes */
+                    static int said[8] = { 1, 2, 3, 4, 5, 6, 7, 1 };
+                    if (memcmp(said, g_bind, sizeof said)) { memcpy(said, g_bind, sizeof said); fprintf(stderr, "xn: pad actions R %d B %d A %d L %d Y %d X %d L2 %d R2 %d (Options, CONTROLS)\n", g_bind[0], g_bind[1], g_bind[2], g_bind[3], g_bind[4], g_bind[5], g_bind[6], g_bind[7]); }
+                }
+            }
+            in.fire = act[1];
+            in.use = act[2] && !act_was[2];
+            in.jump = act[3];
+            in.crouch = act[4];
             {   /* Y: a tap is the next weapon (when it is let go), held for a third of a second it is the last
                  * weapon, the gun held before this one (QOL.txt quick-swap, xn_lastweapon.py, 2026-12-17). A chord
                  * with L2 was tried first: the first of the two buttons had already changed the gun */
                 static double y_since = -1; static int y_done;
-                if (j & MH_JOY_BUTTON(BY)) {
+                if (act[5]) {
                     if (y_since < 0) { y_since = now(); y_done = 0; }
                     else if (!y_done && now() - y_since >= HOLD_LAST) { in.last_weapon = 1; y_done = 1; }
                 } else {
@@ -181,8 +196,9 @@ int main(int argc, char **argv) {
                     y_since = -1;
                 }
             }
-            in.prev_weapon = l2 && !prev_l2;
-            in.throw_ = (j & MH_JOY_BUTTON(BX)) != 0;
+            in.prev_weapon = act[7] && !act_was[7];
+            in.throw_ = act[6];
+            memcpy(act_was, act, sizeof act_was);
             {   /* Select: a tap is "next thrown weapon" (on release), held a third of a second the automap
                    (xn_automap.py, 2026-12-17) */
                 static double sel_since = -1; static int sel_done;

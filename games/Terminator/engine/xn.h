@@ -167,6 +167,7 @@ typedef struct {
 int game_init(const char *datadir, int game, int map);
 void game_tick(const input_t *in, float dt);
 void game_draw(void);
+extern int g_bind[8];   /* the action (0 nothing, 1 fire, 2 open, 3 jump, 4 crouch, 5 weapon, 6 throw, 7 previous weapon) of the pad's R, B, A, L, Y, X, L2, R2 (xn_controls.py) */
 extern int g_invert_look, g_dead_zone;   /* the Options page: look inverted, the sticks' dead zone in percent (xn_invert_deadzone.py) */
 extern int g_crosshair;   /* the crosshair is drawn (xn_opts2.py) */
 extern int g_automap;   /* the automap is shown (xn_automap.py) */

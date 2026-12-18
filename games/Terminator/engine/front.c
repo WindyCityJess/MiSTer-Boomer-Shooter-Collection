@@ -17,7 +17,7 @@ static const mission_row_t SKYNET_MISSIONS[] = { { 210, 0 }, { 220, 4 }, { 230, 
 static const mission_row_t FSHOCK_MISSIONS[] = { { 10, 0 }, { 20, 4 }, { 30, 0 }, { 50, 0 }, { 60, 8 }, { 70, 0 }, { 90, 0 }, { 100, 4 }, { 110, 8 },
                                                  { 120, 8 }, { 130, 0 }, { 140, 0 }, { 150, 0 }, { 160, 8 }, { 170, 4 }, { 180, 0 }, { 190, 0 } };
 
-enum { F_TITLE, F_MENU, F_OPTIONS, F_QUIT, F_BRIEF, F_PLAY, F_WON, F_FAILED, F_RESTART, F_END, F_SLOTS };
+enum { F_TITLE, F_MENU, F_OPTIONS, F_QUIT, F_BRIEF, F_PLAY, F_WON, F_FAILED, F_RESTART, F_END, F_SLOTS, F_CONTROLS };
 static int s_f = F_TITLE, s_sel, s_ingame, s_mission, s_quit;
 static float s_t;
 static player_t s_snapshot;
@@ -148,7 +148,14 @@ static int s_kept_cross = -1;
    travel (main_mister.c reads both); rows 10 and 11 of the Options page */
 int g_invert_look, g_dead_zone = 20;
 static int s_kept_invert = -1, s_kept_dead = -1;
-static const int s_opt_order[12] = { 0, 1, 2, 3, 4, 10, 11, 5, 6, 7, 8, 9 };   /* the rows' order on the page */
+static const int s_opt_order[13] = { 0, 1, 2, 3, 4, 10, 11, 12, 5, 6, 7, 8, 9 };   /* the rows' order on the page (12: CONTROLS) */
+/* QOL.txt C1 (xn_controls.py): the action of each of the pad's eight action buttons (main_mister.c reads g_bind) */
+const char *const g_bind_button[8] = { "R", "B", "A", "L", "Y", "X", "L2", "R2" };
+const char *const g_bind_action[8] = { "NOTHING", "FIRE", "OPEN / USE", "JUMP", "CROUCH", "WEAPON (TAP NEXT, HOLD LAST)", "THROW", "PREVIOUS WEAPON" };
+static const int s_bind_house[8] = { 1, 2, 3, 4, 5, 6, 7, 1 };
+int g_bind[8] = { 1, 2, 3, 4, 5, 6, 7, 1 };
+static int s_kept_bind[8] = { -1 };
+static int s_ctl_row;
 static int s_opt_pos, s_opt_top;                                                /* the cursor's place in it, the first row shown */   /* (xn_crosskeep.py: the crosshair row) */
 static int s_kept_sfx = -1, s_kept_music = -1;   /* (xn_volume.py: the volume rows 6 and 7, in percent) */
 static int vol_pct(float v) { return (int)(v * 100.f + .5f); }
@@ -168,23 +175,31 @@ static void settings_load(void) {
     if (fscanf(f, " crosshair %d", &v) == 1) g_crosshair = v != 0;
     if (fscanf(f, " invert %d", &v) == 1) g_invert_look = v != 0;
     if (fscanf(f, " deadzone %d", &v) == 1 && v >= 5 && v <= 40) g_dead_zone = v;
+    {
+        int b[8], k;
+        if (fscanf(f, " binds %d %d %d %d %d %d %d %d", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5], &b[6], &b[7]) == 8)
+            for (k = 0; k < 8; k++) if (b[k] >= 0 && b[k] <= 7) g_bind[k] = b[k];
+    }
     fclose(f);
     s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached; s_kept_wide = g_wide; s_kept_aim = g_aim_assist;
     s_kept_sfx = vol_pct(g_sfx_volume); s_kept_music = vol_pct(g_music_volume); s_kept_cross = g_crosshair;
     s_kept_invert = g_invert_look; s_kept_dead = g_dead_zone;
+    memcpy(s_kept_bind, g_bind, sizeof s_kept_bind);
 }
 static void settings_keep(void) {
     char p[600]; FILE *f;
     if (s_ingame && s_mission > s_reached) s_reached = s_mission;
     if (g_difficulty == s_kept_difficulty && g_fov == s_kept_fov && s_reached == s_kept_reached && g_wide == s_kept_wide && g_aim_assist == s_kept_aim
         && vol_pct(g_sfx_volume) == s_kept_sfx && vol_pct(g_music_volume) == s_kept_music && g_crosshair == s_kept_cross
-        && g_invert_look == s_kept_invert && g_dead_zone == s_kept_dead) return;
+        && g_invert_look == s_kept_invert && g_dead_zone == s_kept_dead && !memcmp(s_kept_bind, g_bind, sizeof s_kept_bind)) return;
     settings_path(p, sizeof p);
     f = fopen(p, "w");
     if (!f) return;
     fprintf(f, "difficulty %d\nfov %d\nreached %d\nwide %d\naim %d\nsfx %d\nmusic %d\ncrosshair %d\ninvert %d\ndeadzone %d\n", g_difficulty, g_fov, s_reached, g_wide, g_aim_assist,
             vol_pct(g_sfx_volume), vol_pct(g_music_volume), g_crosshair, g_invert_look, g_dead_zone);
+    fprintf(f, "binds %d %d %d %d %d %d %d %d\n", g_bind[0], g_bind[1], g_bind[2], g_bind[3], g_bind[4], g_bind[5], g_bind[6], g_bind[7]);
     fclose(f);
+    memcpy(s_kept_bind, g_bind, sizeof s_kept_bind);
     s_kept_invert = g_invert_look; s_kept_dead = g_dead_zone;
     s_kept_difficulty = g_difficulty; s_kept_fov = g_fov; s_kept_reached = s_reached; s_kept_wide = g_wide; s_kept_aim = g_aim_assist;
     s_kept_sfx = vol_pct(g_sfx_volume); s_kept_music = vol_pct(g_music_volume); s_kept_cross = g_crosshair;
@@ -406,9 +421,9 @@ void front_tick(const input_t *in, float dt) {
     case F_OPTIONS:
         {   /* twelve rows, ten shown: the page scrolls with the cursor */
             int k;
-            for (k = 0; k < 12; k++) if (s_opt_order[k] == s_opt_row) s_opt_pos = k;
-            if (in->up) s_opt_pos = (s_opt_pos + 11) % 12;
-            if (in->down) s_opt_pos = (s_opt_pos + 1) % 12;
+            for (k = 0; k < 13; k++) if (s_opt_order[k] == s_opt_row) s_opt_pos = k;
+            if (in->up) s_opt_pos = (s_opt_pos + 12) % 13;
+            if (in->down) s_opt_pos = (s_opt_pos + 1) % 13;
             s_opt_row = s_opt_order[s_opt_pos];
             if (s_opt_pos < s_opt_top) s_opt_top = s_opt_pos;
             if (s_opt_pos > s_opt_top + 9) s_opt_top = s_opt_pos - 9;
@@ -418,12 +433,13 @@ void front_tick(const input_t *in, float dt) {
             note("NO MISSION TO RESTART");
         }
         if (s_opt_row == 5 && in->ok) { rewind_now(); if (s_f == F_PLAY) return; }
+        if (s_opt_row == 12 && in->ok) { s_f = F_CONTROLS; s_ctl_row = 0; break; }   /* the CONTROLS page */
         if (in->left || in->right || in->ok) {
             if (s_opt_row == 0) g_difficulty = (g_difficulty + (in->left ? 2 : 1)) % 3;
             else if (s_opt_row == 1) r_set_fov(in->left ? g_fov - 5 : g_fov >= 100 && in->ok ? 60 : g_fov + 5);
             else if (s_opt_row == 3) r_set_wide(!g_wide);
             else if (s_opt_row == 4) g_aim_assist = !g_aim_assist;
-            else if (s_opt_row == 5 || s_opt_row == 9) { }   /* the rewind and restart rows: A alone, above */
+            else if (s_opt_row == 5 || s_opt_row == 9 || s_opt_row == 12) { }   /* the rewind, restart and controls rows: A alone, above */
             else if (s_opt_row == 8) g_crosshair = !g_crosshair;
             else if (s_opt_row == 10) g_invert_look = !g_invert_look;
             else if (s_opt_row == 11) g_dead_zone = in->left ? (g_dead_zone > 5 ? g_dead_zone - 5 : 5) : in->right ? (g_dead_zone < 40 ? g_dead_zone + 5 : 40) : (g_dead_zone >= 40 ? 5 : g_dead_zone + 5);
@@ -437,6 +453,15 @@ void front_tick(const input_t *in, float dt) {
                    s_start_at = in->left ? (s_start_at > 0 ? s_start_at - 1 : s_reached) : (s_start_at < s_reached ? s_start_at + 1 : 0); }
         }
         if (in->back || in->menu) s_f = F_MENU;
+        break;
+    case F_CONTROLS:   /* eight buttons and RESET: up / down picks, left / right (or A) changes, B or Start returns */
+        if (in->up) s_ctl_row = (s_ctl_row + 8) % 9;
+        if (in->down) s_ctl_row = (s_ctl_row + 1) % 9;
+        if (s_ctl_row < 8) {
+            if (in->left) g_bind[s_ctl_row] = (g_bind[s_ctl_row] + 7) % 8;
+            if (in->right || in->ok) g_bind[s_ctl_row] = (g_bind[s_ctl_row] + 1) % 8;
+        } else if (in->ok) memcpy(g_bind, s_bind_house, sizeof g_bind);
+        if (in->back || in->menu) s_f = F_OPTIONS;
         break;
     case F_QUIT:
         if (in->left || in->right || in->up || in->down) s_sel ^= 1;
@@ -483,7 +508,7 @@ void front_tick(const input_t *in, float dt) {
         break;
     }
     /* behind the title and the menu out of a game: the first map turning slowly */
-    if (!s_ingame && (s_f == F_TITLE || s_f == F_MENU || s_f == F_OPTIONS || s_f == F_QUIT || s_f == F_SLOTS)) {
+    if (!s_ingame && (s_f == F_TITLE || s_f == F_MENU || s_f == F_OPTIONS || s_f == F_QUIT || s_f == F_SLOTS || s_f == F_CONTROLS)) {
         input_t spin = none; spin.turn = 0.08f;
         game_tick(&spin, dt);
     }
@@ -603,7 +628,7 @@ void front_draw(void) {
     use_palette(s_game_pal);
     game_draw();
     switch (s_f) {
-    case F_MENU: case F_OPTIONS: case F_QUIT: case F_SLOTS:
+    case F_MENU: case F_OPTIONS: case F_QUIT: case F_SLOTS: case F_CONTROLS:
         menu_bar();
         if (!s_ingame) {
             char t[32];
@@ -665,13 +690,26 @@ void front_draw(void) {
                 case 8: snprintf(row, sizeof row, "CROSSHAIR:  %s", g_crosshair ? "ON" : "OFF"); break;
                 case 9: snprintf(row, sizeof row, "RESTART MISSION:  PRESS A"); break;
                 case 10: snprintf(row, sizeof row, "INVERT LOOK (UP / DOWN):  %s", g_invert_look ? "ON" : "OFF"); break;
+                case 12: snprintf(row, sizeof row, "CONTROLS (THE PAD'S BUTTONS):  PRESS A"); break;
                 default: snprintf(row, sizeof row, "STICK DEAD ZONE:  %d", g_dead_zone); break;
                 }
                 snprintf(fv, sizeof fv, "%s%s", id == s_opt_row ? "> " : "", row);
                 centre_text(56 + 10 * k, 0xB7, fv);
             }
             if (s_opt_top > 0) draw_text(4, 300, 56, 0xB7, "^");            /* more rows above / below */
-            if (s_opt_top < 2) draw_text(4, 300, 146, 0xB7, "v");
+            if (s_opt_top < 3) draw_text(4, 300, 146, 0xB7, "v");
+            centre_text(157, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
+        }
+        if (s_f == F_CONTROLS) {
+            char fv[96]; int k;
+            dim_rect(8, 46, 304, 122);
+            centre_text(50, 0xB7, "CONTROLS");
+            for (k = 0; k < 8; k++) {
+                snprintf(fv, sizeof fv, "%s%s:  %s", k == s_ctl_row ? "> " : "", g_bind_button[k], g_bind_action[g_bind[k]]);
+                centre_text(62 + 10 * k, 0xB7, fv);
+            }
+            snprintf(fv, sizeof fv, "%sRESET TO THE HOUSE LAYOUT:  PRESS A", s_ctl_row == 8 ? "> " : "");
+            centre_text(144, 0xB7, fv);
             centre_text(157, 0xB7, "UP / DOWN PICKS, LEFT / RIGHT CHANGES, B RETURNS");
         }
         if (s_f == F_QUIT) yes_no("QUITMAIN.IMG", s_sel);
