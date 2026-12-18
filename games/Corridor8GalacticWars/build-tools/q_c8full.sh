@@ -86,6 +86,7 @@ python3 "$B/patch_c8runtoggle.py" $T || exit 1   # L3 = run on / off (2026-12-17
 python3 "$B/patch_c8sticksens.py" $T || exit 1   # the L. / R. Stick Sensitivity lines (2026-12-17)
 python3 "$B/patch_c8fov.py" $T || exit 1   # the Field of View line (2026-12-17)
 python3 "$B/patch_c8deadzone.py" $T || exit 1   # Joystick Options: DEAD ZONE (QOL C6, 2026-12-17)
+python3 "$B/patch_c8center.py" $T || exit 1   # R3 held = LOOK CENTER (QOL C4, 2026-12-17)
 python3 "$B/patch_c8rename.py" $T || exit 1   # the files and texts take the name Corridor 8 (last: the patches find the original names) (2026-12-15)
 [ -n "$C8DEBUG" ] && { python3 "$B/patch_c8mvtrap.py" $T || exit 1; }   # debug builds: the voice list trap (2026-12-14)
 # the crash reporter (mister_crash.c, 2026-11-19)

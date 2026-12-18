@@ -114,6 +114,26 @@ static void c8_padkeys(void) {
         if (run_on) keystatus[(unsigned char)keys[KEYRUN]] = !((b >> 5) & 1);
     }
 #endif
+    // R3 held a third of a second: the game's LOOK CENTER key (QOL.txt center view, patch_c8center.py 2026-12-17);
+    // the click's aim down the barrel is put back as it was
+#ifdef MISTER_HYBRID
+    {
+        extern int MH_ReadStickButtons(int *l3, int *r3);
+        extern int misterads;
+        static int prev_r3, centering, since;
+        int l3 = 0, r3 = 0;
+        MH_ReadStickButtons(&l3, &r3);
+        if (r3 && !prev_r3) since = (int)totalclock;
+        if (r3 && !centering && (int)totalclock - since >= 40) {
+            centering = 1;
+            misterads ^= 1;
+            buildprintf("c8: view centered (R3 held)\n");
+        }
+        if (!r3 && centering) { centering = 0; keystatus[(unsigned char)keys[KEYCNTR]] = 0; }
+        if (centering) keystatus[(unsigned char)keys[KEYCNTR]] = 1;
+        prev_r3 = r3;
+    }
+#endif
     lastb = b;
     {
         static int tracenext;
