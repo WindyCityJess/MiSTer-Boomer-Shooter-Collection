@@ -559,7 +559,18 @@ void front_draw(void) {
         use_named(g_game == GAME_SKYNET ? "SKYNTRMP.COL" : "START.COL");
         memset(g_fb, 0, sizeof g_fb);
         if (im) blit(im->px, im->w, im->h, im->x, im->y, 0);
-        if (fmodf(s_t, 1.f) < 0.6f) centre_text(190, pal_brightest(), "PRESS A BUTTON");
+        if (fmodf(s_t, 1.f) < 0.6f) {
+            /* on a box of the picture's darkest colour: the words were white on SkyNET's white and yellow flames
+               (seen on the SS1, 2026-12-17) */
+            int i, dark = 0, dl = 1 << 30, tw = text_width(4, "PRESS A BUTTON"), x0 = (SCR_W - tw) / 2 - 5, yy, xx;
+            for (i = 0; i < 256; i++) {
+                int l = (int)((g_pal[i] >> 16) & 255) * 3 + (int)((g_pal[i] >> 8) & 255) * 6 + (int)(g_pal[i] & 255);
+                if (l < dl) { dl = l; dark = i; }
+            }
+            for (yy = 187; yy < 190 + font_height(4) + 3 && yy < SCR_H; yy++) for (xx = x0; xx < x0 + tw + 10; xx++)
+                if (xx >= 0 && xx < SCR_W) g_fb[yy * SCR_W + xx] = (uint8_t)dark;
+            centre_text(190, pal_brightest(), "PRESS A BUTTON");
+        }
         return;
     }
     case F_BRIEF: {
