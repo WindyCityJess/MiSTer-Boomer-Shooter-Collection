@@ -67,6 +67,7 @@ never here.
 | `games/IonFury/games/dnk/EDuke32_FURY/eduke32` | 5,188,384 | `a540e2ad447a7347` | ba92bf9e2 2026-12-09 |
 | `games/IonFury/games/dnk/EDuke32_FURY/fury` | 5,819,688 | `1ba23249b502e9fe` | ba92bf9e2 2026-12-09 |
 | `games/IonFury/games/dnk/EDuke32_FURY/mh_message` | 546,024 | `3fb0b8e6817ca1f1` | ba92bf9e2 2026-12-09 |
+| `games/IonFury/pinedra/fury` | 3,932,292 | `51eca02ffdecad97` | ec7c370b0 2026-12-17 |
 | `games/Liquidator/games/dnk/EDuke32_LIQUIDATOR/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/MotoRacer/_Other/dnk/dnk-OpenMotoRacer_20261104.rbf` | 2,981,364 | `8a3122548652a410` | 84ca83cd5 2026-12-06 |
 | `games/MotoRacer/games/dnk/OpenMotoRacer/OpenMotoRacer` | 1,486,284 | `d001cd26382795e2` | 84ca83cd5 2026-12-06 |
@@ -134,7 +135,7 @@ never here.
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe` | 267,084 | `6008739e8efb7f95` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe_hybrid` | 242,360 | `b9da934f6a85c7f3` | 5d4df29a4 2026-12-14 |
 
-127 files.
+128 files.
 
 ---
 
