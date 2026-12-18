@@ -168,7 +168,7 @@ MiSTer work, as built for the hybrid `fury`) plus `eduke32-pinedra.patch` (this 
 
 | Where | What |
 |---|---|
-| `games/dnk/EDuke32_FURY/pinedra/fury` | the program (`out/arm/fury`; this folder's `pinedra/fury`, md5 0a450055 since 2026-12-17) |
+| `games/dnk/EDuke32_FURY/pinedra/fury` | the program (`out/arm/fury`; this folder's `pinedra/fury`, md5 66ccdd78 since 2026-12-17) |
 | `games/dnk/EDuke32_FURY/pinedra/run.sh`, `ashock.def` | from this folder (`run.sh` writes `fury.cfg` and `autoexec.cfg` at every start) |
 | `_Other/Ion Fury (Pinedra).mgl` | the menu entry (Pinedra Collection's core, set name `Ion Fury (Pinedra)`) |
 | `pinedra/cores.d/boomer_shooter_collection.txt` | the line `Ion Fury (Pinedra)\|/media/fat/games/dnk/EDuke32_FURY/pinedra/run.sh` (the file before it: `ss1tool_backups/fury_pinedra/`) |
@@ -281,5 +281,17 @@ less than half its speed.
   parts, the view thread's times, the game thread's share of `G_DrawRooms`), `MISTER_PND_VARLOG=name,name`
   (`MISTER_PND_VARLOG_EVERY=n` frames: those script variables, the player's pitch, fade, input bits, ammo, mode).
   `MISTER_HYBRID_CONPROFILE=1` crashes this build (not looked into).
+- **The Duke-family sets** (the same source, `GAME=duke`, `shared/EDuke32/pinedra/run.sh`) use
+  `MISTER_PND_RENDERTHREAD=auto`: the game starts on one thread; the view goes to its thread when a tic and a
+  frame's drawing together take 28 ms or more (or three tics are dropped in two seconds), and comes back when a tic
+  and a view together take under 24 ms (looked at every two seconds, at least five seconds after the last change).
+  The program is `shared/EDuke32/pinedra/eduke32` (md5 485a8906, on the SS1 as `games/dnk/EDuke32_PND/eduke32`).
+- **On one thread too** a frame was started inside every tic (the CON VM's preemption) even with another tic
+  already due: two tics with a frame each took longer than two tics' time, and the tics still owed were dropped.
+  Now no frame is started inside a tic while another tic is due.
+- Measured on the SS1, level 1 of each (tics a second / frames a second): WWII GI Platoon 22 / 34 before, 30 / 30
+  now; WWII GI 27 / 44 before, 30 / 42.5 now; NAM 29.7 / 46.7 before, 30 / 46.6 now. With the thread forced on NAM
+  made 32 frames a second: the world copy and the noted HUD cost a light game more than the thread gives, which is
+  what auto is for.
 - Not done: the tic itself (the CON VM) is the wall now; the audio thread's 18 % of the second CPU has not been
   looked at.

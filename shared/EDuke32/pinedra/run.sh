@@ -53,6 +53,13 @@ W=${pnd_w:-640}; H=${pnd_h:-480}
 export PND_MODE=${PND_MODE:-${W}x$H}
 # the ARM at 1000 MHz while the game runs (the driver sets it back at the end; 1200 was not stable on the SS1)
 export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
+# the 3D view on its own thread (the second CPU) while the game is dropping tics (games/IonFury/PINEDRA.md,
+# 2026-12-17): a set with heavy scripts ran slower than its real speed (WWII GI Platoon: 22 of 30 tics a second at
+# 34 frames; with the thread 30 at 30). auto: only while three or more tics are dropped in two seconds, and back on
+# one thread when a tic and a view together take under 24 ms (NAM stays on one thread: 47 frames a second against
+# 32 with the thread). 0: never, 1: always.
+export MISTER_PND_RENDERTHREAD=${MISTER_PND_RENDERTHREAD:-auto}
+export MISTER_PND_RENDERCPU=${MISTER_PND_RENDERCPU:-1}
 # the game writes its own sound (SDL's mraudio): the library's audio thread stays off
 export MISTER_HYBRID_PND_AUDIO=off
 # a pad Main_MiSTer made player 2 to 6 plays too
