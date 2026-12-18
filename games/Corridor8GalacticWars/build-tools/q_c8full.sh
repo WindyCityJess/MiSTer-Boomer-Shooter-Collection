@@ -89,6 +89,7 @@ python3 "$B/patch_c8deadzone.py" $T || exit 1   # Joystick Options: DEAD ZONE (Q
 python3 "$B/patch_c8center.py" $T || exit 1   # R3 held = LOOK CENTER (QOL C4, 2026-12-17)
 python3 "$B/patch_c8layout.py" $T || exit 1   # L crouch, Y next weapon, L2 previous weapon (QOL C1 / C9, 2026-12-17)
 python3 "$B/patch_c8msgtext.py" $T || exit 1   # the message lines readable: a shadow, the brighter shades (2026-12-17)
+python3 "$B/patch_c8padbind.py" $T || exit 1   # Joystick Options > PAD BUTTONS: the pad's buttons bound in the game (QOL C1, 2026-12-17)
 python3 "$B/patch_c8rename.py" $T || exit 1   # the files and texts take the name Corridor 8 (last: the patches find the original names) (2026-12-15)
 [ -n "$C8DEBUG" ] && { python3 "$B/patch_c8mvtrap.py" $T || exit 1; }   # debug builds: the voice list trap (2026-12-14)
 # the crash reporter (mister_crash.c, 2026-11-19)

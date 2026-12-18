@@ -75,6 +75,7 @@ void keytimerstuff(void) { }
 // left moves and strafes, right turns and looks, as keys past a quarter.
 extern int c8_invertlook; // readcfg.c, [MISTER] INVERT LOOK
 extern int c8_deadzone;   // readcfg.c, [MISTER] DEAD ZONE
+extern int c8_padbind[7]; // readcfg.c, [MISTER] PAD R .. PAD L2
 static void c8_padkeys(void) {
     static const struct { int bit, key; } buttons[] = {
         { 2, KEYFIRE }, { 3, KEYUSE }, { 4, KEYJUMP }, { 5, KEYCROUCH },   // (L crouch, Y next weapon: patch_c8layout.py)
@@ -87,20 +88,31 @@ static void c8_padkeys(void) {
     static int lastb, stickdown[8];
     { extern int misterjoydpadstrafekey; misterjoydpadstrafekey = (unsigned char)keys[KEYSTRAFE]; }   // MiSTer: d-pad left/right strafe (patch_dpadstrafe_game.py)
     int b = joyb, changed = b ^ lastb, k;
-    for (k = 0; k < (int)(sizeof buttons / sizeof buttons[0]); k++) {
-        if (changed & (1 << buttons[k].bit)) {
-            keystatus[(unsigned char)keys[buttons[k].key]] = (b >> buttons[k].bit) & 1;
+    {   // patch_c8padbind.py (2026-12-17): each button's action from c8_padbind[] (Joystick Options > PAD BUTTONS);
+        // R B A L Y X L2 are joyb bits 2 3 4 5 6 7 10; Select (bit 8) stays the map
+        static const int bits[7] = { 2, 3, 4, 5, 6, 7, 10 };
+        static const int actkey[10] = { -1, KEYFIRE, KEYUSE, KEYJUMP, KEYCROUCH, KEYSTRAFE, KEYRUN, -1, -1, KEYCNTR };
+        static int was[10], said[7] = { 1, 2, 3, 4, 7, 5, 8 };
+        int act[10] = { 0 }, a2, p2;
+        if (memcmp(said, c8_padbind, sizeof said)) {
+            memcpy(said, c8_padbind, sizeof said);
+            buildprintf("c8: pad buttons R %d B %d A %d L %d Y %d X %d L2 %d (Joystick Options, PAD BUTTONS)\n", said[0], said[1], said[2], said[3], said[4], said[5], said[6]);
         }
-    }
-    // L2 (joyb bit 10, the engine's MISTERJOY_TRIGGERL): the next weapon (patch_c8triggerl.py, 2026-12-04)
-    // (patch_c8layout.py, 2026-12-17: L2 is the previous weapon, Y, joyb bit 6, the next)
-    if (((changed & (1 << 10)) && (b & (1 << 10))) || ((changed & (1 << 6)) && (b & (1 << 6)))) {
-        int ps = PLR_getPlayerSprite(myconnectindex);
-        int step = ((changed & (1 << 6)) && (b & (1 << 6))) ? 1 : MAXWEAPONS - 1;
-        if (ps >= 0) {
-            WEP_changeWeapon((currentWeapon[ps] + step) % MAXWEAPONS);
-            buildprintf("c8: weapon %d (Y / L2)\n", (currentWeapon[ps] + step) % MAXWEAPONS);
+        for (p2 = 0; p2 < 7; p2++) if (((b >> bits[p2]) & 1) && c8_padbind[p2] >= 1 && c8_padbind[p2] <= 9) act[c8_padbind[p2]] = 1;
+        for (a2 = 1; a2 < 10; a2++) {
+            if (act[a2] == was[a2]) continue;
+            if (actkey[a2] >= 0) keystatus[(unsigned char)keys[actkey[a2]]] = act[a2];
+            else if (act[a2]) {   // 7 the next weapon, 8 the previous
+                int ps = PLR_getPlayerSprite(myconnectindex);
+                int step = a2 == 7 ? 1 : MAXWEAPONS - 1;
+                if (ps >= 0) {
+                    WEP_changeWeapon((currentWeapon[ps] + step) % MAXWEAPONS);
+                    buildprintf("c8: weapon %d (Y / L2)\n", (currentWeapon[ps] + step) % MAXWEAPONS);
+                }
+            }
+            was[a2] = act[a2];
         }
+        if (changed & (1 << 8)) keystatus[(unsigned char)keys[KEYMAP]] = (b >> 8) & 1;
     }
     // L3: run on / off (L3) (QOL.txt toggle run, patch_c8runtoggle.py 2026-12-17): while on, the run key is down
     // for the game unless L is held, which then walks

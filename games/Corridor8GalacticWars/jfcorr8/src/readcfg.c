@@ -183,6 +183,8 @@ readHMICFGFile(PSTR szName,PSTR szDIGIName,PSTR szMIDIName)
 
 // MiSTer (2026-11-18): the pad's settings, [MISTER] in corr8.ini
 int c8_invertlook = 0;
+int c8_padbind[7] = { 1, 2, 3, 4, 7, 5, 8 };   // the action of R, B, A, L, Y, X, L2 (Joystick Options: PAD BUTTONS; c8port.c)
+static char *c8_padbindItem[7] = { "PAD R", "PAD B", "PAD A", "PAD L", "PAD Y", "PAD X", "PAD L2" };
 int c8_deadzone = 25;   // the sticks' dead zone, percent of the travel (Joystick Options: DEAD ZONE)
 
 void
@@ -194,6 +196,17 @@ readMiSTerConfig(_INI_INSTANCE *sInstance)
      if (hmiINIGetItemString(sInstance,"INVERT LOOK",tempBuf,16)) {
           if (strlen(tempBuf) > 0) {
                c8_invertlook=atoi(tempBuf) != 0;
+          }
+     }
+     {
+          int  k;
+
+          for (k=0 ; k < 7 ; k++) {
+               if (hmiINIGetItemString(sInstance,c8_padbindItem[k],tempBuf,16)) {
+                    if (strlen(tempBuf) > 0 && atoi(tempBuf) >= 0 && atoi(tempBuf) <= 9) {
+                         c8_padbind[k]=atoi(tempBuf);
+                    }
+               }
           }
      }
      if (hmiINIGetItemString(sInstance,"DEAD ZONE",tempBuf,16)) {
@@ -215,6 +228,19 @@ writeMiSTerConfig(_INI_INSTANCE *sInstance)
      }
      else {
           hmiINIWriteDecimal(sInstance,(WORD)c8_invertlook);
+     }
+     {
+          int  k;
+
+          for (k=0 ; k < 7 ; k++) {
+               if (!hmiINILocateItem(sInstance,c8_padbindItem[k])) {
+                    hmiINIAddItemDecimal(sInstance,c8_padbindItem[k],(WORD)c8_padbind[k],
+                                         strlen(c8_padbindItem[k])+4,16);
+               }
+               else {
+                    hmiINIWriteDecimal(sInstance,(WORD)c8_padbind[k]);
+               }
+          }
      }
      if (!hmiINILocateItem(sInstance,"DEAD ZONE")) {
           hmiINIAddItemDecimal(sInstance,"DEAD ZONE",(WORD)c8_deadzone,

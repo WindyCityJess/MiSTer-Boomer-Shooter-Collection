@@ -311,6 +311,7 @@ struct menuOption mouseNamesArr[NUMMOUSEOPTIONS]={
 enum {
      JMENU_INVERTLOOK,
      JMENU_DEADZONE,
+     JMENU_PADBUTTONS,
      JMENU_EXIT,
      NUMJOYSTICKOPTIONS
 };
@@ -323,8 +324,28 @@ static char joystickDeadZoneLabel[24]="DEAD ZONE  25";
 struct menuOption joystickNamesArr[NUMJOYSTICKOPTIONS]={
      {1,MENUOPTION_BOOLEAN,"INVERT LOOK",0,0,0,0,FONT_BIGFONT},
      {1,MENUOPTION_LEFTJUST,joystickDeadZoneLabel,0,0,0,0,FONT_BIGFONT},
+     {1,MENUOPTION_LEFTJUST,"PAD BUTTONS",0,0,0,0,FONT_BIGFONT},
      {1,MENUOPTION_LEFTJUST,"PREVIOUS MENU",0,0,0,0,FONT_BIGFONT}
 },*joystickNames[NUMJOYSTICKOPTIONS];
+
+// MiSTer (patch_c8padbind.py, 2026-12-17): the PAD BUTTONS page: the action of each of the pad's buttons
+// (the small font: eight rows of the big one ran into the status bar)
+#define   NUMPADBUTTONOPTIONS 8
+extern int c8_padbind[7];
+int  curPadButton;
+static char padButtonLabel[7][40];
+static char *padButtonName[7]={"R","B","A","L","Y","X","L2"};
+static char *padActionName[10]={"NOTHING","FIRE","USE","JUMP","CROUCH","STRAFE","RUN","NEXT WEAPON","PREV WEAPON","CENTER VIEW"};
+struct menuOption padButtonNamesArr[NUMPADBUTTONOPTIONS]={
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[0],0,0,0,0,FONT_SMALLFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[1],0,0,0,0,FONT_SMALLFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[2],0,0,0,0,FONT_SMALLFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[3],0,0,0,0,FONT_SMALLFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[4],0,0,0,0,FONT_SMALLFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[5],0,0,0,0,FONT_SMALLFONT},
+     {1,MENUOPTION_LEFTJUST,padButtonLabel[6],0,0,0,0,FONT_SMALLFONT},
+     {1,MENUOPTION_LEFTJUST,"PREVIOUS MENU",0,0,0,0,FONT_SMALLFONT}
+},*padButtonNames[NUMPADBUTTONOPTIONS];
 
 #if 0
 char soundCardName[9][30];
@@ -434,6 +455,9 @@ MEN_initMenus(void)
      }
      for (i=0 ; i < NUMJOYSTICKOPTIONS ; i++) {
           joystickNames[i]=&joystickNamesArr[i];
+     }
+     for (i=0 ; i < NUMPADBUTTONOPTIONS ; i++) {
+          padButtonNames[i]=&padButtonNamesArr[i];
      }
      for (i=0 ; i < NUMSOUNDOPTIONS ; i++) {
           soundNames[i]=&soundNamesArr[i];
@@ -1075,6 +1099,33 @@ MEN_mouseOptions(void)
 }
 
 int
+MEN_padButtons(void)
+{
+     int  i,
+          pic=0,
+          r=1;
+
+     while (r) {
+          for (i=0 ; i < 7 ; i++) {
+               sprintf(padButtonLabel[i],"%-2s  %s",padButtonName[i],
+                       padActionName[c8_padbind[i] >= 0 && c8_padbind[i] <= 9 ? c8_padbind[i] : 0]);
+          }
+          pic=menuBackgroundPic;
+          r=MEN_doMenu(&curPadButton,NUMPADBUTTONOPTIONS,pic,
+                       "PAD BUTTONS",padButtonNames);
+          if (r) {
+               if (curPadButton < 7) {
+                    c8_padbind[curPadButton]=(c8_padbind[curPadButton]+1)%10;
+               }
+               else {
+                    r=0;
+               }
+          }
+     }
+     return(r);
+}
+
+int
 MEN_joystickOptions(void)
 {
      int  pic=0,
@@ -1098,6 +1149,9 @@ MEN_joystickOptions(void)
                          for (k=0 ; k < 7 && steps[k] <= c8_deadzone ; k++);
                          c8_deadzone=steps[k < 7 ? k : 0];
                     }
+                    break;
+               case JMENU_PADBUTTONS:
+                    MEN_padButtons();
                     break;
                case JMENU_EXIT:
                     r=0;
