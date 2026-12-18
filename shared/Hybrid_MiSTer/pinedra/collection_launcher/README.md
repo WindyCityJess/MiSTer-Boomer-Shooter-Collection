@@ -47,7 +47,9 @@ collection's core copies with the Cheats, Rumble and stick lines (`config/bsc/`)
    release's runtime, and writes `bin/20261218/pinedra-config` and the rebased `patches/`. Commit both. If a patch no
    longer applies it stops in `git am`: fix the files it names, `git add` them, `git am --continue`, then
    `REUSE=1 bash rebase_launcher.sh 20261218`.
-2. **On the MiSTer**, at the menu: copy this folder over and run `sh install_on_ss1.sh`. It copies the pictures,
+2. **On the MiSTer**: Update All Check First does this step by itself at the end of every run, from the copy of
+   this folder kept in `/media/fat/pinedra/cores.d/collection_launcher` (refresh that copy when `bin/` gets a new
+   release; its output is in `/tmp/ucf_pinedra_kit.log`). By hand, at the menu: run `sh install_on_ss1.sh`. It copies the pictures,
    installs `bin/<release>/pinedra-config` (the update's own is kept as `pinedra-config.<release>.stock`), and
    checks that the released cores are still the ones the `config/bsc/` copies were made from, that the entries'
    shortcuts still load those copies, and that every entry is listed. Lines starting `!!` need a hand.
