@@ -70,8 +70,30 @@ static void MiSTer_AutoDoor(int playerNum, DukePlayer_t *pPlayer)
             if (tested == 1) LOG_F(INFO, "mister: autodoor test: no shut ceiling door to test");
         }
     }
-    if (TEST_SYNC_KEY(g_player[playerNum].input.bits, SK_OPEN) || g_player[playerNum].input.fvel <= 0)
+    if (TEST_SYNC_KEY(g_player[playerNum].input.bits, SK_OPEN))
         return;
+    {   // walking forward: input.fvel / svel are the move's world x / y (P_ProcessInput adds them to vel), so the
+        // move is projected on the facing direction
+        int const a = fix16_to_int(pPlayer->q16ang) & 2047;
+        int64_t ahead = (int64_t) g_player[playerNum].input.fvel * sintable[(a + 512) & 2047]
+                      + (int64_t) g_player[playerNum].input.svel * sintable[a];
+        static int32_t dbgAt = 0;
+        static const int dbg = getenv("MISTER_AUTODOOR_TEST") != NULL;
+        if (dbg && (int32_t) totalclock >= dbgAt)
+        {   // with the test switch: what the check sees, once a second
+            int16_t ds, dw, dsp;
+            int32_t dd;
+            dbgAt = (int32_t) totalclock + 120;
+            neartag(pPlayer->pos.x, pPlayer->pos.y, pPlayer->pos.z, sprite[pPlayer->i].sectnum, a, &ds, &dw, &dsp, &dd,
+                    640, 1, our_neartag_blacklist);
+            LOG_F(INFO, "mister: autodoor check: fvel %%d svel %%d ang %%d ahead %%lld in sector %%d; near sector %%d wall %%d "
+                  "lotag %%d gap %%d", g_player[playerNum].input.fvel, g_player[playerNum].input.svel, a, (long long) ahead,
+                  pPlayer->cursectnum, ds, dw, ds >= 0 ? sector[ds].lotag : -1,
+                  ds >= 0 ? (sector[ds].floorz - sector[ds].ceilingz) >> 8 : -1);
+        }
+        if (ahead <= 0)
+            return;
+    }
     if ((int32_t) totalclock < nextTry[playerNum])
         return;
 
