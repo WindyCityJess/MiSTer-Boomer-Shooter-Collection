@@ -52,7 +52,7 @@ never here.
 | `games/Dune2/games/dnk/ECWolf_DUNE2/opendune` | 7,831,836 | `5b0670a3bfd9bac2` | 75f29edde 2026-12-16 |
 | `games/ElectricHighways/games/dnk/EDuke32_EHIGHWAYS/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
 | `games/ExtremePaintbrawl/games/dnk/EDuke32_PAINTBRAWL/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
-| `games/Fate/games/dnk/jfSW_FATE/jffate` | 2,862,752 | `8967b2d179314525` | 3ca94dc09 2026-12-17 |
+| `games/Fate/games/dnk/jfSW_FATE/jffate` | 2,862,752 | `53419e035cd0a8a2` | 3ca94dc09 2026-12-17 |
 | `games/HalfLife/_Other/dnk/dnk-Xash3D_20261028.rbf` | 2,913,268 | `0ad5ab183db65d59` | 84ca83cd5 2026-12-06 |
 | `games/HalfLife/games/dnk/Xash3D/Xash3D` | 5,687,636 | `9246e5a91168b4a2` | cca1fb62e 2026-12-08 |
 | `games/HalfLife/games/dnk/Xash3D/bshift/cl_dlls/client_armv7hf.so` | 800,708 | `21ac6c352316e467` | 84ca83cd5 2026-12-06 |
@@ -117,7 +117,7 @@ never here.
 | `games/UnrealTournament/games/dnk/jfSW_UT/mh_message` | 4,563,880 | `99420b6c293adae9` | 5ef9139d0 2026-12-07 |
 | `games/UnrealTournament/games/dnk/jfSW_UT/surrealengine` | 11,050,464 | `19b0032a2521c967` | 6ef148b64 2026-12-17 |
 | `games/WWIIGI/games/dnk/EDuke32_WW2GI/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
-| `games/Witchaven/games/dnk/jfSW_WHAVEN/jfwhaven` | 2,578,324 | `6b39370933264713` | 3ca94dc09 2026-12-17 |
+| `games/Witchaven/games/dnk/jfSW_WHAVEN/jfwhaven` | 2,578,324 | `6b39370933264713` | 54c1037ba 2026-12-17 |
 | `games/Witchaven2/games/dnk/jfSW_WHAVEN2/jfwhaven2` | 2,708,076 | `c24e83c70d070c1e` | 3ca94dc09 2026-12-17 |
 | `games/Wolf3D/_Other/dnk/dnk-ECWolf_20261028.rbf` | 2,880,056 | `f5669368884e7113` | 84ca83cd5 2026-12-06 |
 | `games/Wolf3D/games/dnk/ECWolf/ECWolf` | 6,116,532 | `14391ad4b4e4e092` | 1c0260c40 2026-12-08 |

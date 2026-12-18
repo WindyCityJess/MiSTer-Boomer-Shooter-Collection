@@ -174,6 +174,24 @@ void load_level(short level, int px, int py, short pang, short entry, int modifi
     pl->ox = pl->x; pl->oy = pl->y; pl->oz = pl->z; pl->oang = pl->ang; pl->ohoriz = pl->horiz; pl->ozoom = pl->zoom;
     reset_board_environment();
     restore_board_actor_sprites();
+    if (getenv("FATE_TEST_NEAR") && atoi(getenv("FATE_TEST_NEAR"))) {
+        // test switch (WindyCityJess, written with AI assistance, 2026-12-17): the player put 400 units west of the
+        // board's first live actor, facing it, so a scripted run on the SS1 can fight without walking there (the kill
+        // count, fate_kill_count). Nothing changes without the switch.
+        int k;
+        for (k = 0; k <= 500; k++) {
+            short s = gActorSprite[k], sec;
+            if (gActorEnabled[k] == -1 || gActorBoard[k] != level || s < 0 || gActorKind[k] == 3) continue;
+            sec = sprite[s].sectnum;
+            updatesector(sprite[s].x - 400, sprite[s].y, &sec);
+            if (sec < 0) continue;
+            pl->x = sprite[s].x - 400; pl->y = sprite[s].y; pl->sect = sec; pl->ang = 0;
+            pl->z = sector[sec].floorz - 0x2000;
+            pl->ox = pl->x; pl->oy = pl->y; pl->oz = pl->z; pl->oang = pl->ang;
+            buildprintf("fate: test: player put beside actor %d (sprite %d)\n", k, s);
+            break;
+        }
+    }
     scan_board(modified);
     init_player_sprite(0);
     for (i = 0; i < MAXSPRITES; i++) { gOldSpritePos[i][0] = sprite[i].x; gOldSpritePos[i][1] = sprite[i].y; gOldSpritePos[i][2] = sprite[i].z; }
