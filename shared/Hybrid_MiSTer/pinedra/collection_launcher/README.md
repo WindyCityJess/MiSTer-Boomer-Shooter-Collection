@@ -42,8 +42,14 @@ that Pinedra publishes, so the forked launcher goes and the entries lose their p
 there of its own is not replaced: the pictures (`cores.d/pictures`), the entries' list (`cores.d/*.txt`), the
 collection's core copies with the Cheats, Rumble and stick lines (`config/bsc/`), and the shortcuts in `_Other`.
 
-1. **On the PC** (WSL `pinedra-build`, which has git, curl and docker), for the release the SS1 now has (its
-   `/media/fat/pinedra/VERSION`, e.g. `20261218`), unless `bin/` already holds it:
+1. **On the PC**, done every day by the scheduled task "Pinedra Launcher Auto Build" (`auto_build.ps1`, 9:15 AM, or
+   when the PC wakes after it): when Pinedra Collection has a newer release tag than `bin/` holds, it builds the
+   launcher for it, commits `bin/<release>/` and `patches/` (and their `BINARIES.md` row, `binaries_line.py`), pushes
+   when `main` is not behind, and copies the build to the SS1's kit. Its log:
+   `%LOCALAPPDATA%\PinedraLauncherBuild\build.log`; a release whose patches no longer apply leaves
+   `FAILED-<release>.txt` there and is not tried again until that file is deleted. By hand (WSL `pinedra-build`,
+   which has git, curl and docker), for the release the SS1 now has (its `/media/fat/pinedra/VERSION`, e.g.
+   `20261218`):
 
        bash rebase_launcher.sh 20261218
 
