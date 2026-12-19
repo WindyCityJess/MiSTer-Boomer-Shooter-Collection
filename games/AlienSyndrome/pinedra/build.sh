@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the Alien Syndrome Pinedra stage renderer (pinedra/as_view.c). In WSL:
+# Builds the Alien Syndrome Pinedra port (pinedra/as_view.c with as_enemy.h and as_boss.h). In WSL:
 #   bash games/AlienSyndrome/pinedra/build.sh arm|host [out dir]
 # arm:  for the MiSTer with the Pinedra GPU core. Needs the cross compiler (~/ionfury/bin) and the Pinedra
 #       runtime's dev bundle (PND_RUNTIME, ~/pinedra/runtime/pinedra-runtime-dev-0.5.74) with GL headers
@@ -15,7 +15,7 @@ arm)
     R="${PND_RUNTIME:-$HOME/pinedra/runtime/pinedra-runtime-dev-0.5.74}"
     GLINC="${PND_GLINC:-$HOME/pinedra/glinc}"
     export PATH="$HOME/ionfury/bin:$PATH"
-    arm-linux-gnueabihf-gcc -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -O2 -Wall -DMISTER_PINEDRA -I"$HYB/hps" \
+    arm-linux-gnueabihf-gcc -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -O3 -ffast-math -Wall -DMISTER_PINEDRA -I"$HYB/hps" \
         -I"$R/runtime/sdl2/include" -I"$R/runtime/include" -idirafter "$GLINC" \
         -o "$OUT/as_view" "$HERE/as_view.c" "$HYB/pinedra/mister_pinedra_gl.c" "$HYB"/hps/*.c \
         -L"$R/runtime/lib" -lSDL2 -lGL -lpthread -lm -ldl -Wl,--allow-shlib-undefined -static-libgcc

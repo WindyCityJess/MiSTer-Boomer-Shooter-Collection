@@ -11,6 +11,7 @@ stage, the enemy path splines. Writes a text file for pinedra/as_view.c, one rec
   item type x y z rx ry rz sx sy sz           items (0-8), prisoners (9-14), map terminals (100)
   door type x y z rx ry rz                    0 = opens when a player is near, 1 = exit door
   trig id mode maxx maxy maxz minx miny minz e0 e1 e2 e3     1 = camera zone, 4 / 5 = exit for player 1 / 2
+  enemy id x y z                              an enemy placement record (id 0xF = a nest of stage 1)
   path n x z x z ...                          a closed patrol path of n points
 """
 import os
@@ -18,7 +19,7 @@ import struct
 import sys
 
 BASE = 0xFFF80
-ITEMS, DOORS, TRIGS = 0x2E4B00, 0x2E4B20, 0x2E4B40
+ITEMS, DOORS, TRIGS, ENEMIES = 0x2E4B00, 0x2E4B20, 0x2E4B40, 0x2D3E30
 START = [(0, 225), (-600, 222), (-300, 427), (5, 2210), (10, 230), (-1990, 2730), (0, 800)]
 BOSS = [(-150, 1000), (-150, 1000), (-150, 2100), (-150, 1000), (-150, 0), (-150, 1000), (-150, 600)]
 
@@ -49,6 +50,11 @@ def main():
         r = struct.unpack_from("<2i10f", d, o)
         out.append("trig %d %d " % r[:2] + " ".join("%g" % v for v in r[2:]))
         o += 48
+    o = table(ENEMIES)
+    while struct.unpack_from("<i", d, o)[0] != 0x3C:
+        r = struct.unpack_from("<2i3f", d, o)
+        out.append("enemy %d %g %g %g" % (r[0], r[2], r[3], r[4]))
+        o += 60
     if len(sys.argv) > 4:
         for n in sorted(os.listdir(sys.argv[4])):
             if not n.lower().endswith(".spl"):

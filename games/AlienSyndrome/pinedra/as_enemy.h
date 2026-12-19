@@ -1,28 +1,66 @@
-/* Alien Syndrome on the Pinedra GPU core: the enemies of stage 0, the slimes (docs/logic_enemies_stage0.md).
- * Part of as_view.c (included there, after the players' and the collision helpers).
+/* Alien Syndrome on the Pinedra GPU core: the regular enemies of the stages. Part of as_view.c (included there,
+ * after the players' and the collision helpers).
  *
- *   type 0  Pink Slime    57 of them, one per patrol path, 5 per frame along it; only the 10 nearest to the
- *                         players are active (the game has 10 models for them); never come back
- *   type 1  Purple Slime  chases the nearest player, bites within 405, sometimes splits in two
- *   type 2  Yellow Slime  keeps between 320 and 512 from its player and spits a ball
- *   type 3  Yellow Ball   flies straight at 10 per frame, 25 damage
+ * Stage 0, the slimes (docs/logic_enemies_stage0.md):
+ *   Pink Slime    57, one per patrol path, 5 per frame along it; only the 10 nearest to the players are active
+ *                 (the game has 10 models for them); never come back
+ *   Purple Slime  chases the nearest player, bites within 405, sometimes splits in two
+ *   Yellow Slime  keeps between 320 and 512 from its player and spits a ball
+ *   Yellow Ball   flies straight at 10 per frame, 25 damage
+ * Stage 1, the humans (docs/logic_enemies_stage1.md):
+ *   Pink Human    64 path walkers, as the Pink Slimes
+ *   Green Human   comes out of a nest; chases, lunges (30 damage) within 337.5, shoots from up to 960
+ *   Blue Human    the same, a little faster; comes with the waves from outside the screen
+ *   Nest          8 at fixed places, 60 hit points; lets a Green Human out now and then while on screen
  *
  * An enemy's yaw is atan2(dx, dz): 0 faces +z. Its position is the center of its sphere, 100 above the floor.
  */
-enum { EM_NORMAL = 0, EM_BITE = 1, EM_DYING = 3, EM_SPLIT = 6, EM_NEWBORN = 7, EM_SPIT = 8, EM_FADE = 0x11 };
-#define EN_ANIM_STEP (1.5f / 24.0f)             /* 1.5 frames of the 24-per-second animations per game frame */
+enum { EM_NORMAL = 0, EM_BITE = 1, EM_DYING = 3, EM_SPLIT = 6, EM_NEWBORN = 7, EM_SPIT = 8, EM_SHOOT = 9, EM_FADE = 0x11 };
+enum { B_PATH, B_PURPLE, B_YELLOW, B_BALL, B_HUMAN, B_NEST, B_BOSS };
+enum { K_PINK, K_PURPLE, K_YELLOW, K_BALL, K_HPINK, K_HGREEN, K_HBLUE, K_NEST, K_STAGE_END,
+       K_BOSS0 = K_STAGE_END, K_ASLIME, K_BSLIME, K_GSLIME, K_TSLIME, NKIND };
 
-static const float en_radius[4] = { 128, 100, 100, 32 }, en_speed[4] = { 5, 4, 4, 10 };
-static const uint32_t en_color[4] = { 0xFF1000, 0xFF20A0, 0x20FF20, 0x20FF80 };
-static const int en_pool[4] = { 10, 5, 5, 3 };
+typedef struct {
+    int stage, behave, pool, walk_anim, die_anim, snd_kill;
+    float radius, speed, hp, anim_step, scale[3];
+    uint32_t color;
+} Kind;
+
+/* animation step: frames of the 24-per-second animations per game frame (1.5 for the slimes, 0.5 for the humans).
+ * The kinds from K_BOSS0 on belong to the boss rooms (as_boss.h moves them). */
+static const Kind kind[NKIND] = {
+    { 0, B_PATH,   10, 0, 3, 0x37, 128, 5, 3.0f,  1.5f / 24, { 1, 1, 0.8f }, 0xFF1000 },
+    { 0, B_PURPLE,  5, 0, 3, 0x37, 100, 4, 3.0f,  1.5f / 24, { 1, 1, 1 },    0xFF20A0 },
+    { 0, B_YELLOW,  5, 0, 3, 0x37, 100, 4, 3.0f,  1.5f / 24, { 1, 1, 1 },    0x20FF20 },
+    { 0, B_BALL,    3, 0, 0, 0x37,  32, 10, 0.01f, 1.5f / 24, { 1, 1, 1 },   0x20FF80 },
+    { 1, B_PATH,   10, 1, 5, 0x38, 128, 5, 3.0f,  0.5f / 24, { 8, 8, 8 },    0x801040 },
+    { 1, B_HUMAN,   5, 1, 5, 0x38, 128, 3, 3.0f,  0.5f / 24, { 8, 8, 8 },    0x104060 },
+    { 1, B_HUMAN,   5, 1, 5, 0x38, 128, 4, 3.0f,  0.5f / 24, { 8, 8, 8 },    0x2080A0 },
+    { 1, B_NEST,    8, 0, 0, 0x38, 128, 0, 60.0f, 0.5f / 24, { 10, 8, 10 },  0xB4A0A0 },
+    { 100, B_BOSS,  1, 0, 0, 0x37, 300, 3, 100.0f, 0.5f / 24, { 1, 1, 1 },   0xFF4020 },
+    { 100, B_BOSS,  8, 0, 0, 0x37,  80, 4, 3.0f,  0.5f / 24, { 1, 1, 1 },    0xFF4060 },
+    { 100, B_BOSS,  3, 0, 0, 0x37, 160, 0, 5.0f,  0.5f / 24, { 1, 1, 1 },    0xFFA020 },
+    { 100, B_BOSS, 24, 0, 0, 0x37, 100, 0, 10.0f, 0.5f / 24, { 1, 1, 1 },    0x40FF40 },
+    { 100, B_BOSS,  8, 0, 0, 0x37,  80, 0, 3.0f,  0.5f / 24, { 1, 1, 1 },    0xFF4060 },
+};
+static Model *m_kind[NKIND];
 static float wave_timer;
+
+/* the enemies' own shots (the humans' bullet: 14 per frame, 32 damage, cannot be shot down) */
+typedef struct { int on; float pos[3], dir[3], life; } EShot;
+#define MAXESHOT 16
+static EShot eshot[MAXESHOT];
 
 static void enemies_load(void)
 {
-    m_enemy[0] = load_model("enm0.bin", 0);
-    m_enemy[1] = load_model("enm1.bin", 0);
-    m_enemy[2] = load_model("enm2.bin", 0);
-    m_enemy[3] = load_model("ball.bin", 0);
+    int k, n = 0;
+    char name[32];
+    for (k = 0; k < K_STAGE_END; k++) {
+        if (m_kind[k]) { free_model(m_kind[k]); m_kind[k] = NULL; }
+        if (kind[k].stage != stage) continue;
+        snprintf(name, sizeof name, "enm%d_%d.bin", stage, n++);
+        m_kind[k] = load_model(name, 0);
+    }
 }
 
 static int enemies_alive(void)
@@ -38,7 +76,7 @@ static int en_count(int type)                   /* live ones of a kind, with the
     for (i = 0; i < MAXENEMY; i++) {
         if (enemy[i].state == EN_FREE) continue;
         n += enemy[i].type == type;
-        n += enemy[i].gen > 0 && ((type == 1 && enemy[i].type == 1) || (type == 3 && enemy[i].type == 2));
+        n += enemy[i].gen > 0 && ((type == K_PURPLE && enemy[i].type == K_PURPLE) || (type == K_BALL && enemy[i].type == K_YELLOW));
     }
     return n;
 }
@@ -49,15 +87,17 @@ static Enemy *en_new(int type, const float *pos, float yaw)
     for (i = 0; i < MAXENEMY; i++)
         if (enemy[i].state == EN_FREE) {
             Enemy *e = &enemy[i];
+            const Kind *k = &kind[type];
             memset(e, 0, sizeof *e);
             e->state = EN_ALIVE; e->type = type; e->path = -1; e->target = -1;
             e->pos[0] = pos[0]; e->pos[1] = 100; e->pos[2] = pos[2];
-            e->yaw = yaw; e->radius = en_radius[type]; e->speed = en_speed[type];
-            e->hp = difficulty == 3 ? 0.001f : (type == 3 ? 0.01f : 3.0f);
+            e->yaw = yaw; e->radius = k->radius; e->speed = k->speed;
+            e->hp = (difficulty == 3 && k->behave != B_NEST && k->behave != B_BOSS) ? 0.001f : k->hp;
             e->score = 200;
-            e->scale[0] = e->scale[1] = e->scale[2] = 1; e->alpha = 255;
+            memcpy(e->scale, k->scale, sizeof e->scale);
+            e->alpha = 255; e->anim = k->walk_anim;
             e->wob[0] = e->wob[1] = e->wob[2] = 1;
-            if (type == 0 || type == 3) e->flags |= 1;
+            if (k->behave == B_PATH || k->behave == B_BALL || k->behave == B_NEST) e->flags |= 1;
             return e;
         }
     return NULL;
@@ -79,31 +119,41 @@ static void path_point(const Path *p, float t, float *out)
 
 static void enemies_reset(void)
 {
-    int i;
+    int i, k, walker = -1;
     memset(enemy, 0, sizeof enemy);
+    memset(eshot, 0, sizeof eshot);
     wave_timer = 300;
-    if (no_enemy) return;
-    for (i = 0; i < npath; i++) {
+    if (no_enemy || room != 0) return;
+    for (k = 0; k < K_STAGE_END; k++) if (kind[k].stage == stage && kind[k].behave == B_PATH) walker = k;
+    for (i = 0; i < npath && walker >= 0; i++) {       /* one walker per patrol path */
         float pos[3] = { path[i].p[0], 100, path[i].p[1] };
-        Enemy *e = en_new(0, pos, 0);
+        Enemy *e = en_new(walker, pos, 0);
         if (!e) break;
         e->path = i;
-        e->scale[2] = 0.8f;
     }
+    for (i = 0; i < nplace; i++)
+        if (place[i].id == 0xF) {                       /* a nest: its first try after 300..600 frames */
+            Enemy *e = en_new(K_NEST, place[i].pos, frand() * 360);
+            if (e) e->shot_t = (float)((5 + (int)(frand() * 5.99f)) * 60);
+        }
 }
+
+static void boss_child_killed(Enemy *e);
 
 static void en_die(Enemy *e)
 {
-    e->mode = EM_DYING; e->anim = 3; e->anim_t = 0; e->gen = 0;
+    if (kind[e->type].behave == B_NEST) { e->mode = EM_FADE; return; }      /* no death animation */
+    e->mode = EM_DYING; e->anim = kind[e->type].die_anim; e->anim_t = 0; e->gen = 0;
 }
 
 static void enemy_killed(Enemy *e, Player *p)
 {
     float c[3] = { e->pos[0], 110, e->pos[2] };
     (void)p;
-    en_die(e);
-    burst(c, 14, 11, 20, en_color[e->type]);
-    se_play(0x37);
+    burst(c, 14, 11, 20, kind[e->type].color);
+    se_play(kind[e->type].snd_kill);
+    if (kind[e->type].behave == B_BOSS) boss_child_killed(e);
+    else en_die(e);
 }
 
 static float turn_toward(float yaw, float want, float part)
@@ -121,8 +171,8 @@ static void en_wobble(Enemy *e, float range, float part)
     for (k = 0; k < 3; k++) e->wob[k] += ((1.0f - range + frand() * 2 * range) - e->wob[k]) * part;
 }
 
-/* the wave: one Purple or Yellow Slime just outside a screen edge, with floor under it and no wall between it and
- * the players (0x192570). Returns 1 when the timer restarts. */
+/* the wave: one enemy just outside a screen edge, with floor under it and no wall between it and the players
+ * (0x192570): a Purple or a Yellow Slime in stage 0, a Blue Human in stage 1. Returns 1 when the timer restarts. */
 static int en_wave(void)
 {
     static const int chance[4] = { 60, 80, 90, 99 };
@@ -144,8 +194,10 @@ static int en_wave(void)
     if (!over_floor(pt)) return 0;
     pt[1] = avg[1];
     if (seg_hits_walls(pt, avg, NULL) >= 0 || seg_hits_walls(avg, pt, NULL) >= 0) return 0;
-    type = frand() < 0.5f ? 1 : 2;
-    if (en_count(type) < en_pool[type]) en_new(type, pt, 0);
+    if (stage == 0) type = frand() < 0.5f ? K_PURPLE : K_YELLOW;
+    else if (stage == 1) type = K_HBLUE;
+    else return 1;
+    if (en_count(type) < kind[type].pool) en_new(type, pt, 0);
     return 1;
 }
 
@@ -156,30 +208,80 @@ static void en_walls(Enemy *e, float radius)
     e->pos[0] = p[0]; e->pos[2] = p[2];
 }
 
+static int en_player_ok(const Player *p)
+{
+    return p->active && p->hp > 0 && !(p->flags & (PF_EXITED | PF_OUT | PF_DEAD | PF_FALL));
+}
+
+/* the cone hit of a bite or a lunge: every living player within range, any direction (0x18EC70) */
+static void en_hit_near(const Enemy *e, float range, float dmg)
+{
+    int k;
+    for (k = 0; k < 2; k++) {
+        float c[3] = { pl[k].pos[0] - e->pos[0], 0, pl[k].pos[2] - e->pos[2] };
+        if (en_player_ok(&pl[k]) && sqrtf(dot3(c, c)) <= range) player_hit(&pl[k], dmg);
+    }
+}
+
+/* touching a player: damage at less than 0.1 * the player's radius + 0.9 * the enemy's (0x18F170) */
+static void en_touch(const Enemy *e, float dmg)
+{
+    int k;
+    for (k = 0; k < 2; k++) {
+        Player *p = &pl[k];
+        float c[3] = { p->pos[0] - e->pos[0], PRADIUS - e->pos[1], p->pos[2] - e->pos[2] };
+        if (!en_player_ok(p) || p->inv > 0) continue;
+        if (sqrtf(dot3(c, c)) < 0.1f * PRADIUS + 0.9f * e->radius) player_hit(p, dmg);
+    }
+}
+
+static void eshots_update(void)
+{
+    int i, k;
+    for (i = 0; i < MAXESHOT; i++) {
+        EShot *s = &eshot[i];
+        float old[3];
+        int end = 0;
+        if (!s->on) continue;
+        if (bomb_owner >= 0) { s->on = 0; continue; }           /* the option attack clears enemy shots */
+        memcpy(old, s->pos, 12);
+        s->pos[0] += s->dir[0] * 14; s->pos[2] += s->dir[2] * 14;
+        add_fx(1, s->pos, NULL, 15, 26, 0xC040FF);
+        if (seg_hits_walls(old, s->pos, NULL) >= 0) end = 1;
+        for (k = 0; k < 2; k++) {
+            float c[3] = { pl[k].pos[0] - s->pos[0], PRADIUS - s->pos[1], pl[k].pos[2] - s->pos[2] };
+            if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < 0.5f * PRADIUS + 16) { player_hit(&pl[k], 32); end = 1; }
+        }
+        if (end || (s->life -= 1) <= 0) { burst(s->pos, 8, 7, 12, 0xC040FF); s->on = 0; }
+    }
+}
+
 static void enemies_update(void)
 {
     static const float reload[4] = { 60, 30, 15, 0 };
     float avg[3] = { 0, PRADIUS, 0 };
-    int i, k, n = 0, order[MAXENEMY], npink = 0;
+    int i, k, n = 0, order[MAXENEMY], npink = 0, walker_pool = 10;
     float dist[MAXENEMY];
 
     for (i = 0; i < 2; i++)
         if (pl[i].active && !(pl[i].flags & (PF_EXITED | PF_OUT))) { avg[0] += pl[i].pos[0]; avg[2] += pl[i].pos[2]; n++; }
     if (n) { avg[0] /= (float)n; avg[2] /= (float)n; } else memcpy(avg, cam_target, 12);
 
-    if (gstate == GS_PLAY && enemy_scale > 0 && (wave_timer -= 1) <= 0 && en_wave()) wave_timer = reload[difficulty];
+    if (room == 0 && gstate == GS_PLAY && enemy_scale > 0 && (wave_timer -= 1) <= 0 && en_wave()) wave_timer = reload[difficulty];
+    if (gstate == GS_PLAY) eshots_update();
 
-    /* the 10 Pink Slimes nearest to the players are the active ones */
+    /* the 10 path walkers nearest to the players are the active ones */
     for (i = 0; i < MAXENEMY; i++) {
         Enemy *e = &enemy[i];
         if (e->state == EN_FREE) continue;
+        if (kind[e->type].behave == B_BOSS) continue;
         e->onscreen = on_screen(e->pos, 0.1f);
-        if (e->type != 0) { e->active = 1; continue; }
+        if (kind[e->type].behave != B_PATH) { e->active = 1; continue; }
         e->active = 0;
         dist[npink] = (e->pos[0] - avg[0]) * (e->pos[0] - avg[0]) + (e->pos[2] - avg[2]) * (e->pos[2] - avg[2]);
         order[npink++] = i;
     }
-    for (k = 0; k < en_pool[0] && k < npink; k++) {
+    for (k = 0; k < walker_pool && k < npink; k++) {
         int best = k, j, t;
         float f;
         for (j = k + 1; j < npink; j++) if (dist[j] < dist[best]) best = j;
@@ -190,48 +292,62 @@ static void enemies_update(void)
 
     for (i = 0; i < MAXENEMY; i++) {
         Enemy *e = &enemy[i];
+        const Kind *kd = &kind[e->type];
+        const Model *m = m_kind[e->type];
         Player *tp;
-        float f[3], dx, dz, d;
+        float f[3], dx, dz, d, old[3], fr;
         if (e->state == EN_FREE) continue;
         for (k = 0; k < 2; k++) if (e->lock[k] > 0) e->lock[k] -= 1;
         if (e->flash > 0) e->flash -= 1;
-        if (!e->active) continue;
+        if (!e->active || kd->behave == B_BOSS) continue;       /* the boss room's kinds are moved by as_boss.h */
 
         if (e->mode == EM_DYING || e->mode == EM_FADE) {        /* the death animation, then fading away */
-            const Model *m = m_enemy[e->type];
-            const Anim *a = m && m->na > 3 ? &m->anim[3] : NULL;
-            if (e->type == 0 && !e->onscreen) { e->state = EN_FREE; continue; }
+            const Anim *a = m && (uint32_t)kd->die_anim < m->na ? &m->anim[kd->die_anim] : NULL;
+            if (kd->behave == B_PATH && !e->onscreen) { e->state = EN_FREE; continue; }
             if (e->mode == EM_DYING) {
-                e->anim_t += EN_ANIM_STEP;
+                e->anim_t += kd->anim_step;
                 if (!a || e->anim_t >= a->dur) e->mode = EM_FADE;
             } else if ((e->alpha -= 8) <= 0) e->state = EN_FREE;
             continue;
         }
         if (enemy_scale <= 0 || gstate != GS_PLAY) continue;    /* frozen by the option attack */
-        e->anim_t += EN_ANIM_STEP;
+        e->anim_t += kd->anim_step;
+        fr = e->anim_t * 24.0f;                                  /* the frame on the animation's own timeline */
+        memcpy(old, e->pos, 12);
 
-        if (e->type == 3) {                                      /* the ball */
-            float p[3] = { e->pos[0], 100 - 32, e->pos[2] }, q[3];
+        switch (kd->behave) {
+        case B_BALL: {
+            float q[3] = { e->pos[0], 100 - 32, e->pos[2] };
             int hit = 0;
             en_forward(e, f);
             e->pos[0] += f[0] * 10; e->pos[2] += f[2] * 10;
             en_wobble(e, 0.5f, 0.5f);
-            for (k = 0; k < 3; k++) e->rot[k] += e->spin[k];
             for (k = 0; k < 2; k++) {
-                Player *p2 = &pl[k];
-                float c[3] = { p2->pos[0] - e->pos[0], PRADIUS - e->pos[1], p2->pos[2] - e->pos[2] };
-                if (!p2->active || p2->hp <= 0 || p2->inv > 0 || (p2->flags & (PF_EXITED | PF_OUT | PF_DEAD | PF_FALL))) continue;
-                if (sqrtf(dot3(c, c)) < 0.5f * PRADIUS) { player_hit(p2, 25); hit = 1; }
+                float c[3] = { pl[k].pos[0] - e->pos[0], PRADIUS - e->pos[1], pl[k].pos[2] - e->pos[2] };
+                if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < 0.5f * PRADIUS) { player_hit(&pl[k], 25); hit = 1; }
             }
-            memcpy(q, p, 12); q[0] = e->pos[0]; q[2] = e->pos[2];
+            q[0] = e->pos[0]; q[2] = e->pos[2];
             if (hit || push_out_of_walls(q, 32) || !on_screen(e->pos, 1.5f)) {
                 burst(e->pos, 8, 8, 12, 0xFF0000);
                 e->state = EN_FREE;
             }
             continue;
         }
-
-        if (e->type == 0) {                                      /* Pink: along its path */
+        case B_NEST:
+            /* a Green Human comes out: a try every 240 frames, while on screen, one time in two */
+            if ((e->shot_t -= 1) <= 0) {
+                e->shot_t = 240;
+                if (nearest_player(e->pos, 1) && e->onscreen && (int)(frand() * 1000) > 500 && en_count(K_HGREEN) < kind[K_HGREEN].pool) {
+                    Enemy *ch = en_new(K_HGREEN, e->pos, e->yaw);
+                    if (ch) {
+                        ch->mode = EM_NEWBORN; ch->flags |= 1 | 4; ch->anim = 6; ch->shot_t = 120;
+                        burst(e->pos, 16, 9, 18, kd->color);
+                        se_play(0x32);
+                    }
+                }
+            }
+            break;
+        case B_PATH: {
             const Path *p = &path[e->path];
             float a[3], b[3], seg, pt[3];
             int last = (int)(e->path_t * (float)p->n) == p->n - 1;
@@ -245,46 +361,51 @@ static void enemies_update(void)
             if (fabsf(pt[0] - e->pos[0]) + fabsf(pt[2] - e->pos[2]) > 0.01f)
                 e->yaw = turn_toward(e->yaw, atan2f(pt[0] - e->pos[0], pt[2] - e->pos[2]) * 180.0f / PI, 0.15f);
             e->pos[0] = pt[0]; e->pos[2] = pt[2];
-            en_wobble(e, 0.1f, 0.25f);
-        } else {
-            /* Purple and Yellow: gone when more than 2000 from the players */
+            if (kd->stage == 0) en_wobble(e, 0.1f, 0.25f);
+            break;
+        }
+        default:
+            /* the chasers: gone when more than 2000 from the players */
             dx = e->pos[0] - avg[0]; dz = e->pos[2] - avg[2];
             if (sqrtf(dx * dx + dz * dz) > 2000) { e->state = EN_FREE; continue; }
             tp = e->target >= 0 ? &pl[e->target] : NULL;
-            if (tp && (!tp->active || tp->hp <= 0 || (tp->flags & (PF_EXITED | PF_OUT | PF_DEAD | PF_FALL)))) { tp = NULL; e->target = -1; }
+            if (tp && !en_player_ok(tp)) { tp = NULL; e->target = -1; }
             en_forward(e, f);
             if (e->gen > 0 && (e->gen -= 1) <= 0) {              /* a birth: the split's child or the spit ball */
-                float c[3] = { e->pos[0] + f[0] * e->radius * (e->type == 1 ? 0.5f : 1.0f), 100, e->pos[2] + f[2] * e->radius * (e->type == 1 ? 0.5f : 1.0f) };
-                Enemy *ch = en_new(e->type == 1 ? 1 : 3, c, e->yaw);
-                if (ch && e->type == 1) {
+                float w = e->radius * (e->type == K_PURPLE ? 0.5f : 1.0f);
+                float c[3] = { e->pos[0] + f[0] * w, 100, e->pos[2] + f[2] * w };
+                Enemy *ch = en_new(e->type == K_PURPLE ? K_PURPLE : K_BALL, c, e->yaw);
+                if (ch && e->type == K_PURPLE) {
                     ch->mode = EM_NEWBORN; ch->flags |= 1 | 4; ch->speed = 8; ch->radius = 0; ch->anim = 3;
                     ch->scale[0] = ch->scale[1] = 0.75f; ch->scale[2] = 0.25f;
-                    burst(c, 8, 7, 14, en_color[1]);
+                    burst(c, 8, 7, 14, kd->color);
                     se_play(0x2F);
                 } else if (ch) {
                     ch->flags |= 2;
-                    for (k = 0; k < 3; k++) ch->spin[k] = (frand() * 2 - 1) * 8;
                     se_play(0x31);
                 }
             }
-            switch (e->mode) {
-            case EM_NORMAL:
-                if (!tp) { tp = nearest_player(e->pos, 1); e->target = tp ? (int)(tp - pl) : -1; break; }
+            if (e->mode == EM_NORMAL && !tp) {
+                tp = nearest_player(e->pos, 1); e->target = tp ? (int)(tp - pl) : -1;
+            } else if (e->mode == EM_NORMAL) {
+                float l, turn = kd->behave == B_PURPLE ? 0.1f : 0.15f;
                 dx = tp->pos[0] - e->pos[0]; dz = tp->pos[2] - e->pos[2];
-                d = sqrtf(dx * dx + dz * dz + (PRADIUS - 100) * (PRADIUS - 100));
-                e->yaw = turn_toward(e->yaw, atan2f(dx, dz) * 180.0f / PI, e->type == 1 ? 0.1f : 0.15f);
+                e->yaw = turn_toward(e->yaw, atan2f(dx, dz) * 180.0f / PI, turn);
                 en_forward(e, f);
-                en_wobble(e, 0.1f, 0.25f);
-                if (e->type == 1) {
+                if (kd->behave == B_PURPLE) {
                     float ahead[3] = { e->pos[0] + f[0] * e->radius * 1.5f, 100, e->pos[2] + f[2] * e->radius * 1.5f };
-                    float l = sqrtf(dx * dx + dz * dz);
+                    d = sqrtf(dx * dx + dz * dz + (PRADIUS - 100) * (PRADIUS - 100));
+                    l = sqrtf(dx * dx + dz * dz);
+                    en_wobble(e, 0.1f, 0.25f);
                     e->pos[0] += f[0] * 4; e->pos[2] += f[2] * 4;
-                    if ((int)(frand() * 1000) > 990 && d < 640 && en_count(1) < en_pool[1] && seg_hits_walls(e->pos, ahead, NULL) < 0) {
+                    if ((int)(frand() * 1000) > 990 && d < 640 && en_count(K_PURPLE) < kind[K_PURPLE].pool && seg_hits_walls(e->pos, ahead, NULL) < 0) {
                         e->mode = EM_SPLIT; e->anim = 4; e->anim_t = 0; e->gen = 40;
                     } else if (d <= 3 * PRADIUS && l > 0 && (dx * f[0] + dz * f[2]) / l > 0.99f) {
                         e->mode = EM_BITE; e->anim = 1; e->anim_t = 0; e->bit_done = 0;
                     }
-                } else {
+                } else if (kd->behave == B_YELLOW) {
+                    d = sqrtf(dx * dx + dz * dz + (PRADIUS - 100) * (PRADIUS - 100));
+                    en_wobble(e, 0.1f, 0.25f);
                     e->shot_t -= 1;
                     if (d < 320) { e->pos[0] -= f[0] * 4; e->pos[2] -= f[2] * 4; }
                     else if (d > 512) { e->pos[0] += f[0] * 4; e->pos[2] += f[2] * 4; }
@@ -292,33 +413,58 @@ static void enemies_update(void)
                         float a[3] = { e->pos[0], 100, e->pos[2] }, b[3] = { tp->pos[0], 100, tp->pos[2] };
                         if (seg_hits_walls(a, b, NULL) < 0 && seg_hits_walls(b, a, NULL) < 0) {
                             e->shot_t = 180 + frand() * 120;
-                            if (en_count(3) < en_pool[3]) { e->mode = EM_SPIT; e->anim = 2; e->anim_t = 0; e->gen = 35; }
+                            if (en_count(K_BALL) < kind[K_BALL].pool) { e->mode = EM_SPIT; e->anim = 2; e->anim_t = 0; e->gen = 35; }
+                        }
+                    }
+                } else {                                         /* a human: lunge when near and facing, else maybe shoot */
+                    float c;
+                    e->pos[0] += f[0] * e->speed; e->pos[2] += f[2] * e->speed;
+                    dx = tp->pos[0] - e->pos[0]; dz = tp->pos[2] - e->pos[2];
+                    l = sqrtf(dx * dx + dz * dz);
+                    d = sqrtf(dx * dx + dz * dz + (PRADIUS - 100) * (PRADIUS - 100));
+                    c = l > 0 ? (dx * f[0] + dz * f[2]) / l : 0;
+                    if (d <= 2.5f * PRADIUS) {
+                        if (c > 0.99f) { e->mode = EM_BITE; e->anim = 3; e->anim_t = 0; e->bit_done = 0; }
+                    } else if (e->shot_t <= 0) {
+                        float a[3] = { e->pos[0], 100, e->pos[2] }, b[3] = { tp->pos[0], 100, tp->pos[2] };
+                        e->shot_t = 120;
+                        if (d <= 960 && (int)(frand() * 1000) > 500 && c > 0.99f && seg_hits_walls(a, b, NULL) < 0 && seg_hits_walls(b, a, NULL) < 0) {
+                            e->mode = EM_SHOOT; e->anim = 4; e->anim_t = 0; e->bit_done = 0;
+                            e->aim[0] = tp->pos[0]; e->aim[1] = PRADIUS; e->aim[2] = tp->pos[2];
                         }
                     }
                 }
-                break;
-            case EM_BITE: {
-                float fr = e->anim_t * 24.0f;
-                if (fr >= 50 && !e->bit_done) {
-                    e->bit_done = 1;
-                    for (k = 0; k < 2; k++) {
-                        float c[3] = { pl[k].pos[0] - e->pos[0], 0, pl[k].pos[2] - e->pos[2] };
-                        if (pl[k].active && pl[k].hp > 0 && !(pl[k].flags & (PF_EXITED | PF_OUT | PF_DEAD | PF_FALL)) && sqrtf(dot3(c, c)) <= 160)
-                            player_hit(&pl[k], 10);
-                    }
-                    se_play(0x2F);
-                }
+            } else if (e->mode == EM_BITE && kd->behave == B_PURPLE) {
+                if (fr >= 50 && !e->bit_done) { e->bit_done = 1; en_hit_near(e, 160, 10); se_play(0x2F); }
                 if (fr > 40) { e->pos[0] += f[0] * 8; e->pos[2] += f[2] * 8; }
                 if (fr >= 96) { e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; }
-                break;
-            }
-            case EM_SPLIT:
-                if (e->anim_t * 24.0f >= 64) { e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; }
-                break;
-            case EM_SPIT:
-                if (e->anim_t * 24.0f >= 96) { e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; }
-                break;
-            case EM_NEWBORN:
+            } else if (e->mode == EM_BITE) {                     /* the humans' lunge: 30 damage in animation frames 10..30 */
+                if (fr >= 10 && !e->bit_done) { e->bit_done = 1; se_play(0x32); }
+                if (fr > 10 && fr < 30) {
+                    en_hit_near(e, 160, 30);
+                    e->pos[0] += f[0] * e->speed * 3; e->pos[2] += f[2] * e->speed * 3;
+                }
+                if (fr >= 41) { e->mode = EM_NORMAL; e->anim = 1; e->anim_t = 0; }
+            } else if (e->mode == EM_SHOOT) {                    /* the shot leaves at animation frame 19 */
+                if (fr >= 19 && !e->bit_done) {
+                    e->bit_done = 1;
+                    for (k = 0; k < MAXESHOT; k++)
+                        if (!eshot[k].on) {
+                            EShot *s = &eshot[k];
+                            s->on = 1; s->life = 180;
+                            s->pos[0] = e->pos[0] + f[0] * 90; s->pos[1] = e->aim[1]; s->pos[2] = e->pos[2] + f[2] * 90;
+                            s->dir[0] = e->aim[0] - s->pos[0]; s->dir[1] = 0; s->dir[2] = e->aim[2] - s->pos[2];
+                            norm(s->dir);
+                            break;
+                        }
+                    se_play(0x31);
+                }
+                if (fr >= 28) { e->mode = EM_NORMAL; e->anim = 1; e->anim_t = 0; }
+            } else if (e->mode == EM_SPLIT) {
+                if (fr >= 64) { e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; }
+            } else if (e->mode == EM_SPIT) {
+                if (fr >= 96) { e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; }
+            } else if (e->mode == EM_NEWBORN && kd->behave == B_PURPLE) {
                 for (k = 0; k < 3; k++) e->scale[k] += (1.0f - e->scale[k]) * 0.04f;
                 e->pos[0] += f[0] * e->speed; e->pos[2] += f[2] * e->speed;
                 e->radius = 100 * e->scale[0];
@@ -326,9 +472,12 @@ static void enemies_update(void)
                     e->scale[0] = e->scale[1] = e->scale[2] = 1; e->speed = 4; e->radius = 100;
                     e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; e->flags &= ~(1 | 4);
                 }
-                break;
+            } else if (e->mode == EM_NEWBORN) {                  /* a Green Human coming out of its nest */
+                if (fr < 16) { e->pos[0] += f[0] * 6; e->pos[2] += f[2] * 6; }
+                if (fr >= 28) { e->mode = EM_NORMAL; e->anim = 1; e->anim_t = 0; e->flags &= ~(1 | 4); }
             }
-            /* pushed out of the other slimes that can be hit, and out of walls and doors */
+            if (kd->behave == B_HUMAN) e->shot_t -= 1;
+            /* pushed out of the other enemies that can be pushed against, and out of walls and doors */
             for (k = 0; k < MAXENEMY; k++) {
                 const Enemy *o = &enemy[k];
                 float want;
@@ -338,17 +487,26 @@ static void enemies_update(void)
                 if (d < want && d > 0.01f) { e->pos[0] += dx / d * (want - d); e->pos[2] += dz / d * (want - d); }
             }
             en_walls(e, 1.2f * (e->radius > 10 ? e->radius : 10));
+            /* the humans never step off the floor */
+            if (kd->behave == B_HUMAN && !over_floor(e->pos)) memcpy(e->pos, old, 12);
+            break;
         }
 
-        /* touching a player: 10 damage */
-        if (e->hp > 0 && e->mode != EM_NEWBORN)
-            for (k = 0; k < 2; k++) {
-                Player *p = &pl[k];
-                float c[3] = { p->pos[0] - e->pos[0], PRADIUS - e->pos[1], p->pos[2] - e->pos[2] };
-                if (!p->active || p->hp <= 0 || p->inv > 0 || (p->flags & (PF_EXITED | PF_OUT | PF_DEAD | PF_FALL))) continue;
-                if (sqrtf(dot3(c, c)) < 0.1f * PRADIUS + 0.9f * e->radius) player_hit(p, 10);
-            }
+        /* touching a player: 10 damage (not the newborn slime) */
+        if (e->hp > 0 && !(e->mode == EM_NEWBORN && kd->behave == B_PURPLE)) en_touch(e, 10);
     }
+}
+
+/* poses and draws enemy e's model with animation a at time t, sunk into the floor by its fade */
+static void en_draw_one(Enemy *e, Model *m, const Anim *a, float t, float y, const float *sc)
+{
+    float root[12], cs = cosf(RAD(e->yaw)), sn = sinf(RAD(e->yaw));
+    root[0] = cs * sc[0]; root[1] = 0; root[2] = -sn * sc[0];
+    root[3] = 0; root[4] = sc[1]; root[5] = 0;
+    root[6] = sn * sc[2]; root[7] = 0; root[8] = cs * sc[2];
+    root[9] = e->pos[0]; root[10] = y; root[11] = e->pos[2];
+    pose_model(m, root, a, t, NULL, 0);
+    draw_model(m);
 }
 
 static void enemies_draw(void)
@@ -356,24 +514,32 @@ static void enemies_draw(void)
     int i;
     for (i = 0; i < MAXENEMY; i++) {
         Enemy *e = &enemy[i];
+        const Kind *kd = &kind[e->type];
         Model *m;
         const Anim *a;
-        float root[12], cs, sn, t, fade, sc[3];
-        if (e->state == EN_FREE || !e->active || !(m = m_enemy[e->type]) || !on_screen(e->pos, 0.3f)) continue;
+        float t, fade, sc[3];
+        if (e->state == EN_FREE || !e->active || kd->behave == B_BOSS || !(m = m_kind[e->type]) || !on_screen(e->pos, 0.3f)) continue;
         if (e->flash > 0 && ((int)e->flash & 2) && e->mode != EM_DYING) continue;
         a = m->na ? &m->anim[(uint32_t)e->anim < m->na ? e->anim : 0] : NULL;
-        t = a ? ((e->anim == 0 || e->type == 3) ? fmodf(e->anim_t, a->dur > 0 ? a->dur : 1) : (e->anim_t < a->dur ? e->anim_t : a->dur)) : 0;
-        if (e->mode == EM_FADE && a) t = a->dur;
-        fade = e->mode == EM_FADE ? e->alpha / 255.0f : 1.0f;      /* the fade is shown as shrinking into the floor */
+        /* the walk animation runs on one clock for all of a kind: they share a pose, which is skinned once */
+        t = a ? ((e->anim == kd->walk_anim) ? fmodf((float)frame_no * kd->anim_step, a->dur > 0 ? a->dur : 1) : (e->anim_t < a->dur ? e->anim_t : a->dur)) : 0;
+        if (e->mode == EM_FADE && a && kd->behave != B_NEST) t = a->dur;
+        fade = e->mode == EM_FADE ? e->alpha / 255.0f : 1.0f;      /* the fade is shown as sinking into the floor */
         sc[0] = e->scale[0] * e->wob[0] * (0.4f + 0.6f * fade);
         sc[1] = e->scale[1] * e->wob[1] * fade;
         sc[2] = e->scale[2] * e->wob[2] * (0.4f + 0.6f * fade);
-        cs = cosf(RAD(e->yaw)); sn = sinf(RAD(e->yaw));
-        root[0] = cs * sc[0]; root[1] = 0; root[2] = -sn * sc[0];
-        root[3] = 0; root[4] = sc[1]; root[5] = 0;
-        root[6] = sn * sc[2]; root[7] = 0; root[8] = cs * sc[2];
-        root[9] = e->pos[0]; root[10] = e->type == 3 ? 100.0f : 0.0f; root[11] = e->pos[2];
-        pose_model(m, root, a, t, NULL, 0);
-        draw_model(m);
+        if (kd->behave == B_NEST) {                                /* the nest pulses (its morph animation: 2.5 s) */
+            float pulse = 1.0f + 0.06f * sinf((float)frame_no * (2 * PI / 150.0f) + (float)i);
+            sc[0] *= pulse; sc[2] *= pulse; sc[1] *= 2.0f - pulse;
+        }
+        en_draw_one(e, m, a, t, kd->behave == B_BALL ? 100.0f : 0.0f, sc);
     }
+}
+
+/* the enemies' shots, drawn with the other lights */
+static void eshots_draw(void)
+{
+    int i;
+    for (i = 0; i < MAXESHOT; i++)
+        if (eshot[i].on) { spark(eshot[i].pos, 60, 0xC040FFC0); spark(eshot[i].pos, 26, 0xFFE0FFFF); }
 }

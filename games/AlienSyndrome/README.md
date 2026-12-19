@@ -3,14 +3,15 @@
 A native MiSTer (SuperStation one) port of the 3D remake of Alien Syndrome from *Sega Classics Collection*
 (PlayStation 2, SLUS-21009; in Japan *Sega Ages 2500 Series Vol. 14*).
 
-**Status: work in progress; the first stage is playable.** On the MiSTer's Pinedra GPU core stage 0 runs at
-640x480 and 60 frames per second from the game's camera: both players with their guns and upper-body animations,
-all seven weapons, the option attack, the slimes (Pink on their patrol paths, Purple that bite and split, Yellow
-that spit), doors, items, prisoners and their capsules, hit points, lives, the time limit, the prisoner quota,
-the exit, sound effects and the stage's music. The rules and numbers are the game's own, read from its program
-(`docs/`). Not there yet: the boss room and the other stages, the title and menus, the game's own HUD and
-effects (the port draws plain ones), the stage map terminals, the options as visible companions, and blending
-between animations. Nothing has been compared with the original running, and the sound was not listened to.
+**Status: work in progress; the first two stages are playable.** On the MiSTer's Pinedra GPU core, at 640x480
+from the game's camera: a title menu (players, difficulty, stage), both players with their guns, upper-body
+animations and options, all seven weapons, the option attack, doors, items, prisoners and their capsules, hit
+points, lives, the time limit, the prisoner quota, the exit, sound effects and music. Stage 1 has its slimes and
+its boss room with the boss, its rings, walkers and bombs; stage 2 has its humans and nests, and its boss room
+without a boss yet (it clears after a wait). A cleared stage leads to the next. The rules and numbers are the
+game's own, read from its program (`docs/`). Not there yet: stages 3 to 6, the stage 2 boss, the game's own HUD
+graphics and effects (the port uses the game's font and title logo, and plain shapes otherwise), the stage map
+terminals, the demos. Nothing has been compared with the original running, and the sound was not listened to.
 
 You need your own copy of the game disc. No game data is in this repository.
 
@@ -32,11 +33,11 @@ You need your own copy of the game disc. No game data is in this repository.
 | `build-tools/stagetab.py` | writes a stage's tables from the game program: start point, items, prisoners, doors, trigger boxes, enemy paths |
 | `build-tools/make_port_data.py` | makes all data files of the port with the tools above |
 | `build-tools/make_thumbnail.py` | makes the launcher picture from a screenshot and the game's title logo |
-| `pinedra/as_view.c`, `pinedra/as_enemy.h`, `pinedra/build.sh` | the port's program for the Pinedra GPU core (the game; the stage's enemies), and its build |
+| `pinedra/as_view.c`, `pinedra/as_enemy.h`, `pinedra/as_boss.h`, `pinedra/build.sh` | the port's program for the Pinedra GPU core (the game; the stages' enemies; the boss), and its build |
 | `pinedra/run.sh`, `pinedra/install_on_ss1.sh` | the launcher's run script and the installer of the menu entry |
 | `games/dnk/AlienSyndrome_PND/as_view` | the built program (ARM) |
 | `docs/FORMATS.md` | the file formats, as worked out so far |
-| `docs/GAME_LOGIC.md`, `docs/logic_stage_player.md`, `docs/logic_stage_player_2.md`, `docs/logic_weapons.md`, `docs/logic_enemies_stage0.md`, `docs/symbols.tsv` | how the game works, from the disassembly |
+| `docs/GAME_LOGIC.md`, `docs/logic_stage_player.md`, `docs/logic_stage_player_2.md`, `docs/logic_weapons.md`, `docs/logic_enemies_stage0.md`, `docs/logic_boss00.md`, `docs/logic_enemies_stage1.md`, `docs/symbols.tsv` | how the game works, from the disassembly |
 | `docs/PORT_APPROACH.md` | measurements and the plan for the port |
 | `data/` | the game data, disc images and all converted output (not on GitHub) |
 
@@ -50,9 +51,10 @@ You need your own copy of the game disc. No game data is in this repository.
 
 Needs the Pinedra GPU core and Pinedra Collection on the MiSTer.
 
-1. `python build-tools/make_port_data.py data/unpacked data/AS/AS.ELF data/port` makes every data file of the
-   port (about 43 MB: the stage, its collision and tables, players, weapons, doors, items, prisoners, slimes,
-   sound effects, music).
+1. `python build-tools/make_port_data.py data/unpacked data/AS/AS.ELF data/port 0`, and the same with `1`, make
+   every data file of the port for the two stages (about 120 MB, most of it music: the stages and boss rooms
+   with their collision and tables, players, weapons, options, doors, items, prisoners, enemies, bosses, font,
+   logo, sound effects).
 2. Copy `games/dnk/AlienSyndrome_PND/as_view`, `pinedra/run.sh`, `pinedra/install_on_ss1.sh`, everything in
    `data/port` and the launcher picture `alien_syndrome.png` to one folder on the MiSTer and run
    `sh install_on_ss1.sh` there. The entry is **Alien Syndrome (Pinedra)** in Pinedra Collection's menu folder.

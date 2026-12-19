@@ -37,6 +37,12 @@ def main():
     run("rw2bench.py", o("stage%02d.bin" % st), mapfile)
     run("rwcoll.py", o("coll%02d.bin" % st), os.path.join(M, "as_map%02dcoli.rp2" % st), os.path.join(M, "as_map%02dcoli2.rp2" % st))
     run("stagetab.py", elf, st, o("stage%02d.txt" % st), os.path.join(S, "Path.fbc"))
+    B = os.path.join(U, "BSTAGE%02d.FBC" % st, "MapModel.fbc")        # the boss room
+    if os.path.isdir(B):                        # the names' case and extensions differ between stages
+        names = {os.path.splitext(n)[0].lower(): os.path.join(B, n) for n in os.listdir(B)}
+        base = "as_map%02db" % st
+        run("rw2bench.py", o("bstage%02d.bin" % st), names[base])
+        run("rwcoll.py", o("bcoll%02d.bin" % st), names[base + "coli"], names[base + "coli2"])
     for n in (1, 2):
         d = os.path.join(P, "p%d.fbc" % n)
         run("rwchar.py", "pack", o("p%d.bin" % n), os.path.join(d, "Model.fbc", "Player%02d.dff" % n),
@@ -59,49 +65,80 @@ def main():
     t = os.path.join(pr, "pris_trap.rp2")
     run("rwchar.py", "pack", o("trap.bin"), t, t, t)
 
-    # the stage's regular enemies (stage 0: the slimes; docs/logic_enemies_stage0.md)
-    if st == 0:
-        z = os.path.join(U, "ZAKOST00.FBC")
-        tex = os.path.join(z, "zako00Tex.rp2")
-        for n, name in enumerate(("enm00A", "enm00B", "enm00C")):
-            run("rwchar.py", "pack", o("enm%d.bin" % n), os.path.join(z, "zako00.fbc", "Model.fbc", name + ".dff"), tex,
-                os.path.join(z, "zako00.fbc", "Anm.fbc"))
-        run("rwchar.py", "pack", o("ball.bin"), os.path.join(z, "zako00tama.fbc", "Model.fbc", "enm00_tama.dff"), tex,
-            os.path.join(z, "zako00tama.fbc", "Anm.fbc"))
+    # the stage's regular enemies (docs/logic_enemies_stage0.md, logic_enemies_stage1.md): enm<stage>_<n>.bin in the
+    # order of the game's model pools; the boss room's models the same way as boss<stage>_<n>.bin
+    z = os.path.join(U, "ZAKOST%02d.FBC" % st)
+    tex = os.path.join(z, "zako%02dTex.rp2" % st)
+    zako = {0: [("zako00.fbc", "enm00A"), ("zako00.fbc", "enm00B"), ("zako00.fbc", "enm00C"), ("zako00tama.fbc", "enm00_tama")],
+            1: [("zako01.fbc", "enm01A"), ("zako01.fbc", "enm01B"), ("zako01.fbc", "enm01C"), ("zako01gen.fbc", "enm01Gen")]}
+    for n, (cont, name) in enumerate(zako.get(st, [])):
+        run("rwchar.py", "pack", o("enm%d_%d.bin" % (st, n)), os.path.join(z, cont, "Model.fbc", name + ".dff"), tex,
+            os.path.join(z, cont, "Anm.fbc"))
+    bz = os.path.join(U, "BOSSST%02d.FBC" % st)
+    boss = {0: ["boss00", "Aslime", "Bslime", "Gslime", "Tslime"]}
+    for n, name in enumerate(boss.get(st, [])):
+        run("rwchar.py", "pack", o("boss%d_%d.bin" % (st, n)), os.path.join(bz, name + ".fbc", "Model.fbc", name + ".dff"),
+            os.path.join(bz, "boss%02dTex.rp2" % st), os.path.join(bz, name + ".fbc", "Anm.fbc"))
+    op = os.path.join(P, "option0.fbc", "Model.fbc", "opt_00.rp2")
+    run("rwchar.py", "pack", o("option.bin"), op, op, op)
 
-    # sound effects: the game's sound id is the slot number in the stage bank SE_BANK2.FBC; music: BGM02.. are the
-    # stages' tracks in the program's table (0x3A0820), JGL02 is taken for the stage clear jingle
+    # pictures: the game's font and its title logo ("ASI1", width, height, RGBA)
+    sys.path.insert(0, HERE)
+    import struct
+    import rwps2
+    disc = os.path.join(os.path.dirname(os.path.abspath(elf)), "DATA", "AS")
+    for src, tname, dst in ((os.path.join(disc, "FONT", "FONT.TXD"), "font_01", "font.bin"),
+                            (os.path.join(U, "TITLEDAT.FBC", "Title.txd"), "title_logo_01", "logo.bin")):
+        if os.path.exists(src):
+            for t in rwps2.textures(open(src, "rb").read()):
+                if t.name == tname:
+                    rwps2.decode_texture(t)
+                    with open(o(dst), "wb") as f:
+                        f.write(b"ASI1" + struct.pack("<2I", t.w, t.h) + bytes(t.rgba))
+                    print("   %s -> %s (%dx%d)" % (tname, dst, t.w, t.h))
+
+    # sound effects: the game's sound id is the slot number in the loaded bank: SE_BANK2.FBC in the stages (se_NNN.wav),
+    # SE_BANK3.FBC in the boss rooms (sb_NNN.wav, only where it differs). Music: the program's track table (0x3A0820):
+    # BGM02.. for the stages, 09 / 08 / 10 for the boss rooms, JGL03 once a boss is beaten
     snd = os.path.join(os.path.dirname(os.path.abspath(elf)), "DATA", "AS", "SOUND")
-    bank = os.path.join(snd, "SE_BANK2.FBC")
-    if os.path.exists(bank):
+    if os.path.exists(os.path.join(snd, "SE_BANK2.FBC")):
         import array
         import shutil
         import wave
         sys.path.insert(0, HERE)
         import fbc_list
         import vag2wav
-        n = 0
-        for slot, name, blob in fbc_list.parse(open(bank, "rb").read()):
-            if blob[:4] != b"VAGp":
-                continue
-            rate, _, pcm = vag2wav.decode(blob)
-            if rate != 48000:                   # the port's mixer plays 48 kHz
-                k = rate / 48000.0
-                pcm = array.array("h", (pcm[min(len(pcm) - 1, int(i * k))] for i in range(int(len(pcm) / k))))
-            with wave.open(o("se_%03d.wav" % slot), "wb") as w:
-                w.setnchannels(1)
-                w.setsampwidth(2)
-                w.setframerate(48000)
-                w.writeframes(pcm.tobytes())
-            n += 1
-        print("   %d sound effects (se_NNN.wav)" % n)
-        for src, dst in (("BGM%02d.WAV" % (st + 2), "stage.wav"), ("JGL02.WAV", "clear.wav")):
+        seen = {}
+        for bank, prefix in (("SE_BANK2.FBC", "se"), ("SE_BANK3.FBC", "sb")):
+            n = 0
+            for slot, name, blob in fbc_list.parse(open(os.path.join(snd, bank), "rb").read()):
+                if blob[:4] != b"VAGp" or seen.get(slot) == blob:
+                    continue
+                if prefix == "se":
+                    seen[slot] = blob
+                rate, _, pcm = vag2wav.decode(blob)
+                if rate != 48000:               # the port's mixer plays 48 kHz
+                    k = rate / 48000.0
+                    pcm = array.array("h", (pcm[min(len(pcm) - 1, int(i * k))] for i in range(int(len(pcm) / k))))
+                with wave.open(o("%s_%03d.wav" % (prefix, slot)), "wb") as w:
+                    w.setnchannels(1)
+                    w.setsampwidth(2)
+                    w.setframerate(48000)
+                    w.writeframes(pcm.tobytes())
+                n += 1
+            print("   %d sound effects of %s (%s_NNN.wav)" % (n, bank, prefix))
+        boss_track = (9, 8, 9, 8, 9, 8, 10)[st]
+        for src, dst in (("BGM%02d.WAV" % (st + 2), "bgm%02d.wav" % (st + 2)), ("BGM%02d.WAV" % boss_track, "bgm%02d.wav" % boss_track),
+                         ("JGL03.WAV", "jgl03.wav")):
             p = os.path.join(snd, "BGM", "ST", src)
-            if os.path.exists(p):
+            if os.path.exists(p) and not os.path.exists(o(dst)):
                 shutil.copyfile(p, o(dst))
                 print("   %s -> %s" % (src, dst))
+        for old in ("stage.wav", "boss.wav", "clear.wav"):
+            if os.path.exists(o(old)):
+                os.remove(o(old))
     else:
-        print("!! no sound: %s not found" % bank)
+        print("!! no sound: SE_BANK2.FBC not found in " + snd)
     return 0
 
 

@@ -13,7 +13,8 @@
  * PC build: arrows move, W A S D fire, Space = A, left Shift = B, E = R, Enter = Start, Escape ends.
  *
  * Environment: AS_W, AS_H (640x480), AS_SECS (time limit of the run), AS_VSYNC (0/1), AS_NOMIPS=1, AS_NOMH=1,
- * AS_DIFF (difficulty 0-3, default 1), AS_GOD=1 (no damage), AS_POS=x,z (start point), AS_WEAPON=n,
+ * AS_DIFF (difficulty 0-3, default 1), AS_GOD=1 (no damage), AS_POS=x,z (start point), AS_WEAPON=n, AS_STAGE=n,
+ * AS_BOSS=1 (start in the boss room), AS_BOSSHP=n, AS_NOBOSS=1, AS_QUOTA=n, AS_OPTIONS=1,
  * AS_SCRIPT="frames:mx,mz,fx,fz;..." (scripted sticks for tests, -1..1 each), AS_SHOT=<prefix> and
  * AS_SHOTAT="f1,f2,..." (writes <prefix>NNNNN.ppm at those logic frames), AS_NOENEMY=1, AS_NOSOUND=1.
  *
@@ -49,6 +50,8 @@ static uint32_t ntex, nmesh;
 static int W = 640, H = 480, mips = 1;
 static const float znear = 20.0f, zfar = 30000.0f, fov_half_deg = 20.0f;
 static unsigned long long tris_drawn, batches_drawn;
+static double t_pose, t_draw, t_logic, t_scene, t_swap;        /* where a frame's time goes (seconds, per log period) */
+static unsigned n_pose, n_skin, n_skin_verts, n_keys;
 static const char *datadir = ".";
 static unsigned rng = 12345;
 
@@ -129,9 +132,16 @@ typedef struct {
     uint32_t nbatch;
     Bone *bone;
     Anim *anim;
-    float (*world)[12];         /* per bone: rows right, up, at, pos, of the last pose */
+    float (*world)[12];         /* per bone: rows right, up, at, pos, of the last pose, in the world */
+    float (*local)[12];         /* the same before the root matrix */
     float (*skin)[12];
     int rigid;                  /* every vertex on one bone with identity bind: no blending needed */
+    /* the posed vertices are kept in the model's own space and the root matrix is given to GL, so that several
+     * instances in the same pose (the boss's ring slimes) are skinned once */
+    float root[12];
+    const void *pa0, *pa1;
+    float pt0, pt1;
+    int posed;
 } Model;
 
 #define RD(p, n, f) do { if (fread(p, 1, n, f) != (size_t)(n)) die("short model file"); } while (0)
@@ -190,6 +200,7 @@ static Model *load_model(const char *name, int must)
     free(t);
     c->bone = malloc(c->nb * sizeof(Bone));
     c->world = malloc(c->nb * sizeof(*c->world));
+    c->local = malloc(c->nb * sizeof(*c->local));
     c->skin = malloc(c->nb * sizeof(*c->skin));
     RD(c->bone, c->nb * sizeof(Bone), f);
     c->anim = calloc(c->na ? c->na : 1, sizeof(Anim));
@@ -208,6 +219,19 @@ static Model *load_model(const char *name, int must)
     fclose(f);
     printf("as_view: %s: %u vertices, %u triangles, %u bones, %u animations\n", name, c->nv, c->nt, c->nb, c->na);
     return c;
+}
+
+static void free_model(Model *c)
+{
+    uint32_t i, k;
+    if (!c) return;
+    glDeleteTextures((GLsizei)c->ntex, c->tex);
+    for (i = 0; i < c->na; i++) {
+        for (k = 0; k < c->anim[i].n; k++) free(c->anim[i].keys[k]);
+        free(c->anim[i].keys); free(c->anim[i].nkeys);
+    }
+    free(c->tex); free(c->alpha); free(c->v); free(c->out); free(c->idx); free(c->batch); free(c->bone);
+    free(c->anim); free(c->world); free(c->local); free(c->skin); free(c);
 }
 
 static const Anim *find_anim(const Model *c, const char *suffix)
@@ -252,6 +276,7 @@ static void sample_key(const Anim *a, uint32_t node, float t, float *local)
     const Key *ks = a->keys[node], *k0 = ks, *k1 = ks;
     float q[4], p[3], fr = 0, l, dot;
     uint32_t n = a->nkeys[node], k;
+    n_keys += n;
     for (k = 1; k < n; k++)
         if (ks[k].t >= t) { k0 = &ks[k - 1]; k1 = &ks[k]; break; }
     if (k >= n) k0 = k1 = &ks[n - 1];
@@ -267,54 +292,88 @@ static void sample_key(const Anim *a, uint32_t node, float t, float *local)
     local[9] = p[0]; local[10] = p[1]; local[11] = p[2];
 }
 
+/* a second pose to blend the next pose_model() call with: weight bl_w of animations bl_a0 / bl_a1 at their times */
+static const Anim *bl_a0, *bl_a1;
+static float bl_t0, bl_t1, bl_w;
+
 /* Poses the model under the root matrix: animation a0 at time t0; where the second animation a1 has nodes
- * (the players' upper body) it replaces a0. Fills world[] and the drawn vertices. */
+ * (the players' upper body) it replaces a0. Fills world[] and the drawn vertices (in the model's space). */
 static void pose_model(Model *c, const float *root, const Anim *a0, float t0, const Anim *a1, float t1)
 {
     static const float ident[12] = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 };
     float stack[16][12], parent[12];
     uint32_t i, k;
     int sp = 0;
-    memcpy(parent, root, sizeof parent);
-    for (i = 0; i < c->nb; i++) {
-        float local[12];
-        if (a1 && i >= a1->first && i < a1->first + a1->n) sample_key(a1, i - a1->first, t1, local);
-        else if (a0 && i >= a0->first && i < a0->first + a0->n) sample_key(a0, i - a0->first, t0, local);
-        else memcpy(local, ident, sizeof local);
-        if ((c->bone[i].flags & 2) && sp < 16) memcpy(stack[sp++], parent, sizeof parent);
-        mat_mul(c->world[i], local, parent);
-        if (c->bone[i].flags & 1) {
-            if (sp > 0) memcpy(parent, stack[--sp], sizeof parent);
-            else memcpy(parent, root, sizeof parent);
-        } else memcpy(parent, c->world[i], sizeof parent);
-    }
-    for (i = 0; i < c->nb; i++) {
-        const float *v = c->bone[i].inv;
-        float inv[12] = { v[0], v[1], v[2], v[4], v[5], v[6], v[8], v[9], v[10], v[12], v[13], v[14] };
-        mat_mul(c->skin[i], inv, c->world[i]);
-    }
-    for (i = 0; i < c->nv; i++) {
-        const CVert *v = &c->v[i];
-        float x = 0, y = 0, z = 0;
-        if (c->rigid) {
-            const float *m = c->skin[v->bone[0]];
-            x = v->x * m[0] + v->y * m[3] + v->z * m[6] + m[9];
-            y = v->x * m[1] + v->y * m[4] + v->z * m[7] + m[10];
-            z = v->x * m[2] + v->y * m[5] + v->z * m[8] + m[11];
-        } else for (k = 0; k < 4; k++) {
-            const float *m = c->skin[v->bone[k]], w = v->w[k];
-            if (w == 0.0f) continue;
-            x += w * (v->x * m[0] + v->y * m[3] + v->z * m[6] + m[9]);
-            y += w * (v->x * m[1] + v->y * m[4] + v->z * m[7] + m[10]);
-            z += w * (v->x * m[2] + v->y * m[5] + v->z * m[8] + m[11]);
+    double t_in = seconds();
+    n_pose++;
+    memcpy(c->root, root, sizeof c->root);
+    if (bl_w > 0 || !(c->posed && c->pa0 == a0 && c->pa1 == a1 && c->pt0 == t0 && c->pt1 == t1)) {
+        n_skin++; n_skin_verts += c->nv;
+        c->posed = bl_w <= 0; c->pa0 = a0; c->pa1 = a1; c->pt0 = t0; c->pt1 = t1;
+        memcpy(parent, ident, sizeof parent);
+        for (i = 0; i < c->nb; i++) {
+            float local[12];
+            if (a1 && i >= a1->first && i < a1->first + a1->n) sample_key(a1, i - a1->first, t1, local);
+            else if (a0 && i >= a0->first && i < a0->first + a0->n) sample_key(a0, i - a0->first, t0, local);
+            else memcpy(local, ident, sizeof local);
+            if (bl_w > 0) {                     /* part of the way back to the pose before the animation changed */
+                float old[12];
+                int have = 1;
+                if (bl_a1 && i >= bl_a1->first && i < bl_a1->first + bl_a1->n) sample_key(bl_a1, i - bl_a1->first, bl_t1, old);
+                else if (bl_a0 && i >= bl_a0->first && i < bl_a0->first + bl_a0->n) sample_key(bl_a0, i - bl_a0->first, bl_t0, old);
+                else have = 0;
+                if (have) for (k = 0; k < 12; k++) local[k] += (old[k] - local[k]) * bl_w;
+            }
+            if ((c->bone[i].flags & 2) && sp < 16) memcpy(stack[sp++], parent, sizeof parent);
+            mat_mul(c->local[i], local, parent);
+            if (c->bone[i].flags & 1) {
+                if (sp > 0) memcpy(parent, stack[--sp], sizeof parent);
+                else memcpy(parent, ident, sizeof parent);
+            } else memcpy(parent, c->local[i], sizeof parent);
         }
-        c->out[i].x = x; c->out[i].y = y; c->out[i].z = z;
+        for (i = 0; i < c->nb; i++) {
+            const float *v = c->bone[i].inv;
+            float inv[12] = { v[0], v[1], v[2], v[4], v[5], v[6], v[8], v[9], v[10], v[12], v[13], v[14] };
+            mat_mul(c->skin[i], inv, c->local[i]);
+        }
+        for (i = 0; i < c->nv; i++) {
+            const CVert *v = &c->v[i];
+            const float *m = c->skin[v->bone[0]];
+            float w = v->w[0];
+            float x = v->x * m[0] + v->y * m[3] + v->z * m[6] + m[9];
+            float y = v->x * m[1] + v->y * m[4] + v->z * m[7] + m[10];
+            float z = v->x * m[2] + v->y * m[5] + v->z * m[8] + m[11];
+            if (w < 0.999f) {
+                x *= w; y *= w; z *= w;
+                for (k = 1; k < 4; k++) {
+                    w = v->w[k];
+                    if (w == 0.0f) break;
+                    m = c->skin[v->bone[k]];
+                    x += w * (v->x * m[0] + v->y * m[3] + v->z * m[6] + m[9]);
+                    y += w * (v->x * m[1] + v->y * m[4] + v->z * m[7] + m[10]);
+                    z += w * (v->x * m[2] + v->y * m[5] + v->z * m[8] + m[11]);
+                }
+            }
+            c->out[i].x = x; c->out[i].y = y; c->out[i].z = z;
+        }
     }
+    for (i = 0; i < c->nb; i++) mat_mul(c->world[i], c->local[i], root);
+    bl_w = 0;
+    t_pose += seconds() - t_in;
 }
+
+static int cull_models = 1;             /* the models' back faces are not drawn (AS_CULL=0: drawn; 2: the other winding) */
 
 static void draw_model(const Model *c)
 {
     uint32_t k;
+    double t_in = seconds();
+    const float *r = c->root;
+    float m[16] = { r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, r[9], r[10], r[11], 1 };
+    if (cull_models) { glEnable(GL_CULL_FACE); glFrontFace(cull_models == 1 ? GL_CCW : GL_CW); }
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glMultMatrixf(m);
     glEnable(GL_TEXTURE_2D);
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -340,6 +399,9 @@ static void draw_model(const Model *c)
     glDisableClientState(GL_VERTEX_ARRAY);
     glDisableClientState(GL_TEXTURE_COORD_ARRAY);
     glDisableClientState(GL_COLOR_ARRAY);
+    glDisable(GL_CULL_FACE);
+    glPopMatrix();
+    t_draw += seconds() - t_in;
 }
 
 /* ================================================================ the stage picture (build-tools/rw2bench.py) */
@@ -406,6 +468,15 @@ static void load_scene(const char *name)
         free(t);
     }
     fclose(f);
+}
+
+static void free_scene(void)
+{
+    uint32_t i;
+    for (i = 0; i < nmesh; i++) { free(meshes[i].v); free(meshes[i].idx); free(meshes[i].batch); }
+    if (texid) glDeleteTextures((GLsizei)ntex, texid);
+    free(meshes); free(texid);
+    meshes = NULL; texid = NULL; nmesh = ntex = 0;
 }
 
 /* ================================================================ camera */
@@ -544,7 +615,21 @@ static void write_ppm(const char *prefix, int frame)
 /* ================================================================ collision (build-tools/rwcoll.py) */
 #define MAXDYN 256
 static float *coll;                 /* 9 floats per triangle: the walls, then room for the doors' leaves */
+static float *cbox;                 /* per triangle: min x, max x, min z, max z */
 static float *floors;
+
+static void coll_bounds(uint32_t first, uint32_t n)
+{
+    uint32_t i;
+    for (i = first; i < first + n; i++) {
+        const float *t = coll + i * 9;
+        float *b = cbox + i * 4;
+        b[0] = t[0] < t[3] ? (t[0] < t[6] ? t[0] : t[6]) : (t[3] < t[6] ? t[3] : t[6]);
+        b[1] = t[0] > t[3] ? (t[0] > t[6] ? t[0] : t[6]) : (t[3] > t[6] ? t[3] : t[6]);
+        b[2] = t[2] < t[5] ? (t[2] < t[8] ? t[2] : t[8]) : (t[5] < t[8] ? t[5] : t[8]);
+        b[3] = t[2] > t[5] ? (t[2] > t[8] ? t[2] : t[8]) : (t[5] > t[8] ? t[5] : t[8]);
+    }
+}
 static uint32_t nwall, nfloor, ndyn;
 
 static void load_coll(const char *name)
@@ -552,11 +637,15 @@ static void load_coll(const char *name)
     FILE *f = data_open(name, 1);
     char magic[4];
     uint32_t n[2];
+    free(coll); free(floors); free(cbox);
+    ndyn = 0;
     if (fread(magic, 1, 4, f) != 4 || memcmp(magic, "ASW1", 4) || fread(n, 4, 2, f) != 2) die("not a collision file");
     coll = malloc((size_t)(n[0] + MAXDYN) * 36);
+    cbox = malloc((size_t)(n[0] + MAXDYN) * 16);
     floors = malloc((size_t)(n[1] ? n[1] : 1) * 36);
     if (fread(coll, 36, n[0], f) != n[0] || fread(floors, 36, n[1], f) != n[1]) die("short collision file");
     nwall = n[0]; nfloor = n[1];
+    coll_bounds(0, nwall);
     fclose(f);
 }
 
@@ -597,6 +686,8 @@ static int push_out_of_walls(float *pos, float radius)
         int any = 0;
         for (i = 0; i < nwall + ndyn; i++) {
             float c[3] = { pos[0], pos[1] + radius, pos[2] }, q[3], dx, dz, d2, d;
+            const float *bx = cbox + i * 4;
+            if (c[0] + radius < bx[0] || c[0] - radius > bx[1] || c[2] + radius < bx[2] || c[2] - radius > bx[3]) continue;
             closest_on_tri(q, c, coll + i * 9);
             dx = c[0] - q[0]; dz = c[2] - q[2];
             d2 = dx * dx + (c[1] - q[1]) * (c[1] - q[1]) + dz * dz;
@@ -630,9 +721,11 @@ static int over_floor(const float *pos)
 static float seg_hits_walls(const float *a, const float *b, float *n)
 {
     float best = -1.0f, d[3] = { b[0] - a[0], b[1] - a[1], b[2] - a[2] };
+    float x0 = a[0] < b[0] ? a[0] : b[0], x1 = a[0] > b[0] ? a[0] : b[0], z0 = a[2] < b[2] ? a[2] : b[2], z1 = a[2] > b[2] ? a[2] : b[2];
     uint32_t i;
     for (i = 0; i < nwall + ndyn; i++) {
-        const float *t = coll + i * 9;
+        const float *t = coll + i * 9, *bx = cbox + i * 4;
+        if (x1 < bx[0] || x0 > bx[1] || z1 < bx[2] || z0 > bx[3]) continue;
         float e1[3] = { t[3] - t[0], t[4] - t[1], t[5] - t[2] }, e2[3] = { t[6] - t[0], t[7] - t[1], t[8] - t[2] };
         float p[3], q[3], s[3], det, u, v, f;
         cross(p, d, e2);
@@ -668,7 +761,8 @@ static float seg_point_dist(const float *a, const float *b, const float *c)
 #define NVOICE 12
 typedef struct { int16_t *pcm; uint32_t n; } Sample;       /* 48 kHz mono */
 typedef struct { const Sample *s; uint32_t pos; int vol, loop; } Voice;
-static Sample sample[NSOUND];
+static Sample sample[2][NSOUND];
+static int sound_bank;                                     /* 0 = the stages' bank, 1 = the boss rooms' */
 static Voice voice[NVOICE];
 static int16_t *music;                                     /* 48 kHz stereo */
 static uint32_t music_n, music_pos;
@@ -726,17 +820,31 @@ static void se_play(int id)
 {
     int k, best = 0;
     uint32_t most = 0;
-    if (!sound_on || id < 0 || id >= NSOUND || !sample[id].pcm) return;
+    const Sample *sm;
+    if (!sound_on || id < 0 || id >= NSOUND) return;
+    sm = sample[sound_bank][id].pcm ? &sample[sound_bank][id] : &sample[0][id];
+    if (!sm->pcm) return;
     SDL_LockAudioDevice(audio_dev);
     for (k = 0; k < NVOICE; k++) {
         if (!voice[k].s) { best = k; break; }
         if (voice[k].pos > most && !voice[k].loop) { most = voice[k].pos; best = k; }
     }
-    voice[best].s = &sample[id]; voice[best].pos = 0; voice[best].vol = 200; voice[best].loop = 0;
+    voice[best].s = sm; voice[best].pos = 0; voice[best].vol = 200; voice[best].loop = 0;
     SDL_UnlockAudioDevice(audio_dev);
 }
 
-static void music_play(const char *name)
+static void music_track(int track)
+{
+    static int now = -1;
+    char name[32];
+    void music_play(const char *name);
+    if (track == now) return;
+    now = track;
+    snprintf(name, sizeof name, track >= 100 ? "jgl%02d.wav" : "bgm%02d.wav", track % 100);
+    music_play(name);
+}
+
+void music_play(const char *name)
 {
     FILE *f;
     int16_t *m = NULL, *old;
@@ -752,6 +860,13 @@ static void music_play(const char *name)
     free(old);
 }
 
+static int stage_track(int boss)
+{
+    static const int boss_tracks[7] = { 9, 8, 9, 8, 9, 8, 10 };
+    extern int stage_no(void);
+    return boss ? boss_tracks[stage_no() % 7] : stage_no() + 2;
+}
+
 static void sound_init(void)
 {
     SDL_AudioSpec want, have;
@@ -762,15 +877,16 @@ static void sound_init(void)
     want.freq = 48000; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 1024; want.callback = audio_cb;
     audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
     if (!audio_dev) { printf("as_view: no sound: %s\n", SDL_GetError()); return; }
-    for (id = 0; id < NSOUND; id++) {
+    for (id = 0; id < NSOUND * 2; id++) {
         char name[32];
         FILE *f;
         int ch = 1;
-        snprintf(name, sizeof name, "se_%03d.wav", id);
+        Sample *sm = &sample[id / NSOUND][id % NSOUND];
+        snprintf(name, sizeof name, id < NSOUND ? "se_%03d.wav" : "sb_%03d.wav", id % NSOUND);
         f = data_open(name, 0);
         if (!f) continue;
-        sample[id].pcm = read_wav(f, &sample[id].n, &ch);
-        if (ch != 1 || sample[id].n == 0) { free(sample[id].pcm); sample[id].pcm = NULL; }
+        sm->pcm = read_wav(f, &sm->n, &ch);
+        if (ch != 1 || sm->n == 0) { free(sm->pcm); sm->pcm = NULL; }
         else loaded++;
         fclose(f);
     }
@@ -780,7 +896,35 @@ static void sound_init(void)
 }
 
 /* ================================================================ text and flat shapes */
-static GLuint font_tex, glow_tex;
+static GLuint font_tex, glow_tex, gfont_tex, logo_tex;
+static int logo_w, logo_h;
+
+/* a picture file of build-tools/make_port_data.py: "ASI1", width, height, RGBA */
+static GLuint load_image(const char *name, int *w, int *h)
+{
+    FILE *f = data_open(name, 0);
+    char magic[4];
+    uint32_t hd[2];
+    uint8_t *px;
+    GLuint t = 0;
+    if (!f) return 0;
+    if (fread(magic, 1, 4, f) == 4 && !memcmp(magic, "ASI1", 4) && fread(hd, 4, 2, f) == 2 && (px = malloc(hd[0] * hd[1] * 4))) {
+        if (fread(px, 4, hd[0] * hd[1], f) == hd[0] * hd[1]) {
+            glGenTextures(1, &t);
+            glBindTexture(GL_TEXTURE_2D, t);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, (GLsizei)hd[0], (GLsizei)hd[1], 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+            if (w) *w = (int)hd[0];
+            if (h) *h = (int)hd[1];
+        }
+        free(px);
+    }
+    fclose(f);
+    return t;
+}
 static const char font_chars[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-/.!* ";
 static const uint8_t font_rows[][7] = {
     {0x0E,0x11,0x11,0x1F,0x11,0x11,0x11}, {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E},
@@ -840,6 +984,26 @@ static void font_init(void)
 static void text(float x, float y, float s, int align, uint32_t rgb, const char *str)
 {
     int n = (int)strlen(str), i, pass;
+    if (gfont_tex) {
+        /* the game's font (FONT.TXD font_01): 16 columns by 6 rows from the space on, 16 x 21.33 pixels a cell */
+        float h = 9.5f * s, cw = h * 0.75f, adv = 4.9f * s;
+        if (align) x -= (float)n * adv * (align == 1 ? 0.5f : 1.0f);
+        glBindTexture(GL_TEXTURE_2D, gfont_tex);
+        glColor4ub((uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 255);
+        glBegin(GL_QUADS);
+        for (i = 0; i < n; i++) {
+            int g = (unsigned char)str[i] == '*' ? 'x' - 32 : (unsigned char)str[i] - 32;
+            float u, v, px = x + (float)i * adv - (cw - adv) * 0.5f, py = y - 1.2f * s;
+            if (g <= 0 || g >= 96) continue;
+            u = (float)(g % 16) / 16.0f; v = (float)(g / 16) / 6.0f;
+            glTexCoord2f(u, v); glVertex2f(px, py);
+            glTexCoord2f(u + 1 / 16.0f, v); glVertex2f(px + cw, py);
+            glTexCoord2f(u + 1 / 16.0f, v + 1 / 6.0f); glVertex2f(px + cw, py + h);
+            glTexCoord2f(u, v + 1 / 6.0f); glVertex2f(px, py + h);
+        }
+        glEnd();
+        return;
+    }
     if (align) x -= (float)n * 6 * s * (align == 1 ? 0.5f : 1.0f);
     glBindTexture(GL_TEXTURE_2D, font_tex);
     glBegin(GL_QUADS);
@@ -924,12 +1088,19 @@ typedef struct {
     int score, kills, combo, best_combo, prisoners, chain;
     float combo_t;
     int legs_shown, weapon_shown;
+    const Anim *la, *lb, *ba, *bb;          /* the animations shown last, and the ones before a change, for the blend */
+    float lta, ltb, bta, btb, blend;
+    float opt_pos[2][3], opt_yaw[2], opt_delay[2];
 } Player;
 
 typedef struct { int type, state; float pos[3], yaw, t; float tri[16 * 9]; int ntri; } Door;
 typedef struct { int type, flags; float pos[3], yaw, t; } Item;
 typedef struct { int id, mode; float mx[3], mn[3], extra[4]; } Trig;
 typedef struct { int n; float *p; } Path;
+typedef struct { int id; float pos[3]; } Place;        /* an enemy placement record of the stage (the nests) */
+#define MAXPLACE 32
+static Place place[MAXPLACE];
+static int nplace;
 
 /* a shot of a player's weapon: the fields each weapon uses are in docs/logic_weapons.md */
 typedef struct {
@@ -944,7 +1115,7 @@ enum { EN_FREE = 0, EN_ALIVE, EN_DYING };
 typedef struct {
     int state, type, mode, path, flags, onscreen, active, target, bit_done, anim;
     float pos[3], yaw, radius, hp, speed, score, resist, lock[2], anim_t, flash, path_t, gen, shot_t, alpha;
-    float scale[3], wob[3], spin[3], rot[3];
+    float scale[3], wob[3], aim[3], vel[3];
 } Enemy;
 
 #define MAXDOOR 8
@@ -966,11 +1137,14 @@ static Fx fx[MAXFX];
 static Popup popup[MAXPOP];
 static Enemy enemy[MAXENEMY];
 static int ndoor, nitem, ntrig, npath, stage, difficulty = 1, god, no_enemy;
-static float start_pos[2] = { 0, 225 };
-static Model *m_player[2], *m_weapon[7], *m_door[2], *m_item[9], *m_pris[6], *m_trap, *m_enemy[8];
+static int room, have_boss_room, ndoor_s, nitem_s, ntrig_s;        /* room 1 = the stage's boss room */
+static float start_pos[2] = { 0, 225 }, boss_start[2] = { -150, 1000 };
+static Model *m_player[2], *m_weapon[7], *m_door[2], *m_item[9], *m_pris[6], *m_trap, *m_option;
 
 /* the stage's rules */
-enum { GS_PLAY = 0, GS_CLEAR, GS_TIMEOVER, GS_GAMEOVER };
+enum { GS_PLAY = 0, GS_CLEAR, GS_TIMEOVER, GS_GAMEOVER, GS_TOBOSS, GS_TITLE };
+static int menu_row, menu_players = 1, menu_stage, menu_nstage = 1;
+static float fade;                              /* 0 = clear picture, 1 = black */
 static int gstate, quota_met, quota, frame_no, exits_open;
 static float time_left, gstate_t, enemy_scale = 1.0f, bomb_t, bomb_pos[3];
 static int bomb_owner = -1;
@@ -980,12 +1154,15 @@ static const float time_limit[4] = { 240, 180, 150, 180 }, max_hp[4] = { 100, 85
 static const int quota_tab[4] = { 10, 10, 12, 16 };
 static const int bonus_tab[16] = { 10000, 5000, 5000, 3000, 3000, 3000, 3000, 1000, 1000, 500, 500, 500, 500, 100, 100, 100 };
 /* weapons: maximum shots, speed, damage, frames between shots, life (docs/logic_stage_player.md) */
-static const struct { int max; float speed, dmg, delay, life; int snd; } wtab[7] = {
+static const struct { int max; float speed, dmg, delay, life; int snd; } wtab[8] = {
     { 16, 48, 0.6f, 6, 20, 0x1F }, { 2, 64, 4.0f, 12, 60, 0x23 }, { 3, 1, 1.0f, 20, 90, 0x27 }, { 4, 24, 1.7f, 10, 90, 0x2A },
     { 32, 0, 1.0f, 5, 32, 0x24 }, { 5, 16, 0.75f, 16, 180, 0x2B }, { 8, 64, 2.0f, 0, 16, 0x1F },
+    { 1, 48, 2.0f, 30, 30, 0x2D },          /* 7: an option's shot: weapon 0's, one alive at a time, 2.0 damage */
 };
 
 static const char *const wname[7] = { "SHOT", "LASER", "GRENADE", "FIRE", "FLAME", "MISSILE", "FAN" };
+
+int stage_no(void) { return stage; }
 
 static void fwd_of(float ang, float *d) { d[0] = -sinf(RAD(ang)); d[1] = 0; d[2] = -cosf(RAD(ang)); }
 
@@ -1124,6 +1301,7 @@ static void player_hit(Player *p, float dmg)
 }
 
 #include "as_enemy.h"
+#include "as_boss.h"
 
 /* ---------------------------------------------------------------- stage tables */
 static void load_stage_table(const char *name)
@@ -1135,6 +1313,7 @@ static void load_stage_table(const char *name)
         int a, b, n = 0;
         if (sscanf(line, "%15s%n", key, &n) != 1) continue;
         if (!strcmp(key, "start")) sscanf(line + n, "%f %f", &start_pos[0], &start_pos[1]);
+        else if (!strcmp(key, "bossstart")) sscanf(line + n, "%f %f", &boss_start[0], &boss_start[1]);
         else if (!strcmp(key, "item") && nitem < MAXITEM) {
             if (sscanf(line + n, "%d %f %f %f %f %f %f", &a, &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 7) {
                 Item *it = &item[nitem++];
@@ -1152,6 +1331,8 @@ static void load_stage_table(const char *name)
                 Trig *t = &trig[ntrig++];
                 t->id = a; t->mode = b; memcpy(t->mx, v, 12); memcpy(t->mn, v + 3, 12); memcpy(t->extra, v + 6, 16);
             }
+        } else if (!strcmp(key, "enemy") && nplace < MAXPLACE) {
+            if (sscanf(line + n, "%d %f %f %f", &a, &v[0], &v[1], &v[2]) == 4) { place[nplace].id = a; memcpy(place[nplace].pos, v, 12); nplace++; }
         } else if (!strcmp(key, "path") && npath < MAXPATH) {
             char *s = line + n;
             int cnt = (int)strtol(s, &s, 10), i;
@@ -1161,6 +1342,7 @@ static void load_stage_table(const char *name)
         }
     }
     fclose(f);
+    ndoor_s = ndoor; nitem_s = nitem; ntrig_s = ntrig;
     printf("as_view: stage table: %d items, %d doors, %d triggers, %d paths\n", nitem, ndoor, ntrig, npath);
 }
 
@@ -1373,6 +1555,7 @@ static void player_update(int n)
     if (p->w6_time > 0 && (p->w6_time -= 1) <= 0 && p->weapon == 6) set_weapon(p, p->prev_weapon);
     if (p->shield > 0) p->shield -= 1;
     if (p->combo_t > 0 && (p->combo_t -= 1) <= 0) { p->combo = 0; p->combo_t = 0; }
+    if (p->blend > 0) p->blend -= 1;
     p->anim_t += 1.0f / 60.0f;
     p->body_t += 1.0f / 60.0f;
 
@@ -1472,6 +1655,36 @@ static void player_update(int n)
     }
 }
 
+/* the options: at the player's sides, easing to their places; while he fires, each sends a weapon 0 shot every 30
+ * frames in the direction its formation gives (HdAsOption_Proc, 0x198860) */
+static void options_update(int n)
+{
+    static const float form[7][2] = { { 0, 0 }, { 0, 0 }, { 135, -135 }, { 45, -45 }, { 90, -90 }, { 180, 180 }, { 0, 0 } };
+    Player *p = &pl[n];
+    int k;
+    if (!p->active || (p->flags & (PF_EXITED | PF_OUT))) return;
+    for (k = 0; k < 2; k++) {
+        float side = k ? -96.0f : 96.0f, a = RAD(p->yaw), goal[3], d[3];
+        Shot *s;
+        /* the offset (side, 0, 0) turned with the player (his own +x is at his right when he faces up the screen) */
+        goal[0] = p->pos[0] + side * cosf(a); goal[1] = 100; goal[2] = p->pos[2] - side * sinf(a);
+        if (k >= p->option_stock) { memcpy(p->opt_pos[k], p->pos, 12); p->opt_pos[k][1] = 100; continue; }
+        p->opt_pos[k][0] += (goal[0] - p->opt_pos[k][0]) * 0.2f; p->opt_pos[k][2] += (goal[2] - p->opt_pos[k][2]) * 0.2f;
+        p->opt_pos[k][1] = 100;
+        p->opt_yaw[k] = p->yaw + 180.0f + form[difficulty == 3 ? 0 : p->weapon][k];
+        if (p->opt_delay[k] > 0) p->opt_delay[k] -= 1;
+        if (!p->firing || gstate != GS_PLAY || p->opt_delay[k] > 0 || (p->flags & (PF_DEAD | PF_FALL))) continue;
+        if (!(s = new_shot(n, 7))) continue;
+        p->opt_delay[k] = 30;
+        fwd_of(p->opt_yaw[k], d);
+        memcpy(s->dir, d, 12);
+        memcpy(s->tail, p->opt_pos[k], 12);
+        s->head[0] = p->opt_pos[k][0] + d[0] * 128; s->head[1] = 100; s->head[2] = p->opt_pos[k][2] + d[2] * 128;
+        s->speed = 48; s->life = 30; s->radius = 128;
+        se_play(0x2D);
+    }
+}
+
 /* ---------------------------------------------------------------- shots */
 static void shot_end(Shot *s, uint32_t rgb)
 {
@@ -1490,7 +1703,7 @@ static void shots_update(void)
         memcpy(prev, s->head, 12);
         s->age++;
         switch (s->kind) {
-        case 0: case 6: {
+        case 0: case 6: case 7: {
             float len = s->radius, old_tail[3];
             memcpy(old_tail, s->tail, 12);
             s->head[0] += s->dir[0] * s->speed; s->head[2] += s->dir[2] * s->speed;
@@ -1698,7 +1911,13 @@ static void door_pose(int i, int draw)
     d->ntri = 0;
     for (k = 0; k + 2 < m->nt * 3 && d->ntri < 16; k += 3) {
         int j;
-        for (j = 0; j < 3; j++) memcpy(d->tri + d->ntri * 9 + j * 3, &m->out[m->idx[k + j]].x, 12);
+        for (j = 0; j < 3; j++) {
+            const Vert *v = &m->out[m->idx[k + j]];
+            float *o = d->tri + d->ntri * 9 + j * 3;
+            o[0] = v->x * root[0] + v->y * root[3] + v->z * root[6] + root[9];
+            o[1] = v->x * root[1] + v->y * root[4] + v->z * root[7] + root[10];
+            o[2] = v->x * root[2] + v->y * root[5] + v->z * root[8] + root[11];
+        }
         d->ntri++;
     }
     if (draw) draw_model(m);
@@ -1714,9 +1933,68 @@ static void doors_collision(void)
         memcpy(coll + (nwall + ndyn) * 9, door[i].tri, (size_t)door[i].ntri * 36);
         ndyn += (uint32_t)door[i].ntri;
     }
+    coll_bounds(nwall, ndyn);
 }
 
 /* ---------------------------------------------------------------- the stage's rules */
+static void load_room(int r)
+{
+    char name[64];
+    free_scene();
+    snprintf(name, sizeof name, r ? "bstage%02d.bin" : "stage%02d.bin", stage); load_scene(name);
+    snprintf(name, sizeof name, r ? "bcoll%02d.bin" : "coll%02d.bin", stage); load_coll(name);
+    room = r;
+    /* the boss room has no doors, items or trigger boxes */
+    ndoor = r ? 0 : ndoor_s; nitem = r ? 0 : nitem_s; ntrig = r ? 0 : ntrig_s;
+}
+
+static void load_stage(int n)
+{
+    char name[64];
+    int i;
+    stage = n;
+    for (i = 0; i < npath; i++) free(path[i].p);
+    npath = nitem = ndoor = ntrig = nplace = 0;
+    snprintf(name, sizeof name, "stage%02d.txt", stage); load_stage_table(name);
+    load_room(0);
+    for (i = 0; i < 2; i++) {
+        free_model(m_door[i]);
+        snprintf(name, sizeof name, "door%02d_%d.bin", stage, i); m_door[i] = load_model(name, 0);
+    }
+    enemies_load();
+    snprintf(name, sizeof name, "bstage%02d.bin", stage);
+    have_boss_room = 0;
+    {
+        FILE *bf = data_open(name, 0);
+        if (bf) { fclose(bf); have_boss_room = boss_load(); }
+    }
+    if (getenv("AS_NOBOSS")) have_boss_room = 0;
+}
+
+/* all players have left through the exit and the picture is black: on to the boss room (0x144A90) */
+static void enter_boss_room(void)
+{
+    static const float bonus[4] = { 60, 45, 30, 45 };
+    int i;
+    load_room(1);
+    memset(shot, 0, sizeof shot); memset(fx, 0, sizeof fx); memset(popup, 0, sizeof popup);
+    for (i = 0; i < 2; i++) {
+        Player *p = &pl[i];
+        if (!p->active || !(p->flags & PF_EXITED)) continue;
+        p->flags = 0;
+        p->pos[0] = boss_start[0] + (i ? 135.0f : 0.0f); p->pos[1] = 0; p->pos[2] = boss_start[1];
+        memcpy(p->good, p->pos, 12);
+        p->yaw = p->move_ang = p->fire_ang = 0; p->legs = 0; p->inv = 120; p->pend = 0;
+    }
+    time_left += bonus[difficulty] * 60;
+    cam_dist = 1800; cam_pitch = 300; cam_timer = 0;
+    cam_target[0] = boss_start[0]; cam_target[1] = PRADIUS; cam_target[2] = boss_start[1];
+    enemies_reset();
+    boss_enter();
+    sound_bank = 1; music_track(stage_track(1));
+    gstate = GS_PLAY; gstate_t = 0;
+}
+
 static void stage_reset(int keep_players)
 {
     int i;
@@ -1724,6 +2002,9 @@ static void stage_reset(int keep_players)
     Player keep[2];
     const char *e;
     memcpy(keep, pl, sizeof keep);
+    if (room != 0) load_room(0);
+    sound_bank = 0; music_track(stage_track(0));
+    fade = 0;
     if ((e = getenv("AS_POS")) && sscanf(e, "%f,%f", &p0[0], &p0[2]) == 2) { p1[0] = p0[0] + 135; p1[2] = p0[2]; }
     for (i = 0; i < nitem; i++) { item[i].flags = 0; }
     for (i = 0; i < ndoor; i++) { door[i].state = 0; door[i].t = 0; }
@@ -1781,6 +2062,10 @@ static void rules_update(void)
         }
         if (bomb_t >= 210) { bomb_owner = -1; enemy_scale = 1; for (i = 0; i < 2; i++) if (pl[i].active) pl[i].inv = 120; }
     }
+    if (gstate != GS_TOBOSS && fade > 0 && (fade -= 1.0f / 45.0f) < 0) fade = 0;
+    if (room == 1 && gstate == GS_PLAY && boss_done()) {        /* the boss is beaten: the stage is cleared */
+        gstate = GS_CLEAR; gstate_t = 0; music_track(103);
+    }
     switch (gstate) {
     case GS_PLAY:
         if (bomb_owner < 0) time_left -= 1;
@@ -1797,9 +2082,14 @@ static void rules_update(void)
         if (in_play == 0) {
             int out = 0, gone = 0;
             for (i = 0; i < 2; i++) if (pl[i].active) { gone += (pl[i].flags & PF_EXITED) != 0; out += (pl[i].flags & PF_OUT) != 0; }
-            if (gone) { gstate = GS_CLEAR; gstate_t = 0; music_play("clear.wav"); }
+            if (gone && room == 0 && have_boss_room) { gstate = GS_TOBOSS; gstate_t = 0; }
+            else if (gone) { gstate = GS_CLEAR; gstate_t = 0; music_track(103); }
             else if (out) { gstate = GS_GAMEOVER; gstate_t = 0; }
         }
+        break;
+    case GS_TOBOSS:                                 /* fade out, change rooms, fade in */
+        fade = gstate_t / 45.0f;
+        if (gstate_t >= 45) enter_boss_room();
         break;
     case GS_TIMEOVER:
         if (gstate_t > 180) {
@@ -1815,33 +2105,74 @@ static void rules_update(void)
                     + (int)(time_left / 60.0f) * 300;
                 add_score(&pl[i], b);
             }
-        if (gstate_t > 600 || (gstate_t > 120 && (pad[0].start || pad[1].start))) { stage_reset(1); music_play("stage.wav"); }
+        if (gstate_t > 600 || (gstate_t > 120 && (pad[0].start || pad[1].start))) {
+            /* on to the next stage that has data; after the last one, the first again */
+            int next = stage + 1;
+            char nm[32];
+            FILE *nf;
+            snprintf(nm, sizeof nm, "stage%02d.bin", next);
+            if ((nf = data_open(nm, 0))) fclose(nf); else next = 0;
+            if (next != stage) load_stage(next);
+            stage_reset(1);
+        }
         break;
     case GS_GAMEOVER:
-        if (gstate_t > 900 || (gstate_t > 90 && (pad[0].start || pad[1].start))) stage_reset(0);
+        if (gstate_t > 900 || (gstate_t > 90 && (pad[0].start || pad[1].start))) { stage_reset(0); gstate = GS_TITLE; gstate_t = 0; }
         break;
+    case GS_TITLE: {                                /* the menu: players, difficulty, stage, start */
+        int up = 0, down = 0, left = 0, right = 0, go = 0;
+        for (i = 0; i < 2; i++) {
+            up |= pad[i].mz < -0.5f && !(pad_prev[i].mz < -0.5f); down |= pad[i].mz > 0.5f && !(pad_prev[i].mz > 0.5f);
+            left |= pad[i].mx < -0.5f && !(pad_prev[i].mx < -0.5f); right |= pad[i].mx > 0.5f && !(pad_prev[i].mx > 0.5f);
+            go |= (pad[i].a && !pad_prev[i].a) || (pad[i].start && !pad_prev[i].start);
+        }
+        if (gstate_t < 20) break;
+        if (up) menu_row = (menu_row + 3) % 4;
+        if (down) menu_row = (menu_row + 1) % 4;
+        if (up || down || left || right) se_play(0x1E);
+        if (menu_row == 0 && (left || right)) menu_players = 3 - menu_players;
+        if (menu_row == 1) difficulty = (difficulty + right + 3 * left) & 3;
+        if (menu_row == 2) menu_stage = (menu_stage + right + (menu_nstage - 1) * left) % menu_nstage;
+        if (go) {
+            if (menu_stage != stage) load_stage(menu_stage);
+            stage_reset(0);
+            if (menu_players == 2) {
+                float p1[3] = { pl[0].pos[0] + 135, 0, pl[0].pos[2] };
+                player_spawn(&pl[1], p1);
+            }
+        }
+        break;
+    }
     }
 }
 
 /* ---------------------------------------------------------------- camera (hdAsCameraProc, 0x18C1D0) */
 static void camera_update(float *cam, float *look_at)
 {
-    float goal[3], err = 0, pitch_goal = 300;
+    float goal[3], err = 0, pitch_goal = 300, sub[3][3], lo = room ? 1800.0f : 1500.0f, hi = room ? 5000.0f : 2500.0f;
     int i, n = 0, zone;
     goal[0] = goal[1] = goal[2] = 0;
     for (i = 0; i < 2; i++)
-        if (pl[i].active && !(pl[i].flags & (PF_EXITED | PF_OUT))) { goal[0] += pl[i].pos[0]; goal[2] += pl[i].pos[2]; n++; }
+        if (pl[i].active && !(pl[i].flags & (PF_EXITED | PF_OUT))) {
+            sub[n][0] = pl[i].pos[0]; sub[n][1] = PRADIUS; sub[n][2] = pl[i].pos[2];
+            goal[0] += pl[i].pos[0]; goal[2] += pl[i].pos[2]; n++;
+        }
+    if (room == 1 && boss_camera(sub[2])) {
+        if (n == 0) { sub[0][0] = sub[2][0]; sub[0][2] = sub[2][2]; }
+        else if (n == 1) { sub[1][0] = sub[2][0]; sub[1][2] = sub[2][2]; }
+        goal[0] += sub[2][0]; goal[2] += sub[2][2]; n++;
+    }
     if (n == 0) memcpy(goal, cam_target, 12);
     else { goal[0] /= (float)n; goal[2] /= (float)n; goal[1] = PRADIUS; }
     if (n == 1) {
         cam_timer += 1;
         if (cam_timer > 300) err = 1750 - cam_dist;
-    } else if (n == 2) {
-        /* each player against the screen shrunk by 128 pixels left and right and 96 top and bottom */
+    } else if (n >= 2) {
+        /* each subject against the screen shrunk by 128 pixels left and right and 96 top and bottom */
         float over = 0, sx, sy, bx = 1.0f - 128.0f / 320.0f, by = 1.0f - 96.0f / 224.0f;
-        for (i = 0; i < 2; i++) {
-            float c[3] = { pl[i].pos[0], PRADIUS, pl[i].pos[2] };
-            if (!to_screen(c, &sx, &sy)) continue;
+        for (i = 0; i < n; i++) {
+            float c[3] = { sub[i][0], PRADIUS, sub[i][2] };
+            if (!to_screen(c, &sx, &sy)) { over += 200; continue; }
             if (fabsf(sx) > bx) over += (fabsf(sx) - bx) * 320.0f;
             if (fabsf(sy) > by) over += (fabsf(sy) - by) * 224.0f;
         }
@@ -1850,10 +2181,10 @@ static void camera_update(float *cam, float *look_at)
     }
     zone = trig_test(1);
     if (zone) { err = trig[zone - 1].extra[0] - cam_dist; pitch_goal = trig[zone - 1].extra[1]; }
-    for (i = 0; i < 3; i++) cam_target[i] += (goal[i] - cam_target[i]) * 0.2f;
-    cam_pitch += (pitch_goal - cam_pitch) * 0.02f;
-    cam_dist += err * 0.1f;
-    if (!zone) { if (cam_dist < 1500) cam_dist = 1500; if (cam_dist > 2500) cam_dist = 2500; }
+    for (i = 0; i < 3; i++) cam_target[i] += (goal[i] - cam_target[i]) * (room ? 1.0f : 0.2f);
+    cam_pitch += (pitch_goal - cam_pitch) * (room ? 1.0f : 0.02f);
+    cam_dist += err * (room ? 0.4f : 0.1f);
+    if (!zone) { if (cam_dist < lo) cam_dist = lo; if (cam_dist > hi) cam_dist = hi; }
     memcpy(look_at, cam_target, 12);
     if (shake > 0) { look_at[0] += (frand() - 0.5f) * shake * 4; look_at[1] += (frand() - 0.5f) * shake * 4; shake -= 1; }
     cam[0] = look_at[0];
@@ -1880,6 +2211,11 @@ static void draw_player(int n)
     if (legs) {
         float t = p->legs >= 30 ? (p->anim_t < legs->dur ? p->anim_t : legs->dur) : fmodf(p->anim_t, legs->dur);
         float tb = body ? (p->legs >= 30 ? (p->anim_t < body->dur ? p->anim_t : body->dur) : fmodf(p->anim_t, body->dur)) : 0;
+        if ((legs != p->la || body != p->lb) && p->la) {       /* a new animation: blend from the old pose over 8 frames */
+            p->ba = p->la; p->bb = p->lb; p->bta = p->lta; p->btb = p->ltb; p->blend = 8;
+        }
+        p->la = legs; p->lb = body; p->lta = t; p->ltb = tb;
+        if (p->blend > 0) { bl_a0 = p->ba; bl_a1 = p->bb; bl_t0 = p->bta; bl_t1 = p->btb; bl_w = p->blend / 8.0f; }
         root_at(root, p->yaw + 180.0f, p->pos, 1.0f);
         pose_model(m, root, legs, t, body, tb);
     }
@@ -1892,6 +2228,14 @@ static void draw_player(int n)
         wb = w->nb > 1 ? 1 : 0;
         memcpy(p->muzzle, &w->world[wb][9], 12);
     } else { p->muzzle[0] = p->pos[0]; p->muzzle[1] = 150; p->muzzle[2] = p->pos[2]; }
+    if (m_option)
+        for (bone = 0; bone < p->option_stock && bone < 2; bone++) {
+            float r[12];
+            root_at(r, p->opt_yaw[bone] + 180.0f, p->opt_pos[bone], 1.0f);
+            pose_model(m_option, r, m_option->na ? &m_option->anim[0] : NULL, 0, NULL, 0);
+            draw_model(m_option);
+        }
+    bone = bone_by_id(m, p->weapon == 5 ? 3000 : 2000);
     if (p->inv > 0 && (frame_no & 2) && !(p->flags & (PF_DEAD | PF_FALL))) return;         /* blinking */
     draw_model(m);
     if (w && bone >= 0 && !(p->flags & (PF_DEAD | PF_FALL))) draw_model(w);
@@ -1908,7 +2252,7 @@ static void draw_lights(void)
     for (i = 0; i < 2; i++)
         if (pl[i].active && !(pl[i].flags & (PF_HIDDEN | PF_EXITED | PF_OUT | PF_FALL))) disc(pl[i].pos, 2, PRADIUS * 0.5f, 0x00000070);
     for (i = 0; i < MAXENEMY; i++)
-        if (enemy[i].state == EN_ALIVE && on_screen(enemy[i].pos, 0.2f)) {
+        if (enemy[i].state == EN_ALIVE && enemy[i].active && enemy[i].hp > 0 && on_screen(enemy[i].pos, 0.2f)) {
             float g[3] = { enemy[i].pos[0], 0, enemy[i].pos[2] };
             disc(g, 2, enemy[i].radius * 0.6f, 0x00000070);
         }
@@ -1917,7 +2261,7 @@ static void draw_lights(void)
         const Shot *s = &shot[i];
         if (!s->state) continue;
         switch (s->kind) {
-        case 0: case 6: beam(s->tail, s->head, 70, 0xFF9020B0); beam(s->tail, s->head, 26, 0xFFF0A0FF); break;
+        case 0: case 6: case 7: beam(s->tail, s->head, 70, 0xFF9020B0); beam(s->tail, s->head, 26, 0xFFF0A0FF); break;
         case 1: if (s->state == 1) { beam(s->tail, s->head, 120, 0x40A0FFC0); beam(s->tail, s->head, 44, 0xC0E8FFFF); } break;
         case 2:
             if (s->state == 1) { spark(s->head, 40, 0xFF8020FF); spark(s->head, 18, 0xFFFFC0FF); }
@@ -1935,6 +2279,8 @@ static void draw_lights(void)
         a = (uint32_t)(255.0f * f->life / f->life0);
         spark(f->pos, 1.8f * f->size * (f->kind == 1 ? 2.0f - f->life / f->life0 : 0.4f + 0.6f * f->life / f->life0), f->rgb << 8 | a);
     }
+    eshots_draw();
+    if (room == 1) boss_lights();
     if (bomb_owner >= 0) {
         float n = bomb_t - 45, r = n > 0 ? 128 + 0.075f * n * (n - 1) : 60 + bomb_t * 2;
         if (r > 1600) r = 1600;
@@ -1965,7 +2311,7 @@ static void draw_hud(void)
         snprintf(s, sizeof s, "%d", popup[i].value);
         text(320 + sx * 320, 240 - sy * 240 - (60 - popup[i].t) * 0.6f, 2, 1, 0xFFFF60, s);
     }
-    for (i = 0; i < 2; i++) {
+    for (i = 0; i < 2 && gstate != GS_TITLE; i++) {
         const Player *p = &pl[i];
         float x = i ? 456.0f : 24.0f;
         uint32_t col = i ? 0xFF80C0 : 0x80C0FF;
@@ -1980,11 +2326,18 @@ static void draw_hud(void)
         if (p->w6_time > 0) { snprintf(s, sizeof s, "%d", (int)(p->w6_time / 60) + 1); text(x + 150, 28, 2, 0, 0xFFA040, s); }
         if (p->shield > 0) { snprintf(s, sizeof s, "SHIELD %d", (int)(p->shield / 60) + 1); text(x + 96, 62, 2, 0, 0x60FFA0, s); }
     }
-    snprintf(s, sizeof s, "%d:%02d", (int)(time_left / 3600), (int)(time_left / 60) % 60);
-    text(320, 10, 3, 1, time_left < 30 * 60 ? 0xFF5040 : 0xFFFFFF, s);
-    snprintf(s, sizeof s, "RESCUED %d/%d", pl[0].prisoners + pl[1].prisoners, quota);
-    text(320, 38, 2, 1, quota_met ? 0x60FF60 : 0xFFFFFF, s);
-    if (quota_met && gstate == GS_PLAY && (frame_no & 32)) text(320, 440, 2, 1, 0x60FF60, "EXIT OPEN - GO UP");
+    if (gstate != GS_TITLE) {
+        snprintf(s, sizeof s, "%d:%02d", (int)(time_left / 3600), (int)(time_left / 60) % 60);
+        text(320, 10, 3, 1, time_left < 30 * 60 ? 0xFF5040 : 0xFFFFFF, s);
+        snprintf(s, sizeof s, room ? "STAGE %d BOSS" : "STAGE %d  RESCUED %d/%d", stage + 1, pl[0].prisoners + pl[1].prisoners, quota);
+        text(320, 38, 2, 1, quota_met ? 0x60FF60 : 0xFFFFFF, s);
+    }
+    if (quota_met && room == 0 && gstate == GS_PLAY && (frame_no & 32)) text(320, 440, 2, 1, 0x60FF60, "EXIT OPEN");
+    if (room == 1 && boss_gauge() >= 0) {
+        rect(170, 452, 300, 12, 0x000000A0);
+        rect(172, 454, 296 * boss_gauge(), 8, 0xFF4030FF);
+        text(160, 452, 2, 2, 0xFFFFFF, "BOSS");
+    }
     if (gstate == GS_CLEAR) {
         rect(120, 150, 400, 190, 0x000000B0);
         text(320, 170, 4, 1, 0x60FF60, "STAGE CLEAR");
@@ -1996,6 +2349,27 @@ static void draw_hud(void)
         }
     } else if (gstate == GS_TIMEOVER) text(320, 210, 5, 1, 0xFF5040, "TIME OVER");
     else if (gstate == GS_GAMEOVER) { text(320, 200, 5, 1, 0xFF5040, "GAME OVER"); text(320, 260, 2, 1, 0xFFFFFF, "PRESS START"); }
+    if (gstate == GS_TITLE) {
+        static const char *const dname[4] = { "EASY", "NORMAL", "HARD", "ORIGINAL" };
+        char row[4][48];
+        rect(0, 0, 640, 480, 0x000000A0);
+        if (logo_tex) {
+            float w = 470, h = w * (float)logo_h / (float)logo_w;
+            glBindTexture(GL_TEXTURE_2D, logo_tex);
+            glColor4ub(255, 255, 255, 255);
+            glBegin(GL_QUADS);
+            glTexCoord2f(0, 0); glVertex2f(320 - w / 2, 60); glTexCoord2f(1, 0); glVertex2f(320 + w / 2, 60);
+            glTexCoord2f(1, 1); glVertex2f(320 + w / 2, 60 + h); glTexCoord2f(0, 1); glVertex2f(320 - w / 2, 60 + h);
+            glEnd();
+        } else text(320, 90, 5, 1, 0x60FF60, "ALIEN SYNDROME");
+        snprintf(row[0], sizeof row[0], "PLAYERS     %d", menu_players);
+        snprintf(row[1], sizeof row[1], "DIFFICULTY  %s", dname[difficulty]);
+        snprintf(row[2], sizeof row[2], "STAGE       %d", menu_stage + 1);
+        snprintf(row[3], sizeof row[3], "START");
+        for (i = 0; i < 4; i++) text(320, 250 + (float)i * 36, 3, 1, i == menu_row ? 0xFFE040 : 0xC0C0C0, row[i]);
+        text(320, 430, 2, 1, 0x909090, "UP DOWN  LEFT RIGHT  A OR START");
+    }
+    if (fade > 0) rect(0, 0, 640, 480, (uint32_t)(255.0f * (fade > 1 ? 1 : fade)));
     glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST);
     glColor4ub(255, 255, 255, 255);
@@ -2005,7 +2379,9 @@ static void draw_hud(void)
 static void draw_world(void)
 {
     int i;
+    double t_in = seconds();
     draw_scene();
+    t_scene += seconds() - t_in;
     for (i = 0; i < ndoor; i++) door_pose(i, on_screen(door[i].pos, 0.6f));
     for (i = 0; i < nitem; i++) {
         Item *it = &item[i];
@@ -2033,6 +2409,7 @@ static void draw_world(void)
         }
     }
     enemies_draw();
+    if (room == 1) boss_draw();
     for (i = 0; i < 2; i++) draw_player(i);
     draw_lights();
 }
@@ -2043,9 +2420,10 @@ static void logic_step(void)
     frame_no++;
     doors_update();
     doors_collision();
-    for (i = 0; i < 2; i++) player_update(i);
+    for (i = 0; i < 2; i++) { player_update(i); options_update(i); }
     shots_update();
     if (!no_enemy) enemies_update();
+    if (room == 1 && !no_enemy) boss_update();
     items_update();
     rules_update();
     for (i = 0; i < MAXFX; i++)
@@ -2070,7 +2448,7 @@ int main(int argc, char **argv)
 
     if (argc < 2) die("usage: as_view <data folder> [stage]   (see the top of as_view.c)");
     datadir = argv[1];
-    stage = argc > 2 ? atoi(argv[2]) : 0;
+    stage = argc > 2 ? atoi(argv[2]) : (e = getenv("AS_STAGE")) ? atoi(e) : 0;
     if ((e = getenv("AS_W"))) W = atoi(e);
     if ((e = getenv("AS_H"))) H = atoi(e);
     if ((e = getenv("AS_DIFF"))) difficulty = atoi(e) & 3;
@@ -2078,7 +2456,17 @@ int main(int argc, char **argv)
     god = getenv("AS_GOD") != NULL;
     no_enemy = getenv("AS_NOENEMY") != NULL;
     script = getenv("AS_SCRIPT");
+    if ((e = getenv("AS_CULL"))) cull_models = atoi(e);
     setvbuf(stdout, NULL, _IOLBF, 0);
+#if defined(__arm__) && defined(__VFP_FP__)
+    {   /* tiny (denormal) numbers in the models' weights and matrices make the ARM's floating point trap into the
+         * kernel for every operation; with "flush to zero" and "default NaN" they are plain zeros */
+        unsigned fpscr;
+        __asm__ volatile("vmrs %0, fpscr" : "=r"(fpscr));
+        fpscr |= (1u << 24) | (1u << 25);
+        __asm__ volatile("vmsr fpscr, %0" : : "r"(fpscr));
+    }
+#endif
 
 #ifdef MISTER_PINEDRA
     if (!getenv("AS_NOMH")) {
@@ -2101,18 +2489,18 @@ int main(int argc, char **argv)
         (const char *)glGetString(GL_RENDERER), W, H, vsync, mips);
 
     t0 = seconds();
-    snprintf(name, sizeof name, "stage%02d.bin", stage); load_scene(name);
-    snprintf(name, sizeof name, "coll%02d.bin", stage); load_coll(name);
-    snprintf(name, sizeof name, "stage%02d.txt", stage); load_stage_table(name);
+
     m_player[0] = load_model("p1.bin", 1);
     m_player[1] = load_model("p2.bin", 1);
     for (i = 0; i < 7; i++) { snprintf(name, sizeof name, "wep%d.bin", i); m_weapon[i] = load_model(name, 0); }
-    for (i = 0; i < 2; i++) { snprintf(name, sizeof name, "door%02d_%d.bin", stage, i); m_door[i] = load_model(name, 0); }
     for (i = 0; i < 9; i++) { snprintf(name, sizeof name, "item%02d.bin", i < 8 ? i : 50); m_item[i] = load_model(name, 0); }
     for (i = 0; i < 6; i++) { snprintf(name, sizeof name, "pris%d.bin", i); m_pris[i] = load_model(name, 0); }
     m_trap = load_model("trap.bin", 0);
-    enemies_load();
+    m_option = load_model("option.bin", 0);
+    load_stage(stage);
     font_init();
+    gfont_tex = getenv("AS_OWNFONT") ? 0 : load_image("font.bin", NULL, NULL);
+    logo_tex = load_image("logo.bin", &logo_w, &logo_h);
     sound_init();
     printf("as_view: %u scene textures, %u meshes, %u wall and %u floor triangles; all loaded in %.2f s, GL error %04x\n",
         ntex, nmesh, nwall, nfloor, seconds() - t0, (unsigned)glGetError());
@@ -2126,7 +2514,19 @@ int main(int argc, char **argv)
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     projection();
     stage_reset(0);
-    music_play("stage.wav");
+    for (menu_nstage = 1; menu_nstage < 7; menu_nstage++) {      /* the stages there is data for */
+        FILE *sf;
+        snprintf(name, sizeof name, "stage%02d.bin", menu_nstage);
+        if (!(sf = data_open(name, 0))) break;
+        fclose(sf);
+    }
+    menu_stage = stage;
+    if (!script && !shot_prefix && !getenv("AS_NOTITLE") && !getenv("AS_BOSS")) { gstate = GS_TITLE; gstate_t = 0; }
+    if (getenv("AS_TITLE")) { gstate = GS_TITLE; gstate_t = 0; }
+    if (getenv("AS_BOSS") && have_boss_room) {     /* a test: straight into the boss room */
+        for (i = 0; i < 2; i++) if (pl[i].active) pl[i].flags |= PF_EXITED | PF_HIDDEN;
+        enter_boss_room();
+    }
 
     t0 = tprev = tlast = seconds();
     while (running) {
@@ -2145,6 +2545,7 @@ int main(int argc, char **argv)
         if (steps > 4) steps = 4;
         acc -= steps;
         if (acc < 0 || acc > 4) acc = 0;
+        t_logic -= seconds();
         for (i = 0; i < steps; i++) {
             read_pads(mh);
             if (pad[0].start && pad[0].select) {
@@ -2153,6 +2554,7 @@ int main(int argc, char **argv)
             } else quit_hold = 0;
             logic_step();
         }
+        t_logic += seconds();
 #ifdef MISTER_PINEDRA
         if (mh && !MH_CheckAlive()) running = 0;
 #endif
@@ -2172,7 +2574,9 @@ int main(int argc, char **argv)
 #ifdef MISTER_PINEDRA
         if (mh) MH_PndOverlay(W, H);
 #endif
+        t_swap -= seconds();
         SDL_GL_SwapWindow(win);
+        t_swap += seconds();
         frame++;
 
         now = seconds();
@@ -2181,6 +2585,12 @@ int main(int argc, char **argv)
             printf("as_view: %.2f ms/frame (%.1f fps), worst %.1f ms; frame %d p1 at %.0f %.0f hp %.0f score %d, %d enemies\n",
                 (now - tlast) * 1000.0 / (frame - lastn), (frame - lastn) / (now - tlast), worst * 1000.0, frame_no,
                 pl[0].pos[0], pl[0].pos[2], pl[0].hp, pl[0].score, enemies_alive());
+            printf("as_view: per frame ms: logic %.2f, scene %.2f, pose %.2f, models %.2f, swap %.2f\n", t_logic * 1000 / (frame - lastn),
+                t_scene * 1000 / (frame - lastn), t_pose * 1000 / (frame - lastn), t_draw * 1000 / (frame - lastn), t_swap * 1000 / (frame - lastn));
+            printf("as_view: per frame: %u poses, %u skinned (%u vertices), %u keys looked through\n", n_pose / (unsigned)(frame - lastn),
+                n_skin / (unsigned)(frame - lastn), n_skin_verts / (unsigned)(frame - lastn), n_keys / (unsigned)(frame - lastn));
+            n_pose = n_skin = n_skin_verts = n_keys = 0;
+            t_logic = t_scene = t_pose = t_draw = t_swap = 0;
             tlast = now; lastn = frame; worst = 0;
         }
         if (now - t0 >= limit || (shot_prefix && next_shot < 0 && !script)) running = 0;
