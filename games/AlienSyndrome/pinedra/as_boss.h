@@ -1,5 +1,5 @@
 /* Alien Syndrome on the Pinedra GPU core: the boss of stage 0's boss room (docs/logic_boss00.md).
- * Part of as_view.c, after as_enemy.h. Stage 1's boss is in as_boss1.h, stage 2's in as_boss2.h; a boss room without
+ * Part of as_view.c, after as_enemy.h. Stage 1's boss is in as_boss1.h, stage 2's in as_boss2.h, stage 3's in as_boss3.h; a boss room without
  * a boss is cleared after
  * a wait.
  *
@@ -23,11 +23,13 @@ static float boss_wait;
 
 #include "as_boss1.h"
 #include "as_boss2.h"
+#include "as_boss3.h"
 
 static int boss_load(void)
 {
     if (stage == 1) return b1_load();
     if (stage == 2) return b2_load();
+    if (stage == 3) return b3_load();
     {
     static const int kinds[5] = { K_BOSS0, K_ASLIME, K_BSLIME, K_GSLIME, K_TSLIME };
     int k, ok = 1;
@@ -54,6 +56,7 @@ static void boss_enter(void)
     boss_wait = 0; b_dead = 0; b_dead_t = 0;
     if (stage == 1) { b1_enter(); return; }
     if (stage == 2) { b2_enter(); return; }
+    if (stage == 3) { b3_enter(); return; }
     if (!b_on || no_enemy) return;
     for (i = 0; i < BPARTS; i++) {
         int k = i == 0 ? K_BOSS0 : i < 9 ? K_ASLIME : i < 12 ? K_BSLIME : K_GSLIME;
@@ -77,6 +80,7 @@ static void boss_child_killed(Enemy *e)
     int i;
     if (stage == 1) { b1_killed(e); return; }
     if (stage == 2) { b2_killed(e); return; }
+    if (stage == 3) { b3_killed(e); return; }
     if (e == bpart[0]) {                        /* the boss: everything goes at once */
         float c[3] = { e->pos[0], 200, e->pos[2] };
         burst(c, 60, 26, 60, 0xFF4020);
@@ -96,6 +100,7 @@ static int boss_done(void)
 {
     if (stage == 1) return b1_done();
     if (stage == 2) return b2_done();
+    if (stage == 3) return b3_done();
     if (!b_on || no_enemy) return boss_wait > 600;
     return b_dead && b_dead_t > 150;
 }
@@ -104,6 +109,7 @@ static int boss_camera(float *pos)
 {
     if (stage == 1) return b1_camera(pos);
     if (stage == 2) return b2_camera(pos);
+    if (stage == 3) return b3_camera(pos);
     if (!b_on || no_enemy || b_dead) return 0;
     pos[0] = bpart[0]->pos[0]; pos[1] = 266; pos[2] = bpart[0]->pos[2];
     return 1;
@@ -113,6 +119,7 @@ static float boss_gauge(void)
 {
     if (stage == 1) return b1_gauge();
     if (stage == 2) return b2_gauge();
+    if (stage == 3) return b3_gauge();
     return (b_on && !no_enemy && !b_dead) ? bpart[0]->hp / 100.0f : -1.0f;
 }
 
@@ -134,6 +141,7 @@ static void boss_update(void)
     int i, rings = 0;
     if (stage == 1) { b1_update(); return; }
     if (stage == 2) { b2_update(); return; }
+    if (stage == 3) { b3_update(); return; }
     if (!b_on) { if (gstate == GS_PLAY) boss_wait += 1; return; }
     if (b_dead) { b_dead_t += 1; return; }
     if (gstate != GS_PLAY || enemy_scale <= 0) return;
@@ -361,6 +369,7 @@ static void boss_draw(void)
     int i;
     if (stage == 1) { b1_draw(); return; }
     if (stage == 2) { b2_draw(); return; }
+    if (stage == 3) { b3_draw(); return; }
     if (!b_on || no_enemy || b_dead) return;
     for (i = 0; i < BPARTS; i++) {
         Enemy *e = bpart[i];
@@ -396,6 +405,7 @@ static void boss_lights(void)
     int i;
     if (stage == 1) { b1_lights(); return; }
     if (stage == 2) { b2_lights(); return; }
+    if (stage == 3) { b3_lights(); return; }
     if (!b_on || no_enemy || b_dead) return;
     for (i = 9; i < 12; i++)
         if (bpart[i]->mode == PS_BOOM) {

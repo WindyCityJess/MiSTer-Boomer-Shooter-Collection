@@ -1,0 +1,299 @@
+/* Alien Syndrome on the Pinedra GPU core: the boss of stage 3's boss room (docs/logic_boss03.md).
+ * Part of as_view.c, included by as_boss.h.
+ *
+ * The boss sweeps the far side of the room in a figure eight (x = 1700 sin a, z = -250 + 250 sin 2a) and takes a
+ * fifth of a shot's damage on one sphere of radius 300; 100 hit points.
+ * Phase 1, in its shell, an 840-frame cycle: two machine guns (8 bolts each, 20 damage), then the wide laser
+ * (charges 120 frames, fires 120, fades 60; 3000 long, 100 damage).
+ * Under 60 hit points the shell bursts off. Phase 2, a 1360-frame cycle: three volleys of two homing beams
+ * (50 damage), a spark bomb that follows a player and blasts for 120 frames (50 damage), the wide laser again.
+ *
+ * Not from the game: the seven small touch spheres on its limbs (only the body hurts by touch here), and the
+ * laser's white screen flash.
+ */
+enum { B3_IDLE, B3_SMG, B3_LASER, B3_CHANGE, B3_BEAMS, B3_BOMB };
+static Enemy *b3;
+static int b3_on, b3_dead, b3_phase, b3_state, b3_anim, b3_volleys, b3_bolts, b3_nodes_ok;
+static float b3_dead_t, b3_a, b3_rate, b3_clock, b3_t, b3_anim_t, b3_laser_t, b3_laser_charge, b3_bolt_t, b3_volley_t;
+static float b3_node[9][3], b3_muzzle[3], b3_end[3];
+typedef struct { int on, target, stage; float pos[3], dir[3], speed, life; } Beam;
+static Beam b3_beam[6];
+static struct { int state, target; float pos[3], dir[3], speed, timer; } b3_bomb;      /* state 1 flying, 2 blasting */
+static const int b3_bones[9] = { 3, 4, 0x35, 0x31, 0x2D, 0x29, 0x21, 0x1D, 0x25 };       /* muzzles, beam origins, bomb */
+
+static int b3_load(void)
+{
+    int k, ok = 1;
+    char name[32];
+    for (k = 0; k < 2; k++) {
+        if (m_kind[K_B3BODY + k]) { free_model(m_kind[K_B3BODY + k]); m_kind[K_B3BODY + k] = NULL; }
+        snprintf(name, sizeof name, "boss3_%d.bin", k);
+        m_kind[K_B3BODY + k] = load_model(name, 0);
+        ok &= m_kind[K_B3BODY + k] != NULL;
+    }
+    b3_on = ok;
+    return 1;
+}
+
+static void b3_enter(void)
+{
+    static const float origin[3] = { 0, 0, -250 };
+    b3_dead = 0; b3_dead_t = 0;
+    memset(b3_beam, 0, sizeof b3_beam); memset(&b3_bomb, 0, sizeof b3_bomb);
+    if (!b3_on || no_enemy) return;
+    if (!(b3 = en_new(K_B3BODY, origin, 0))) { b3_on = 0; return; }
+    b3->hp = getenv("AS_BOSSHP") ? (float)atof(getenv("AS_BOSSHP")) : 100; b3->resist = 80; b3->score = 400000; b3->active = 1;
+    b3_phase = 1; b3_state = B3_IDLE; b3_anim = 6; b3_anim_t = 0; b3_a = 0; b3_rate = 0; b3_clock = 0; b3_nodes_ok = 0;
+}
+
+static float b3_gauge(void) { return (b3_on && !no_enemy && !b3_dead) ? b3->hp / 100.0f : -1.0f; }
+static int b3_done(void) { return (!b3_on || no_enemy) ? boss_wait > 600 : (b3_dead && b3_dead_t > 150); }
+
+static int b3_camera(float *pos)
+{
+    if (!b3_on || no_enemy || b3_dead) return 0;
+    pos[0] = b3->pos[0]; pos[1] = 266; pos[2] = b3->pos[2];
+    return 1;
+}
+
+static void b3_killed(Enemy *e)
+{
+    float c[3] = { e->pos[0], 200, e->pos[2] };
+    burst(c, 60, 26, 60, 0xFF8020);
+    burst(c, 40, 14, 40, 0xFFE080);
+    shake = 40;
+    e->state = EN_FREE;
+    memset(eshot, 0, sizeof eshot);
+    b3_dead = 1;
+}
+
+static void b3_start(int state, int anim)
+{
+    b3_state = state; b3_t = 0;
+    if (anim >= 0) { b3_anim = anim; b3_anim_t = 0; }
+}
+
+/* the wide laser: 380 ahead of the body at height 164, 3000 long; players within about 348 of its line take 100 */
+static void b3_laser(float charge)
+{
+    float f[3];
+    Player *tp = nearest_player(b3->pos, 1);
+    int k;
+    if (b3_t == 0) { b3_laser_charge = charge; se_play(0x23); }
+    if (tp) b3->yaw = turn_toward(b3->yaw, atan2f(tp->pos[0] - b3->pos[0], tp->pos[2] - b3->pos[2]) * 180.0f / PI, 0.0125f);
+    en_forward(b3, f);
+    b3_muzzle[0] = b3->pos[0] + f[0] * 380; b3_muzzle[1] = 164; b3_muzzle[2] = b3->pos[2] + f[2] * 380;
+    b3_end[0] = b3_muzzle[0] + f[0] * 3000; b3_end[1] = 164; b3_end[2] = b3_muzzle[2] + f[2] * 3000;
+    b3_laser_t = b3_t - b3_laser_charge;                         /* < 0 charging, 0..120 firing, 120..180 fading */
+    if (b3_laser_t >= 0 && b3_laser_t < 1) { se_play(0x29); se_play(0x3C); shake = 10; }
+    if (b3_laser_t >= 0 && b3_laser_t < 180) {
+        float w = b3_laser_t < 120 ? 1.0f : 1.0f - (b3_laser_t - 120) / 60.0f;
+        for (k = 0; k < 2; k++) {
+            float c[3] = { pl[k].pos[0], PRADIUS, pl[k].pos[2] };
+            if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && seg_point_dist(b3_muzzle, b3_end, c) < 512 * 0.6f * w + 0.3f * PRADIUS) player_hit(&pl[k], 100);
+        }
+    }
+}
+
+static void b3_update(void)
+{
+    const Model *m = m_kind[K_B3BODY];
+    float want = 0, top, f[3];
+    int i, k, slow = 0;
+    if (!b3_on) { if (gstate == GS_PLAY) boss_wait += 1; return; }
+    if (b3_dead) { b3_dead_t += 1; return; }
+    if (gstate != GS_PLAY || enemy_scale <= 0) return;
+    b3_anim_t += 0.5f / 24.0f;
+    b3_clock += 1;
+    b3_t += 1;
+
+    switch (b3_state) {
+    case B3_IDLE:
+        if (b3_phase == 1 && b3->hp < 60) {                      /* the shell bursts off: 60 frames, hits ignored */
+            b3_start(B3_CHANGE, 1); b3->resist = 100;
+            break;
+        }
+        if (b3_phase == 1) {
+            float c = fmodf(b3_clock, 840);
+            if (c >= 180 && c < 181) { b3_start(B3_SMG, -1); b3_bolts = 0; b3_bolt_t = 0; }
+            else if (c >= 360 && c < 361) b3_start(B3_LASER, -1);
+        } else {
+            float c = fmodf(b3_clock, 1360);
+            if (c >= 240 && c < 241) { b3_start(B3_BEAMS, 3); b3_volleys = 0; b3_volley_t = 0; }
+            else if (c >= 720 && c < 721) { b3_start(B3_BOMB, 4); se_play(0x2E); }
+            else if (c >= 1120 && c < 1121) b3_start(B3_LASER, 5);
+        }
+        break;
+    case B3_SMG:                                                  /* 8 bolts a gun, one every 8 frames, 3 degrees of spread */
+        if ((b3_bolt_t -= 1) <= 0 && b3_bolts < 8) {
+            b3_bolt_t = 8; b3_bolts++;
+            en_forward(b3, f);
+            for (i = 0; i < 2; i++)
+                for (k = 0; k < MAXESHOT; k++)
+                    if (!eshot[k].on) {
+                        EShot *s = &eshot[k];
+                        float a = RAD((frand() * 2 - 1) * 3), side = i ? -72.0f : 72.0f;
+                        memset(s, 0, sizeof *s);
+                        s->on = 1; s->life = 60; s->speed = 48; s->dmg = 20; s->hitr = 0.5f * PRADIUS + 16; s->target = -1;
+                        if (b3_nodes_ok) { s->pos[0] = b3_node[i][0]; s->pos[2] = b3_node[i][2]; }
+                        else { s->pos[0] = b3->pos[0] + f[0] * 420 + f[2] * side; s->pos[2] = b3->pos[2] + f[2] * 420 - f[0] * side; }
+                        s->pos[1] = 135;
+                        s->dir[0] = f[0] * cosf(a) + f[2] * sinf(a); s->dir[1] = 0; s->dir[2] = f[2] * cosf(a) - f[0] * sinf(a);
+                        break;
+                    }
+            se_play(0x4B);
+        }
+        if (b3_t >= 60) b3_start(B3_IDLE, -1);
+        break;
+    case B3_LASER:
+        slow = 1;
+        b3_laser(b3_phase == 1 ? 120.0f : 60.0f);
+        if (b3_t >= b3_laser_charge + 180) b3_start(B3_IDLE, b3_phase == 1 ? 6 : 2);
+        break;
+    case B3_CHANGE:
+        slow = 1;
+        if (((int)b3_t & 1) == 0) {
+            float c[3] = { b3->pos[0] + (frand() - 0.5f) * 500, 100 + frand() * 300, b3->pos[2] + (frand() - 0.5f) * 500 };
+            burst(c, 10, 14, 30, 0xFFA040);
+            se_play(0x2C);
+        }
+        if (b3_t >= 60) { b3_phase = 2; b3->resist = 80; b3_clock = 0; b3_start(B3_IDLE, 2); }
+        break;
+    case B3_BEAMS:                                                /* three volleys of two, at game frames 74, 134, 194 */
+        slow = 1;
+        if (b3_t > 74 && (b3_volley_t -= 1) <= 0 && b3_volleys < 3) {
+            b3_volley_t = 60;
+            for (i = 0; i < 2; i++)
+                for (k = 0; k < 6; k++)
+                    if (!b3_beam[k].on) {
+                        Beam *bm = &b3_beam[k];
+                        int n = 2 + b3_volleys * 2 + i, t = (int)(frand() * 2) & 1;
+                        memset(bm, 0, sizeof *bm);
+                        bm->on = 1; bm->speed = 20; bm->life = 240;
+                        bm->target = en_player_ok(&pl[t]) ? t : en_player_ok(&pl[1 - t]) ? 1 - t : -1;
+                        if (b3_nodes_ok) memcpy(bm->pos, b3_node[n], 12);
+                        else { bm->pos[0] = b3->pos[0] + (i ? -250.0f : 250.0f); bm->pos[1] = 380; bm->pos[2] = b3->pos[2] + 300; }
+                        bm->dir[0] = (bm->pos[0] - b3->pos[0]) * 0.004f; bm->dir[1] = 0.5f; bm->dir[2] = 0.6f;
+                        norm(bm->dir);
+                        break;
+                    }
+            b3_volleys++;
+            se_play(0x23);
+        }
+        if (b3_t >= 240) b3_start(B3_IDLE, 2);
+        break;
+    case B3_BOMB:                                                 /* the spark bomb leaves at game frame 104 */
+        if (b3_t >= 104 && b3_t < 105) {
+            int t = (int)(frand() * 2) & 1;
+            b3_bomb.state = 1; b3_bomb.speed = 24; b3_bomb.timer = 240;
+            b3_bomb.target = en_player_ok(&pl[t]) ? t : en_player_ok(&pl[1 - t]) ? 1 - t : -1;
+            if (b3_nodes_ok) memcpy(b3_bomb.pos, b3_node[8], 12); else memcpy(b3_bomb.pos, b3->pos, 12);
+            b3_bomb.pos[1] = 266;
+            en_forward(b3, b3_bomb.dir);
+            se_play(0x2B);
+        }
+        if (b3_t >= 160) b3_start(B3_IDLE, 2);
+        break;
+    }
+    if (b3_state != B3_LASER) b3->yaw = turn_toward(b3->yaw, want, 0.0125f);
+    /* the figure eight; the pace builds up slowly and falls off during the laser, the beams and the change */
+    top = b3_phase == 1 ? 0.0075f : 0.01f;
+    b3_rate += slow ? -0.0001f : 0.0001f;
+    if (b3_rate < 0) b3_rate = 0;
+    if (b3_rate > top) b3_rate = top;
+    b3_a += b3_rate;
+    b3->pos[0] = 1700.0f * sinf(b3_a); b3->pos[1] = 100; b3->pos[2] = -250.0f + 250.0f * sinf(2 * b3_a);
+    b3->onscreen = on_screen(b3->pos, 0.6f);
+    en_touch(b3, 20);
+    (void)m;
+
+    /* homing beams: 20 slowing to 2, then faster by 2 every frame; steer 0.045 at their player; 50 damage */
+    for (i = 0; i < 6; i++) {
+        Beam *bm = &b3_beam[i];
+        float old[3], d[3];
+        int end = 0;
+        if (!bm->on) continue;
+        if (bomb_owner >= 0) { bm->on = 0; continue; }
+        if (bm->stage == 0) { if ((bm->speed -= 0.5f) <= 2) bm->stage = 1; } else bm->speed += 2;
+        if (bm->target >= 0 && en_player_ok(&pl[bm->target])) {
+            d[0] = pl[bm->target].pos[0] - bm->pos[0]; d[1] = PRADIUS - bm->pos[1]; d[2] = pl[bm->target].pos[2] - bm->pos[2];
+            norm(d);
+            for (k = 0; k < 3; k++) bm->dir[k] += d[k] * 0.045f * (bm->stage ? 4.0f : 1.0f);
+            norm(bm->dir);
+        }
+        memcpy(old, bm->pos, 12);
+        for (k = 0; k < 3; k++) bm->pos[k] += bm->dir[k] * bm->speed;
+        add_fx(1, bm->pos, NULL, 18, 34, 0xFF60C0);
+        if (seg_hits_walls(old, bm->pos, NULL) >= 0 || bm->pos[1] <= 0) end = 1;
+        for (k = 0; k < 2; k++) {
+            float c[3] = { pl[k].pos[0], PRADIUS, pl[k].pos[2] };
+            if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && seg_point_dist(old, bm->pos, c) < 72.5f) { player_hit(&pl[k], 50); end = 1; }
+        }
+        if (end || (bm->life -= 1) <= 0) { burst(bm->pos, 10, 9, 16, 0xFF60C0); bm->on = 0; }
+    }
+    /* the spark bomb: follows its player, bursts on touch or after 240 frames; the blast shrinks over 120 frames */
+    if (b3_bomb.state == 1) {
+        float d[3];
+        if (b3_bomb.speed > 5) b3_bomb.speed -= 0.25f;
+        if (b3_bomb.target >= 0 && en_player_ok(&pl[b3_bomb.target])) {
+            d[0] = pl[b3_bomb.target].pos[0] - b3_bomb.pos[0]; d[1] = 0; d[2] = pl[b3_bomb.target].pos[2] - b3_bomb.pos[2];
+            norm(d);
+            b3_bomb.dir[0] += d[0] * 0.04f; b3_bomb.dir[2] += d[2] * 0.04f; b3_bomb.dir[1] = 0;
+            norm(b3_bomb.dir);
+        }
+        b3_bomb.pos[0] += b3_bomb.dir[0] * b3_bomb.speed; b3_bomb.pos[2] += b3_bomb.dir[2] * b3_bomb.speed;
+        b3_bomb.timer -= 1;
+        for (k = 0; k < 2; k++) {
+            float c[3] = { pl[k].pos[0] - b3_bomb.pos[0], PRADIUS - b3_bomb.pos[1], pl[k].pos[2] - b3_bomb.pos[2] };
+            if (en_player_ok(&pl[k]) && sqrtf(dot3(c, c)) < 259.5f) b3_bomb.timer = 0;
+        }
+        if (b3_bomb.timer <= 0 || bomb_owner >= 0) { b3_bomb.state = bomb_owner >= 0 ? 0 : 2; b3_bomb.timer = 120; shake = 20; se_play(0x29); se_play(0x2E); }
+    } else if (b3_bomb.state == 2) {
+        float reach = 67.5f + (477.0f - 67.5f) * b3_bomb.timer / 120.0f;
+        for (k = 0; k < 2; k++) {
+            float c[3] = { pl[k].pos[0] - b3_bomb.pos[0], 0, pl[k].pos[2] - b3_bomb.pos[2] };
+            if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < reach) player_hit(&pl[k], 50);
+        }
+        if ((b3_bomb.timer -= 1) <= 0) b3_bomb.state = 0;
+    }
+}
+
+static void b3_draw(void)
+{
+    static const float s35[3] = { 35, 35, 35 };
+    Model *m = m_kind[K_B3BODY], *sh = m_kind[K_B3SHELL];
+    const Anim *a;
+    Enemy tmp;
+    float t;
+    int i;
+    if (!b3_on || no_enemy || b3_dead) return;
+    a = &m->anim[(uint32_t)b3_anim < m->na ? b3_anim : 0];
+    t = (b3_anim == 6 || b3_anim == 2) ? fmodf(b3_anim_t, a->dur) : (b3_anim_t < a->dur ? b3_anim_t : a->dur);
+    tmp = *b3; tmp.pos[1] = 0;
+    en_draw_one(&tmp, m, a, t, 0, s35);         /* posed also in a flash frame: the muzzles' places come from it */
+    for (i = 0; i < 9; i++) if ((uint32_t)b3_bones[i] < m->nb) { memcpy(b3_node[i], &m->world[b3_bones[i]][9], 12); b3_nodes_ok = 1; }
+    if (sh && (b3_phase == 1 && b3_state != B3_CHANGE))
+        en_draw_one(&tmp, sh, sh->na ? &sh->anim[0] : NULL, 0, 0, s35);
+}
+
+static void b3_lights(void)
+{
+    int i;
+    if (!b3_on || no_enemy || b3_dead) return;
+    if (b3_state == B3_LASER) {
+        if (b3_laser_t < 0) spark(b3_muzzle, 60 + (b3_laser_charge + b3_laser_t) * 2.5f, 0xFF40FFA0);
+        else if (b3_laser_t < 180) {
+            float w = b3_laser_t < 120 ? 1.0f : 1.0f - (b3_laser_t - 120) / 60.0f;
+            beam(b3_muzzle, b3_end, 700 * w, 0xFF40FF90);
+            beam(b3_muzzle, b3_end, 300 * w, 0xFFFFFFE0);
+            spark(b3_muzzle, 320 * w, 0xFFC0FFFF);
+        }
+    }
+    for (i = 0; i < 6; i++) if (b3_beam[i].on) { spark(b3_beam[i].pos, 80, 0xFF60C0C0); spark(b3_beam[i].pos, 34, 0xFFFFFFFF); }
+    if (b3_bomb.state == 1) { spark(b3_bomb.pos, 180 + 30 * sinf((float)frame_no * 0.5f), 0x60A0FFA0); spark(b3_bomb.pos, 80, 0xFFFFFFFF); }
+    else if (b3_bomb.state == 2) {
+        float reach = 67.5f + (477.0f - 67.5f) * b3_bomb.timer / 120.0f;
+        disc(b3_bomb.pos, 30, reach, 0x60A0FF70);
+        spark(b3_bomb.pos, reach * 0.8f, 0xC0E0FFB0);
+    }
+}
