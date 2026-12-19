@@ -210,3 +210,8 @@ games/AlienTrilogy/game/
 **/__pycache__/
 **/*.pyc
 tools/MiSTer_Tools/tools/rtcm_help/build/
+
+# CRysTal Fantasy uninstaller: the copy of the SS1's ConsoleMode folder (it holds a ScreenScraper login and a
+# TheGamesDB key, logs, and other people's programs) and the upstream installers stay on this machine (2026-12-19)
+tools/MiSTer_Tools/tools/Crystal_Uninstaller/ConsoleMode/
+tools/MiSTer_Tools/tools/Crystal_Uninstaller/Install_CRysTal_Fantasy_*.sh
