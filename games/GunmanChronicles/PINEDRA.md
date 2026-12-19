@@ -100,7 +100,8 @@ every 17.3 ms (58 fps) at `fps_max 60`; `userconfig.cfg` therefore asks for 62 (
   its crosshair handles were set; the engine drew the stale handle as the crosshair. Found by elimination on the
   SS1 (`r_drawviewmodel 0`, `hud_draw 0` kept it; `crosshair 0` removed it; `patch_sprdbg.py` showed no client HUD
   draw of it). Fixed in `patch_arm.py` (the crosshairs cleared first); the flashlight HUD, which read its sprite
-  arrays at -1 every frame, is switched off without its sprites. To confirm on the SS1 with `crosshair 1`.
+  arrays at -1 every frame, is switched off without its sprites. Confirmed on the SS1 (2026-12-18, 23:55: west1 with
+  `crosshair 1` and `hud_draw 1`: no box, the HUD as before).
 - The metal HUD frame (`gfx/vgui/640_metalhud.tga`, a VGUI image behind health and armour) is not drawn: open.
 - Controls run (2026-12-18, virtual 8BitDo): L4, L1 and R4 arrived (`pad.txt`), the panel reacted to L1 / R4;
   quick save's "Saving" line and the Give all pulse are still to be read from the log; `fps_max 62` + `sleeptime 5`:
