@@ -93,6 +93,17 @@ static inline uint64_t DIVD(uint64_t a, uint64_t b) {
     return (uint64_t)(x / y);
 }
 static inline uint64_t DIVDU(uint64_t a, uint64_t b) { return b ? a / b : 0; }
+static inline uint64_t MULHDU(uint64_t a, uint64_t b) {         // the high half of the 128-bit product (no __int128 on 32-bit ARM)
+    uint64_t al = (uint32_t)a, ah = a >> 32, bl = (uint32_t)b, bh = b >> 32;
+    uint64_t mid = ah * bl + ((al * bl) >> 32), mid2 = al * bh + (uint32_t)mid;
+    return ah * bh + (mid >> 32) + (mid2 >> 32);
+}
+static inline uint64_t MULHD(uint64_t a, uint64_t b) {
+    uint64_t h = MULHDU(a, b);
+    if ((int64_t)a < 0) h -= b;
+    if ((int64_t)b < 0) h -= a;
+    return h;
+}
 static inline int32_t FCTIWZ(double d) { return d >= 2147483647.0 ? INT32_MAX : d <= -2147483648.0 ? INT32_MIN : d != d ? INT32_MIN : (int32_t)d; }
 static inline int32_t FCTIW(double d) { return FCTIWZ(nearbyint(d)); }
 static inline int64_t FCTIDZ(double d) { return d >= 9223372036854775807.0 ? INT64_MAX : d <= -9223372036854775808.0 ? INT64_MIN : d != d ? INT64_MIN : (int64_t)d; }

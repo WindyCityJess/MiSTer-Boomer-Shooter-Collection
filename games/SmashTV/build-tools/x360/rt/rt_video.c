@@ -160,8 +160,13 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
             }
         }
         ++frames;
-        if (video_log || frames <= 3 || frames % 300 == 0)
-            fprintf(stderr, "gpu: swap %u (%u draws, front buffer %08x %u x %u)\n", frames, draws_this_frame, D(1), D(2), D(3));
+        if (video_log || frames <= 3 || frames % 300 == 0) {
+            static uint64_t before;
+            uint64_t now = rt_now_ns();
+            fprintf(stderr, "gpu: swap %u (%u draws; %.1f swaps a second over the last 300)\n", frames, draws_this_frame,
+                    before && frames % 300 == 0 ? 300e9 / (double)(now - before) : 0.0);
+            if (frames % 300 == 0) before = now;
+        }
         draws_this_frame = 0;
         rt_frames = frames;
         break;

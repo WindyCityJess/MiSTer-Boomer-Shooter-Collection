@@ -367,8 +367,8 @@ class Translator:
                  233: "%s = a * b;",
                  75: "%s = (uint64_t)(int64_t)(int32_t)(((int64_t)(int32_t)a * (int64_t)(int32_t)b) >> 32);",
                  11: "%s = (uint64_t)(uint32_t)(((uint64_t)(uint32_t)a * (uint64_t)(uint32_t)b) >> 32);",
-                 73: "%s = (uint64_t)(((__int128)(int64_t)a * (__int128)(int64_t)b) >> 64);",
-                 9: "%s = (uint64_t)(((unsigned __int128)a * (unsigned __int128)b) >> 64);",
+                 73: "%s = MULHD(a, b);",
+                 9: "%s = MULHDU(a, b);",
                  491: "%s = DIVW(a, b);", 459: "%s = DIVWU(a, b);", 489: "%s = DIVD(a, b);", 457: "%s = DIVDU(a, b);"}
         if xo in arith:
             body = arith[xo]
