@@ -582,10 +582,10 @@ index 1aa149f..e2c46af 100644
      char *fontptr, *letptr, *ptr;
  
 diff --git a/source/build/src/glbuild.cpp b/source/build/src/glbuild.cpp
-index df6d4ba..ce21121 100644
+index df6d4ba..a119c25 100644
 --- a/source/build/src/glbuild.cpp
 +++ b/source/build/src/glbuild.cpp
-@@ -133,10 +133,346 @@ void buildgl_setDisabled(GLenum key)
+@@ -133,10 +133,376 @@ void buildgl_setDisabled(GLenum key)
  
  void buildgl_useShaderProgram(uint32_t shaderID)
  {
@@ -809,12 +809,28 @@ index df6d4ba..ce21121 100644
 +// last, farthest first, so with the budget open to all a heavy view dropped the sprites - the enemies, the nearest
 +// last of all (2026-12-19). The walls may use the world budget less this reserve: the last frame's sprite draws and
 +// those it had to drop, plus a quarter, at most GL1_MASK_RESERVE_MAX.
-+#define GL1_MASK_RESERVE_MAX 1500
++#define GL1_MASK_RESERVE_MAX 2500
 +static int gl1InMasks;
 +static uint32_t gl1MaskDraws, gl1MaskDropped, gl1MaskReserve = 400;
++// the sprite passes of a frame (renderDrawMasks: the scripts' second view, the main view): each one's draws last
++// frame; a pass whose sprites will not fit in what is left skips its first ones, the farthest (sprites are drawn
++// back to front), so that what disappears in a heavy view is far away, not the enemy in front of the player
++#define GL1_MASK_PASSES 4
++static uint32_t gl1PassNow[GL1_MASK_PASSES], gl1PassPrev[GL1_MASK_PASSES], gl1MaskSkip;
++static int gl1Pass = -1;
 +
 +void buildgl_gl1SetWorld(int on) { gl1InWorld = on; if (on) gl1InMasks = 0; }
-+void buildgl_gl1SetMasks(int on) { gl1InMasks = on; }
++void buildgl_gl1SetMasks(int on)
++{
++    gl1InMasks = on;
++    gl1MaskSkip = 0;
++    if (!on || gl1Pass >= GL1_MASK_PASSES - 1)
++        return;
++    gl1Pass++;
++    uint32_t const room = gl1WorldDraws < GL1_WORLD_BUDGET ? GL1_WORLD_BUDGET - gl1WorldDraws : 0;
++    uint32_t const want = gl1PassPrev[gl1Pass] + gl1PassPrev[gl1Pass] / 16; // a little growth from the last frame
++    gl1MaskSkip = want > room ? want - room : 0;
++}
 +
 +static inline int gl1DrawAllowed(void)
 +{
@@ -825,6 +841,15 @@ index df6d4ba..ce21121 100644
 +    {
 +        // a dropped draw takes nothing from the budget (they used to count, and ate it the faster)
 +        uint32_t const cap = gl1InMasks ? GL1_WORLD_BUDGET : GL1_WORLD_BUDGET - gl1MaskReserve;
++        if (gl1InMasks && gl1Pass >= 0)
++            gl1PassNow[gl1Pass]++;
++        if (gl1InMasks && gl1MaskSkip)
++        {
++            gl1MaskSkip--;
++            gl1FrameDropped++;
++            gl1MaskDropped++;
++            return 0;
++        }
 +        if (gl1WorldDraws >= cap)
 +        {
 +            gl1FrameDropped++;
@@ -867,13 +892,18 @@ index df6d4ba..ce21121 100644
 +    {
 +        static uint32_t said;
 +        if (said++ < 20)
-+            LOG_F(WARNING, "GL1: a frame of %u draws: %u past the core's budget not drawn", gl1FrameDraws, gl1FrameDropped);
++            LOG_F(WARNING, "GL1: a frame of %u draws: %u past the core's budget not drawn (sprites: %u drawn, %u dropped, %u held for them)",
++                  gl1FrameDraws, gl1FrameDropped, gl1MaskDraws, gl1MaskDropped, gl1MaskReserve);
 +    }
 +    {
 +        uint32_t want = gl1MaskDraws + gl1MaskDropped;
 +        want += want / 4 + 32;
 +        gl1MaskReserve = want < GL1_MASK_RESERVE_MAX ? want : GL1_MASK_RESERVE_MAX;
 +    }
++    for (int i = 0; i < GL1_MASK_PASSES; i++)
++        gl1PassPrev[i] = gl1PassNow[i], gl1PassNow[i] = 0;
++    gl1Pass = -1;
++    gl1MaskSkip = 0;
 +    gl1FrameDraws = gl1FrameDropped = gl1WorldDraws = gl1MaskDraws = gl1MaskDropped = 0;
 +    gl1InWorld = gl1InMasks = 0;
 +    buildgl_gl1StatsFrame();
@@ -932,7 +962,7 @@ index df6d4ba..ce21121 100644
  //POGOTODO: these wrappers won't be needed down the line -- remove them once proper draw call organization is finished
  void buildgl_activeTexture(GLenum texture)
  {
-@@ -169,6 +505,9 @@ void buildgl_bindTexture(GLenum target, uint32_t textureID)
+@@ -169,6 +535,9 @@ void buildgl_bindTexture(GLenum target, uint32_t textureID)
          videoGetRenderMode() != REND_POLYMOST*/)
      {
          glBindTexture(target, textureID);

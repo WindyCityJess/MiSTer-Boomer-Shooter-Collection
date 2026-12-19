@@ -192,7 +192,13 @@ dropped: the enemies, the nearest of them last of all. Now (`glbuild.cpp`, `buil
 `renderDrawMasks`) the walls may use the world budget (3,500) less a reserve and the sprites all of it; the reserve is
 the last frame's sprite draws and those it had to drop, plus a quarter and 32, at most 1,500. What gives way in a heavy
 view is the farthest walls. A dropped draw no longer counts against the budget (it used to, which ate it the faster).
-`fury` md5 9fe9aab8. Not yet seen on the SS1 at the time of the commit.
+Seen on the SS1 (E1L1, the log now says "sprites: N drawn, N dropped, N held for them"): in ordinary views no sprite
+was dropped, but the opening area's heaviest view has about 1,830 sprite draws plus up to 479 more, over the first
+reserve's 1,500. Second step: the reserve may reach 2,500, and a sprite pass (each `renderDrawMasks` of a frame keeps
+its own count from the last frame) that will not fit in what is left skips its first draws, the farthest (sprites are
+drawn back to front). After it, in the same run: 0 sprites dropped in every logged frame but one changeover frame (75,
+the farthest); the walls gave up to about 1,970 draws in the heaviest frames, with no hole visible in the
+screenshots (the far skyline at most a little sparser).
 
 Also reported: "sometimes a grey box is drawn over the whole enemy" (a death animation?). Not explained yet; to try
 with the view thread off (`MISTER_PND_RENDERTHREAD=0` in `env.sh`): the view thread draws from a copy of the world,
