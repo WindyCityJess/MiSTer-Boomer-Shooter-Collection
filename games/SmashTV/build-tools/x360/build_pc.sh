@@ -25,6 +25,8 @@ compile() {
 }
 export -f compile; export W CC FLAGS
 ls $W/gen/ppc_*.c | xargs -P 8 -I{} bash -c 'compile {}'
-$CC $FLAGS -c "$HERE/rt/rt_main.c" -o $W/obj/rt_main.o
-$CC -o $W/out/rt $W/obj/*.o -lm
+for f in "$HERE"/rt/rt_*.c; do
+    $CC -O1 -g -fno-strict-aliasing -Wall -Wno-unused-function -I"$HERE/rt" -c "$f" -o $W/obj/$(basename ${f%.c}).o
+done
+$CC -o $W/out/rt $W/obj/*.o -lm -lpthread
 ls -la $W/out/rt
