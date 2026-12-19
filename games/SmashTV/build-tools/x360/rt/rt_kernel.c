@@ -104,11 +104,12 @@ static uint64_t deadline_of(uint32_t timeout_ptr) {       // 0: no end
     return rt_now_ns() + (uint64_t)(-t) * 100;
 }
 static int wait_until(int (*ready)(void*), void* arg, uint64_t deadline) {
-    for (;;) {
+    for (int first = 1;; first = 0) {
         if (ready(arg)) return 1;
+        if (first) pthread_cond_signal(&rt_gpu_wake);      // what this thread waits for may come out of the command stream
         uint64_t now = rt_now_ns();
         if (deadline && now >= deadline) return 0;
-        uint64_t until = now + 2000000;                    // timers and time-outs are looked at every 2 ms at least
+        uint64_t until = now + 4000000;                    // timers are looked at every 4 ms at least; a change wakes at once
         if (deadline && deadline < until) until = deadline;
         struct timespec ts;
         clock_gettime(CLOCK_REALTIME, &ts);
@@ -311,11 +312,15 @@ static void RtlInitializeCriticalSection(PPC* s) {
     W32(cs + 0x10, 0xFFFFFFFFu);
     RET(STATUS_SUCCESS);
 }
-static int cs_free(void* arg) { return M32((uint32_t)(uintptr_t)arg + 0x18) == 0; }
+static unsigned cs_waiters;      // threads waiting for some critical section: only then a release wakes anybody
 static void RtlEnterCriticalSection(PPC* s) {
     uint32_t cs = A(0), me = rt_thread->id;
     if (M32(cs + 0x18) == me) { W32(cs + 0x14, M32(cs + 0x14) + 1); RET(0); return; }
-    wait_until(cs_free, (void*)(uintptr_t)cs, 0);
+    while (M32(cs + 0x18) != 0) {
+        ++cs_waiters;
+        pthread_cond_wait(&rt_cs_wake, &rt_gil);
+        --cs_waiters;
+    }
     W32(cs + 0x18, me);
     W32(cs + 0x14, 1);
     RET(0);
@@ -333,7 +338,7 @@ static void RtlLeaveCriticalSection(PPC* s) {
     if (n <= 1) {
         W32(cs + 0x14, 0);
         W32(cs + 0x18, 0);
-        pthread_cond_broadcast(&rt_wake);
+        if (cs_waiters) pthread_cond_broadcast(&rt_cs_wake);
     } else {
         W32(cs + 0x14, n - 1);
     }

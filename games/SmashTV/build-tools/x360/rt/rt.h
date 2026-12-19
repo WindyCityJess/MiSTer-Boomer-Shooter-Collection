@@ -22,7 +22,8 @@ extern int rt_thread_count;
 
 extern __thread GuestThread* rt_thread;       // the guest thread this host thread runs
 extern pthread_mutex_t rt_gil;                // held by the one host thread that runs guest code
-extern pthread_cond_t rt_wake;                // broadcast whenever something a waiter may wait for changed
+extern pthread_cond_t rt_wake;                // broadcast whenever a kernel object a waiter may wait for changed
+extern pthread_cond_t rt_cs_wake, rt_gpu_wake, rt_spin_wake;   // see rt_main.c: who wakes whom
 extern const char* rt_game_root;              // the unpacked package's folder ("game:\")
 extern const char* rt_save_root;              // where the program's own files go
 extern int rt_log;

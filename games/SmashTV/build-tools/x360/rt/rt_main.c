@@ -109,10 +109,16 @@ void rt_profile_write(void) {
     fprintf(stderr, "rt: %u profile samples written to %s\n", profile_count, profile_path);
 }
 
+// Who wakes whom (each wait gives rt_gil up; on the MiSTer all of this shares one processor, so a wake-up that
+// was not needed is a wasted switch): rt_wake = a kernel object changed (events, timers, threads); rt_cs_wake = a
+// critical section came free and somebody waits for one; rt_gpu_wake = the GPU stand-in has something to look at;
+// rt_spin_wake = the GPU stand-in made progress (a thread waits for it in ppc_spin).
+pthread_cond_t rt_cs_wake = PTHREAD_COND_INITIALIZER, rt_gpu_wake = PTHREAD_COND_INITIALIZER, rt_spin_wake = PTHREAD_COND_INITIALIZER;
+
 void rt_yield(void) {
     pthread_mutex_unlock(&rt_gil);
-    struct timespec ts = {0, 100000};
-    nanosleep(&ts, NULL);       // long enough for a waiting thread to take the lock
+    sched_yield();              // on one processor the thread that waits for the lock runs now and takes it
+    if (!getenv("RT_ONE_CPU")) { struct timespec ts = {0, 50000}; nanosleep(&ts, NULL); }   // several processors: give it the time to wake
     pthread_mutex_lock(&rt_gil);
 }
 
@@ -123,11 +129,11 @@ void ppc_preempt(void) {
 }
 void ppc_spin(void) {
     struct timespec ts;
-    pthread_cond_broadcast(&rt_wake);       // the GPU stand-in looks at once
+    pthread_cond_signal(&rt_gpu_wake);      // the GPU stand-in looks at once
     clock_gettime(CLOCK_REALTIME, &ts);
-    ts.tv_nsec += 500000;
+    ts.tv_nsec += 1000000;
     if (ts.tv_nsec >= 1000000000) { ts.tv_nsec -= 1000000000; ts.tv_sec++; }
-    pthread_cond_timedwait(&rt_wake, &rt_gil, &ts);
+    pthread_cond_timedwait(&rt_spin_wake, &rt_gil, &ts);
 }
 static void* ticker(void* arg) {
     (void)arg;

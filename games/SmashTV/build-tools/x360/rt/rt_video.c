@@ -120,13 +120,17 @@ static void vertical_blank_if_due(void) {
     guest_interrupt(0);
 }
 
-static void wait_a_moment(void) {       // rt_gil given up for a millisecond: the program's threads run
+// The GPU stand-in sleeps (rt_gil given up: the program's threads run) until it is told there is something to
+// look at (rt_gpu_wake: a thread waits for the GPU or goes to sleep itself) or the time is over.
+static void gpu_sleep(uint64_t ns) {
     struct timespec ts;
     clock_gettime(CLOCK_REALTIME, &ts);
-    ts.tv_nsec += 1000000;
-    if (ts.tv_nsec >= 1000000000) { ts.tv_nsec -= 1000000000; ts.tv_sec++; }
-    pthread_cond_timedwait(&rt_wake, &rt_gil, &ts);
+    uint64_t t = (uint64_t)ts.tv_nsec + ns;
+    ts.tv_sec += (time_t)(t / 1000000000ull);
+    ts.tv_nsec = (long)(t % 1000000000ull);
+    pthread_cond_timedwait(&rt_gpu_wake, &rt_gil, &ts);
 }
+static void wait_a_moment(void) { gpu_sleep(1000000); }
 
 static void execute(uint32_t address, uint32_t dwords);
 
@@ -310,10 +314,13 @@ static void* gpu_host_thread(void* arg) {
                 if (rptr_writeback) W32(rptr_writeback, read_index);
                 write_index = M32(MMIO(REG_CP_RB_WPTR)) % ring_dwords;
             }
-            if (guard) pthread_cond_broadcast(&rt_wake);     // a thread that waits for the GPU (ppc_spin) goes on
         }
         vertical_blank_if_due();
-        wait_a_moment();
+        pthread_cond_broadcast(&rt_spin_wake);      // a thread that waits for the GPU (ppc_spin) looks again
+        // until the next vertical blank at most, and 2 ms at most: commands written without a wait after them
+        // (the program then sleeps on an event that an interrupt in the stream sets) are not left lying
+        uint64_t now = rt_now_ns(), sleep = next_vblank > now ? next_vblank - now : 0;
+        gpu_sleep(sleep > 2000000 ? 2000000 : sleep + 1000);
     }
     return NULL;
 }
