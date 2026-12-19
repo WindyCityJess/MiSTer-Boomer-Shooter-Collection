@@ -42,6 +42,14 @@ them `+attack2`, which Gunman's weapons do not use), `fps_max 60`, `sleeptime 10
 through the menu entry, screenshots, the runtime's frame statistics (`PND_STATS=60`), the engine's log and where the
 libraries were loaded (`maps.txt`, for a crash's frames). It goes back to the menu only from its own entry.
 
+**Rebuilt by itself:** the scheduled task "Gunman SDK Auto Build" (`auto_build_sdk.ps1`, daily 9:30 AM or when the PC
+wakes after it) rebuilds the libraries when the SDK's branch has a new commit (`SDK_BUILT.txt` holds the one built),
+commits them, pushes when `main` is not behind, and installs them when the SS1 is free and at the menu. Log:
+`%LOCALAPPDATA%\GunmanSdkBuild\build.log`; a build whose patches no longer fit leaves `FAILED-<commit>.txt` there.
+
+**Reported upstream** (2026-12-19): hammermaps/halflife-updated-gunman issues #1 (the stale crosshair), #2 (the client
+stub of 33c56c3), #3 (the flashlight HUD at index -1).
+
 ## State (2026-12-18, the SS1)
 
 Runs: the main menu (Gunman's own title picture and menu), the opening ride `city1a` -> `city1b` -> `city1a` ->
@@ -74,6 +82,14 @@ uses less CPU. In FWGS a single-player game ignores `fps_max` while `gl_vsync` i
 With naps (`sleeptime` 5 or 10) the CPU falls by a third, but the engine's wait ends ~0.6 ms late, so frames come
 every 17.3 ms (58 fps) at `fps_max 60`; `userconfig.cfg` therefore asks for 62 (16.1 ms) to land on 16.7.
 
+### Widescreen (2026-12-19)
+
+The launcher's Resolution row for the entry (pinedra/settings/gunman_chronicles.cfg, `res=`) sets the size; its 16:9
+choices are 640x360, 960x540 and 1280x720. Measured in `west1` at **960x540**: 16.16 ms a frame (60 fps), the GPU
+9.76 ms of it (6.3 ms at 640x480), ~1,370 ms CPU a second; the picture is wider (more to the sides, not stretched),
+the HUD in place. 1280x720 has 1.8 times the pixels (~17 ms GPU by the same rate: over a 60 Hz frame); not run. The
+default stays 640x480 (a 15 kHz CRT shows it whole): 960x540 is the choice for an HDMI screen.
+
 ### Suggested improvements, by what the measurements show
 
 1. **Frame pacing on the screen's refresh** (done in `userconfig.cfg`: `fps_max 62`, `sleeptime 5`): a third less
@@ -90,8 +106,10 @@ every 17.3 ms (58 fps) at `fps_max 60`; `userconfig.cfg` therefore asks for 62 (
 
 - Rumble, L4/R4 quick save and load, the OSD cheats (Give all = Gunman's arsenal through `impulse 101`) and R3: the
   engine's, as in Half-Life; not yet seen in Gunman.
-- Missing sounds the maps ask for: `ambience/tr1.wav`, `tr5.wav`, `train_driveby.wav` (Half-Life's; in neither Gunman's
-  data nor the SS1's `valve` folder).
+- Missing sounds the opening maps ask for (CITY1A, CITY1B, CITY2A): `ambience/tr1.wav`, `tr5.wav`,
+  `train_driveby.wav`. They are in no release: not in the CD install, the Steam version (nor its `pak0.pak`), the
+  Gunman-To-Steam patch, nor any Half-Life set (github.com/sourcesounds/hl1: 2,601 files; hl1sfx.com: 2,531; a
+  Half-Life ambience pack): the retail game is silent there too.
 - The main menu shows a mouse pointer and window buttons (as Half-Life's Pinedra menu does).
 - The SDK is "Alpha 2": some monsters and entities do not behave as in the retail game yet.
 - **The black box in the middle of the screen** (the gauss pistol's PULSE / CHARGE / RAPID strip, whole and opaque):

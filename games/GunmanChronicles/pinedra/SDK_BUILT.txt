@@ -1,0 +1,1 @@
+68430b31f61e48f778026c230e2c8a7b56fcf8bf 2026-12-18 docs: expand monster behavior changelogs
