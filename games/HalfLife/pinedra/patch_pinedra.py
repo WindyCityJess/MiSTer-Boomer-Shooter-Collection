@@ -209,3 +209,11 @@ rep("3rdparty/mainui/menus/Main.cpp",
 rep("3rdparty/mainui/menus/Main.cpp",
     "\tAddItem( previews );\n",
     "\tif ( gMenu.m_gameinfo.gamemode != GAME_SINGLEPLAYER_ONLY ) // MiSTer Pinedra\n\t\tAddItem( previews );\n")
+
+# no mouse on the MiSTer (2026-12-19): the menu's minimize / close buttons at the top right answer the mouse
+# alone. (The pointer at the top left of the menus is not SDL's cursor, the engine's, the menu's nor FreeVGUI's:
+# hiding SDL's cursor and a see-through one changed nothing; open, probably drawn by Pinedra's runtime.)
+rep("3rdparty/mainui/menus/Main.cpp",
+    "\tAddItem( minimizeBtn );\n\tAddItem( quitButton );\n",
+    "#ifndef MISTER_PINEDRA // MiSTer Pinedra: mouse-only buttons; Quit is in the list\n"
+    "\tAddItem( minimizeBtn );\n\tAddItem( quitButton );\n#endif\n")
