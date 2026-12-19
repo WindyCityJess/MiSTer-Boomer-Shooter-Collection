@@ -29,6 +29,25 @@ cp -f "$D/gameinfo.txt" "$B/data/rewolf/gameinfo.txt"
 # the pad's +custom (Customize weapon) on L1 / left trigger, fps_max 60: run by the engine at every start, after config.cfg
 tr -d '\r' < "$HERE/userconfig.cfg" > "$D/userconfig.cfg"
 rm -f "$D/autoexec.cfg"  # the first build put these lines there, where config.cfg (run after it) undid them
+# sounds the opening maps (CITY1A, CITY1B, CITY2A, city2b) ask for under ambience/ that no release has there
+# (2026-12-19): training_wind_stops is Gunman's own, kept in sound/range/; the others are stand-ins: the ride's
+# looping hums (tr1, trainride_rotates_loop) from Half-Life's tram, the passing ships (tr5, tr6, train_driveby)
+# from Gunman's fly-bys, trainride_ambient2 from the tram's start. Copied from the card's own game data, only where
+# the file is missing (a looping sound needs a source with a loop point, a triggered one-shot one without).
+standin() {
+    [ -f "$D/sound/ambience/$1" ] && return
+    for src in "$2" "$3"; do
+        [ -f "$src" ] && { cp "$src" "$D/sound/ambience/$1"; echo "stand-in: ambience/$1 <- ${src#/media/fat/games/dnk/Xash3D/}"; return; }
+    done
+}
+V=/media/fat/games/dnk/Xash3D/valve/sound
+standin tr1.wav "$V/plats/ttrain3.wav"
+standin tr5.wav "$D/sound/ambience/alienflyby1.wav" "$V/ambience/alienflyby1.wav"
+standin train_driveby.wav "$D/sound/ambience/jetflyby1.wav" "$V/ambience/jetflyby1.wav"
+standin tr6.wav "$D/sound/ambience/copterfly1.wav" "$V/ambience/jetflyby1.wav"
+standin trainride_ambient2.wav "$V/plats/ttrain_start1.wav"
+standin trainride_rotates_loop.wav "$V/plats/ttrain1.wav"
+standin training_wind_stops.wav "$D/sound/range/training_wind_stops.wav"
 printf '#!/bin/sh\nexec %s/run.sh rewolf "$@"\n' "$B" > "$B/sets/rewolf.sh"; chmod +x "$B/sets/rewolf.sh"
 printf '<mistergamedescription>\n  <rbf>%s</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$RBF" "$NAME" > "/media/fat/_Other/$NAME (Pinedra).mgl"
 grep -q "^$NAME (Pinedra)|" "$CORES" || echo "$NAME (Pinedra)|$B/sets/rewolf.sh" >> "$CORES"

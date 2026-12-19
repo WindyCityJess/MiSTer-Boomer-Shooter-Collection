@@ -106,10 +106,14 @@ default stays 640x480 (a 15 kHz CRT shows it whole): 960x540 is the choice for a
 
 - Rumble, L4/R4 quick save and load, the OSD cheats (Give all = Gunman's arsenal through `impulse 101`) and R3: the
   engine's, as in Half-Life; not yet seen in Gunman.
-- Missing sounds the opening maps ask for (CITY1A, CITY1B, CITY2A): `ambience/tr1.wav`, `tr5.wav`,
-  `train_driveby.wav`. They are in no release: not in the CD install, the Steam version (nor its `pak0.pak`), the
-  Gunman-To-Steam patch, nor any Half-Life set (github.com/sourcesounds/hl1: 2,601 files; hl1sfx.com: 2,531; a
-  Half-Life ambience pack): the retail game is silent there too.
+- **Sounds the opening maps ask for that no release has** (under `ambience/`; checked: the CD install, the Steam
+  version and its `pak0.pak`, the Gunman-To-Steam patch, github.com/sourcesounds/hl1, hl1sfx.com, a Half-Life ambience
+  pack): `install_on_ss1.sh` copies stand-ins from the card's own game data, only where a file is missing
+  (2026-12-19). `training_wind_stops` is Gunman's own, kept in `sound/range/`. Stand-ins: `tr1` (the ride's loop)
+  Half-Life's `plats/ttrain3`, `trainride_rotates_loop` (loop) `plats/ttrain1`, `trainride_ambient2`
+  `plats/ttrain_start1`, the passing ships `tr5` Gunman's `ambience/alienflyby1`, `tr6` `ambience/copterfly1`,
+  `train_driveby` `ambience/jetflyby1`. A looping sound needs a source with a loop point, a triggered one-shot one
+  without. Seen: the whole opening ride (city1a, city1b, city2a) with no missing sound.
 - The main menu shows a mouse pointer and window buttons (as Half-Life's Pinedra menu does).
 - The SDK is "Alpha 2": some monsters and entities do not behave as in the retail game yet.
 - **The black box in the middle of the screen** (the gauss pistol's PULSE / CHARGE / RAPID strip, whole and opaque):
