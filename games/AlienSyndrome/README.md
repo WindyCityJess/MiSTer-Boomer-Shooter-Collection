@@ -3,10 +3,14 @@
 A native MiSTer (SuperStation one) port of the 3D remake of Alien Syndrome from *Sega Classics Collection*
 (PlayStation 2, SLUS-21009; in Japan *Sega Ages 2500 Series Vol. 14*).
 
-**Status: work in progress, not a game yet.** On the MiSTer's Pinedra GPU core the first stage is drawn at
-640x480 and 60 frames per second from the game's camera, with both players skinned and animated; player 1 runs
-around with the pad and is stopped by the walls. No enemies, weapons, doors, sound or game rules so far. The data
-formats are decoded and the game logic is mapped in `docs/`.
+**Status: work in progress; the first stage is playable.** On the MiSTer's Pinedra GPU core stage 0 runs at
+640x480 and 60 frames per second from the game's camera: both players with their guns and upper-body animations,
+all seven weapons, the option attack, the slimes (Pink on their patrol paths, Purple that bite and split, Yellow
+that spit), doors, items, prisoners and their capsules, hit points, lives, the time limit, the prisoner quota,
+the exit, sound effects and the stage's music. The rules and numbers are the game's own, read from its program
+(`docs/`). Not there yet: the boss room and the other stages, the title and menus, the game's own HUD and
+effects (the port draws plain ones), the stage map terminals, the options as visible companions, and blending
+between animations. Nothing has been compared with the original running, and the sound was not listened to.
 
 You need your own copy of the game disc. No game data is in this repository.
 
@@ -23,14 +27,16 @@ You need your own copy of the game disc. No game data is in this repository.
 | `build-tools/elf_table.py`, `lib_boundary.py`, `opcode_stats.py` | read tables from, and measure, the game program |
 | `build-tools/ghidra/`, `build-tools/annotate_decomp.py` | Ghidra scripts and the annotator that produce the readable listing |
 | `build-tools/rw2bench.py`, `build-tools/bench/` | the software rendering speed test and its scene exporter |
-| `build-tools/rwchar.py` | reads a skinned character and its animations; packs them for the port |
+| `build-tools/rwchar.py` | reads a model (skinned character, or rigid parts such as doors and guns) and its animations; packs them for the port |
 | `build-tools/rwcoll.py` | packs a stage's wall and floor collision worlds for the port |
+| `build-tools/stagetab.py` | writes a stage's tables from the game program: start point, items, prisoners, doors, trigger boxes, enemy paths |
+| `build-tools/make_port_data.py` | makes all data files of the port with the tools above |
 | `build-tools/make_thumbnail.py` | makes the launcher picture from a screenshot and the game's title logo |
-| `pinedra/as_view.c`, `pinedra/build.sh` | the port's program for the Pinedra GPU core, and its build |
+| `pinedra/as_view.c`, `pinedra/as_enemy.h`, `pinedra/build.sh` | the port's program for the Pinedra GPU core (the game; the stage's enemies), and its build |
 | `pinedra/run.sh`, `pinedra/install_on_ss1.sh` | the launcher's run script and the installer of the menu entry |
 | `games/dnk/AlienSyndrome_PND/as_view` | the built program (ARM) |
 | `docs/FORMATS.md` | the file formats, as worked out so far |
-| `docs/GAME_LOGIC.md`, `docs/logic_stage_player.md`, `docs/logic_stage_player_2.md`, `docs/logic_weapons.md`, `docs/symbols.tsv` | how the game works, from the disassembly |
+| `docs/GAME_LOGIC.md`, `docs/logic_stage_player.md`, `docs/logic_stage_player_2.md`, `docs/logic_weapons.md`, `docs/logic_enemies_stage0.md`, `docs/symbols.tsv` | how the game works, from the disassembly |
 | `docs/PORT_APPROACH.md` | measurements and the plan for the port |
 | `data/` | the game data, disc images and all converted output (not on GitHub) |
 
@@ -42,18 +48,26 @@ You need your own copy of the game disc. No game data is in this repository.
 
 ## The Pinedra entry
 
-Needs the Pinedra GPU core and Pinedra Collection on the MiSTer. From the unpacked data (`M` =
-`data/unpacked/STAGE00.FBC/MapModel.fbc`; the player models, textures and animations are in the unpacked
-player containers, see each tool's usage text):
+Needs the Pinedra GPU core and Pinedra Collection on the MiSTer.
 
-1. `python build-tools/rw2bench.py stage00.bin M/as_map00.rp2`
-2. `python build-tools/rwcoll.py coll00.bin M/as_map00coli.rp2 M/as_map00coli2.rp2`
-3. `python build-tools/rwchar.py pack p1.bin <p1 model.dff> <p1 textures.rp2> <p1 animations>`, and the same for `p2.bin`
-4. Copy `games/dnk/AlienSyndrome_PND/as_view`, `pinedra/run.sh`, `pinedra/install_on_ss1.sh`, the four `.bin`
-   files and the launcher picture `alien_syndrome.png` to one folder on the MiSTer and run
-   `sh install_on_ss1.sh` there. The entry is **Alien Syndrome (Pinedra)** in `_Other`.
+1. `python build-tools/make_port_data.py data/unpacked data/AS/AS.ELF data/port` makes every data file of the
+   port (about 43 MB: the stage, its collision and tables, players, weapons, doors, items, prisoners, slimes,
+   sound effects, music).
+2. Copy `games/dnk/AlienSyndrome_PND/as_view`, `pinedra/run.sh`, `pinedra/install_on_ss1.sh`, everything in
+   `data/port` and the launcher picture `alien_syndrome.png` to one folder on the MiSTer and run
+   `sh install_on_ss1.sh` there. The entry is **Alien Syndrome (Pinedra)** in Pinedra Collection's menu folder.
 
-Left stick or d-pad runs player 1; Start + Select held for 2 seconds returns to the menu.
+| Pad | Does |
+|---|---|
+| Left stick, d-pad | move (the d-pad always runs; a light push of the stick walks) |
+| Right stick | fire in its direction |
+| A / B | fire the way the player faces / fire without turning |
+| R | the option attack, when an option is in stock |
+| Start on the second pad | player 2 joins |
+| Start + Select, 2 seconds | back to the menu |
+
+`build.sh host` makes a PC build (keys in `as_view.c`) for checking the picture; `AS_SCRIPT` and `AS_SHOTAT`
+run a scripted test with screenshots.
 
 ---
 

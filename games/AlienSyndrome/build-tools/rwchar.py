@@ -4,16 +4,18 @@
   rwchar.py info <model.dff>                              skeleton and skin summary
   rwchar.py anim <file.anm> [...]                         one line per animation
   rwchar.py preview <out.png> <model.dff> <file.anm> [t]  picture of the posed model at time t (0..1 of the length)
-  rwchar.py pack <out.bin> <model.dff> <textures.rp2> <anm file or folder> [...]
-                                                          character file for pinedra/as_view.c
+  rwchar.py pack <out.bin> <model.dff or .rp2> <textures.rp2[,more.rp2]> <anm file, .rp2 with animations, or folder> [...]
+                                                          model file for pinedra/as_view.c: a skinned character,
+                                                          or a model of rigid parts (door, weapon, item)
 
-Character file "ASC1" (little endian):
-  "ASC1", u32 ntex, nverts, ntris, nbones, nanims
+Model file "ASC2" (little endian):
+  "ASC2", u32 ntex, nverts, ntris, nbones, nanims
   per texture: u32 w, h, hasAlpha; w*h RGBA8
   per vertex:  f32 x,y,z,u,v; u8 r,g,b,a; u8 bone[4]; f32 weight[4]
   per triangle (sorted by texture): u16 a,b,c; s16 texture
   per bone:    s32 id, u32 flags (1 = pop, 2 = push), f32 inverse bind matrix[16] (rows: right, up, at, pos)
-  per animation: char name[32], f32 duration, u32 nkeys[nbones], then for each bone its keys {f32 time, quat x,y,z,w, pos x,y,z}
+  per animation: char name[32], f32 duration, u32 first bone, u32 nodes, u32 nkeys[nodes], then for each node its
+                 keys {f32 time, quat x,y,z,w, pos x,y,z}; it drives bones first .. first + nodes - 1
 """
 import os
 import struct
@@ -21,7 +23,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import rwps2  # noqa: E402
-from rwps2 import chunks, find, STRUCT, EXTENSION, FRAMELIST, GEOMETRY, CLUMP, GEOMLIST  # noqa: E402
+from rwps2 import chunks, find, STRUCT, EXTENSION, FRAMELIST, GEOMETRY, CLUMP, GEOMLIST, ATOMIC  # noqa: E402
 
 HANIM, SKIN, ANIM = 0x11E, 0x116, 0x1B
 KEY = 36    # bytes per standard keyframe: time, quat xyzw, pos xyz, previous-frame offset
@@ -93,16 +95,78 @@ def read_model(path):
     raise SystemExit("no skinned geometry in " + path)
 
 
-def read_anim(path):
+def read_clump(path):
+    """Every atomic of the first clump as one mesh: (mesh, (bone indices, weights), bones).
+
+    A skinned geometry keeps its skin. A rigid atomic (doors, weapons, items) hangs on its frame: all its
+    vertices get that frame's node as their only bone, and the inverse bind matrices are the identity.
+    Geometries of fewer than 3 triangles (marker quads) are left out.
+    """
+    with open(path, "rb") as f:
+        d = f.read()
+    for cid, cs, ce, _ in chunks(d, 0, len(d)):
+        if cid != CLUMP:
+            continue
+        bones = read_skeleton(d, cs, ce)
+        frame_node = []                       # HAnim node id of every frame
+        for c2, s, e, _ in chunks(d, *find(d, cs, ce, FRAMELIST)):
+            if c2 == EXTENSION:
+                h = find(d, s, e, HANIM)
+                frame_node.append(struct.unpack_from("<3i", d, h[0])[1] if h else None)
+        geoms = [(gs, ge) for c2, gs, ge, _ in chunks(d, *find(d, cs, ce, GEOMLIST)) if c2 == GEOMETRY]
+        atomics = [struct.unpack_from("<4I", d, find(d, s, e, STRUCT)[0]) for c2, s, e, _ in chunks(d, cs, ce) if c2 == ATOMIC]
+        out = rwps2.Mesh(os.path.basename(path))
+        idx, wts = [], []
+        ident = (1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0)
+        for frame, geom, _, _ in atomics:
+            m = rwps2.read_geometry(d, *geoms[geom], out.name)
+            if len(m.tris) < 3:
+                continue
+            skin = read_skin(d, *geoms[geom], len(m.verts))
+            base, mbase = len(out.verts), len(out.mats)
+            out.verts += m.verts
+            out.uvs += m.uvs or [(0.0, 0.0)] * len(m.verts)
+            out.colors += m.colors or [(255, 255, 255, 255)] * len(m.verts)
+            out.mats += m.mats
+            out.tris += [(a + base, b + base, c + base, mat + mbase) for a, b, c, mat in m.tris]
+            if skin:
+                idx += skin[0]
+                wts += skin[1]
+                for b, inv in zip(bones, skin[2]):
+                    b.inv = inv
+            else:
+                node = [i for i, b in enumerate(bones) if b.id == frame_node[frame]]
+                if not node:
+                    raise SystemExit("%s: atomic on frame %d, which is no animation node" % (path, frame))
+                idx += [(node[0], 0, 0, 0)] * len(m.verts)
+                wts += [(1.0, 0.0, 0.0, 0.0)] * len(m.verts)
+        for b in bones:
+            if b.inv is None:
+                b.inv = ident
+        return out, (idx, wts), bones
+    raise SystemExit("no clump in " + path)
+
+
+def read_anims(path):
+    """Every animation of a file: [(name, duration, keys per node)]; a .rp2 can hold several."""
+    with open(path, "rb") as f:
+        d = f.read()
+    base = os.path.splitext(os.path.basename(path))[0]
+    offs = [s for cid, s, e, _ in chunks(d, 0, len(d)) if cid == ANIM]
+    return [(base if len(offs) == 1 else "%s_a%d" % (base, i),) + read_anim(path, d, o) for i, o in enumerate(offs)]
+
+
+def read_anim(path, d=None, at=None):
     """(duration, [keys per node]) with keys = [(time, quat xyzw, pos xyz)], nodes in hierarchy order.
 
     Keys are stored in the order the player needs them. The first N keys (one per node, time 0) set the node
     count: N is the number of leading keys with time 0. Every later key carries the byte offset of the
     previous key of the same node.
     """
-    with open(path, "rb") as f:
-        d = f.read()
-    a = find(d, 0, len(d), ANIM)
+    if d is None:
+        with open(path, "rb") as f:
+            d = f.read()
+    a = (at,) if at is not None else find(d, 0, len(d), ANIM)
     ver, typ, nkeys, flags, dur = struct.unpack_from("<4if", d, a[0])
     if typ != 1:
         raise SystemExit("%s: keyframe type %d not supported" % (path, typ))
@@ -205,28 +269,34 @@ def preview(out, model, anm, t):
     print("wrote", out)
 
 
-def pack(out, model, texfile, anms):
-    m, skin, bones = read_model(model)
-    idx, wts, _ = skin
-    with open(texfile, "rb") as f:
-        texs = list(rwps2.textures(f.read()))
+def pack(out, model, texfiles, anms):
+    m, (idx, wts), bones = read_clump(model)
+    used = set(t.lower() for _, t in m.mats if t)
+    texs = []
+    for texfile in texfiles.split(","):
+        with open(texfile, "rb") as f:
+            texs += [t for t in rwps2.textures(f.read()) if t.name.lower() in used]
     index = {}
     for i, t in enumerate(texs):
         rwps2.decode_texture(t)
         index[t.name.lower()] = i
+    missing = sorted(used - set(index))
+    if missing:
+        print("textures not found:", " ".join(missing))
     files = []
     for a in anms:
         if os.path.isdir(a):
             files += sorted(os.path.join(a, n) for n in os.listdir(a) if n.lower().endswith(".anm"))
         else:
             files.append(a)
+    anims = [x for p in files for x in read_anims(p)]
     tris = []
     for a, b, c, mat in m.tris:
         tex = index.get(m.mats[mat][1].lower(), -1) if mat < len(m.mats) else -1
         tris.append((tex, a, b, c))
     tris.sort()
     with open(out, "wb") as f:
-        f.write(b"ASC1" + struct.pack("<5I", len(texs), len(m.verts), len(tris), len(bones), len(files)))
+        f.write(b"ASC2" + struct.pack("<5I", len(texs), len(m.verts), len(tris), len(bones), len(anims)))
         for t in texs:
             has_alpha = any(t.rgba[i] < 255 for i in range(3, len(t.rgba), 4))
             f.write(struct.pack("<3I", t.w, t.h, int(has_alpha)))
@@ -239,18 +309,18 @@ def pack(out, model, texfile, anms):
             f.write(struct.pack("<3Hh", a, b, c, tex))
         for b in bones:
             f.write(struct.pack("<iI16f", b.id, b.flags, *b.inv))
-        for p in files:
-            dur, anim = read_anim(p)
-            if len(anim) != len(bones):
-                raise SystemExit("%s: %d nodes, the model has %d bones" % (p, len(anim), len(bones)))
-            name = os.path.splitext(os.path.basename(p))[0].encode()[:31]
-            f.write(name.ljust(32, b"\0") + struct.pack("<f", dur))
+        for name, dur, anim in anims:
+            if len(anim) > len(bones):
+                raise SystemExit("%s: %d nodes, the model has %d bones" % (name, len(anim), len(bones)))
+            # an animation of fewer nodes drives a sub-hierarchy: the last nodes of the list (the players'
+            # upper-body animations start at node 1000, after the legs)
+            f.write(name.encode()[:31].ljust(32, b"\0") + struct.pack("<f2I", dur, len(bones) - len(anim), len(anim)))
             f.write(struct.pack("<%dI" % len(anim), *[len(k) for k in anim]))
             for keys in anim:
                 for t, q, pos in keys:
                     f.write(struct.pack("<8f", t, *q, *pos))
     print("wrote %s: %d textures, %d vertices, %d triangles, %d bones, %d animations, %d bytes"
-          % (out, len(texs), len(m.verts), len(tris), len(bones), len(files), os.path.getsize(out)))
+          % (out, len(texs), len(m.verts), len(tris), len(bones), len(anims), os.path.getsize(out)))
 
 
 def main():
