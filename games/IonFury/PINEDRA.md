@@ -183,6 +183,21 @@ While a game runs, the daemon puts every other program at the lowest priority (`
 crawl, as with every Pinedra game. `run.sh` runs the game at normal priority (`FURY_PND_NICE`); at -20, as the other
 ports have it, the game never idles (it is CPU-bound) and starved everything for minutes.
 
+## Enemies popping in and out (2026-12-19)
+
+Jess: "the enemies pop in and out". The log of that session (E1L1) showed the draw budget dropping 86 to 1,169 draws
+a frame ("GL1: a frame of 3549 draws: ... past the core's budget not drawn"). Polymost draws the walls nearest first
+and the sprites last, farthest first, so a heavy view spent the world budget on walls and the sprites were the draws
+dropped: the enemies, the nearest of them last of all. Now (`glbuild.cpp`, `buildgl_gl1SetMasks` from
+`renderDrawMasks`) the walls may use the world budget (3,500) less a reserve and the sprites all of it; the reserve is
+the last frame's sprite draws and those it had to drop, plus a quarter and 32, at most 1,500. What gives way in a heavy
+view is the farthest walls. A dropped draw no longer counts against the budget (it used to, which ate it the faster).
+`fury` md5 9fe9aab8. Not yet seen on the SS1 at the time of the commit.
+
+Also reported: "sometimes a grey box is drawn over the whole enemy" (a death animation?). Not explained yet; to try
+with the view thread off (`MISTER_PND_RENDERTHREAD=0` in `env.sh`): the view thread draws from a copy of the world,
+and a sprite whose frame the scripts set at draw time could come out wrong there.
+
 ## Open
 
 - Checked 2026-12-13 (Unreal Tournament's Pinedra build found that Main_MiSTer sends R as Tab and Start as Enter

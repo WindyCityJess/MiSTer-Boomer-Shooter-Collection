@@ -78,10 +78,10 @@ index 624e3cf..0e21544 100644
  #endif
      }
 diff --git a/source/build/include/glbuild.h b/source/build/include/glbuild.h
-index ebd5084..7840db3 100644
+index ebd5084..71a6a1c 100644
 --- a/source/build/include/glbuild.h
 +++ b/source/build/include/glbuild.h
-@@ -160,6 +160,60 @@ void texdbg_bglDeleteTextures(GLsizei n, const GLuint *textures, const char *src
+@@ -160,6 +160,61 @@ void texdbg_bglDeleteTextures(GLsizei n, const GLuint *textures, const char *src
  # define glGenTextures(numtexs, texnamear) texdbg_bglGenTextures(numtexs, texnamear, __FILE__)
  # define glDeleteTextures(numtexs, texnamear) texdbg_bglDeleteTextures(numtexs, texnamear, __FILE__)
  #endif
@@ -119,6 +119,7 @@ index ebd5084..7840db3 100644
 +extern gl1stats_t gl1stats;
 +void buildgl_gl1StatsFrame(void);
 +void buildgl_gl1SetWorld(int on); // the 3D view being drawn (its own draw budget)
++void buildgl_gl1SetMasks(int on); // its sprites being drawn (renderDrawMasks: the world budget's reserved share)
 +void buildgl_gl1FrameEnd(void); // at every swap: the draw budget (glbuild.cpp GL1_FRAME_BUDGET) and the counters
 +# undef glFogf
 +# define glFogf buildgl_gl1Fogf
@@ -243,7 +244,7 @@ index 711f60e..18b5c70 100644
  #endif
  
 diff --git a/source/build/src/engine.cpp b/source/build/src/engine.cpp
-index 1aa149f..ac5022b 100644
+index 1aa149f..e2c46af 100644
 --- a/source/build/src/engine.cpp
 +++ b/source/build/src/engine.cpp
 @@ -8003,7 +8003,7 @@ void dorotspr_handle_bit2(int32_t *sxptr, int32_t *syptr, int32_t *z, int32_t da
@@ -311,7 +312,18 @@ index 1aa149f..ac5022b 100644
          polymost_dorotatesprite(sx,sy,z,a,picnum,dashade,dapalnum,dastat,daalpha,dablend,cx1,cy1,cx2,cy2,uniqid);
          return;
      }
-@@ -12250,6 +12299,11 @@ static void PolymostProcessVoxels(void)
+@@ -10508,6 +10557,10 @@ void renderDrawMasks(void)
+ #endif
+ 
+     bool const isPolymost = (videoGetRenderMode() == REND_POLYMOST);
++#ifdef POLYMOST_GL1
++    if (isPolymost)
++        buildgl_gl1SetMasks(1); // GL1: the sprites keep their share of the draw budget (glbuild.cpp)
++#endif
+ 
+ #ifdef DEBUG_MASK_DRAWING
+     static struct {
+@@ -12250,6 +12303,11 @@ static void PolymostProcessVoxels(void)
  
      g_haveVoxels = 2;
  
@@ -323,7 +335,7 @@ index 1aa149f..ac5022b 100644
      LOG_F(INFO, "Generating 3D meshes from voxel model data. This may take a while...");
      videoNextPage();
      double time = timerGetFractionalTicks();
-@@ -12270,6 +12324,27 @@ static void PolymostProcessVoxels(void)
+@@ -12270,6 +12328,27 @@ static void PolymostProcessVoxels(void)
      LOG_F(INFO, "Generated 3D meshes for %d voxels in %.2f ms.", cnt, timerGetFractionalTicks() - time);
  }
  
@@ -351,7 +363,7 @@ index 1aa149f..ac5022b 100644
  static void PolymostFreeVBOs(void)
  {
  # ifdef USE_GLEXT
-@@ -12303,7 +12378,7 @@ int32_t videoSetGameMode(char davidoption, int32_t daupscaledxdim, int32_t daups
+@@ -12303,7 +12382,7 @@ int32_t videoSetGameMode(char davidoption, int32_t daupscaledxdim, int32_t daups
  #endif
  #ifdef MISTER_HYBRID
      // the core's modes as they are, from 320x200: no upscaling
@@ -360,7 +372,7 @@ index 1aa149f..ac5022b 100644
          daupscalefactor = 1;
      else
  #endif
-@@ -12469,6 +12544,9 @@ void videoNextPage(void)
+@@ -12469,6 +12548,9 @@ void videoNextPage(void)
      omdtims = mdtims;
      mdtims = timerGetTicks();
  
@@ -370,7 +382,7 @@ index 1aa149f..ac5022b 100644
      for (native_t i = 0; i < MAXSPRITES + MAXUNIQHUDID; ++i)
          if ((mdpause && spriteext[i].mdanimtims) || (spriteext[i].flags & SPREXT_NOMDANIM))
              spriteext[i].mdanimtims += mdtims - omdtims;
-@@ -14076,7 +14154,7 @@ void videoSetCorrectedAspect()
+@@ -14076,7 +14158,7 @@ void videoSetCorrectedAspect()
      // Every mode is shown 4:3 (mister.h): a pixel is as wide as 4/3 of the
      // screen's height over xdim, and the world as EDuke32 has it on a 4:3
      // screen of square pixels
@@ -379,7 +391,7 @@ index 1aa149f..ac5022b 100644
      {
          int32_t const pixw = divscale16(ydim*4, xdim*3);
          int32_t const xd = setaspect_new_use_dimen ? xdimen : xdim;
-@@ -14136,8 +14214,16 @@ void videoSetCorrectedAspect()
+@@ -14136,8 +14218,16 @@ void videoSetCorrectedAspect()
  //
  // setview
  //
@@ -396,7 +408,7 @@ index 1aa149f..ac5022b 100644
      windowxy1.x = x1; wx1 = (x1<<12);
      windowxy1.y = y1; wy1 = (y1<<12);
      windowxy2.x = x2; wx2 = ((x2+1)<<12);
-@@ -14161,11 +14247,110 @@ void videoSetViewableArea(int32_t x1, int32_t y1, int32_t x2, int32_t y2)
+@@ -14161,11 +14251,110 @@ void videoSetViewableArea(int32_t x1, int32_t y1, int32_t x2, int32_t y2)
  }
  
  
@@ -507,7 +519,7 @@ index 1aa149f..ac5022b 100644
      viewingrange = daxrange;
      viewingrangerecip = divscale32(1,daxrange);
  #ifdef USE_OPENGL
-@@ -14202,6 +14387,18 @@ void rotatesprite_(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t picnum,
+@@ -14202,6 +14391,18 @@ void rotatesprite_(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t picnum,
  
      if ((cx1 > cx2) || (cy1 > cy2)) return;
      if (z <= 16) return;
@@ -526,7 +538,7 @@ index 1aa149f..ac5022b 100644
      tileUpdatePicnum(&picnum, (int16_t)0xc000);
      if ((tilesiz[picnum].x <= 0) || (tilesiz[picnum].y <= 0)) return;
  
-@@ -14292,6 +14489,9 @@ void rotatesprite_(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t picnum,
+@@ -14292,6 +14493,9 @@ void rotatesprite_(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t picnum,
  void videoClearViewableArea(int32_t dacol)
  {
      if (!in3dmode() && dacol != -1) return;
@@ -536,7 +548,7 @@ index 1aa149f..ac5022b 100644
  
      if (dacol == -1) dacol = 0;
  
-@@ -14331,6 +14531,9 @@ void videoClearViewableArea(int32_t dacol)
+@@ -14331,6 +14535,9 @@ void videoClearViewableArea(int32_t dacol)
  void videoClearScreen(int32_t dacol)
  {
      if (!in3dmode()) return;
@@ -546,7 +558,7 @@ index 1aa149f..ac5022b 100644
      //dacol += (dacol<<8); dacol += (dacol<<16);
  
  #ifdef USE_OPENGL
-@@ -15173,6 +15376,22 @@ int32_t printext16(int32_t xpos, int32_t ypos, int16_t col, int16_t backcol, con
+@@ -15173,6 +15380,22 @@ int32_t printext16(int32_t xpos, int32_t ypos, int16_t col, int16_t backcol, con
  //
  void printext256(int32_t xpos, int32_t ypos, int16_t col, int16_t backcol, const char *name, char fontsize)
  {
@@ -570,10 +582,10 @@ index 1aa149f..ac5022b 100644
      char *fontptr, *letptr, *ptr;
  
 diff --git a/source/build/src/glbuild.cpp b/source/build/src/glbuild.cpp
-index df6d4ba..1b0b7e2 100644
+index df6d4ba..ce21121 100644
 --- a/source/build/src/glbuild.cpp
 +++ b/source/build/src/glbuild.cpp
-@@ -133,10 +133,323 @@ void buildgl_setDisabled(GLenum key)
+@@ -133,10 +133,346 @@ void buildgl_setDisabled(GLenum key)
  
  void buildgl_useShaderProgram(uint32_t shaderID)
  {
@@ -793,18 +805,36 @@ index df6d4ba..1b0b7e2 100644
 +#define GL1_WORLD_BUDGET 3500
 +static uint32_t gl1FrameDraws, gl1FrameDropped, gl1WorldDraws;
 +static int gl1InWorld;
++// the sprites' share of the world budget (renderDrawMasks): Polymost draws the walls nearest first and the sprites
++// last, farthest first, so with the budget open to all a heavy view dropped the sprites - the enemies, the nearest
++// last of all (2026-12-19). The walls may use the world budget less this reserve: the last frame's sprite draws and
++// those it had to drop, plus a quarter, at most GL1_MASK_RESERVE_MAX.
++#define GL1_MASK_RESERVE_MAX 1500
++static int gl1InMasks;
++static uint32_t gl1MaskDraws, gl1MaskDropped, gl1MaskReserve = 400;
 +
-+void buildgl_gl1SetWorld(int on) { gl1InWorld = on; }
++void buildgl_gl1SetWorld(int on) { gl1InWorld = on; if (on) gl1InMasks = 0; }
++void buildgl_gl1SetMasks(int on) { gl1InMasks = on; }
 +
 +static inline int gl1DrawAllowed(void)
 +{
 +    static int const nobudget = getenv("MISTER_GL1_NOBUDGET") != NULL;
 +    if (nobudget)
 +        return 1;
-+    if (gl1InWorld && ++gl1WorldDraws > GL1_WORLD_BUDGET)
++    if (gl1InWorld)
 +    {
-+        gl1FrameDropped++;
-+        return 0;
++        // a dropped draw takes nothing from the budget (they used to count, and ate it the faster)
++        uint32_t const cap = gl1InMasks ? GL1_WORLD_BUDGET : GL1_WORLD_BUDGET - gl1MaskReserve;
++        if (gl1WorldDraws >= cap)
++        {
++            gl1FrameDropped++;
++            if (gl1InMasks)
++                gl1MaskDropped++;
++            return 0;
++        }
++        gl1WorldDraws++;
++        if (gl1InMasks)
++            gl1MaskDraws++;
 +    }
 +    if (++gl1FrameDraws <= GL1_FRAME_BUDGET)
 +        return 1;
@@ -839,8 +869,13 @@ index df6d4ba..1b0b7e2 100644
 +        if (said++ < 20)
 +            LOG_F(WARNING, "GL1: a frame of %u draws: %u past the core's budget not drawn", gl1FrameDraws, gl1FrameDropped);
 +    }
-+    gl1FrameDraws = gl1FrameDropped = gl1WorldDraws = 0;
-+    gl1InWorld = 0;
++    {
++        uint32_t want = gl1MaskDraws + gl1MaskDropped;
++        want += want / 4 + 32;
++        gl1MaskReserve = want < GL1_MASK_RESERVE_MAX ? want : GL1_MASK_RESERVE_MAX;
++    }
++    gl1FrameDraws = gl1FrameDropped = gl1WorldDraws = gl1MaskDraws = gl1MaskDropped = 0;
++    gl1InWorld = gl1InMasks = 0;
 +    buildgl_gl1StatsFrame();
 +}
 +
@@ -897,7 +932,7 @@ index df6d4ba..1b0b7e2 100644
  //POGOTODO: these wrappers won't be needed down the line -- remove them once proper draw call organization is finished
  void buildgl_activeTexture(GLenum texture)
  {
-@@ -169,6 +482,9 @@ void buildgl_bindTexture(GLenum target, uint32_t textureID)
+@@ -169,6 +505,9 @@ void buildgl_bindTexture(GLenum target, uint32_t textureID)
          videoGetRenderMode() != REND_POLYMOST*/)
      {
          glBindTexture(target, textureID);
