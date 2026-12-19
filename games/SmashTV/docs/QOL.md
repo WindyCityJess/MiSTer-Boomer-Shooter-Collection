@@ -1,0 +1,89 @@
+# Smash T.V.: the quality-of-life list, item by item
+
+The list is the collection's `QOL.txt` (its status for the Pinedra ports: `shared/Hybrid_MiSTer/docs/PINEDRA_QOL.md`).
+This is every item of it for Smash T.V., a two-stick arena shooter, in the Pinedra build ("Smash TV (Pinedra)") and
+the hybrid build, which are one program. "seen" = seen on the SS1; "PC" = checked on a PC or by script only;
+"-" = does not apply to this kind of game.
+
+## Controls and input
+
+| Item | State |
+|---|---|
+| Full button remapping | not done (the layout is fixed; the MiSTer menu's own button map applies) |
+| Modern twin-stick layout | yes: left stick or d-pad moves, right stick fires in its direction (the arcade's two sticks); the four face buttons fire too. Seen (hybrid build) |
+| Dedicated strafing | yes by nature: moving and firing are independent |
+| View centering, free look, aim assist, target lock-on | - (fixed top view) |
+| Inversion, sensitivity, deadzones | - (the arcade sticks are 8-way switches; the stick's threshold is fixed) |
+| Toggle / hold, auto-run | - (no run, crouch or aim) |
+| Rumble, strength in the OSD | yes: a player's death rumbles; the OSD's Rumble line scales it. PC (the call logged) |
+| Weapon wheel, quick swap | - (weapons are pickups); the cheat "Next weapon" gives the next one |
+| Input buffering, coyote time | - (no jumps) |
+| Stick sensitivity 25 to 300 % | - (digital directions) |
+
+## Saving and progress
+
+| Item | State |
+|---|---|
+| Quick save / quick load | yes: L4 saves, R4 loads (keyboard F5 / F8), one slot per playfield and sound mode. PC: a loaded game continues frame for frame |
+| Autosaves, checkpoints | high scores and the game's adjustments are kept (CMOS file); the machine at the title page is kept for the fast start |
+| Several slots with pictures | not done (one slot) |
+| Save states and rewind | the quick save is a save state of the whole machine; no rewind |
+| Instant restart | yes: Restart Game in the pause menu. PC |
+| Level select | not done ("Call off the room's waves" gets through rooms) |
+| Point-of-no-return warnings | - |
+
+## Display
+
+| Item | State |
+|---|---|
+| Skip maker's start-up animations | yes: the board's half-minute self test is skipped by the fast start; the game's own title and story stay. Seen |
+| Full screen by default | yes: the entry's saved state, as the other Pinedra entries. HQ2x: the Pinedra core has no scandoubler |
+| Launcher thumbnail | yes: the title page, `pictures/smash_tv.png`, installed |
+| Full color logo at start | yes on the hybrid core (seen); the Pinedra bridge shows the loading text |
+| True widescreen | yes: smashport's 16:9 playfield (547 x 256, a real wider arena), the default; Arcade 4:3 in the pause menu. Seen. A field-of-view slider does not apply |
+| Uncapped frame rate | - (the arcade's 54.7 frames a second, every one shown) |
+| HUD and crosshair | crosshair styles and off in the pause menu. PC |
+| Motion comfort | - (no view bob or shake to switch) |
+| Brightness, gamma, filters | not done (the Pinedra presenter scales sharp; a smoothing option is open) |
+
+## Navigation and information
+
+| Item | State |
+|---|---|
+| Automap, fast travel, mission log, subtitles | - (the game shows its own room map between rooms) |
+| Damage direction indicators | - (top view) |
+| End-of-level stats | the game's own bonus pages; "Bonus skip" in the pause menu shortens them |
+
+## World
+
+| Item | State |
+|---|---|
+| Auto-open doors, auto-pickup | the game's own (prizes are picked up by touch) |
+
+## Pacing
+
+| Item | State |
+|---|---|
+| Skippable cutscenes and logos | fast start (above); Start skips the game's own pages as in the arcade |
+| Pause anywhere | yes: Start during play; both stick clicks together anywhere, also in attract mode and on the pages where Start starts or joins a game; keyboard P. The whole machine stands still |
+| Fast-forward / turbo, slower speed | yes: Game Speed 50 to 200 % on the Cheats page. PC |
+| Mid-game difficulty | not done (the game's operator menu has the difficulty: keyboard F2) |
+
+## Cheats
+
+| Item | State |
+|---|---|
+| Dedicated cheat menu with a switch per cheat | yes: the pause menu's Cheats page (God Mode, Unlimited Ammo, Infinite Lives, Game Speed, Next weapon, Call off the room's waves), and the MiSTer menu's Cheats page. [CHEATS.md](CHEATS.md) |
+
+## Audio and settings
+
+| Item | State |
+|---|---|
+| Separate audio sliders | yes with the recorded sound: Music, Effects, Voices in the pause menu. PC |
+| Settings kept per game | yes: playfield, crosshair, new weapons, bonus skip, sound mode and the three volumes are files in the set's data folder |
+
+---
+
+Part of the [MiSTer Boomer Shooter Collection](../../../README.md).
+
+This project was developed with the assistance of AI.

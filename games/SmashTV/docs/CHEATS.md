@@ -1,7 +1,11 @@
 # Smash T.V.: cheats
 
-The cheats are on the **Cheats** page of the MiSTer menu (the jfSW core's page). They are the known cheats of the
-arcade game, revision 8.00, taken from MAME's cheat collection and worked into the port; nothing is typed in.
+The cheats are chosen **in the game**: the pause menu (Start during play, or both stick clicks anywhere) has a
+**Cheats** page with every line below as a switch. The same lines are on the Cheats page of the MiSTer menu where
+the core has one (the jfSW core's page; the collection's Pinedra core file has God Mode, Unlimited Ammo and Give
+All). They are the known cheats of the arcade game, revision 8.00, found on the internet (see Sources and the
+search log below) and worked into the port; nothing is typed in. In the pause menu Give All is "Next weapon" and
+Next Level is "Call off the room's waves".
 
 | Menu line | What it does | How |
 |---|---|---|
@@ -31,6 +35,20 @@ Lives are among them). No Clipping and Difficulty, which the core shows for ever
 
 The sources have no cheats for credits, keys, speed shoes or choosing a level. The arcade game's own secret, the
 warp when the machine is reset in the first arena, needs a machine reset and is not offered.
+
+## What the internet search found (2026-12-18), and what became of it
+
+| Found | Where | In the port |
+|---|---|---|
+| Infinite Lives, Invincibility, Infinite Ammo, Select Permanent Weapon for the arcade set | MAME cheat collection / `cheat.dat` (above) | God Mode, Infinite Lives, Unlimited Ammo; the weapon as "Next weapon" |
+| "The Smash TV cheats are only infinite lives and invincibility; the game reaches many of its values (the gun) through pointers" | MAME cheat forum, <https://www.mamecheat.co.uk/forums/viewtopic.php?p=446> | the reason the weapon cheat goes through the player's process (`PLYRPRCS`) and not a fixed address |
+| Resetting the machine in the first arena gives "Secret Warp 3" (the third boss) | tips pages; <https://www.arcade-history.com/game/2476/>, <https://strategywiki.org/wiki/Smash_T.V./Table_of_Contents> | not offered (needs a machine reset; "Call off the room's waves" gets through rooms instead) |
+| Pleasure Dome: revision 8.00 only, 10 keys | <https://new.tcrf.net/Smash_T.V._(Arcade)> | the game's own; the port runs revision 8.00 |
+| Xbox Live Arcade: "press A + Y for invincibility, in every room, while shooting" | <https://www.gamespot.com/games/smash-tv/cheats/> (a reader's entry) | not a cheat of the game: the Xbox program runs the same arcade ROM, and no such code is in the arcade program. God Mode does what it claims |
+| Game Genie, Action Replay, CodeBreaker codes (lives, weapon) | SNES, NES, Genesis, PlayStation versions (almarsguides.com, supercheats.com) | other programs, their addresses mean nothing here; the same effects are the lines above |
+| Four-letter warp codes (ZULU, ORCS) | <https://strategywiki.org/wiki/Total_Carnage/Passwords> | Total Carnage's, not this game's |
+
+Game Speed is not from the internet: it is the collection's standard line (QOL.txt, "slower game speed").
 
 ## Built-in to the game
 
