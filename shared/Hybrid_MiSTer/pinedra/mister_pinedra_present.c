@@ -18,6 +18,7 @@
 
 #define FORMAT_INDEX8 0
 #define FORMAT_RGB565 1
+#define FORMAT_ARGB8888 2 // 32-bit pixels as the renderer takes them: no conversion in SDL
 
 static SDL_Window* window;
 static SDL_Renderer* renderer;
@@ -116,6 +117,21 @@ static int open_screen(void) {
         return 0;
     }
     SDL_ShowCursor(SDL_DISABLE);
+    {
+        // once, for the log: the renderer and the texture formats it takes as they are (a frame in another format
+        // is converted by SDL, pixel by pixel on the CPU, at every present)
+        SDL_RendererInfo info;
+
+        if (SDL_GetRendererInfo(renderer, &info) == 0) {
+            Uint32 i;
+
+            fprintf(stderr, "mister pinedra present: renderer %s, texture formats:", info.name);
+            for (i = 0; i < info.num_texture_formats; i++) {
+                fprintf(stderr, " %s", SDL_GetPixelFormatName(info.texture_formats[i]));
+            }
+            fprintf(stderr, ", largest texture %d x %d\n", info.max_texture_width, info.max_texture_height);
+        }
+    }
     return 1;
 }
 
@@ -179,6 +195,8 @@ void MH_PndPresent(const void* pixels, int pitch) {
 
         if (frame_format == FORMAT_RGB565) {
             memcpy((uint8_t*)out + (size_t)y * (size_t)out_pitch, src, (size_t)frame_w * 2);
+        } else if (frame_format == FORMAT_ARGB8888) {
+            memcpy((uint8_t*)out + (size_t)y * (size_t)out_pitch, src, (size_t)frame_w * 4);
         } else {
             uint32_t* dst = (uint32_t*)((uint8_t*)out + (size_t)y * (size_t)out_pitch);
 
@@ -209,7 +227,7 @@ void MH_PndPresentBuffer(void) {
         w = MH_Width();
     }
     if (pixels) {
-        MH_PndPresent(pixels, w * (frame_format == FORMAT_RGB565 ? 2 : 1));
+        MH_PndPresent(pixels, w * (frame_format == FORMAT_RGB565 ? 2 : frame_format == FORMAT_ARGB8888 ? 4 : 1));
     }
 }
 

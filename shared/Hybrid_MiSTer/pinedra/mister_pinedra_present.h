@@ -31,7 +31,8 @@ void MH_PndPresentSize(int width, int height);
 // 1: the GPU blends neighbouring pixels when it scales the frame (linear); 0: the nearest pixel (the default).
 // PND_SMOOTH=1 in the environment is the same as a call with 1 before the first frame.
 void MH_PndPresentSmooth(int on);
-void MH_PndSetFormat(int format);              // MH_FORMAT_INDEX8, MH_FORMAT_RGB565
+void MH_PndSetFormat(int format);              // MH_FORMAT_INDEX8, MH_FORMAT_RGB565, or 2: 32-bit ARGB8888 (the
+                                               // GPU's own format: an RGB565 frame is converted by SDL on the CPU)
 void MH_PndSetPalette(const uint32_t* rgb);    // 256 x 0x00RRGGBB, as MH_SetPalette()
 void MH_PndPresent(const void* pixels, int pitch);
 // MH_WaitFrame(): on the hybrid core the wait for the vblank in which the core takes the frame. Here the present
