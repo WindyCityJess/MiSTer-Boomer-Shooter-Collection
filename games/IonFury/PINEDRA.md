@@ -200,9 +200,26 @@ drawn back to front). After it, in the same run: 0 sprites dropped in every logg
 the farthest); the walls gave up to about 1,970 draws in the heaviest frames, with no hole visible in the
 screenshots (the far skyline at most a little sparser).
 
-Also reported: "sometimes a grey box is drawn over the whole enemy" (a death animation?). Not explained yet; to try
-with the view thread off (`MISTER_PND_RENDERTHREAD=0` in `env.sh`): the view thread draws from a copy of the world,
-and a sprite whose frame the scripts set at draw time could come out wrong there.
+Also reported: "sometimes a grey box is drawn over the whole enemy" (a death animation?). Seen on the SS1 with the
+play test (`tools/pad_tests/game_agent.py`, 2026-12-19): live enemies, not only dying ones, are drawn as a box the
+sprite's size filled with another picture: horizontal streaks of other textures, or (with Polymost padding the
+textures itself, `MISTER_GL1_NONPOT=1`) a clean wall texture. The sprite's place and size are right; its texture is
+not its own. Ruled out so far, each by a run with the spawned cultists below: the driver's non-power-of-two path
+(`MISTER_GL1_NONPOT=1`: the box shows a wall instead of streaks), the view thread (`MISTER_PND_RENDERTHREAD=0`),
+ART read on demand (`MISTER_HYBRID_ARTPRELOAD=1`), and texture unit 1 (Polymost binds its fullbright texture there,
+where the GL1 build keeps its fog ramp; keeping the ramp changed nothing visible, reverted). Next suspects: a texture
+name or heap block given to two textures (Polymost deleting and re-making a tile's texture, or the driver reusing
+memory), to be looked at with `PND_TEXDUMP`.
+
+### The play test's hook (2026-12-19)
+
+`MISTER_TEST_SPAWN="label[,count[,distance[,after_s]]]"` (game.cpp, `pndTestSpawn`, off without the variable):
+`after_s` seconds after a level is first in play, `count` actors of that CON label (`A_CULTIST`) or tile number,
+spread across about 45 degrees in front of the player, at the farthest open floor up to `distance` that holds the
+player's height and is in sight. It logs each ("MISTER_TEST_SPAWN: A_CULTIST (tile 12096) at x y z, sector s"),
+each hit on one ("hit k (health a to b)") and its death ("killed k"). Ion Fury's level openings have no enemy in
+reach of a blind player; the play test's profile (`pinedra/agent_ionfury.json`) uses
+`A_CULTIST,2,1100,12` in E1L2. `fury` md5 5dc727b2 (the hook added; nothing else changed).
 
 ## Open
 

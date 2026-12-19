@@ -1874,7 +1874,7 @@ index 7466c6f..066019b 100644
          { CONTROLLER_BUTTON_DPAD_DOWN, gamefunc_Move_Backward },
          { CONTROLLER_BUTTON_DPAD_LEFT, gamefunc_Strafe_Left },     // MiSTer: the d-pad strafes (Jess, 2026-11-19)
 diff --git a/source/duke3d/src/game.cpp b/source/duke3d/src/game.cpp
-index 4e3b720..83b1702 100644
+index 4e3b720..f2c6a94 100644
 --- a/source/duke3d/src/game.cpp
 +++ b/source/duke3d/src/game.cpp
 @@ -859,13 +859,70 @@ static void G_ReadGLFrame(void)
@@ -2135,7 +2135,7 @@ index 4e3b720..83b1702 100644
                  // dirty hack... char 127 in last position indicates an auto-filled name
                  if (sv.name[MAXSAVEGAMENAME] == 127)
                  {
-@@ -6662,11 +6798,96 @@ void Net_DedicatedServerStdin(void)
+@@ -6662,11 +6798,198 @@ void Net_DedicatedServerStdin(void)
  }
  #endif
  
@@ -2173,8 +2173,110 @@ index 4e3b720..83b1702 100644
 +    }
 +    fprintf(stderr, "%s\n", buf);
 +}
++// MISTER_TEST_SPAWN="label[,count[,distance[,after_s]]]": actors in front of the player for a play test
++// (tools/pad_tests/game_agent.py; 2026-12-19). Once a level, after_s seconds after it is first in play.
++static void pndTestSpawn(void)
++{
++    static const char *spec = getenv("MISTER_TEST_SPAWN");
++    static int level = -1;
++    static double t0;
++    if (!spec || !*spec)
++        return;
++    auto const ps = g_player[myconnectindex].ps;
++    // what becomes of the actors it spawned, for the test to count: "hit" (its health went down), "killed"
++    // (health at 0 or below, or the sprite gone or turned into another picture: its corpse or gibs)
++    static int16_t spawned[16], spic[16], shealth[16];
++    static int nspawned;
++    if (ps->dead_flag || !(ps->gm & MODE_GAME) || (ps->gm & MODE_EOL))
++        nspawned = 0;                   // the player died (the level starts again: every sprite goes) or left
++    for (int k = 0; k < nspawned; k++)
++    {
++        int const i = spawned[k];
++        if (i < 0)
++            continue;
++        if (shealth[k] < 0)             // its script sets its health in its first tic: from then on
++        {
++            if (sprite[i].statnum != MAXSTATUS && sprite[i].extra > 0)
++                shealth[k] = sprite[i].extra;
++            continue;
++        }
++        if (sprite[i].statnum == MAXSTATUS || sprite[i].picnum != spic[k] || sprite[i].extra <= 0)
++        {
++            LOG_F(INFO, "MISTER_TEST_SPAWN: killed %d", k);
++            spawned[k] = -1;
++        }
++        else if (sprite[i].extra < shealth[k])
++        {
++            LOG_F(INFO, "MISTER_TEST_SPAWN: hit %d (health %d to %d)", k, (int)shealth[k], (int)sprite[i].extra);
++            shealth[k] = sprite[i].extra;
++        }
++    }
++    if (numplayers > 1 || !(ps->gm & MODE_GAME) || (ps->gm & (MODE_MENU | MODE_EOL)) || ud.pause_on || ps->dead_flag)
++        return;
++    int const here = ud.volume_number * MAXLEVELS + ud.level_number;
++    if (level == here)
++        return;
++    if (t0 == 0)
++        t0 = (pndNow() * 1e-6);
++    char name[64];
++    int count = 1, dist = 2048;
++    double after = 3.0;
++    if (sscanf(spec, "%63[^,],%d,%d,%lf", name, &count, &dist, &after) < 1)
++        return;
++    if ((pndNow() * 1e-6) - t0 < after * 1000.0)
++        return;
++    level = here, t0 = 0;
++    int picnum = -1;
++    if (isdigit((unsigned char)name[0]))
++        picnum = atoi(name);
++    else
++        for (int i = 0; i < g_labelCnt; i++)
++            if (!Bstrcasecmp(label + (i << 6), name))
++            {
++                picnum = labelcode[i];
++                break;
++            }
++    if ((unsigned)picnum >= MAXUSERTILES)
++    {
++        LOG_F(WARNING, "MISTER_TEST_SPAWN: no actor %s", name);
++        return;
++    }
++    int const ang = fix16_to_int(ps->q16ang) & 2047;
++    for (int k = 0; k < count; k++)
++    {
++        int const a = (ang + (count > 1 ? (k * 256 / (count - 1)) - 128 : 0)) & 2047; // across about 45 degrees
++        // the farthest spot up to dist on this line whose sector holds the player height (not a room above or
++        // below at the same x, y), halving the distance down to 512
++        vec3_t v = {};
++        int16_t sect = -1;
++        for (int d = dist; d >= 512 && sect < 0; d >>= 1)
++        {
++            v.x = ps->pos.x + mulscale14(d, sintable[(a + 512) & 2047]);
++            v.y = ps->pos.y + mulscale14(d, sintable[a]);
++            int16_t s = ps->cursectnum;
++            updatesector(v.x, v.y, &s);
++            int32_t cz, fz;
++            if (s >= 0 && (getzsofslope(s, v.x, v.y, &cz, &fz), cz < ps->pos.z && ps->pos.z < fz)
++                && cansee(ps->pos.x, ps->pos.y, ps->pos.z, ps->cursectnum, v.x, v.y, fz - (24 << 8), s))
++                sect = s, v.z = fz;
++        }
++        if (sect < 0)
++        {
++            LOG_F(INFO, "MISTER_TEST_SPAWN: %s %d: no open floor in front of the player", name, k);
++            continue;
++        }
++        int const i = A_Spawn(ps->i, picnum);
++        setsprite(i, &v);
++        sprite[i].ang = (ang + 1024) & 2047;   // facing the player
++        actor[i].bpos = v;
++        if (nspawned < 16)
++            spawned[nspawned] = i, spic[nspawned] = sprite[i].picnum, shealth[nspawned] = -1, nspawned++;
++        LOG_F(INFO, "MISTER_TEST_SPAWN: %s (tile %d) at %d %d %d, sector %d", name, picnum, v.x, v.y, v.z, sect);
++    }
++}
 +static void pndPhaseFrame(void)
 +{
++    pndTestSpawn();
 +    pndVarLog();
 +    static uint64_t last; static int frames; static int32_t clock0;
 +    if (pndPhaseOn < 0) pndMarksOn = pndPhaseOn = getenv("MISTER_PND_PHASELOG") ? 1 : 0;
@@ -2232,7 +2334,7 @@ index 4e3b720..83b1702 100644
  
  #ifdef MISTER_HYBRID
      MiSTer_UpdateConScreen();
-@@ -6675,16 +6896,33 @@ void drawframe_do(void)
+@@ -6675,16 +6998,33 @@ void drawframe_do(void)
      // and is shown with the next frame.
      if (G_MiSTerViewPending())
      {
@@ -2268,7 +2370,7 @@ index 4e3b720..83b1702 100644
      }
  #endif
  
-@@ -6708,10 +6946,47 @@ void drawframe_do(void)
+@@ -6708,10 +7048,47 @@ void drawframe_do(void)
  
  #ifdef MISTER_HYBRID
      misterDrawRoomsThreadable = (g_player[myconnectindex].ps->gm & MODE_GAME) && !g_saveRequested;
@@ -2316,7 +2418,7 @@ index 4e3b720..83b1702 100644
      if (G_MiSTerViewPending())
      {
          // being drawn on the other CPU: shown with the next frame
-@@ -6725,6 +7000,7 @@ void drawframe_do(void)
+@@ -6725,6 +7102,7 @@ void drawframe_do(void)
          G_DrawBackground();
  
      G_DisplayRest(smoothratio);
@@ -2324,7 +2426,7 @@ index 4e3b720..83b1702 100644
  
      g_frameJustDrawn = true;
      g_lastFrameEndTime = timerGetNanoTicks();
-@@ -6732,9 +7008,22 @@ void drawframe_do(void)
+@@ -6732,9 +7110,22 @@ void drawframe_do(void)
      g_frameCounter++;
  
      videoNextPage();
@@ -2347,7 +2449,7 @@ index 4e3b720..83b1702 100644
  }
  
  //static void drawframe_entry(mco_coro *co)
-@@ -7176,7 +7465,7 @@ int app_main(int argc, char const* const* argv)
+@@ -7176,7 +7567,7 @@ int app_main(int argc, char const* const* argv)
      if (quitevent) app_exit(4);
  
  #ifdef MISTER_HYBRID
@@ -2356,7 +2458,7 @@ index 4e3b720..83b1702 100644
      {
          MiSTer_ScreenSize(&ud.setup.xdim, &ud.setup.ydim);
          ud.setup.bpp = 8;
-@@ -7358,11 +7647,13 @@ MAIN_LOOP_RESTART:
+@@ -7358,11 +7749,13 @@ MAIN_LOOP_RESTART:
  
      do //main loop
      {
@@ -2370,7 +2472,7 @@ index 4e3b720..83b1702 100644
  
          //if (g_restartFrameRoutine)
          //{
-@@ -7380,6 +7671,9 @@ MAIN_LOOP_RESTART:
+@@ -7380,6 +7773,9 @@ MAIN_LOOP_RESTART:
  #endif
          if (((g_netClient || g_netServer) || (myplayer.gm & (MODE_MENU|MODE_DEMO)) == 0) && (int32_t)(totalclock - ototalclock) >= TICSPERFRAME)
          {
@@ -2380,7 +2482,7 @@ index 4e3b720..83b1702 100644
              do
              {
                  do
-@@ -7400,7 +7694,22 @@ MAIN_LOOP_RESTART:
+@@ -7400,7 +7796,22 @@ MAIN_LOOP_RESTART:
                      {
                          g_frameJustDrawn = false;
                          Net_GetPackets();
@@ -2404,7 +2506,7 @@ index 4e3b720..83b1702 100644
                      }
  
                  }
-@@ -7413,7 +7722,12 @@ MAIN_LOOP_RESTART:
+@@ -7413,7 +7824,12 @@ MAIN_LOOP_RESTART:
  #ifdef MISTER_HYBRID
                  // the ticks still owed are dropped: slower than real time, but a frame now
                  if (misterMaxTics() && !g_netClient && !g_netServer && (int32_t)(totalclock - ototalclock) >= TICSPERFRAME)
@@ -2417,7 +2519,7 @@ index 4e3b720..83b1702 100644
  #endif
  
                  g_gameUpdateTime = timerGetFractionalTicks() - gameUpdateStartTime;
-@@ -7461,6 +7775,22 @@ MAIN_LOOP_RESTART:
+@@ -7461,6 +7877,22 @@ MAIN_LOOP_RESTART:
          {
              idle();
          }
@@ -2440,7 +2542,7 @@ index 4e3b720..83b1702 100644
          else if (engineFPSLimit((myplayer.gm & MODE_MENU) == MODE_MENU) || g_saveRequested)
          {
              if (!g_saveRequested)
-@@ -7473,11 +7803,19 @@ MAIN_LOOP_RESTART:
+@@ -7473,11 +7905,19 @@ MAIN_LOOP_RESTART:
              }
  
              //g_switchRoutine(co_drawframe);

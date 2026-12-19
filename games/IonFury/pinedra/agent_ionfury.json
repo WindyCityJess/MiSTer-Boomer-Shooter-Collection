@@ -1,0 +1,100 @@
+{
+ "name": "ionfury_pinedra",
+ "mgl": "/media/fat/_Pinedra Collection/_Boomer Shooter Collection/Ion Fury (Pinedra).mgl",
+ "core_name": "Ion Fury (Pinedra)",
+ "env_file": "/media/fat/games/dnk/EDuke32_FURY/pinedra/env.sh",
+ "env_lines": [
+  "set -- -v1 -l2 -s2",
+  "export MISTER_HYBRID_RUMBLELOG=1",
+  "export MISTER_TEST_SPAWN=A_CULTIST,2,1100,12"
+ ],
+ "game_log": "/tmp/fury_pinedra.log",
+ "settle_s": 15,
+ "play_s": 150,
+ "fire": "rb",
+ "burst": 5,
+ "fire_hold_ms": 100,
+ "fire_gap_ms": 250,
+ "fire_window_ms": 250,
+ "after_fire_ms": 500,
+ "walk_ms": 900,
+ "scan_step": 0.3,
+ "turn_deflection": 110,
+ "calibration_turn_ms": 120,
+ "calibration_band": [
+  0.08,
+  0.5
+ ],
+ "center_tolerance": 0.07,
+ "grid": 8,
+ "diff_threshold": 45,
+ "min_cells": 5,
+ "max_change_share": 0.3,
+ "health_region": [
+  0.055,
+  0.9,
+  0.145,
+  0.975
+ ],
+ "ignore_regions": [
+  [
+   0.0,
+   0.86,
+   1.0,
+   1.0
+  ],
+  [
+   0.0,
+   0.66,
+   0.2,
+   0.82
+  ],
+  [
+   0.5,
+   0.55,
+   0.9,
+   1.0
+  ],
+  [
+   0.47,
+   0.46,
+   0.53,
+   0.54
+  ]
+ ],
+ "save_pngs": 6,
+ "use": "b",
+ "walk_every": 2,
+ "min_move_cells": 0.5,
+ "min_size_change": 0.1,
+ "respawn": "b",
+ "max_respawns": 3,
+ "respawn_wait_s": 4,
+ "frozen_looks": 4,
+ "min_bottom": 0.5,
+ "min_density": 0.3,
+ "hit_window_ms": 400,
+ "health_every_ms": 100,
+ "view_png_s": 10,
+ "hit_pngs": 4,
+ "health_step": 4,
+ "center_view": "r3",
+ "pitch_ms": 350,
+ "under_fire": true,
+ "return_fire": true,
+ "blocked_change": 0.06,
+ "health_color": [
+  150,
+  120,
+  100
+ ],
+ "save_globs": [
+  "/media/fat/games/dnk/EDuke32_FURY/pinedra/save*.esv",
+  "/media/fat/games/dnk/EDuke32_FURY/save*.esv"
+ ],
+ "walk_first_ms": 0,
+ "fire_on_lost": true,
+ "kill_log_pattern": "MISTER_TEST_SPAWN: killed",
+ "pitch_search": false,
+ "hit_log_pattern": "MISTER_TEST_SPAWN: hit "
+}
