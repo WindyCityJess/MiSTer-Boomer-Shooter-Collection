@@ -106,7 +106,10 @@ every 17.3 ms (58 fps) at `fps_max 60`; `userconfig.cfg` therefore asks for 62 (
 - Controls run (2026-12-18, virtual 8BitDo): L4, L1 and R4 arrived (`pad.txt`), the panel reacted to L1 / R4;
   quick save's "Saving" line and the Give all pulse are still to be read from the log; `fps_max 62` + `sleeptime 5`:
   17.04 ms median (p90 25.4), ~1,018 ms CPU a second.
-- `gm_info 0` in `userconfig.cfg`: the SDK's developer cvar was on (a debug line every second).
+- The SDK's developer cvar `gm_info` (a debug line every second) is registered on the first HUD frame with "1",
+  after `userconfig.cfg` ran: its default is "0" in `patch_arm.py` now.
+- Rumble is still unseen: in the scripted runs the player keeps the AI core (d-pad right and R1 did not switch to
+  the weapons Give all added), and the AI core fires no events. Weapon switching on the pad: to check by hand.
 
 ---
 

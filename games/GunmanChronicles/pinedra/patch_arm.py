@@ -109,6 +109,12 @@ rep("cl_dll/ammo.cpp",
     "\tmemset(&pWeapon->rcZoomedCrosshair, 0, sizeof(Rect));\n\tmemset(&pWeapon->rcZoomedAutoaim, 0, sizeof(Rect));\n"
     "\n\tsprintf(sz, \"sprites/%s.txt\", pWeapon->szName);\n")
 
+# the SDK's developer cvar gm_info is registered on the first HUD frame with "1" (after userconfig.cfg ran, so a
+# "gm_info 0" there was overwritten): a debug line every second in the log. Its default is 0 here.
+rep("cl_dll/ammo.cpp",
+    'gEngfuncs.pfnRegisterVariable("gm_info", "1", FCVAR_ARCHIVE);',
+    'gEngfuncs.pfnRegisterVariable("gm_info", "0", FCVAR_ARCHIVE); // MiSTer Pinedra: off (was "1")')
+
 rep("cl_dll/CMakeLists.txt",
     "target_link_libraries(client PRIVATE\n\tvgui\n",
     "target_link_libraries(client PRIVATE\n\t$<LINK_LIBRARY:WHOLE_ARCHIVE,vgui>\n")
