@@ -240,8 +240,8 @@ int main(int argc, char** argv) {
     for (Import* i = imports; i->name; i++) {
         ++total;
         by_ordinal[i->library][i->ordinal] = i;
-        const ImportEntry* tables[3] = {rt_kernel_imports, rt_video_imports, rt_xam_imports};
-        for (int t = 0; t < 3 && !i->handler; t++)
+        const ImportEntry* tables[4] = {rt_kernel_imports, rt_video_imports, rt_xam_imports, rt_audio_imports};
+        for (int t = 0; t < 4 && !i->handler; t++)
             for (const ImportEntry* e = tables[t]; e->name; e++)
                 if (!strcmp(e->name, i->name)) { i->handler = e->handler; break; }
         implemented += i->handler != NULL;

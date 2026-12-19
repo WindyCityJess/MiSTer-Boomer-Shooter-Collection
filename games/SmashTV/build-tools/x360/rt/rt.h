@@ -38,4 +38,5 @@ typedef struct { const char* name; ImportHandler handler; } ImportEntry;
 extern const ImportEntry rt_kernel_imports[];  // rt_kernel.c, ended by a null name
 extern const ImportEntry rt_video_imports[];   // rt_video.c
 extern const ImportEntry rt_xam_imports[];     // rt_xam.c
+extern const ImportEntry rt_audio_imports[];   // rt_audio.c
 uint32_t rt_new_plain_handle(void);            // a handle that is always signaled (rt_kernel.c)
