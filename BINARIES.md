@@ -8,6 +8,7 @@ never here.
 |---|---:|---|---|
 | `games/AWOL/games/dnk/EDuke32_AWOL/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
 | `games/AgeofEvil/games/dnk/EDuke32_AGEOFEVIL/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
+| `games/AlienSyndrome/games/dnk/AlienSyndrome_PND/as_view` | 290,416 | `facea9f880d0bb9a` | 830335d21 2026-12-18 |
 | `games/AlienTrilogy/games/dnk/jfSW_ALIENTRI/alientrilogy` | 3,769,340 | `762a69d76f549970` | 9e52d9ec5 2026-12-17 |
 | `games/Blood/_Other/dnk/dnk-NBloodD_20261102.rbf` | 3,992,108 | `50b968361f8ee6cd` | 84ca83cd5 2026-12-06 |
 | `games/Blood/games/dnk/NBloodD/NBlood` | 619,876 | `f7cf9a5555be2e96` | 84ca83cd5 2026-12-06 |
@@ -140,7 +141,7 @@ never here.
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe` | 267,084 | `6008739e8efb7f95` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe_hybrid` | 242,360 | `b9da934f6a85c7f3` | 5d4df29a4 2026-12-14 |
 
-133 files.
+134 files.
 
 ---
 
