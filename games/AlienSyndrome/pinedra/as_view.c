@@ -1125,7 +1125,7 @@ typedef struct {
 #define MAXSHOT 128
 #define MAXFX 192
 #define MAXPOP 16
-#define MAXENEMY 96
+#define MAXENEMY 176
 
 static Player pl[2];
 static Door door[MAXDOOR];

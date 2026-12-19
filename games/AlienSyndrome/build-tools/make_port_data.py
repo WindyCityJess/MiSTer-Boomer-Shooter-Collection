@@ -78,7 +78,8 @@ def main():
     bz = os.path.join(U, "BOSSST%02d.FBC" % st)
     boss = {0: [("boss00", "boss00"), ("Aslime", "Aslime"), ("Bslime", "Bslime"), ("Gslime", "Gslime"), ("Tslime", "Tslime")],
             1: [("boss01Aa", "boss01Aa"), ("boss01Ab", "boss01Ab"), ("boss01Ac", "boss01Ac"), ("boss01Ad", "boss01Ad"),
-                ("boss01Ae", "boss01Ae"), ("boss01Af", "boss01Af"), ("boss01A_tama", "boss01A_tama"), ("boss01Ba", "boss01B")]}
+                ("boss01Ae", "boss01Ae"), ("boss01Af", "boss01Af"), ("boss01A_tama", "boss01A_tama"), ("boss01Ba", "boss01B")],
+            2: [("boss02" + c, "boss02" + c) for c in "ABCDEFGHI"]}
     for n, (cont, name) in enumerate(boss.get(st, [])):
         run("rwchar.py", "pack", o("boss%d_%d.bin" % (st, n)), os.path.join(bz, cont + ".fbc", "Model.fbc", name + ".dff"),
             os.path.join(bz, "boss%02dTex.rp2" % st), os.path.join(bz, cont + ".fbc", "Anm.fbc"))

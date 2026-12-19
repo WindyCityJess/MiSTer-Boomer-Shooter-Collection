@@ -24,7 +24,8 @@ enum { EM_NORMAL = 0, EM_BITE = 1, EM_DYING = 3, EM_SPLIT = 6, EM_NEWBORN = 7, E
 enum { B_PATH, B_PURPLE, B_YELLOW, B_BALL, B_HUMAN, B_NEST, B_BOSS, B_FROG, B_FROG2 };
 enum { K_PINK, K_PURPLE, K_YELLOW, K_BALL, K_HPINK, K_HGREEN, K_HBLUE, K_NEST, K_FROG0, K_FROG1, K_FROG2, K_EYE, K_STAGE_END,
        K_BOSS0 = K_STAGE_END, K_ASLIME, K_BSLIME, K_GSLIME, K_TSLIME,
-       K_B1BASE, K_B1HEAD, K_B1PARA, K_B1CANNON, K_B1LID, K_B1EYE, K_B1ZAKO, K_B1FORMB, NKIND };
+       K_B1BASE, K_B1HEAD, K_B1PARA, K_B1CANNON, K_B1LID, K_B1EYE, K_B1ZAKO, K_B1FORMB,
+       K_B2BODY, K_B2ARMOR, K_B2EYE, K_B2MAGGOT, K_B2EGG, NKIND };
 
 typedef struct {
     int stage, behave, pool, walk_anim, die_anim, snd_kill;
@@ -61,6 +62,12 @@ static const Kind kind[NKIND] = {
     { 101, B_BOSS,  1, 0, 0, 0x37, 100, 0, 100.0f, 0.5f / 24, { 1, 1, 1 },   0xFF0000 },
     { 101, B_BOSS, 10, 0, 0, 0x37,  80, 4, 3.0f,  0.5f / 24, { 1, 1, 1 },    0x6010A0 },
     { 101, B_BOSS,  1, 0, 0, 0x37, 300, 0, 100.0f, 0.5f / 24, { 1, 1, 1 },   0x6020FF },
+    /* stage 2's boss (as_boss2.h): body, leg armor sphere, eye, Maggot, egg */
+    { 102, B_BOSS,  1, 0, 0, 0x37, 300, 2, 30.0f, 0.5f / 24, { 1, 1, 1 },    0xC0C0C0 },
+    { 102, B_BOSS, 24, 0, 0, 0x37,  64, 0, 100.0f, 0.5f / 24, { 1, 1, 1 },   0xC0C0C0 },
+    { 102, B_BOSS,  2, 0, 0, 0x37,  96, 0, 100.0f, 0.5f / 24, { 1, 1, 1 },   0x60FFC0 },
+    { 102, B_BOSS, 20, 0, 0, 0x37,  48, 5, 0.1f,  1.0f / 24, { 1, 1, 1 },    0x8CA010 },
+    { 102, B_BOSS, 80, 0, 0, 0x2F, 128, 0, 10.0f, 0.5f / 24, { 1, 1, 1 },    0x20E0E0 },
 };
 static Model *m_kind[NKIND];
 static float wave_timer;
