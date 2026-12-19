@@ -8,9 +8,10 @@ from the game's camera: a title menu (players, difficulty, stage), both players 
 animations and options, all seven weapons, the option attack, doors, items, prisoners and their capsules, hit
 points, lives, the time limit, the prisoner quota, the exit, sound effects and music. Stage 1 has its slimes and
 its boss room with the boss, its rings, walkers and bombs; stage 2 has its humans and nests, and its boss in two
-forms (the floating body with mortar, parasite, cannon and eye, then the one that comes out of it). A cleared
-stage leads to the next. The rules and numbers are the game's own, read from its program (`docs/`). Not there
-yet: stages 3 to 6, the bosses' shape changes (morph targets), the game's own HUD
+forms (the floating body with mortar, parasite, cannon and eye, then the one that comes out of it); stage 3 has
+its frogs (the hoppers, the spitters and the ones that leap out of the pits) and a boss room without a boss yet
+(it clears after a wait). A cleared stage leads to the next. The rules and numbers are the game's own, read from its program (`docs/`). Not there
+yet: the stage 3 boss, stages 4 to 7, the bosses' shape changes (morph targets), the game's own HUD
 graphics and effects (the port uses the game's font and title logo, and plain shapes otherwise), the stage map
 terminals, the demos. Nothing has been compared with the original running, and the sound was not listened to.
 
@@ -52,8 +53,8 @@ You need your own copy of the game disc. No game data is in this repository.
 
 Needs the Pinedra GPU core and Pinedra Collection on the MiSTer.
 
-1. `python build-tools/make_port_data.py data/unpacked data/AS/AS.ELF data/port 0`, and the same with `1`, make
-   every data file of the port for the two stages (about 120 MB, most of it music: the stages and boss rooms
+1. `python build-tools/make_port_data.py data/unpacked data/AS/AS.ELF data/port 0`, and the same with `1` and
+   `2`, make every data file of the port for the three stages (about 150 MB, most of it music: the stages and boss rooms
    with their collision and tables, players, weapons, options, doors, items, prisoners, enemies, bosses, font,
    logo, sound effects).
 2. Copy `games/dnk/AlienSyndrome_PND/as_view`, `pinedra/run.sh`, `pinedra/install_on_ss1.sh`, everything in

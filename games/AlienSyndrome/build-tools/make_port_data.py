@@ -70,7 +70,8 @@ def main():
     z = os.path.join(U, "ZAKOST%02d.FBC" % st)
     tex = os.path.join(z, "zako%02dTex.rp2" % st)
     zako = {0: [("zako00.fbc", "enm00A"), ("zako00.fbc", "enm00B"), ("zako00.fbc", "enm00C"), ("zako00tama.fbc", "enm00_tama")],
-            1: [("zako01.fbc", "enm01A"), ("zako01.fbc", "enm01B"), ("zako01.fbc", "enm01C"), ("zako01gen.fbc", "enm01Gen")]}
+            1: [("zako01.fbc", "enm01A"), ("zako01.fbc", "enm01B"), ("zako01.fbc", "enm01C"), ("zako01gen.fbc", "enm01Gen")],
+            2: [("zako02.fbc", "enm02"), ("zako02.fbc", "enm02.slot001"), ("zako02.fbc", "enm02.slot002"), ("zako02eye.fbc", "enm02_eye")]}
     for n, (cont, name) in enumerate(zako.get(st, [])):
         run("rwchar.py", "pack", o("enm%d_%d.bin" % (st, n)), os.path.join(z, cont, "Model.fbc", name + ".dff"), tex,
             os.path.join(z, cont, "Anm.fbc"))

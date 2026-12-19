@@ -12,12 +12,17 @@
  *   Green Human   comes out of a nest; chases, lunges (30 damage) within 337.5, shoots from up to 960
  *   Blue Human    the same, a little faster; comes with the waves from outside the screen
  *   Nest          8 at fixed places, 60 hit points; lets a Green Human out now and then while on screen
+ * Stage 2, the frogs (docs/logic_enemies_stage2.md): no path walkers
+ *   Frog0         comes with the waves; hops at its player (14 per frame while in the air), hurts by touch
+ *   Frog1         the same, hopping up to 45 degrees aside, and spits an eye from up to 800
+ *   Frog2         10 of them under the pits, out of reach; now and then one leaps up out of its pit and spits an eye
+ *   Eye           flies straight at 10 per frame, 25 damage; any shot ends it
  *
  * An enemy's yaw is atan2(dx, dz): 0 faces +z. Its position is the center of its sphere, 100 above the floor.
  */
-enum { EM_NORMAL = 0, EM_BITE = 1, EM_DYING = 3, EM_SPLIT = 6, EM_NEWBORN = 7, EM_SPIT = 8, EM_SHOOT = 9, EM_FADE = 0x11 };
-enum { B_PATH, B_PURPLE, B_YELLOW, B_BALL, B_HUMAN, B_NEST, B_BOSS };
-enum { K_PINK, K_PURPLE, K_YELLOW, K_BALL, K_HPINK, K_HGREEN, K_HBLUE, K_NEST, K_STAGE_END,
+enum { EM_NORMAL = 0, EM_BITE = 1, EM_DYING = 3, EM_SPLIT = 6, EM_NEWBORN = 7, EM_SPIT = 8, EM_SHOOT = 9, EM_LEAP = 0xC, EM_FADE = 0x11 };
+enum { B_PATH, B_PURPLE, B_YELLOW, B_BALL, B_HUMAN, B_NEST, B_BOSS, B_FROG, B_FROG2 };
+enum { K_PINK, K_PURPLE, K_YELLOW, K_BALL, K_HPINK, K_HGREEN, K_HBLUE, K_NEST, K_FROG0, K_FROG1, K_FROG2, K_EYE, K_STAGE_END,
        K_BOSS0 = K_STAGE_END, K_ASLIME, K_BSLIME, K_GSLIME, K_TSLIME,
        K_B1BASE, K_B1HEAD, K_B1PARA, K_B1CANNON, K_B1LID, K_B1EYE, K_B1ZAKO, K_B1FORMB, NKIND };
 
@@ -38,6 +43,10 @@ static const Kind kind[NKIND] = {
     { 1, B_HUMAN,   5, 1, 5, 0x38, 128, 3, 3.0f,  0.5f / 24, { 8, 8, 8 },    0x104060 },
     { 1, B_HUMAN,   5, 1, 5, 0x38, 128, 4, 3.0f,  0.5f / 24, { 8, 8, 8 },    0x2080A0 },
     { 1, B_NEST,    8, 0, 0, 0x38, 128, 0, 60.0f, 0.5f / 24, { 10, 8, 10 },  0xB4A0A0 },
+    { 2, B_FROG,    5, 0, 2, 0x38, 100, 14, 3.0f, 0.5f / 24, { 1, 1, 1 },    0x40C040 },
+    { 2, B_FROG,    5, 0, 2, 0x38, 100, 14, 3.0f, 0.5f / 24, { 1, 1, 1 },    0xC0C040 },
+    { 2, B_FROG2,  10, 0, 2, 0x38, 100, 14, 3.0f, 0.5f / 24, { 1, 1, 1 },    0x4040C0 },
+    { 2, B_BALL,   10, 0, 0, 0x38,  64, 10, 0.01f, 0.5f / 24, { 10, 10, 10 }, 0xFF4040 },
     { 100, B_BOSS,  1, 0, 0, 0x37, 300, 3, 100.0f, 0.5f / 24, { 1, 1, 1 },   0xFF4020 },
     { 100, B_BOSS,  8, 0, 0, 0x37,  80, 4, 3.0f,  0.5f / 24, { 1, 1, 1 },    0xFF4060 },
     { 100, B_BOSS,  3, 0, 0, 0x37, 160, 0, 5.0f,  0.5f / 24, { 1, 1, 1 },    0xFFA020 },
@@ -55,6 +64,8 @@ static const Kind kind[NKIND] = {
 };
 static Model *m_kind[NKIND];
 static float wave_timer;
+
+static int enemy_is_ball(const Enemy *e) { return kind[e->type].behave == B_BALL; }
 
 /* the enemies' own shots, which cannot be shot down: the humans' bullet (14 per frame, 32 damage) and the stage 1
  * boss's slow homing ones */
@@ -87,7 +98,8 @@ static int en_count(int type)                   /* live ones of a kind, with the
     for (i = 0; i < MAXENEMY; i++) {
         if (enemy[i].state == EN_FREE) continue;
         n += enemy[i].type == type;
-        n += enemy[i].gen > 0 && ((type == K_PURPLE && enemy[i].type == K_PURPLE) || (type == K_BALL && enemy[i].type == K_YELLOW));
+        n += enemy[i].gen > 0 && ((type == K_PURPLE && enemy[i].type == K_PURPLE) || (type == K_BALL && enemy[i].type == K_YELLOW)
+            || (type == K_EYE && (enemy[i].type == K_FROG1 || enemy[i].type == K_FROG2)));
     }
     return n;
 }
@@ -146,6 +158,9 @@ static void enemies_reset(void)
         if (place[i].id == 0xF) {                       /* a nest: its first try after 300..600 frames */
             Enemy *e = en_new(K_NEST, place[i].pos, frand() * 360);
             if (e) e->shot_t = (float)((5 + (int)(frand() * 5.99f)) * 60);
+        } else if (place[i].id == 0x1A) {               /* a Frog2 under its pit: its first leap after 900..1200 frames */
+            Enemy *e = en_new(K_FROG2, place[i].pos, 0);
+            if (e) { e->pos[1] = -2000; e->flags |= 1 | 2 | 4; e->shot_t = (float)((15 + (int)(frand() * 5.99f)) * 60); }
         }
 }
 
@@ -207,6 +222,7 @@ static int en_wave(void)
     if (seg_hits_walls(pt, avg, NULL) >= 0 || seg_hits_walls(avg, pt, NULL) >= 0) return 0;
     if (stage == 0) type = frand() < 0.5f ? K_PURPLE : K_YELLOW;
     else if (stage == 1) type = K_HBLUE;
+    else if (stage == 2) type = frand() < 0.5f ? K_FROG0 : K_FROG1;
     else return 1;
     if (en_count(type) < kind[type].pool) en_new(type, pt, 0);
     return 1;
@@ -343,10 +359,40 @@ static void enemies_update(void)
                 float c[3] = { pl[k].pos[0] - e->pos[0], PRADIUS - e->pos[1], pl[k].pos[2] - e->pos[2] };
                 if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < 0.5f * PRADIUS) { player_hit(&pl[k], 25); hit = 1; }
             }
-            q[0] = e->pos[0]; q[2] = e->pos[2];
-            if (hit || push_out_of_walls(q, 32) || !on_screen(e->pos, 1.5f)) {
+            q[0] = e->pos[0]; q[1] = 100 - e->radius; q[2] = e->pos[2];
+            if (hit || push_out_of_walls(q, e->radius) || !on_screen(e->pos, 1.5f)) {
                 burst(e->pos, 8, 8, 12, 0xFF0000);
                 e->state = EN_FREE;
+            }
+            continue;
+        }
+        case B_FROG2: {
+            /* under the pits: hops about at random where there is no floor above; now and then leaps up and spits an eye */
+            float hop = fmodf((float)frame_no * kd->anim_step * 24.0f, 25.0f);
+            tp = e->target >= 0 ? &pl[e->target] : NULL;
+            if (tp && !en_player_ok(tp)) { tp = NULL; e->target = -1; }
+            e->shot_t -= 1;
+            if (e->mode == EM_LEAP) {
+                e->path_t += 0.050265484f;
+                e->pos[1] = 2000.0f * sinf(e->path_t) - 2000.0f;
+                if (e->gen > 0 && (e->gen -= 1) <= 0 && tp) {
+                    float c[3] = { e->pos[0], 100, e->pos[2] };
+                    Enemy *ch = en_new(K_EYE, c, atan2f(tp->pos[0] - e->pos[0], tp->pos[2] - e->pos[2]) * 180.0f / PI);
+                    if (ch) { ch->flags |= 2; se_play(0x31); }
+                }
+                if (e->path_t >= PI) { e->mode = EM_NORMAL; e->pos[1] = -2000; e->anim = 0; }
+            } else if (!tp) {
+                tp = nearest_player(e->pos, 1); e->target = tp ? (int)(tp - pl) : -1;
+            } else if (hop <= 10 || hop >= 18) {
+                float c[3] = { tp->pos[0] - e->pos[0], PRADIUS - e->pos[1], tp->pos[2] - e->pos[2] };
+                e->yaw = turn_toward(e->yaw, atan2f(c[0], c[2]) * 180.0f / PI, 0.15f);
+                e->aim[0] = frand() * 360;
+                if (sqrtf(dot3(c, c)) <= 2400 && e->shot_t <= 0 && hop < 4 && en_count(K_EYE) < kind[K_EYE].pool && (int)(frand() * 1000) > 900) {
+                    e->mode = EM_LEAP; e->path_t = 0; e->shot_t = 180; e->anim = 1; e->anim_t = 0; e->gen = 25;
+                }
+            } else {
+                e->pos[0] += sinf(RAD(e->aim[0])) * 14; e->pos[2] += cosf(RAD(e->aim[0])) * 14;
+                if (over_floor(e->pos)) { e->pos[0] = old[0]; e->pos[2] = old[2]; }
             }
             continue;
         }
@@ -391,7 +437,11 @@ static void enemies_update(void)
             if (e->gen > 0 && (e->gen -= 1) <= 0) {              /* a birth: the split's child or the spit ball */
                 float w = e->radius * (e->type == K_PURPLE ? 0.5f : 1.0f);
                 float c[3] = { e->pos[0] + f[0] * w, 100, e->pos[2] + f[2] * w };
-                Enemy *ch = en_new(e->type == K_PURPLE ? K_PURPLE : K_BALL, c, e->yaw);
+                Enemy *ch;
+                if (e->type == K_FROG1) {                        /* the eye leaves from the frog, toward its player */
+                    c[0] = e->pos[0]; c[2] = e->pos[2];
+                    ch = tp ? en_new(K_EYE, c, atan2f(tp->pos[0] - e->pos[0], tp->pos[2] - e->pos[2]) * 180.0f / PI) : NULL;
+                } else ch = en_new(e->type == K_PURPLE ? K_PURPLE : K_BALL, c, e->yaw);
                 if (ch && e->type == K_PURPLE) {
                     ch->mode = EM_NEWBORN; ch->flags |= 1 | 4; ch->speed = 8; ch->radius = 0; ch->anim = 3;
                     ch->scale[0] = ch->scale[1] = 0.75f; ch->scale[2] = 0.25f;
@@ -432,6 +482,20 @@ static void enemies_update(void)
                             e->shot_t = 180 + frand() * 120;
                             if (en_count(K_BALL) < kind[K_BALL].pool) { e->mode = EM_SPIT; e->anim = 2; e->anim_t = 0; e->gen = 35; }
                         }
+                    }
+                } else if (kd->behave == B_FROG) {
+                    /* hops: turns on the ground, moves 14 per frame while the hop animation has it in the air */
+                    float hop = fmodf((float)frame_no * kd->anim_step * 24.0f, 25.0f);
+                    if (hop <= 10 || hop >= 18) e->aim[0] = e->type == K_FROG1 ? e->yaw + (frand() * 2 - 1) * 45 : e->yaw;
+                    else {
+                        e->yaw = e->aim[1];                       /* no turning in the air */
+                        e->pos[0] += sinf(RAD(e->aim[0])) * 14; e->pos[2] += cosf(RAD(e->aim[0])) * 14;
+                    }
+                    e->aim[1] = e->yaw;
+                    dx = tp->pos[0] - e->pos[0]; dz = tp->pos[2] - e->pos[2];
+                    d = sqrtf(dx * dx + dz * dz + (PRADIUS - 100) * (PRADIUS - 100));
+                    if (e->type == K_FROG1 && d <= 800 && e->shot_t <= 0 && hop < 4 && en_count(K_EYE) < kind[K_EYE].pool && (int)(frand() * 1000) > 900) {
+                        e->shot_t = 180; e->mode = EM_SPIT; e->anim = 1; e->anim_t = 0; e->gen = 20;
                     }
                 } else {                                         /* a human: lunge when near and facing, else maybe shoot */
                     float c;
@@ -481,7 +545,7 @@ static void enemies_update(void)
             } else if (e->mode == EM_SPLIT) {
                 if (fr >= 64) { e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; }
             } else if (e->mode == EM_SPIT) {
-                if (fr >= 96) { e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; }
+                if (fr >= (kd->behave == B_FROG ? 25 : 96)) { e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; }
             } else if (e->mode == EM_NEWBORN && kd->behave == B_PURPLE) {
                 for (k = 0; k < 3; k++) e->scale[k] += (1.0f - e->scale[k]) * 0.04f;
                 e->pos[0] += f[0] * e->speed; e->pos[2] += f[2] * e->speed;
@@ -494,7 +558,7 @@ static void enemies_update(void)
                 if (fr < 16) { e->pos[0] += f[0] * 6; e->pos[2] += f[2] * 6; }
                 if (fr >= 28) { e->mode = EM_NORMAL; e->anim = 1; e->anim_t = 0; e->flags &= ~(1 | 4); }
             }
-            if (kd->behave == B_HUMAN) e->shot_t -= 1;
+            if (kd->behave == B_HUMAN || kd->behave == B_FROG) e->shot_t -= 1;
             /* pushed out of the other enemies that can be pushed against, and out of walls and doors */
             for (k = 0; k < MAXENEMY; k++) {
                 const Enemy *o = &enemy[k];
@@ -506,7 +570,7 @@ static void enemies_update(void)
             }
             en_walls(e, 1.2f * (e->radius > 10 ? e->radius : 10));
             /* the humans never step off the floor */
-            if (kd->behave == B_HUMAN && !over_floor(e->pos)) memcpy(e->pos, old, 12);
+            if ((kd->behave == B_HUMAN || kd->behave == B_FROG) && !over_floor(e->pos)) memcpy(e->pos, old, 12);
             break;
         }
 
@@ -537,6 +601,7 @@ static void enemies_draw(void)
         const Anim *a;
         float t, fade, sc[3];
         if (e->state == EN_FREE || !e->active || kd->behave == B_BOSS || !(m = m_kind[e->type]) || !on_screen(e->pos, 0.3f)) continue;
+        if (kd->behave == B_FROG2 && e->pos[1] < -1200) continue;    /* deep under its pit: out of sight */
         if (e->flash > 0 && ((int)e->flash & 2) && e->mode != EM_DYING) continue;
         a = m->na ? &m->anim[(uint32_t)e->anim < m->na ? e->anim : 0] : NULL;
         /* the walk animation runs on one clock for all of a kind: they share a pose, which is skinned once */
@@ -550,7 +615,7 @@ static void enemies_draw(void)
             float pulse = 1.0f + 0.06f * sinf((float)frame_no * (2 * PI / 150.0f) + (float)i);
             sc[0] *= pulse; sc[2] *= pulse; sc[1] *= 2.0f - pulse;
         }
-        en_draw_one(e, m, a, t, kd->behave == B_BALL ? 100.0f : 0.0f, sc);
+        en_draw_one(e, m, a, t, kd->behave == B_BALL ? 100.0f : kd->behave == B_FROG2 ? e->pos[1] : 0.0f, sc);
     }
 }
 

@@ -1236,13 +1236,14 @@ static Player *nearest_player(const float *pos, int for_enemy)
 
 /* ---------------------------------------------------------------- enemies: taking hits */
 static void enemy_killed(Enemy *e, Player *p);
+static int enemy_is_ball(const Enemy *e);
 
 /* a player's shot touches enemy e: the game adds a hit record; the enemy applies it unless that player's
  * lockout still runs (0x18DEC0) */
 static void enemy_hit(Enemy *e, int owner, float dmg, float lockout)
 {
     Player *p = &pl[owner];
-    if (e->type == 3) {                                     /* the ball: any shot ends it, no combo */
+    if (enemy_is_ball(e)) {                                 /* a ball or an eye: any shot ends it, no combo */
         if ((e->hp -= dmg) <= 0) { add_score(p, 200); burst(e->pos, 8, 8, 12, 0xFF0000); e->state = EN_FREE; }
         return;
     }
@@ -2252,7 +2253,7 @@ static void draw_lights(void)
     for (i = 0; i < 2; i++)
         if (pl[i].active && !(pl[i].flags & (PF_HIDDEN | PF_EXITED | PF_OUT | PF_FALL))) disc(pl[i].pos, 2, PRADIUS * 0.5f, 0x00000070);
     for (i = 0; i < MAXENEMY; i++)
-        if (enemy[i].state == EN_ALIVE && enemy[i].active && enemy[i].hp > 0 && on_screen(enemy[i].pos, 0.2f)) {
+        if (enemy[i].state == EN_ALIVE && enemy[i].active && enemy[i].hp > 0 && enemy[i].pos[1] > 0 && on_screen(enemy[i].pos, 0.2f)) {
             float g[3] = { enemy[i].pos[0], 0, enemy[i].pos[2] };
             disc(g, 2, enemy[i].radius * 0.6f, 0x00000070);
         }
