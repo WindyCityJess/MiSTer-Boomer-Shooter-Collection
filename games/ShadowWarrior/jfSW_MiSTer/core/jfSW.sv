@@ -131,22 +131,27 @@ localparam CONF_STR = {
 	// mister/gfx_mister.cpp), Rise of the Triad's (bit 2; rt_debug.c
 	// MiSTerCheats), Shadow Warrior's (bit 3; cheats.c MiSTer_Cheats).
 	// WindyCityJess, 2026-12-04 (Jess: every game's codes in the OSD).
-	"h1P2O[35],Spirit Mode,Off,On;",
+	// Smash T.V. (2026-12-18, Jess: a cheat page of its own) sets bits 1 and 2
+	// together: of these it has Unlimited Ammo and Infinite Lives, the two
+	// lines with "h1" alone. Turok's other lines are hidden again while bit 2
+	// is set ("H2") and Rise of the Triad's while bit 1 is ("H1"), so each of
+	// the three games sees its own lines and no other's. No new status bits.
+	"h1H2P2O[35],Spirit Mode,Off,On;",
 	"h1P2O[36],Unlimited Ammo,Off,On;",
 	"h1P2O[37],Infinite Lives,Off,On;",
-	"h1P2O[38],Full Map,Off,On;",
-	"h1P2O[39],Big Heads,Off,On;",
-	"h1P2O[40],Tiny Enemies,Off,On;",
-	"h1P2O[41],Pen and Ink,Off,On;",
-	"h1P2O[42],Purdy Colors,Off,On;",
-	"h1P2O[43],Disco Mode,Off,On;",
-	"h1P2O[44],Quack Mode,Off,On;",
-	"h2P2O[45],Dog Mode,Off,On;",
-	"h2P2O[46],Shrooms Mode,Off,On;",
-	"h2P2O[47],Elasto Mode,Off,On;",
-	"h2P2O[48],God Powerup,Off,On;",
-	"h2P2O[50],Fog,Off,On;",
-	"h2P2O[51],Full Map,Off,On;",
+	"h1H2P2O[38],Full Map,Off,On;",
+	"h1H2P2O[39],Big Heads,Off,On;",
+	"h1H2P2O[40],Tiny Enemies,Off,On;",
+	"h1H2P2O[41],Pen and Ink,Off,On;",
+	"h1H2P2O[42],Purdy Colors,Off,On;",
+	"h1H2P2O[43],Disco Mode,Off,On;",
+	"h1H2P2O[44],Quack Mode,Off,On;",
+	"h2H1P2O[45],Dog Mode,Off,On;",
+	"h2H1P2O[46],Shrooms Mode,Off,On;",
+	"h2H1P2O[47],Elasto Mode,Off,On;",
+	"h2H1P2O[48],God Powerup,Off,On;",
+	"h2H1P2O[50],Fog,Off,On;",
+	"h2H1P2O[51],Full Map,Off,On;",
 	"h3P2O[49],Full Map,Off,On;",
 	// Every game of this core that reads them (WindyCityJess with claude-2f, 2026-12-16; QOL.txt fast-forward and
 	// mid-game difficulty): Shadow Warrior (patch_swspeed.py), Terminator (xnengine), Alien Resurrection
