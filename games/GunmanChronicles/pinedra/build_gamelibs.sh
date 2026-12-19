@@ -19,6 +19,12 @@ mkdir -p "$W/out"
 rsync -a --delete --exclude .git --exclude build "$SRC/" "$W/src/"
 git -C "$SRC" log -1 --format='%H %ad %s' --date=short > "$W/out/SDK_COMMIT.txt"
 python3 "$HERE/patch_arm.py" "$W/src"
+# a build with the other SPRDBG setting starts from scratch: rsync puts headers back with their old times, and make
+# then kept the other setting's objects (2026-12-18)
+grep -qx "${SPRDBG:-0}" "$W/build/.sprdbg" 2> /dev/null || rm -rf "$W/build"
+mkdir -p "$W/build" && echo "${SPRDBG:-0}" > "$W/build/.sprdbg"
+# SPRDBG=1: a test client that logs what draws large HUD pictures (patch_sprdbg.py)
+[ "${SPRDBG:-0}" = 1 ] && python3 "$HERE/patch_sprdbg.py" "$W/src"
 cmake -S "$W/src" -B "$W/build" -DCMAKE_TOOLCHAIN_FILE="$HERE/arm_toolchain.cmake" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$W/inst/rewolf" -DGunman_Xash3D=ON -DCMAKE_CXX_FLAGS="-idirafter $HOME/pinedra/glinc" \
     -DFREEVGUI_DIR="$XASH/3rdparty/freevgui" -DXASH_ENGINE_DIR="$XASH/engine" \

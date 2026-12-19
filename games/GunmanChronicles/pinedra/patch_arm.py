@@ -88,6 +88,15 @@ if "RdU<" not in t:
 else:
     print("already dlls/util.cpp")
 
+# Gunman has no flashlight sprites in hud.txt: GetSpriteIndex gives -1 and the HUD read the sprite and rectangle
+# arrays at -1, drawing every frame with a garbage handle and rectangle (2026-12-18: x -11342370, width 7562007).
+# Without its sprites the element is switched off.
+rep("cl_dll/flashlight.cpp",
+    "\tint HUD_flash_beam = gHUD.GetSpriteIndex(\"flash_beam\");\n",
+    "\tint HUD_flash_beam = gHUD.GetSpriteIndex(\"flash_beam\");\n"
+    "\tif (HUD_flash_empty < 0 || HUD_flash_full < 0 || HUD_flash_beam < 0) // MiSTer Pinedra: Gunman has none\n"
+    "\t{\n\t\tm_iFlags &= ~HUD_ACTIVE;\n\t\treturn true;\n\t}\n")
+
 rep("cl_dll/CMakeLists.txt",
     "target_link_libraries(client PRIVATE\n\tvgui\n",
     "target_link_libraries(client PRIVATE\n\t$<LINK_LIBRARY:WHOLE_ARCHIVE,vgui>\n")

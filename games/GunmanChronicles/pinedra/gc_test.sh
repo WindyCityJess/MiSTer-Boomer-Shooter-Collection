@@ -15,9 +15,21 @@ i=0; while PAD_SECONDS=0 sh "$BUSY" gunman > "$O/busy.txt"; do
     i=$((i + 1)); [ $i -lt 120 ] || { echo "the SS1 stayed busy: $(cat "$O/busy.txt")"; exit 1; }; sleep 10; done
 touch /tmp/ss1_inuse.gunman
 [ -f "$B/env.sh" ] && mv "$B/env.sh" "$B/env.sh.gc_kept"
-{ echo "export PND_STATS=60"; [ -n "$ARGS" ] && echo "export XASH_PND_ARGS=\"$ARGS\""; } > "$B/env.sh"
+# GC_ENV: more lines for env.sh, separated by ";" (e.g. "export MISTER_HYBRID_RUMBLELOG=1")
+{ echo "export PND_STATS=60"; [ -n "$ARGS" ] && echo "export XASH_PND_ARGS=\"$ARGS\""
+  [ -n "$GC_ENV" ] && echo "$GC_ENV" | tr ';' '\n'; } > "$B/env.sh"
 restore() { rm -f "$B/env.sh"; [ -f "$B/env.sh.gc_kept" ] && mv "$B/env.sh.gc_kept" "$B/env.sh"; rm -f /tmp/ss1_inuse.gunman; }
 trap 'restore; exit 1' INT TERM
+# GC_PAD: presses of the virtual 8BitDo (pad_8bitdo_test.py steps, "<ms> <control> <hold_ms>", ms from the load)
+PAD=/media/fat/games/dnk/jfSW_UT/pinedra/pad_8bitdo_test.py
+if [ -n "$GC_PAD" ] && [ -f "$PAD" ]; then
+    (cd "$(dirname "$PAD")" && eval "python3 $PAD $GC_PAD" > "$O/pad.txt" 2>&1 < /dev/null &)
+    sleep 1
+fi
+# while a game runs the SS1 puts other processes at SCHED_IDLE (ss1_trim): the pad tool and the screenshots then ran
+# seconds late (pnd_confirm_pass.sh); kept at SCHED_OTHER for as long as this script lives
+(while kill -0 $$ 2> /dev/null; do for p in $$ $(ps w | grep -e pad_8bitdo_test -e pinedra_shot | grep -v grep | awk '{print $1}'); do
+    python3 -c "import os,sys; os.sched_setscheduler(int(sys.argv[1]), os.SCHED_OTHER, os.sched_param(0))" $p 2> /dev/null; done; sleep 1; done) &
 echo "load_core /media/fat/_Other/Gunman Chronicles (Pinedra).mgl" > /dev/MiSTer_cmd
 t0=$(date +%s)
 # where the game libraries are loaded (a crash prints frames without the base): the last seen is kept
