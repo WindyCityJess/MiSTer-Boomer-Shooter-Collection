@@ -1,0 +1,83 @@
+# Gunman Chronicles on the Pinedra GPU core
+
+Gunman Chronicles as a program on Pinedra Collection's core, run by the Half-Life Pinedra build's engine
+(`games/HalfLife/pinedra`: Xash3D FWGS with its OpenGL renderer, the hybrid library on its Pinedra bridge), so it has
+the same pad layout, rumble, L4 quick save / R4 quick load, R3 view centering and the OSD's Cheats page. Started
+2026-12-18.
+
+## The game libraries
+
+Rewolf's `gunman.dll` / `client.dll` are Windows x86 with no released source. Their place is taken by hammermaps'
+open reconstruction, the [Gunman Chronicles SDK](https://github.com/hammermaps/halflife-updated-gunman) (branch
+`gunman`, based on Half-Life Updated, Valve's HL SDK license; "Alpha 2": not every monster or entity behaves as in
+the retail game yet), built for ARM:
+
+- `build_gamelibs.sh` (WSL): copies the SDK clone (`~/gunman/halflife-updated-gunman`) to `~/gunman-pinedra/src`,
+  applies `patch_arm.py`, cross-builds with `arm_toolchain.cmake` (GCC 14 of `~/ionfury/bin`, Cortex-A9 hard float,
+  `-fsigned-char`, `-shared-libgcc`). Output `~/gunman-pinedra/out/rewolf/cl_dlls/client_armv7hf.so` and
+  `dlls/gunman_armv7hf.so`; `out/SDK_COMMIT.txt` names the SDK commit built.
+- `patch_arm.py`: the x87 flags out; FWGS's [FreeVGUI](https://github.com/FWGS/freevgui) (the engine tree's
+  `3rdparty/freevgui`, BSD) linked whole into the client in place of Valve's x86 `vgui.so` (the engine finds
+  `InitVGUISupportAPI` there; `internal_vgui_support 1` in `gameinfo.txt`); the Pinedra runtime's SDL2; and the
+  client stub of `CBaseMonster::MonsterInitDead(bool)`, which the SDK's commit 33c56c3 (2026-12-18) left with the old
+  signature (no client built at that commit without it).
+- `gameinfo.txt`: the game for FWGS (`gamedll_linux "dlls/gunman.so"`, the engine adds `_armv7hf`); Rewolf's
+  `liblist.gam` stays as it was.
+
+## On the SS1
+
+`deploy_ss1.sh` (PC, Git Bash) copies `data/rewolf` without the Windows-only videos and launcher to
+`games/dnk/Xash3D/rewolf` (where the hybrid Xash3D set keeps its games), then runs `install_on_ss1.sh` there: the
+libraries and `gameinfo.txt` into the data folder (and `gameinfo.txt` into `Xash3D_PND/data/rewolf`), the script
+`Xash3D_PND/sets/rewolf.sh` (`run.sh rewolf`), the menu entry `_Other/Gunman Chronicles (Pinedra).mgl` on the
+collection's 125 MHz core copy, its `cores.d` line and Half-Life's pad map. `deploy_ss1.sh --libs-only` skips the data.
+
+The CD music plays from `media/*.mp3` through `media/cdaudio.txt`, which FWGS reads as the Windows Xash3D 0.99 does.
+
+`userconfig.cfg` (the engine runs it at every start after `config.cfg`; `autoexec.cfg` runs before `config.cfg`, which
+undid its lines): the pad's L1 and left trigger on `+custom` (Gunman's "Customize weapon": Half-Life's layout gives
+them `+attack2`, which Gunman's weapons do not use), `fps_max 60`, `sleeptime 10`.
+
+`gc_test.sh TAG "SHOT TIMES" [engine arguments]` (on the SS1, with `ss1_busy.sh` beside it or in `/tmp`): one run
+through the menu entry, screenshots, the runtime's frame statistics (`PND_STATS=60`), the engine's log and where the
+libraries were loaded (`maps.txt`, for a crash's frames). It goes back to the menu only from its own entry.
+
+## State (2026-12-18, the SS1)
+
+Runs: the main menu (Gunman's own title picture and menu), the opening ride `city1a` -> `city1b` -> `city1a` ->
+`city2a` (level changes with saved levels), `west1` with the HUD (health, armour) and the gauss pistol's
+customization panel.
+
+Fixed on the way (all in `patch_arm.py`):
+
+- the server stopped at "Error initializing server": the SDK loads `filesystem_stdio.so` from the working directory
+  only; it now also loads it by name;
+- SIGBUS (an unaligned float load) when a saved level was restored: `CRestore::ReadField` reads the packed save data
+  through `memcpy` now.
+
+### Frame times (`PND_STATS=60`, one line a second; 640x480, CPU at 1000 MHz, the 125 MHz core)
+
+| Run | Frame (median) | GPU (the core) | CPU per frame | CPU per second |
+|---|---|---|---|---|
+| main menu | 10.07 ms | | | |
+| `city1a` ride | 11.39 ms | 6.8 ms | 11 ms | |
+| `west1`, as built (`fps_max 100`, ~95 fps) | 10.56 ms | 6.32 ms | 17.68 ms | ~1,670 ms |
+| `west1`, `fps_max 60` | 16.67 ms | 6.21 ms | 22.75 ms | ~1,365 ms |
+
+The GPU is far from the limit (6.2 ms of 16.7): the CPU is the cost. At ~95 fps the game kept both ARM cores busy (the
+SS1's ssh sessions and screenshots crawled while it ran); with `fps_max 60` it shows every frame the screen shows and
+uses less CPU. In FWGS a single-player game ignores `fps_max` while `gl_vsync` is on (Pinedra's swap does not wait).
+
+### Not done yet / open
+
+- Rumble, L4/R4 quick save and load, the OSD cheats (Give all = Gunman's arsenal through `impulse 101`) and R3: the
+  engine's, as in Half-Life; not yet seen in Gunman.
+- Missing sounds the maps ask for: `ambience/tr1.wav`, `tr5.wav`, `train_driveby.wav` (Half-Life's; in neither Gunman's
+  data nor the SS1's `valve` folder).
+- The main menu shows Multiplayer, Custom game and Previews, a mouse pointer and window buttons (Half-Life's Pinedra
+  menu to compare).
+- The SDK is "Alpha 2": some monsters and entities do not behave as in the retail game yet.
+
+---
+
+This build was developed with the assistance of AI.

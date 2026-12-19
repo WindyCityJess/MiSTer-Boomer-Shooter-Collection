@@ -242,6 +242,20 @@ the Half-Life SDK license for hlsdk.
 | Games' libraries (hlsdk-portable) | https://github.com/ItsDanik/hlsdk-portable | 6c168fc79d95c8ffb934fa37aaafbbd424e03c1a (unchanged, not rebuilt: the SS1 keeps Danik's) |
 | Framework (Hybrid_MiSTer) | https://github.com/ItsDanik/Hybrid_MiSTer | 96756c8864f8b670f0e66c476a855111b4f482d0 (the static SDL2 and its hybrid library of the build) |
 
+## Gunman Chronicles (Pinedra, 2026-12-18)
+
+The game's own libraries (`gunman.dll`, `client.dll`) are Windows x86 with no released source: the Pinedra build runs
+an open reconstruction of them instead, built for ARM by `games/GunmanChronicles/pinedra/build_gamelibs.sh` (the
+built libraries are in `games/GunmanChronicles/games/dnk/Xash3D/rewolf/`; the sources are not copied here, only the
+patch script `pinedra/patch_arm.py`).
+
+| What | Origin | License / terms |
+|---|---|---|
+| Gunman Chronicles SDK (the game logic, reconstructed) | https://github.com/hammermaps/halflife-updated-gunman, branch `gunman`, 68430b31f61e48f778026c230e2c8a7b56fcf8bf (2026-12-18), based on https://github.com/twhl-community/halflife-updated | Half-Life SDK license (Valve) |
+| FreeVGUI (VGUI1, linked into the client) | https://github.com/FWGS/freevgui, the copy in the engine tree's `3rdparty/freevgui` (ItsDanik/xash3d-fwgs, as above) | BSD-3-Clause |
+| Engine | the Half-Life Pinedra build (`games/HalfLife/pinedra`, Xash3D FWGS) | GPL-3.0 |
+| Gunman Chronicles (game data, CD music, demo levels, multiplayer maps) | Rewolf Software / Sierra, 2000; the player's own copy | not included |
+
 ## Smash T.V. (set jfSW_SMASHTV, 2026-12-18)
 
 Nothing of the game or of the port it is built from is in this repository: only our build scripts, launcher, menu

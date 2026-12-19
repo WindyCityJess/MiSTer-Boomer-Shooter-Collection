@@ -1,0 +1,13 @@
+C:\Users\Jess\Desktop\MiSTer_Collection\games\GunmanChronicles
+Half-Life Engine Game
+Extract Archives
+Compare contents
+Eliminate Duplicates
+Organize Folder
+Create a Pinedra core using conventions for gamepad controls and QoL.txt
+Profile performance and suggest improvements
+Iterate
+C:\Users\Jess\Home\Games\GunmanChronicles
+- The game uses the Xash3D engine v0.99, build 4344 which also provides widescreen support
+- CD music included
+- Demo levels also included

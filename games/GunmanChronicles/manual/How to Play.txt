@@ -1,0 +1,53 @@
+https://www.myabandonware.com/game/gunman-chronicles-bgo
+How to Play
+
+There's currently few methods how you can play Gunman Chronicles on modern systems. We checked all methods and made installation guides for it, so please check it out below. Also, don't forget to check PCGamingWiki if you have troubles
+
+How to play the original game:
+
+    Mount the disc image. You will need the utility for mounting disc image files, like WinCDEmu, UltraISO, Alcohol 52%/Alcohol 120% or Daemon Tools Lite
+    Install the game (if autorun doesn't work - simply launch the installation from Setup.exe inside the disc)
+    It is recommended to install the game in default path C:/Sierra/Gunman
+    Once you installed the game - install CD music addon (instruction is in the archive), so you could hear the music in the game
+    After that - install NoCD: copy exe-file from the archive and put it in the game directory, after that run it to replace the original files
+    Open the directory with the game and find gunman.exe. Right click on gunman.exe - Properties - Compatibility - Set "Run this app in compatibility mode with Windows XP" and "Run as administrator"
+    Launch the game and play. If the game doesn't work in compatibility mode with Windows XP - try to launch it in compatibility mode with other version of Windows (Windows 95, 98/ME, etc.)
+
+Notes:
+
+    That way you will get the full original game with CD music. But the original game has some troubles on modern systems, like black screen when you press Esc button. So better to run the game through Xash3D engine or play with Steam version mod, if you have Half-Life 1 on Steam
+    If the installation doesn't start - try to launch Setup.exe in compatibility mode with old version of Windows (98, 2000 or XP)
+    NoCD is required for the launch because the game is using SecuROM DRM protection, which doesn't work on modern systems. That NoCD "breaks" DRM protection and allows the game to work on modern systems
+    If the game with NoCD still asks for CD-key - enter 2609-57245-0368
+    It is recommended to install all versions of Microsoft Visual C++ Redistributable for the correct work of the game
+    Also it is recommended to install RAD Video Tools and K-Lite Codec Pack for the correct work of the game
+    There's a very rare bug when the game crashes on Sierra logo. In that case use Skip intro fix
+    The game works on DirectX 7, so if you're using Windows 8, 8.1, 10 or 11 - you need to enable DirectPlay: Go to Control Panel, and select 'Programs'. Select 'Turn Windows features on and off', click on 'Legacy Components' and check the box 'DirectPlay'. Select OK, once the installation is done, restart your computer
+    The game is using CD audio for music, so install CD music mount so you won't have to mount the disc in virtual drive every time you play the game. The music will start playing once you complete the long tutorial
+    If you're playing the game on Windows 7 and newer OS - run the game in compatibility mode with Windows XP. If it didn't work - try to run it in compatibility mode with Windows 98/ME
+
+How to play the game with Xash3D Engine:
+
+    Make the clean installation of the game, with CD music addon. No need to install NoCD, with Xash3D Engine you can launch the game without the disc
+    After that download the latest version of Xash3D Engine (currently it is v0.99 build 4344)
+    Extract files from the archive, you will see 3 folders: Xash3D_build4344, Xash3D_build4344_src and Xash3D_extras
+    Open Xash3D_build4344 and copy all files from it to the Gunman Chronicles directory, agree to replace original files
+    After that open Xash3D_extras and copy folders valve and tools to the Gunman Chronicles directory
+    Now open Gunman Chronicles directory and find rewolf folder. Move all files from that rewolf folder in valve folder
+    And it's done. Now launch the game from hl.exe and play. You must always run the game from hl.exe, not gunman.exe, otherwise it won't work
+
+Optionally, if you don't know how to install all of that - you can download repack from Magipack or Zomb's Lair port, both are simple installers that includes the game with Xash3D Engine, you just need to install & play
+
+Notes:
+
+    The game with Xash3D Engine has been tested on Windows 7 64-bit, Windows 8 and Windows 10, works with no problem. If the game with Xash3D Engine doesn't work - try to run hl.exe in compatibility mode with old version of Windows (Windows 98/ME, Windows XP, etc.)
+    With Xash3D Engine you can run the game in widescreen and high resolutions, also the game works more stable when you run it with Xash3D Engine, so it is recommended to play the game that way
+    When the game is running through Xash3D, for unknown reason the intro videos doesn't work on some computers. If you doesn't see intro videos - you can watch it in media folder, videos in .AVI format
+
+How to play the game on Steam:
+
+    If you have original Half-Life 1 on Steam, you can install Gunman Chronicles as a mod for Half-Life, since it uses the same engine. To do that download Gunman Chronicles Steam version mod, then follow the steps in this guide
+    Or you can use Gunman-To-Steam Patch, you will need to install Gunman Chronicles first, and then use the patch to convert the files in Steam version of Half-Life 1. Read this guide for detailed instruction
+    If you want to play Gunman Chronicles with Steam Deck - the game some small troubles on Steam Deck, check this small troubleshooting guide (it's on Russian, use the translation machine)
+
+Gunman Chronicles had a lot of prototypes, including the prototype built on Quake II Engine. For more information about prototypes check this archive, or read this article (it is on Russian, so use translation machine). Also, demo version of the game featured levels that wasn't added in final release. If you want, you can install GC Demo Addon that add demo version levels in Singleplayer campaign

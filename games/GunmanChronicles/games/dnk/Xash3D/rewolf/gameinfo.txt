@@ -1,0 +1,15 @@
+// Gunman Chronicles on Xash3D FWGS (the collection's Pinedra build): the game libraries are the open Gunman
+// Chronicles SDK's, built for ARM by build_gamelibs.sh (dlls/gunman_armv7hf.so, cl_dlls/client_armv7hf.so); the
+// client carries FreeVGUI (internal_vgui_support). Rewolf's liblist.gam stays beside this file as it was.
+basedir		"valve"
+gamedir		"rewolf"
+title		"Gunman Chronicles"
+version		"1.0"
+type		"singleplayer_only"
+startmap	"city1a"
+url_info	"www.gunmanchronicles.com"
+gamedll		"dlls\gunman.dll"
+gamedll_linux	"dlls/gunman.so"
+cldll		1
+internal_vgui_support	1
+nomodels	0

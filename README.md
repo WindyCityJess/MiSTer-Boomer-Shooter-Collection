@@ -118,6 +118,7 @@ unchanged ([shared/DanikDistribution](shared/DanikDistribution/)).
 | [Quake and its mission packs](games/Quake/) | ChocolateQuake · Danik's set | Danik's release |
 | [Quake II and its mission packs](games/Quake2/) | YQuake2 · Danik's set | Danik's release |
 | [Half-Life, Opposing Force, Blue Shift](games/HalfLife/) | Xash3D · Danik's set | Danik's release |
+| [Gunman Chronicles](games/GunmanChronicles/) | Xash3D on Pinedra · the open Gunman Chronicles SDK | runs on the SS1 (Pinedra entry) |
 | [Descent, Descent II](games/Descent/) | DXXRebirth · Danik's set | Danik's release |
 | [Carmageddon, Splat Pack](games/Carmageddon/) | Dethrace · Danik's set | Danik's release |
 | [Moto Racer](games/MotoRacer/) | OpenMotoRacer · Danik's set | Danik's release |

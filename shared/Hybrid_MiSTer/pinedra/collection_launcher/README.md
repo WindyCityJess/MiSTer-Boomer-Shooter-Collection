@@ -2,7 +2,7 @@
 
 Pinedra Collection's launcher (`pinedra-config`, the Games page) lists only Pinedra Collection's own games. This
 folder holds a fork of it that also lists the programs of other projects, the entries in
-`/media/fat/pinedra/cores.d/*.txt` (this collection's 68 Pinedra entries), each with a small settings page and a
+`/media/fat/pinedra/cores.d/*.txt` (this collection's 69 Pinedra entries), each with a small settings page and a
 picture on the Games page. Pinedra Collection is its author's work, under the Mozilla Public License 2.0; the changes
 are in `patches/`, on top of the release tag of
 [pinedra-collection/collection](https://github.com/pinedra-collection/collection) that `patches/BASE` names.

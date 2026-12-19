@@ -20,7 +20,7 @@ Three kinds of port came out of it:
 | Software renderer, shown through the GPU | the game's 8-bit or 16-bit frame as one texture (`pinedra/mister_pinedra_present.h`, or the SDL shim `pinedra/mister_pinedra_sdl.h`) | Wolfenstein 3D and its family, Rise of the Triad, Strife and the Doom sets, Shadow Warrior, TekWar, Witchaven, Corridor 7 and 8, Terminator: SkyNET and Future Shock, SiN, Alien Trilogy, Alien Resurrection, Dark Forces, Dune II, OutRun |
 | Another port as it is | ItsDanik's hybrid ports on the shim | Moto Racer, The Need for Speed SE, Screamer, Screamer 2, Descent and Descent II |
 
-On the SS1 they are 68 menu entries, `_Other/<name> (Pinedra).mgl`, next to the hybrid ones, listed in
+On the SS1 they are 69 menu entries, `_Other/<name> (Pinedra).mgl`, next to the hybrid ones, listed in
 `/media/fat/pinedra/cores.d/boomer_shooter_collection.txt` on the SD card. All of them load one core file: Pinedra's released 125 MHz core with
 its OSD text replaced (no compile: the text is one memory block of the bitstream, rewritten with
 [Mistral](https://github.com/Ravenslofty/mistral);
@@ -30,10 +30,10 @@ Difficulty, Rumble strength, left and right stick sensitivity, View Bob, and Fie
 A game acts on the lines it has an answer for; each game's `pinedra/run.sh` says which.
 
 Pinedra Collection's launcher lists them too, after its own games, each with its title screen as its picture: a
-fork of the launcher, its patches and the 68 pictures are in
+fork of the launcher, its patches and the 69 pictures are in
 [shared/Hybrid_MiSTer/pinedra/collection_launcher](../shared/Hybrid_MiSTer/pinedra/collection_launcher/).
 
-**The 68 Pinedra entries**, by the engine each one runs (Pinedra Collection's own entries are not counted):
+**The 69 Pinedra entries**, by the engine each one runs (Pinedra Collection's own entries are not counted):
 
 | Engine | Entries |
 |---|---|
@@ -42,7 +42,7 @@ fork of the launcher, its patches and the 68 pictures are in
 | Crispy Doom / Crispy Strife | Freedoom Phase 1, Freedoom Phase 2, Doom SIGIL, SIGIL II, Doom II No Rest, Doom II Master Levels, Strife (7) |
 | NBlood, Rednukem, PCExhumed | Blood, Cryptic Passage, Redneck Rampage, Redneck Rides Again, PowerSlave (5) |
 | ECWolf | Wolfenstein 3D, Spear of Destiny, SoD Return to Danger, SoD Ultimate (4) |
-| Xash3D | Half-Life, Opposing Force, Blue Shift (3) |
+| Xash3D | Half-Life, Opposing Force, Blue Shift, [Gunman Chronicles](../games/GunmanChronicles/) (its game libraries: the open Gunman Chronicles SDK) (4) |
 | DXX-Rebirth | Descent, Descent II (2) |
 | xnengine | Terminator: SkyNET, Future Shock (2) |
 | OpenScreamer | Screamer, Screamer 2 (2) |

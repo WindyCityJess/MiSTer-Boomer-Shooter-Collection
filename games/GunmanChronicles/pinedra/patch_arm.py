@@ -1,0 +1,93 @@
+"""Gunman Chronicles SDK (hammermaps/halflife-updated-gunman, branch gunman) built for the MiSTer's ARM: the CMake
+files' x86-only parts replaced. Applied by build_gamelibs.sh to its copy of the tree.
+
+- the x87 flags (-march=pentium-m -mfpmath=387) go;
+- the client links FreeVGUI (FWGS's open VGUI1, the engine tree's 3rdparty/freevgui) statically, whole, instead of
+  Valve's x86 vgui.so: the engine finds InitVGUISupportAPI in the client library;
+- SDL2 is the Pinedra runtime's (PINEDRA_SDL2) instead of the tree's x86 copy.
+
+WindyCityJess, 2026-12-18. Written with the assistance of AI.
+usage: patch_arm.py <tree>"""
+import pathlib, re, sys
+
+root = pathlib.Path(sys.argv[1])
+
+
+def rep(rel, old, new, regex=False):
+    p = root / rel
+    t = p.read_text(encoding="utf-8")
+    found = re.search(old, t, flags=re.S) if regex else old in t
+    if not found and new in t:
+        print("already", rel); return
+    if regex:
+        t2, n = re.subn(old, lambda m: new, t, flags=re.S)
+    else:
+        n = t.count(old); t2 = t.replace(old, new)
+    assert n == 1, (rel, n, old[:60])
+    p.write_text(t2, encoding="utf-8", newline="\n")
+    print("ok", rel)
+
+
+rep("CMakeLists.txt", " -march=pentium-m -mfpmath=387>", ">")
+
+rep("cl_dll/CMakeLists.txt",
+    r"add_library\(vgui SHARED IMPORTED\).*?(?=# End special case stuff)",
+    """# MiSTer Pinedra (ARM): FreeVGUI linked into the client (the engine probes InitVGUISupportAPI there) and the
+# Pinedra runtime's SDL2, instead of the x86 vgui.so and libSDL2 of the tree
+file(GLOB FREEVGUI_SOURCES
+	${FREEVGUI_DIR}/*.cpp
+	${FREEVGUI_DIR}/controls/*.cpp
+	${FREEVGUI_DIR}/platform/common/*.cpp
+	${FREEVGUI_DIR}/platform/posix/*.cpp
+	${FREEVGUI_DIR}/platform/xash3d-fwgs/*.cpp)
+add_library(vgui STATIC ${FREEVGUI_SOURCES})
+set_target_properties(vgui PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_features(vgui PRIVATE cxx_std_11)
+target_include_directories(vgui PRIVATE ${FREEVGUI_DIR} ${XASH_ENGINE_DIR} ${XASH_ENGINE_DIR}/../public ${XASH_ENGINE_DIR}/../common)
+target_compile_definitions(vgui PRIVATE INTERNAL_VGUI_SUPPORT)
+target_include_directories(vgui INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/../utils/vgui/include)
+
+add_library(SDL2 SHARED IMPORTED)
+target_include_directories(SDL2 INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/../external)
+set_target_properties(SDL2 PROPERTIES IMPORTED_LOCATION "${PINEDRA_SDL2}")
+
+""", regex=True)
+
+# upstream 33c56c3 (2026-12-18) gave MonsterInitDead a bool but left the client's stub as it was: no client builds
+if "void CBaseMonster::MonsterInitDead() {}" in (root / "cl_dll/hl/hl_baseentity.cpp").read_text(encoding="utf-8"):
+    rep("cl_dll/hl/hl_baseentity.cpp", "void CBaseMonster::MonsterInitDead() {}",
+        "void CBaseMonster::MonsterInitDead(bool bSkipActivityReset) {}")
+
+# filesystem_stdio.so is next to the engine (Xash3D_PND), not in the working directory (Xash3D_PND/data) the SDK looks
+# in: by name as well (LD_LIBRARY_PATH, and the engine has it loaded already). Without: "Error initializing server"
+rep("public/interface.cpp",
+    "\t\thDLL = dlopen(szAbsoluteModuleName, RTLD_NOW);\n\t}\n\telse",
+    "\t\thDLL = dlopen(szAbsoluteModuleName, RTLD_NOW);\n"
+    "\t\tif (!hDLL) // MiSTer Pinedra: next to the program, not in the working directory\n"
+    "\t\t\thDLL = dlopen(pModuleName, RTLD_NOW);\n\t}\n\telse")
+
+# the save data is packed: a field's bytes need not be aligned, and on the Cortex-A9 a float (vldr) or 64-bit (ldrd)
+# load from an unaligned address is a SIGBUS (seen 2026-12-18: city1a -> city1b -> back to city1a). CRestore's typed
+# reads from the save buffer go through memcpy, as FWGS's hlsdk-portable does.
+p = root / "dlls/util.cpp"
+t = p.read_text(encoding="utf-8")
+if "RdU<" not in t:
+    head = "int CRestore::ReadField(void* pBaseData, TYPEDESCRIPTION* pFields, int fieldCount, int startField, int size, char* pName, void* pData)\n{"
+    a = t.index(head); b = t.index("\nint ", a + len(head))
+    body = t[a:b]
+    body = re.sub(r"\(\(float\*\)pInputData\)\[(\d)\]", r"RdU<float>(pInputData, \1)", body)
+    for ty in ("float", "int", "short", "std::uint64_t"):
+        body = body.replace("*(%s*)pInputData" % ty, "RdU<%s>(pInputData, 0)" % ty)
+    left = re.findall(r"\((\w[\w:]*)\*\)pInputData", body)
+    assert set(left) <= {"char", "byte"}, ("a typed read left", left)  # one-byte reads need no alignment
+    helper = ("// MiSTer Pinedra (ARM): the save data is packed; a typed load from it may be unaligned (SIGBUS for float/64-bit)\n"
+              "template <typename T>\nstatic inline T RdU(const void* p, int i)\n{\n\tT v;\n"
+              "\tmemcpy(&v, (const char*)p + i * sizeof(T), sizeof(T));\n\treturn v;\n}\n\n")
+    p.write_text(t[:a] + helper + body + t[b:], encoding="utf-8", newline="\n")
+    print("ok dlls/util.cpp (unaligned restore reads)")
+else:
+    print("already dlls/util.cpp")
+
+rep("cl_dll/CMakeLists.txt",
+    "target_link_libraries(client PRIVATE\n\tvgui\n",
+    "target_link_libraries(client PRIVATE\n\t$<LINK_LIBRARY:WHOLE_ARCHIVE,vgui>\n")
