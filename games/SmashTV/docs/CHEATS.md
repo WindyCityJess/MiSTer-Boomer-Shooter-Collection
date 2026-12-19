@@ -10,8 +10,12 @@ arcade game, revision 8.00, taken from MAME's cheat collection and worked into t
 | Infinite Lives | Lives stay at 10 for every player in the game. | The lives byte is held at 0x0A (MAME's "Infinite Lives"). |
 | Give All | Each press gives every player in the game the next special weapon: spray, pods, grenades, missiles. | The torso's weapon type (`WPN_TYP`) and shot counter (`SHOTCNT`) are set, as a pickup does. |
 | Next Level | The room's remaining waves are called off: beat what is in the room and it ends. | The count of each of the room's eight wave slots is set to zero. |
+| Game Speed | 50, 75, 100, 150 or 200 percent. Faster only as far as the MiSTer's CPU goes (about 125% in the 4:3 playfield). | Each frame's sound is made that much longer or shorter, and the sound paces the game. |
 
-No Clipping and the lines the page shows for other games of this core (Spirit Mode, Full Map, ...) do nothing here.
+With the jfSW core of 2026-12-18 the page shows these lines and no other game's: the game sets the core's menu
+bits 1 and 2 together, and the lines of Turok and Rise of the Triad are hidden while the other's bit is set. With
+an older core, `export STV_MENUMASK=2` in `smashtv_env.sh` shows Turok's lines as before (Unlimited Ammo and Infinite
+Lives are among them). No Clipping and Difficulty, which the core shows for every game, do nothing here.
 
 ## Sources
 

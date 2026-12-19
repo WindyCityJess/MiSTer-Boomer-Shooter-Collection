@@ -25,11 +25,28 @@ Playing on the SS1, both playfields, measured with a scripted game (a frame has 
 - Controls: left stick or d-pad moves, right stick or the face buttons fire, Select is a coin, Start starts or
   joins; during play Start opens the pause menu (playfield, crosshair, new weapons, bonus skip, restart).
 - L4 saves the game and R4 loads it (one slot per playfield). A player's death rumbles.
-- Cheats on the MiSTer menu's Cheats page: [docs/CHEATS.md](docs/CHEATS.md).
+- Cheats on the MiSTer menu's Cheats page, which shows this game's lines only (the jfSW core of 2026-12-18):
+  [docs/CHEATS.md](docs/CHEATS.md).
+- The game's own SMASH T.V. lettering is the logo at the start (`build-tools/make_stvlogo.py` cuts it from two frames
+  of your game's title page; game art, so the picture is not here).
 - In Widescreen, turrets are drawn over the scene rather than layered among the sprites (the layering costs half
   the game's time; `STV_COVERAGE=1` in `smashtv_env.sh` brings it back).
-- Not done: the game's logo at the start, button remapping, the rest of the QOL list. The pause menu, rumble and the
+- Not done: button remapping, the rest of the QOL list. The pause menu, rumble and the
   cheats have been tested on a PC and by script; a hands-on playtest is still to come.
+
+### Since (2026-12-18, evening; built and checked on the PC, not yet run on the MiSTer)
+
+- **Recorded sound**: with the recordings of the Xbox Live Arcade version (your own copy;
+  [docs/X360.md](docs/X360.md)) the game plays a recording per sound command and does not emulate the sound board:
+  about a third of the time per frame, and clean sound. Chosen in the pause menu (Sound: Recorded / Arcade chips),
+  with separate volumes for music, effects and voices.
+- **Pinedra build** (`pinedra/`): the same program for the Pinedra GPU core; the picture goes out in the arcade's
+  own pixels and the GPU scales it. Entry "Smash TV (Pinedra)", with a picture on the launcher's Games page.
+- **Pause menu** in two pages: settings and cheats (God mode, unlimited ammo, infinite lives, game speed, next
+  weapon, call off the room's waves), so the cheats need no MiSTer menu page. Both stick clicks together pause
+  anywhere, also where Start starts a game.
+- **Fast start**: the board's half-minute self test is skipped from the second start on (the machine is saved at
+  the first title page).
 
 How it works and what was measured: [NOTES.md](NOTES.md).
 
@@ -43,6 +60,9 @@ In WSL, with the cross toolchain of the other ports (`~/ionfury/bin`) and `qemu-
    profile-guided program takes about fifty: `STV_REF=1 build-tools/build_stv.sh pc` (the reference for its
    checks), then `build-tools/pgo_all.sh` → `~/smashtv/out/smashtv.arm.pgo.stripped`.
 3. Copy the program as `smashtv`, with your `smashtv.zip`, to `games/dnk/jfSW_SMASHTV/` on the SD card.
+4. The logo (optional): two title frames with `STV_NATIVESHOT=1 ~/smashtv/out/smashtv.pc ... --classic --frames=1950`
+   and `--frames=2250` (each with `--shot=<file>`), then `build-tools/make_stvlogo.py` and Hybrid_MiSTer's
+   `tools/make_logo.py`; the result goes to `games/dnk/jfSW_SMASHTV/logos/SMASHTV.mhl`.
 
 `games/dnk/jfSW_SMASHTV/smashtv_env.sh` (optional) holds switches: `STV_ARGS="--classic"`, `export STV_COVERAGE=1`,
 `export STV_PERF=1`.
@@ -57,6 +77,7 @@ In WSL, with the cross toolchain of the other ports (`~/ionfury/bin`) and `qemu-
 | `build-tools/pgo_all.sh`, `pgo_train.sh`, `build_all.sh` | the profile-guided build |
 | `build-tools/test_same.sh`, `test_arm.sh`, `test_pc.sh`, `ppm2png.py`, `ppm_diff.py` | checks: two builds, the same scripted game, the same pictures |
 | `build-tools/prof_report.py` | names the functions of a profile taken on the MiSTer |
+| `build-tools/make_stvlogo.py` | the start-up logo from two frames of the title page |
 | `docs/CHEATS.md`, `NOTES.md` | the cheats and their sources; how the build works |
 
 ---
