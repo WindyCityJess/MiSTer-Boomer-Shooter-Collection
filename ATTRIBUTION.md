@@ -241,3 +241,16 @@ the Half-Life SDK license for hlsdk.
 | Engine (xash3d-fwgs, branch mister) | https://github.com/ItsDanik/xash3d-fwgs (a fork of https://github.com/FWGS/xash3d-fwgs) | 459b6407f3aa7abaf223092d0883ba7a2cd43c9c, plus `games/HalfLife/xash3d/xash3d-menu-caches.patch` |
 | Games' libraries (hlsdk-portable) | https://github.com/ItsDanik/hlsdk-portable | 6c168fc79d95c8ffb934fa37aaafbbd424e03c1a (unchanged, not rebuilt: the SS1 keeps Danik's) |
 | Framework (Hybrid_MiSTer) | https://github.com/ItsDanik/Hybrid_MiSTer | 96756c8864f8b670f0e66c476a855111b4f482d0 (the static SDL2 and its hybrid library of the build) |
+
+## Smash T.V. (set jfSW_SMASHTV, 2026-12-18)
+
+Nothing of the game or of the port it is built from is in this repository: only our build scripts, launcher, menu
+entry and `games/SmashTV/build-tools/fastdiv.c`.
+
+| What | Origin | License / terms |
+|---|---|---|
+| Smash T.V. Enhanced (the recompilation the program is built from, on the player's PC, from the player's ROM set) | https://github.com/meathax/smashport (v1.0.31), by Meathax | no license; its README grants no right to redistribute the game or the built player: not copied here |
+| Smash T.V. (arcade, rev 8.00) | Williams Electronics Games, Inc.; the player's own MAME `smashtv.zip` | not included |
+| Cheat definitions (Infinite Lives, Infinite Ammo, Invincibility) | MAME cheat collection (Pugsy), `smashtv.xml`; the older `cheat.dat` as in https://github.com/libretro/mame2003-plus-libretro/blob/master/metadata/cheat.dat | facts (addresses and values), re-implemented |
+| The player process's structure (`ROBO.EQU`, `SHOTS.ASM`), read for the cheats | https://github.com/historicalsource/smashtv | read only, nothing copied |
+| Wave slot addresses, read for the Next Level cheat | https://github.com/atomic14/smashtv | read only |

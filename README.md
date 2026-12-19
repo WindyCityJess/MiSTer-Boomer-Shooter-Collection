@@ -102,6 +102,7 @@ unchanged ([shared/DanikDistribution](shared/DanikDistribution/)).
 | [SiN](games/SiN/) | jfSW · `jfSW_SIN` | playing, 60 fps |
 | [Alien Resurrection (PlayStation)](games/AlienResurrection/) | jfSW · `jfSW_ALIENRES` | playing; your own disc image |
 | [Alien Trilogy (PlayStation)](games/AlienTrilogy/) | jfSW · `jfSW_ALIENTRI` | playing (the port's v0.9.8), 56-58 fps in the first level; the PC CD's extra music in the arena modes; your own disc image |
+| [Smash T.V. (arcade)](games/SmashTV/) | jfSW · `jfSW_SMASHTV` | playing at full speed in 4:3 and nearly so in widescreen (2026-12-18); built on your PC from your own ROM set, nothing of the game is here |
 | [The Terminator: SkyNET, Future Shock](games/Terminator/) | jfSW · `jfSW_SKYNET`, `jfSW_FSHOCK` (own engine, xnengine) | playable since 2026-12-06: combat, robots, doors, missions, menus, sound, jeep and HK; sound and music checked by ear 2026-12-07 |
 | [Shadow Warrior and its add-ons](games/ShadowWarrior/) | jfSW · Danik's `jfSW` set; the core is here | playing |
 | [Corridor 7: Alien Invasion](games/Corridor7AlienInvasion/) | ECWolf · `ECWolf_CORR7` | playing; aiming change unverified |
