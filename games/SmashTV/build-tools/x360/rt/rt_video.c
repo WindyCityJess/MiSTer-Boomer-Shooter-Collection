@@ -27,7 +27,9 @@ static unsigned frames, draws_this_frame, packets;
 static int video_log;
 
 // ---- textures seen at draws
-typedef struct { uint32_t base, width, height, format, tiled, endian, uses; } Texture;
+typedef struct { uint32_t base, width, height, format, tiled, endian, uses, last_frame, pitch; } Texture;
+void rt_texture_dump(const char* path, uint32_t base, uint32_t width, uint32_t height, uint32_t format, int tiled, uint32_t endian, uint32_t pitch);
+unsigned rt_frames;                     // swaps so far, for the others (the scripted pad)
 static Texture textures[64];
 static unsigned texture_count;
 
@@ -35,15 +37,15 @@ static void note_textures(void) {
     for (int n = 0; n < 4; n++) {
         uint32_t d0 = regs[0x4800 + n * 6], d1 = regs[0x4801 + n * 6], d2 = regs[0x4802 + n * 6];
         if ((d0 & 3) != 2) continue;        // not a texture fetch constant
-        Texture t = {(d1 >> 12) << 12, (d2 & 0x1FFF) + 1, ((d2 >> 13) & 0x1FFF) + 1, d1 & 0x3F, d0 >> 31, (d1 >> 6) & 3, 1};
+        Texture t = {(d1 >> 12) << 12, (d2 & 0x1FFF) + 1, ((d2 >> 13) & 0x1FFF) + 1, d1 & 0x3F, d0 >> 31, (d1 >> 6) & 3, 1, frames, ((d0 >> 22) & 0x1FF) * 32};
         unsigned i = 0;
         for (; i < texture_count; i++)
             if (textures[i].base == t.base && textures[i].width == t.width && textures[i].height == t.height && textures[i].format == t.format) break;
-        if (i < texture_count) { textures[i].uses++; continue; }
+        if (i < texture_count) { textures[i].uses++; textures[i].last_frame = frames; continue; }
         if (texture_count < 64) {
             textures[texture_count++] = t;
-            fprintf(stderr, "gpu: a draw uses texture %08x, %u x %u, format %u, %s, endian %u (sampler %d, frame %u)\n",
-                    t.base, t.width, t.height, t.format, t.tiled ? "tiled" : "linear", t.endian, n, frames);
+            fprintf(stderr, "gpu: a draw uses texture %08x, %u x %u, format %u, %s, endian %u, pitch %u (sampler %d, frame %u)\n",
+                    t.base, t.width, t.height, t.format, t.tiled ? "tiled" : "linear", t.endian, t.pitch, n, frames);
         }
     }
 }
@@ -144,12 +146,26 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
     case 0x54:                                  // INTERRUPT
         for (int n = 0; n < 6; n++) if (D(0) & (1u << n)) guest_interrupt(1);
         break;
-    case 0x64:                                  // the swap (written by VdSwap below)
+    case 0x64: {                                // the swap (written by VdSwap below)
+        // RT_DUMP="300,620": at those swaps every texture the frame's draws used becomes a picture file
+        const char* list = getenv("RT_DUMP");
+        for (const char* q = list; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : "") {
+            if ((unsigned)atoi(q) != frames) continue;
+            for (unsigned i = 0; i < texture_count; i++) {
+                Texture* t = &textures[i];
+                if (t->last_frame != frames) continue;
+                char path[512];
+                snprintf(path, sizeof path, "%s/tex_%05u_%08x_%ux%u_f%u.ppm", rt_save_root, frames, t->base, t->width, t->height, t->format);
+                rt_texture_dump(path, t->base, t->width, t->height, t->format, (int)t->tiled, t->endian, t->pitch);
+            }
+        }
         ++frames;
         if (video_log || frames <= 3 || frames % 300 == 0)
             fprintf(stderr, "gpu: swap %u (%u draws, front buffer %08x %u x %u)\n", frames, draws_this_frame, D(1), D(2), D(3));
         draws_this_frame = 0;
+        rt_frames = frames;
         break;
+    }
     case 0x3F: case 0x37:                       // INDIRECT_BUFFER
         execute(D(0) & 0x1FFFFFFFu, D(1) & 0xFFFFF);
         break;

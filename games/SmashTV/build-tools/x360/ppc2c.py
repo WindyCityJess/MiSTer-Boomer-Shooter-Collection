@@ -102,7 +102,7 @@ def find_functions(im):
         if pc in pdata:
             covered_until = pc + pdata[pc]
         before = im.word(pc - 4)
-        ends = before == 0x4E800020 or ((before >> 26) == 18 and not (before & 1))    # a return, or a jump away
+        ends = before in (0, 0x4E800020) or ((before >> 26) == 18 and not (before & 1))   # padding, a return, a jump away
         if pc >= covered_until and ends and im.word(pc) != 0 and pc not in thunks:
             starts.add(pc)
     extra = Path(__file__).with_name("extra_functions.txt")

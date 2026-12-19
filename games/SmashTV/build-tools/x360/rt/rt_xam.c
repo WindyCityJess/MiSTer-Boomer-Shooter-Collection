@@ -3,6 +3,7 @@
 // full version; nothing of Xbox Live exists.
 // MiSTer_Tools, WindyCityJess 2026-12-19. Developed with the assistance of AI.
 #include "rt.h"
+#include <stdlib.h>
 
 #define ERROR_SUCCESS 0u
 #define ERROR_NO_MORE_FILES 18u
@@ -58,7 +59,26 @@ static void XamGetExecutionId(PPC* s) {
 static void XamNotifyCreateListener(PPC* s) { RET(rt_new_plain_handle()); }
 static void XNotifyGetNext(PPC* s) { RET(0); }                              // nothing to tell
 static void XamEnumerate(PPC* s) { if (A(3)) W32(A(3), 0); RET(finish(A(4), ERROR_NO_MORE_FILES)); }
-static void XamInputGetState(PPC* s) { RET(ERROR_DEVICE_NOT_CONNECTED); }  // the controller comes later
+// The first controller. For now its buttons come from a script, RT_PAD="400:0010,420:0,700:1000,720:0": from that
+// swap on, these buttons (the console's bits: 0001 up, 0002 down, 0004 left, 0008 right, 0010 Start, 0020 Back,
+// 1000 A, 2000 B, 4000 X, 8000 Y).
+extern unsigned rt_frames;
+static void XamInputGetState(PPC* s) {
+    if (A(0) != 0) { RET(ERROR_DEVICE_NOT_CONNECTED); return; }
+    static unsigned last, packet;
+    unsigned buttons = 0;
+    const char* script = getenv("RT_PAD");
+    for (const char* q = script; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : "") {
+        unsigned frame = 0, value = 0;
+        if (sscanf(q, "%u:%x", &frame, &value) == 2 && rt_frames >= frame) buttons = value;
+    }
+    if (buttons != last) { last = buttons; ++packet; }
+    uint32_t p = A(2);
+    memset(HOSTP(p), 0, 16);
+    W32(p, packet);
+    W16(p + 4, buttons);
+    RET(ERROR_SUCCESS);
+}
 static void XamShowUI(PPC* s) { RET(ERROR_FUNCTION_FAILED); }
 static void XamVoiceHeadsetPresent(PPC* s) { RET(0); }
 static void fail(PPC* s) { RET(ERROR_FUNCTION_FAILED); }

@@ -29,7 +29,7 @@ compile() {
 }
 export -f compile; export W CC FLAGS
 ls $W/gen/ppc_*.c | xargs -P 8 -I{} bash -c 'compile {}'
-for f in "$HERE"/rt/rt_*.c "$HERE"/rt/ppc_vmx.c; do
+for f in "$HERE"/rt/rt_*.c "$HERE"/rt/ppc_vmx.c; do   # (rt_*.c: main, kernel, video, xam, texture)
     $CC -O1 -g -fno-strict-aliasing -Wall -Wno-unused-function -I"$HERE/rt" -c "$f" -o $W/obj/$(basename ${f%.c}).o
 done
 $CC -o $W/out/rt $W/obj/*.o -lm -lpthread
