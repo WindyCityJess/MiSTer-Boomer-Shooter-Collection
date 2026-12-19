@@ -3,6 +3,11 @@
 Findings from reading the decompiled `AS.ELF` listing (`data/ghidra/annotated`) and dumping tables with
 `build-tools/elf_table.py`. Nothing here was verified by running the game.
 
+Two later passes extend this document: [logic_stage_player_2.md](logic_stage_player_2.md) (camera, enemy paths,
+doors, how enemies hit players, combo scoring, map terminals, and a spot check that confirmed 24 of this
+document's numbers) and [logic_weapons.md](logic_weapons.md) (weapons 1-6 and the options). Their corrections
+are applied below; where the three differ, the later documents are right.
+
 Conventions:
 
 - Each claim carries a confidence in brackets: **[H]** high (the code shows it directly), **[M]** medium (the
@@ -29,7 +34,7 @@ Conventions:
 | `0x3DFE3C`, `0x3DFE40` | player 0 / player 1 active flag [H] |
 | `0x3DFE44`, `0x3DFE48` | character model index per player [M] (0x197D00, 0x198430) |
 | `0x3DFE50`, `0x3DFE58` | fade task and a second screen-effect task; fade work word 0 is its state (1 = start, 6 = finished, 3 = idle) [M] (0x144A90, 0x143C60) |
-| `0x3E0164` | camera work: `+0x10` view direction vec3, `+0x38` yaw in degrees, `+0xA0` RenderWare world/camera handle used when showing objects [M] |
+| `0x3E0164` | camera work: `+0x10` unit vec3 from the target to the eye, `+0x38` yaw in degrees, `+0xA0` RenderWare world/camera handle used when showing objects [M] |
 | `0x3E0168` | stage work (section 1) |
 | `0x3E016C` | player-control work (section 2) |
 | `0x3E0170` | enemy-control work: `+4` head of enemy list, `+0x6C90` float enemy time scale, `+0x6C98` "boss defeated" [M] |
@@ -81,7 +86,8 @@ Game flags `0x3DFE24`:
     work words 0xE..0x1D (count word 0x1E). Group 1 starts with two shared entries. Flag `0x4` is set only when
     both groups exist.
   - group 3: N records of 0x18 bytes in an allocated array (word 5 = count, word 6 = pointer), flag `0x8`;
-    freed with 0x1483E0. Purpose unknown [L: lights or animated textures].
+    freed with 0x1483E0. These are the enemy patrol paths (`Path.fbc`, closed splines), read by the slime0,
+    human0, SpitterA and TwistA group tasks [H, second pass].
   - group 4: door models, handles at words 7.., count word 9, sets flag `0x2`.
 
 ### Stage work area (0x90 bytes on the task's stack)
@@ -159,7 +165,8 @@ Start points (`0x193E10`), x/z with y = 0 [H]: stages 0-6: (0, 225), (-600, 222)
 - It creates two tasks named `_hdAsPlayerProc 0` and `_hdAsPlayerProc 1`, function `0x194EE0`, priority
   `0x7FFF`, stack `0x8000`; each task's user word points at its player structure [H].
 - Each frame it averages the positions of the active players (sum divided by `0x3DFE38`) into work words 1-3
-  [H]. The camera follows this point [M]; players are also kept within 750 units of it (below).
+  [H]. Players are kept within 750 units of it (below). The camera does not use it: it builds its own target
+  (second pass, "Camera").
 - On terminate it sets `0x80000000` in each player's flags, waits for both tasks, and destroys 26 model
   handles (work words 0xC..0x25) [H].
 
@@ -169,7 +176,7 @@ Player-control work area:
 |---|---|
 | `0x00` | flags: `0x10`, `0x20` start-intro sequencing, `0x80000000` terminate [M] |
 | `0x04` | vec3, average position of active players [H] |
-| `0x10` | 7 words copied from `0x2D7190` = 2000, 2000, 2000, 2000, 2000, 3000, 2000 (one per weapon; use unknown) [H/L] |
+| `0x10` | 7 words copied from `0x2D7190` = 2000, 2000, 2000, 2000, 2000, 3000, 2000: the body node each weapon model is attached to [H, weapons pass] |
 | `0x30` | 26 model handles [H] |
 | `0x98`, `0x9C` | pointer to each player's model block [H] |
 | `0xA0` | player 0 structure, `0x48C` bytes; player 1 at `0x52C` [H] |
@@ -219,7 +226,8 @@ Statistics block (P `+0x3B4`, set up by `0x198740(stats, mode)`; mode 0 reset, 1
 
 | Word | P offset | Meaning | Conf. |
 |---|---|---|---|
-| 1-4 | `0x3B8..0x3C4` | a running counter, its maximum, and its timer (combo-like) | L |
+| 0 | `0x3B4` | kills | H (second pass) |
+| 1-4 | `0x3B8..0x3C4` | hit combo, highest combo, combo timer (max 180 frames), the timer's peak | H (second pass) |
 | 5 | `0x3C8` | prisoners rescued this stage (compared with the quota) | H |
 | 6 | `0x3CC` | rescue chain; cleared on hurt, death and continue | H |
 | 7, 8, 9 | `0x3D0..0x3D8` | continues, option uses, deaths | M |
@@ -371,8 +379,10 @@ Weapon slot (0x70 bytes, P `+0x4C + 0x70 * n`), parameters set by `0x1A3EE0`:
 | 5 | 5 | 16 | 0.75 | 16 | 180 | 0x2B, 0x2C |
 | 6 | 8 | 64 | 2.0 | 0 | 16 | 0x1F |
 
-The column meanings are confirmed only in weapon 0's task; for weapons 1-6 they are assumed to be the same
-fields [M]. Which weapon is the laser, flame thrower and so on was not determined.
+The column meanings hold for weapon 0. Several weapons use the fields differently (weapon 2 speed and life,
+weapon 4 max shots, speed, delay and life, weapon 6 max shots, delay and life). The weapons are: 0 normal
+shot, 1 piercing laser, 2 grenade, 3 fireball, 4 flame thrower, 5 homing missile, 6 eight-shot fan. See
+[logic_weapons.md](logic_weapons.md).
 
 Weapon 0 shot record (0x38 bytes) [H] (0x1A2030): word 0 active; 1-3 position (starts at muzzle +
 direction * 128); 4-6 tail position; 7-9 direction (muzzle direction with a random yaw of up to +/-0.05 rad);
@@ -385,7 +395,8 @@ slots, and handles the weapon 6 timer and the extra weapon-4 object [H]. Players
 
 Option structure (P `+0x35C`, task `HdAsOption_Proc` 0x198860): `+4` flags (`0x1` fire, `0x2` add one option,
 `0x4` use request, `0x8` busy, `0x10` end request, `0x20` hidden, `0x40` clear stock, `0x100` ended), `+8`
-maximum 2, `+0xC` stock, `+0x14` the player's weapon index [M].
+maximum 2, `+0xC` stock, `+0x10` the player's current weapon (it only picks the options' firing formation)
+[H, weapons pass]. Option flag `0x80`, set by `0x194560`, moves the options onto the player.
 
 ## 3. Items, prisoners and doors
 
@@ -514,13 +525,12 @@ use (probably the task), `+0x10` flags (`0x4` = cannot be hit), `+0x14` the E he
 
 ## Not determined
 
-- What the stage file's group 3 is, and whether open doors stop blocking.
-- The use of the per-weapon table at `0x2D7190` and of statistics words 1-4.
-- Weapon names and the behavior of weapons 1-6 (only weapon 0's task was read).
-- The option attack itself (`HdAsOption_Proc` was only skimmed).
-- How enemies hit players (the caller side of `0x152EB0` for players).
-- Why the fire angle adds the latched camera yaw when firing with Circle/Cross along the facing.
-- Whether the type-100 points are map terminals.
+Everything first listed here was answered by the two later passes: group 3 (enemy paths), open doors (the
+leaves move, so they stop blocking), table `0x2D7190` (body nodes), statistics words 0-4 (kills and hit
+combo), weapons 1-6 and the option attack, the six functions enemies use to hit players, the fire angle (the
+camera yaw is always 0, so adding it does nothing), and the type-100 points (map terminals). What is still
+open is listed at the end of [logic_stage_player_2.md](logic_stage_player_2.md) and
+[logic_weapons.md](logic_weapons.md).
 
 ## Proposed names
 

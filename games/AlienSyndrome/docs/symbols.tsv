@@ -83,3 +83,73 @@
 001b7180	hdAsUiRequest	(n) request to the in-game UI
 001b5c70	hdAsSePlay	(id) sound effect
 001b6a50	hdAsShadowRequest	(size, pos) blob shadow
+0012b600	VFXND_Bomb	effect kind 10 (name from table 0x2D3230): the option attack blast
+00147a40	VfxCreate	(kind, arg) start an effect task from the current effect table, returns its work
+001478d0	VfxIsAlive	(work) nonzero while the effect task exists
+00147850	VfxSetTable	(table, set) register an effect table
+00147870	VfxSelectTable	(set)
+001a3a60	hdAsWeaponFlashUpdate	(dt, flash) fade the muzzle flash
+001a3be0	hdAsEnemyNearestForMissile	(pos, flag mask) nearest live enemy without the masked node flags
+001a3de0	hdAsOptionClear	clear the 0x58-byte option structure
+001a40b0	hdAsWeaponSlotClear	clear a 0x70-byte weapon slot
+0018dec0	hdAsEnemyApplyHits	(node, enemy work) common enemy damage: lockout, resistance, score, combo
+0018e480	hdAsEnemyTimers	(dt, enemy work) count down the per-player hit lockouts and effect timers
+0018d730	hdAsPlayerComboAdd	(P, n) hit combo counter and its maximum
+0014d150	ModelNodeMatrixById	(model, node id) matrix of a body node, 0 if absent
+001457e0	Vec3Reflect	(out, in, normal) reflected and normalized
+00261848	Vec3Normalize	(out, in)
+00261910	Vec3Length	(v)
+00261ad0	Vec3Transform	(out, in, count, matrix)
+00146b50	MatrixFromEulerDeg	(x, y, z, out)
+0011f898	Rand	integer random number
+001460c0	QuadFromSegment	(width a, width b, out 4 points, view dir, p0, p1) camera-facing strip
+0018cfd0	SeLoopStart	(handle, id) play once and keep the handle
+0018cef0	SeLoopStop	(handle)
+001b5990	SeSetVolume	(handle, volume)
+001b5a30	SePlayEx	(id, volume, pitch?)
+00148c00	CameraShake	(strength, ?, time?, ?, world, ?)
+001421d0	hdAsWeapon6TimerEffect	(time, player) effect kind 0x15 shown while weapon 6 is active
+00142d30	VfxWallSparks	spark burst where a shot hits a wall
+00142b60	VfxRingBurst	ring effect used by the laser, the grenade and the blast
+001485c0	hdAsPathInit	(user, record, spline) fill a 0x18-byte path record of stage group 3
+00148450	hdAsPathAdvance	(dt, out pos, record) move along the path at record speed; true on wrap
+001cf298	SplineGetNumCtrlPoints	(spline)
+001cf3f8	SplineSetCtrlPoint	(spline, index, point) "control point out of range"
+001ce1c0	SplineFindPosition	(t, spline, 10, out pos, 0)
+0014a630	CollQueryTest	(query, world or model object, mode 0 world/1 object atomics, clear)
+0014a7f0	CollQuerySetType	(query, type 1 line/3 sphere)
+0014a6f0	CollQuerySetShape	(query, shape)
+00234850	AtomicCollisionTest	(atomic, shape, callback, query) uses the atomic's frame matrix
+0018f170	hdAsEnemyBodyHitPlayers	(enemy node, desc) contact: 0.1 * player radius + 0.9 * enemy radius
+0018f020	hdAsPlayersHitBySphere	(radius, pos, desc) 0.5 * player radius + radius
+0018ef00	hdAsPlayersHitByLine	(radius, a, b, desc) 0.3 * player radius + radius
+0018ec70	hdAsPlayersHitByCone	(enemy node, params: range, min cosine, desc)
+0018d350	hdAsPlayersHitBySphereNoTimer	(radius, pos, desc) boss00
+0018d480	hdAsPlayersHitByLineNoTimer	(a, b, desc) boss01_2
+00191080	hdAsEnemyNearestPlayer	(pos) active, not frozen, alive; returns P or 0
+0018da30	hdAsEnemyTakeHitsPart	(node, hp owner, hit block) variant, combo time +30 per hit
+0018dcc0	hdAsEnemySumHits	(node, hit block) variant, returns the damage sum
+001459d0	SegmentHitsSphere	(radius, a, b, center)
+00261940	Vec2Length	(v)
+0018bee0	hdAsCameraReset	distance 1750, limits 1500/2500, rotation (300,0,0), factors 0.2/0.02/0.1
+0018be90	hdAsCameraSetBossLimits	limits 1800/5000, factors 1.0/1.0/0.4
+0018bff0	hdAsCameraEnd	set terminate and wait
+0018c060	hdAsCameraUpdateEye	wrap angles, eye = target + direction * distance
+0018cc90	hdAsCameraWorkInit	clear flags, reset, attach camera object 0x3D9F70
+0018d140	hdAsEnemySetBossDemoDone	enemy work +0x6C94 = 1
+001463c0	WorldToScreen	(out, pos, matrix, viewport)
+00146330	ScreenToWorld	(depth, out, screen pos, matrix, viewport)
+00148a20	ScreenInsideMargin	(margin x, margin y, screen pos, viewport, out overshoot)
+00145720	RayHitPlaneY	(height, out, from, to)
+0015bbc0	hdAsRDemoStart	(n) 1 stage intro, 2 boss intro, 3 boss defeated; waits until it runs
+002a14c0	hdAsRDemoStepEnd	script step end: fade; after the boss intro re-enter players, reset camera
+002a18f0	hdAsRDemoStepStart	script step start (same table records)
+002a1720	hdAsRDemoStepRun	script step run (same table records)
+0015d000	hdAsSoundFade	(rate, slot, from, to)
+00155810	UiFindChild	(widget, id)
+001aba00	hdAsUiMapInit	stage map widget 0x1E: load picture stage + 0x12
+001ab880	hdAsUiMapOpen	open, display time 240 frames
+001ab330	hdAsUiMapRun	player and prisoner markers from table 0x2DDE40
+001ab720	hdAsUiMapClose	close
+001a91e0	hdAsUiStatusUpdate	copies lives, hit points, score, combo per player into the UI
+001af1d0	hdAsUiResultInit	result screen: time, prisoner, kill and combo bonuses

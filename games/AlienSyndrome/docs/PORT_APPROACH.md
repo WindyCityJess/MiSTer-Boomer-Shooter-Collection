@@ -33,10 +33,27 @@ triangles and 1.3 screens of pixels per frame.
 | Machine | 320x240 | 640x480 |
 |---|---|---|
 | PC (i7-1165G7, busy, numbers vary by 2x between runs) | 3.6-6.7 ms/frame | about 12.5 ms/frame |
-| MiSTer (SuperStation one) | not measured yet | not measured yet |
+| MiSTer (SuperStation one), measured 2026-12-18 | 18.0-18.9 ms/frame (53-56 fps) | 51.1 ms/frame (19.6 fps) |
 
-The MiSTer figure decides the resolution and frame rate target. The test binary and scene are on the SS1 in
-`/media/fat/games/dnk/_asbench/`; run `./swr_bench.arm bench_stage00.bin 320 240 600` when the SS1 is free.
+On the MiSTer, turning mip levels off made no gain (20.0 ms at 320x240, 50.9 ms at 640x480). The test is plain
+C on one core, with no NEON, and costs roughly 100 processor cycles per pixel, so there is room to speed it up.
+
+What this means:
+
+- **640x480 is out** for a software renderer: the stage alone takes 51 ms before characters, effects and game
+  logic.
+- **320x240 at 30 fps is safe** as it stands: 18 ms of a 33 ms frame for the stage leaves room for the rest.
+- **320x240 at 60 fps needs work**: the stage alone already exceeds the 16.7 ms frame. It needs a faster inner
+  loop (NEON, as done for Turok), drawing on the second core, or both. Not attempted yet.
+
+**On the Pinedra GPU core** (`pinedra/as_view.c`, OpenGL 1.x, measured 2026-12-18 on the SS1): the same
+camera loop at 640x480 takes **6.1 ms/frame (165 fps)** with vertical sync off, drawing every triangle of the
+meshes in view (about 2,600 in 12 draw calls) with bilinear filtering and mip levels. With vertical sync it
+holds 60 fps. That is 8 times faster than the software renderer at the same resolution, so the port draws
+through Pinedra at 640x480; the software renderer is kept only as a fallback idea.
+
+Software test: run with `sh /media/fat/games/dnk/_asbench/asbench_run.sh` on the SS1 (it checks that the SS1 is at the menu
+and free first).
 
 ## Options
 
