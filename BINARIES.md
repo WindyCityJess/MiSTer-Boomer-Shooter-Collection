@@ -134,6 +134,7 @@ never here.
 | `shared/EDuke32/pinedra/eduke32` | 4,128,756 | `0f03bc2957aafc60` | a5424ef22 2026-12-17 |
 | `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261213e/pinedra-config` | 506,120 | `a60dc1de6f1a5f82` | e50d8a2be 2026-12-18 |
 | `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261218/pinedra-config` | 514,320 | `111231ef8fe22b02` | e50d8a2be 2026-12-18 |
+| `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261219/pinedra-config` | 526,624 | `e2ad906ff9c5ba6c` | 853af2b25 2026-12-19 |
 | `shared/Hybrid_MiSTer/pinedra/out/guard_test_hybrid` | 234,872 | `f24bbecf87d92e54` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/guard_test_pinedra` | 416,624 | `1115fde4b876a8e3` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/mister_hybrid_hybrid.o` | 127,628 | `ede91d50b1f6dcf0` | 5d4df29a4 2026-12-14 |
@@ -141,7 +142,7 @@ never here.
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe` | 267,084 | `6008739e8efb7f95` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe_hybrid` | 242,360 | `b9da934f6a85c7f3` | 5d4df29a4 2026-12-14 |
 
-134 files.
+135 files.
 
 ---
 
