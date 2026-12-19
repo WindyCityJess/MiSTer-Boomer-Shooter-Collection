@@ -23,6 +23,7 @@ typedef void (*PPCFunction)(PPC* s);
 typedef struct { uint32_t address; PPCFunction function; } PPCEntry;
 extern const PPCEntry ppc_functions[];
 extern const unsigned ppc_function_count;
+extern const uint32_t ppc_text_start, ppc_text_end;
 
 // the arena: guest addresses 0x80000000..0x8FFFFFFF (the program at 0x82000000, heaps and stacks given out above it)
 #define PPC_ARENA_MASK 0x0FFFFFFFu

@@ -149,7 +149,16 @@ static PPCFunction lookup(uint32_t address) {
 }
 
 void ppc_call(PPC* s, uint32_t address) {
-    PPCFunction f = lookup(address);
+    // every instruction address of the program's code -> its function, or null: an indirect call is one table read
+    // (the emulator inside the program calls a routine through a pointer for every instruction it emulates)
+    static PPCFunction* direct;
+    if (!direct) {
+        direct = calloc((ppc_text_end - ppc_text_start) / 4, sizeof *direct);
+        for (unsigned i = 0; i < ppc_function_count; i++) direct[(ppc_functions[i].address - ppc_text_start) / 4] = ppc_functions[i].function;
+    }
+    uint32_t slot = (address - ppc_text_start) >> 2;
+    PPCFunction f = slot < (ppc_text_end - ppc_text_start) / 4 ? direct[slot] : NULL;
+    if (!f) f = lookup(address);
     if (!f) {
         // a function that only returns shares the return instruction of whatever function stands before it
         if (M32(address) == 0x4E800020u) return;

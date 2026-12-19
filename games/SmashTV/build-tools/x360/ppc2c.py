@@ -708,7 +708,7 @@ def main():
     (out / "ppc_gen.h").write_text("".join(protos) + "".join("void f_%08x(PPC* s);\n" % a for a, _ in functions))
     table = ['#include "ppc.h"\n#include "ppc_gen.h"\n', "const PPCEntry ppc_functions[] = {"]
     table += ["    {0x%08x, f_%08x}," % (a, a) for a, _ in functions]
-    table += ["};", "const unsigned ppc_function_count = %d;" % len(functions), "const uint32_t ppc_entry_point = 0;\n"]
+    table += ["};", "const unsigned ppc_function_count = %d;" % len(functions), "const uint32_t ppc_text_start = 0x%08x, ppc_text_end = 0x%08x;\n" % (im.text_start, im.text_end)]
     (out / "ppc_table.c").write_text("\n".join(table))
     instructions = sum((e - a) // 4 for a, e in functions if a not in thunks)
     lines = ["%d functions (%d from the function table, %d import thunks, %d found otherwise), %d instructions, %d C files"
