@@ -7,9 +7,10 @@ A native MiSTer (SuperStation one) port of the 3D remake of Alien Syndrome from 
 from the game's camera: a title menu (players, difficulty, stage), both players with their guns, upper-body
 animations and options, all seven weapons, the option attack, doors, items, prisoners and their capsules, hit
 points, lives, the time limit, the prisoner quota, the exit, sound effects and music. Stage 1 has its slimes and
-its boss room with the boss, its rings, walkers and bombs; stage 2 has its humans and nests, and its boss room
-without a boss yet (it clears after a wait). A cleared stage leads to the next. The rules and numbers are the
-game's own, read from its program (`docs/`). Not there yet: stages 3 to 6, the stage 2 boss, the game's own HUD
+its boss room with the boss, its rings, walkers and bombs; stage 2 has its humans and nests, and its boss in two
+forms (the floating body with mortar, parasite, cannon and eye, then the one that comes out of it). A cleared
+stage leads to the next. The rules and numbers are the game's own, read from its program (`docs/`). Not there
+yet: stages 3 to 6, the bosses' shape changes (morph targets), the game's own HUD
 graphics and effects (the port uses the game's font and title logo, and plain shapes otherwise), the stage map
 terminals, the demos. Nothing has been compared with the original running, and the sound was not listened to.
 

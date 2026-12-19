@@ -75,10 +75,12 @@ def main():
         run("rwchar.py", "pack", o("enm%d_%d.bin" % (st, n)), os.path.join(z, cont, "Model.fbc", name + ".dff"), tex,
             os.path.join(z, cont, "Anm.fbc"))
     bz = os.path.join(U, "BOSSST%02d.FBC" % st)
-    boss = {0: ["boss00", "Aslime", "Bslime", "Gslime", "Tslime"]}
-    for n, name in enumerate(boss.get(st, [])):
-        run("rwchar.py", "pack", o("boss%d_%d.bin" % (st, n)), os.path.join(bz, name + ".fbc", "Model.fbc", name + ".dff"),
-            os.path.join(bz, "boss%02dTex.rp2" % st), os.path.join(bz, name + ".fbc", "Anm.fbc"))
+    boss = {0: [("boss00", "boss00"), ("Aslime", "Aslime"), ("Bslime", "Bslime"), ("Gslime", "Gslime"), ("Tslime", "Tslime")],
+            1: [("boss01Aa", "boss01Aa"), ("boss01Ab", "boss01Ab"), ("boss01Ac", "boss01Ac"), ("boss01Ad", "boss01Ad"),
+                ("boss01Ae", "boss01Ae"), ("boss01Af", "boss01Af"), ("boss01A_tama", "boss01A_tama"), ("boss01Ba", "boss01B")]}
+    for n, (cont, name) in enumerate(boss.get(st, [])):
+        run("rwchar.py", "pack", o("boss%d_%d.bin" % (st, n)), os.path.join(bz, cont + ".fbc", "Model.fbc", name + ".dff"),
+            os.path.join(bz, "boss%02dTex.rp2" % st), os.path.join(bz, cont + ".fbc", "Anm.fbc"))
     op = os.path.join(P, "option0.fbc", "Model.fbc", "opt_00.rp2")
     run("rwchar.py", "pack", o("option.bin"), op, op, op)
 

@@ -18,7 +18,8 @@
 enum { EM_NORMAL = 0, EM_BITE = 1, EM_DYING = 3, EM_SPLIT = 6, EM_NEWBORN = 7, EM_SPIT = 8, EM_SHOOT = 9, EM_FADE = 0x11 };
 enum { B_PATH, B_PURPLE, B_YELLOW, B_BALL, B_HUMAN, B_NEST, B_BOSS };
 enum { K_PINK, K_PURPLE, K_YELLOW, K_BALL, K_HPINK, K_HGREEN, K_HBLUE, K_NEST, K_STAGE_END,
-       K_BOSS0 = K_STAGE_END, K_ASLIME, K_BSLIME, K_GSLIME, K_TSLIME, NKIND };
+       K_BOSS0 = K_STAGE_END, K_ASLIME, K_BSLIME, K_GSLIME, K_TSLIME,
+       K_B1BASE, K_B1HEAD, K_B1PARA, K_B1CANNON, K_B1LID, K_B1EYE, K_B1ZAKO, K_B1FORMB, NKIND };
 
 typedef struct {
     int stage, behave, pool, walk_anim, die_anim, snd_kill;
@@ -42,12 +43,22 @@ static const Kind kind[NKIND] = {
     { 100, B_BOSS,  3, 0, 0, 0x37, 160, 0, 5.0f,  0.5f / 24, { 1, 1, 1 },    0xFFA020 },
     { 100, B_BOSS, 24, 0, 0, 0x37, 100, 0, 10.0f, 0.5f / 24, { 1, 1, 1 },    0x40FF40 },
     { 100, B_BOSS,  8, 0, 0, 0x37,  80, 0, 3.0f,  0.5f / 24, { 1, 1, 1 },    0xFF4060 },
+    /* stage 1's boss (as_boss1.h): base, head, parasite, cannon, eyelid, eye, Zako, form B */
+    { 101, B_BOSS,  1, 0, 0, 0x37, 300, 0, 100.0f, 0.5f / 24, { 1, 1, 1 },   0xFF0000 },
+    { 101, B_BOSS,  1, 0, 0, 0x37, 160, 0, 100.0f, 0.5f / 24, { 1, 1, 1 },   0xFF0000 },
+    { 101, B_BOSS,  2, 0, 0, 0x37,  80, 4, 10.0f, 0.5f / 24, { 1, 1, 1 },    0xFF20FF },
+    { 101, B_BOSS,  1, 0, 0, 0x37, 128, 0, 100.0f, 1.0f / 24, { 1, 1, 1 },   0xFF0000 },
+    { 101, B_BOSS,  1, 0, 0, 0x37, 100, 0, 100.0f, 0.5f / 24, { 1, 1, 1 },   0xFF0000 },
+    { 101, B_BOSS,  1, 0, 0, 0x37, 100, 0, 100.0f, 0.5f / 24, { 1, 1, 1 },   0xFF0000 },
+    { 101, B_BOSS, 10, 0, 0, 0x37,  80, 4, 3.0f,  0.5f / 24, { 1, 1, 1 },    0x6010A0 },
+    { 101, B_BOSS,  1, 0, 0, 0x37, 300, 0, 100.0f, 0.5f / 24, { 1, 1, 1 },   0x6020FF },
 };
 static Model *m_kind[NKIND];
 static float wave_timer;
 
-/* the enemies' own shots (the humans' bullet: 14 per frame, 32 damage, cannot be shot down) */
-typedef struct { int on; float pos[3], dir[3], life; } EShot;
+/* the enemies' own shots, which cannot be shot down: the humans' bullet (14 per frame, 32 damage) and the stage 1
+ * boss's slow homing ones */
+typedef struct { int on, target; float pos[3], dir[3], life, speed, dmg, hitr, homing; } EShot;
 #define MAXESHOT 16
 static EShot eshot[MAXESHOT];
 
@@ -245,12 +256,18 @@ static void eshots_update(void)
         if (!s->on) continue;
         if (bomb_owner >= 0) { s->on = 0; continue; }           /* the option attack clears enemy shots */
         memcpy(old, s->pos, 12);
-        s->pos[0] += s->dir[0] * 14; s->pos[2] += s->dir[2] * 14;
-        add_fx(1, s->pos, NULL, 15, 26, 0xC040FF);
-        if (seg_hits_walls(old, s->pos, NULL) >= 0) end = 1;
+        if (s->homing > 0 && s->target >= 0 && en_player_ok(&pl[s->target])) {     /* bends a little toward its player */
+            float d[3] = { pl[s->target].pos[0] - s->pos[0], PRADIUS - s->pos[1], pl[s->target].pos[2] - s->pos[2] };
+            norm(d);
+            for (k = 0; k < 3; k++) s->dir[k] += d[k] * s->homing;
+            norm(s->dir);
+        }
+        for (k = 0; k < 3; k++) s->pos[k] += s->dir[k] * s->speed;
+        add_fx(1, s->pos, NULL, 15, 26, s->homing > 0 ? 0xC0FF40 : 0xC040FF);
+        if (seg_hits_walls(old, s->pos, NULL) >= 0 || s->pos[1] <= 0) end = 1;
         for (k = 0; k < 2; k++) {
             float c[3] = { pl[k].pos[0] - s->pos[0], PRADIUS - s->pos[1], pl[k].pos[2] - s->pos[2] };
-            if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < 0.5f * PRADIUS + 16) { player_hit(&pl[k], 32); end = 1; }
+            if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < s->hitr) { player_hit(&pl[k], s->dmg); end = 1; }
         }
         if (end || (s->life -= 1) <= 0) { burst(s->pos, 8, 7, 12, 0xC040FF); s->on = 0; }
     }
@@ -451,7 +468,8 @@ static void enemies_update(void)
                     for (k = 0; k < MAXESHOT; k++)
                         if (!eshot[k].on) {
                             EShot *s = &eshot[k];
-                            s->on = 1; s->life = 180;
+                            memset(s, 0, sizeof *s);
+                            s->on = 1; s->life = 180; s->speed = 14; s->dmg = 32; s->hitr = 0.5f * PRADIUS + 16; s->target = -1;
                             s->pos[0] = e->pos[0] + f[0] * 90; s->pos[1] = e->aim[1]; s->pos[2] = e->pos[2] + f[2] * 90;
                             s->dir[0] = e->aim[0] - s->pos[0]; s->dir[1] = 0; s->dir[2] = e->aim[2] - s->pos[2];
                             norm(s->dir);
