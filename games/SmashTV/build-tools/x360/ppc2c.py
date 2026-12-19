@@ -515,7 +515,10 @@ class Translator:
         op = w >> 26
         d, a, b, c = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31, (w >> 6) & 31
         d128 = d | (((w >> 2) & 3) << 5)
-        a128 = a | (((w >> 10) & 1) << 5) | (((w >> 6) & 1) << 6)
+        # the Xbox 360's 128 registers: the high bits of a register number sit elsewhere in the word (as in the
+        # Xenia project's decoder: VA128 = bits 16-20, then bit 5, then bit 10). An earlier version of this line
+        # took bits 10 and 6 and so read the wrong source register in 36 instructions of the sound mixer.
+        a128 = a | (((w >> 5) & 1) << 5) | (((w >> 10) & 1) << 6)
         b128 = b | ((w & 3) << 5)
         simm5 = a - 32 if a & 16 else a
         if op == 4:
@@ -532,7 +535,7 @@ class Translator:
                 if low6 == 47:
                     return self.vx("nmsubfp", d, a, c, b)
                 return self.soft(pc, w, "VMX op4 six-bit %d" % low6)
-            if (w & 0xF) == 3:
+            if (w & 3) == 3 and not (w & 0x10):     # bits 2 and 3 are the register number's high bits (v32..v127)
                 names = {0x003: "lvsl", 0x043: "lvsr", 0x083: "lvx", 0x0C3: "lvx", 0x2C3: "lvx", 0x183: "stvewx", 0x1C3: "stvx",
                          0x3C3: "stvx", 0x403: "lvlx", 0x603: "lvlx", 0x443: "lvrx", 0x643: "lvrx", 0x503: "stvlx", 0x703: "stvlx",
                          0x543: "stvrx", 0x743: "stvrx"}
