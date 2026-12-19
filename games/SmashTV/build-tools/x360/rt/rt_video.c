@@ -1,10 +1,258 @@
-// rt_video.c: the Xbox 360's video, sound, input and "xam" (system user interface) calls of the translated
-// program. So far: only what start-up needs to be told about the console (language, region, video mode).
+// rt_video.c: the Xbox 360's video calls of the translated program, and a stand-in for the console's GPU.
+//
+// The program's Direct3D is linked into it and writes GPU commands (PM4 packets) into a ring buffer; it then waits
+// for the GPU to take them, to answer its fences and to raise interrupts. Nothing is drawn here. The stand-in
+// reads the packets only for what the program waits for: the read pointer, register and memory writes, waits,
+// interrupts, the swap; and it notes which textures the draws use, to find the emulator's screen texture.
+// The packet formats and register numbers are those documented in the Xenia project's GPU sources.
 // MiSTer_Tools, WindyCityJess 2026-12-19. Developed with the assistance of AI.
 #include "rt.h"
+#include <stdlib.h>
+#include <time.h>
 
-static void XGetLanguage(PPC* s) { RET(1); }                 // English
-static void XGetGameRegion(PPC* s) { RET(0x00FF); }          // North America, all
+void rt_prepare_thread(GuestThread* t);
+
+#define REG_COUNT 0x6000
+#define REG_SCRATCH_UMSK 0x01DC
+#define REG_SCRATCH_ADDR 0x01DD
+#define REG_CP_RB_WPTR 0x01C5
+#define REG_SCRATCH_REG0 0x0578
+#define MMIO(reg) (0x7FC80000u + (uint32_t)(reg) * 4)
+
+static uint32_t regs[REG_COUNT];
+static uint32_t ring_ptr, ring_dwords, read_index, rptr_writeback;
+static uint32_t interrupt_callback, interrupt_data;
+static GuestThread gpu_thread;          // the guest state the interrupt callback runs on
+static unsigned frames, draws_this_frame, packets;
+static int video_log;
+
+// ---- textures seen at draws
+typedef struct { uint32_t base, width, height, format, tiled, endian, uses; } Texture;
+static Texture textures[64];
+static unsigned texture_count;
+
+static void note_textures(void) {
+    for (int n = 0; n < 4; n++) {
+        uint32_t d0 = regs[0x4800 + n * 6], d1 = regs[0x4801 + n * 6], d2 = regs[0x4802 + n * 6];
+        if ((d0 & 3) != 2) continue;        // not a texture fetch constant
+        Texture t = {(d1 >> 12) << 12, (d2 & 0x1FFF) + 1, ((d2 >> 13) & 0x1FFF) + 1, d1 & 0x3F, d0 >> 31, (d1 >> 6) & 3, 1};
+        unsigned i = 0;
+        for (; i < texture_count; i++)
+            if (textures[i].base == t.base && textures[i].width == t.width && textures[i].height == t.height && textures[i].format == t.format) break;
+        if (i < texture_count) { textures[i].uses++; continue; }
+        if (texture_count < 64) {
+            textures[texture_count++] = t;
+            fprintf(stderr, "gpu: a draw uses texture %08x, %u x %u, format %u, %s, endian %u (sampler %d, frame %u)\n",
+                    t.base, t.width, t.height, t.format, t.tiled ? "tiled" : "linear", t.endian, n, frames);
+        }
+    }
+}
+
+// ---- memory as the GPU sees it (physical addresses; the low two bits of an address say how to swap)
+static uint32_t gpu_swap(uint32_t v, unsigned endian) {
+    switch (endian) {
+    case 1: return ((v << 8) & 0xFF00FF00u) | ((v >> 8) & 0x00FF00FFu);
+    case 2: return __builtin_bswap32(v);
+    case 3: return (v << 16) | (v >> 16);
+    default: return v;
+    }
+}
+static void gpu_store(uint32_t address, uint32_t value) { W32R(address & ~3u, gpu_swap(value, address & 3)); }
+static uint32_t gpu_load(uint32_t address) { return gpu_swap(M32R(address & ~3u), address & 3); }
+
+static void write_register(uint32_t index, uint32_t value) {
+    if (index >= REG_COUNT) return;
+    regs[index] = value;
+    if (index >= REG_SCRATCH_REG0 && index < REG_SCRATCH_REG0 + 8) {
+        uint32_t n = index - REG_SCRATCH_REG0;
+        if (regs[REG_SCRATCH_UMSK] & (1u << n)) W32(regs[REG_SCRATCH_ADDR] + n * 4, value);
+    }
+}
+
+// registers the program reads as memory (they are plain memory here): what the console's would say, put back
+// before every interrupt because the program also writes to them (to acknowledge an interrupt)
+static void console_registers(void) {
+    W32(MMIO(0x0F00), 0x08100748); W32(MMIO(0x0F01), 0x0000200E); W32(MMIO(0x194C), 0x000002D0);
+    W32(MMIO(0x1951), 1); W32(MMIO(0x1961), 0x050002D0);
+}
+
+static void guest_interrupt(uint32_t source) {
+    if (!interrupt_callback) return;
+    console_registers();
+    PPC* s = &gpu_thread.state;
+    uint64_t r1 = s->r[1];
+    s->r[3] = source;
+    s->r[4] = interrupt_data;
+    ppc_call(s, interrupt_callback);
+    s->r[1] = r1;
+}
+
+static int compare(unsigned how, uint32_t value, uint32_t ref) {
+    switch (how & 7) {
+    case 1: return value < ref;
+    case 2: return value <= ref;
+    case 3: return value == ref;
+    case 4: return value != ref;
+    case 5: return value >= ref;
+    case 6: return value > ref;
+    case 7: return 1;
+    default: return 0;
+    }
+}
+
+static uint64_t next_vblank;
+static void vertical_blank_if_due(void) {
+    uint64_t now = rt_now_ns();
+    if (now < next_vblank) return;
+    next_vblank += 16666667;
+    if (next_vblank < now) next_vblank = now + 16666667;
+    guest_interrupt(0);
+}
+
+static void wait_a_moment(void) {       // rt_gil given up for a millisecond: the program's threads run
+    struct timespec ts;
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_nsec += 1000000;
+    if (ts.tv_nsec >= 1000000000) { ts.tv_nsec -= 1000000000; ts.tv_sec++; }
+    pthread_cond_timedwait(&rt_wake, &rt_gil, &ts);
+}
+
+static void execute(uint32_t address, uint32_t dwords);
+
+// one packet at p (a guest address); returns the number of dwords it takes
+static uint32_t packet_at(uint32_t p, uint32_t available) {
+    uint32_t head = M32(p);
+    ++packets;
+    switch (head >> 30) {
+    case 0: {
+        uint32_t count = ((head >> 16) & 0x3FFF) + 1, base = head & 0x7FFF, one = (head >> 15) & 1;
+        for (uint32_t m = 0; m < count && m + 1 < available; m++) write_register(one ? base : base + m, M32(p + 4 + m * 4));
+        return count + 1;
+    }
+    case 1:
+        write_register(head & 0x7FF, M32(p + 4));
+        write_register((head >> 11) & 0x7FF, M32(p + 8));
+        return 3;
+    case 2:
+        return 1;
+    }
+    uint32_t opcode = (head >> 8) & 0x7F, count = ((head >> 16) & 0x3FFF) + 1;
+    uint32_t d = p + 4;
+#define D(n) M32(d + (n) * 4)
+    if (video_log > 1) fprintf(stderr, "gpu: packet %02x, %u dwords\n", opcode, count);
+    switch (opcode) {
+    case 0x54:                                  // INTERRUPT
+        for (int n = 0; n < 6; n++) if (D(0) & (1u << n)) guest_interrupt(1);
+        break;
+    case 0x64:                                  // the swap (written by VdSwap below)
+        ++frames;
+        if (video_log || frames <= 3 || frames % 300 == 0)
+            fprintf(stderr, "gpu: swap %u (%u draws, front buffer %08x %u x %u)\n", frames, draws_this_frame, D(1), D(2), D(3));
+        draws_this_frame = 0;
+        break;
+    case 0x3F: case 0x37:                       // INDIRECT_BUFFER
+        execute(D(0) & 0x1FFFFFFFu, D(1) & 0xFFFFF);
+        break;
+    case 0x3C: {                                // WAIT_REG_MEM
+        uint32_t info = D(0), poll = D(1), ref = D(2), mask = D(3);
+        unsigned spins = 0;
+        for (;;) {
+            uint32_t value = (info & 0x10) ? gpu_load(poll) : regs[poll % REG_COUNT];
+            if (compare(info, value & mask, ref)) break;
+            wait_a_moment();
+            vertical_blank_if_due();        // what the stream waits for may be the interrupt's doing
+            if (++spins == 3000) fprintf(stderr, "gpu: a WAIT_REG_MEM has waited 3 s (info %x, at %08x, wants %08x of mask %08x)\n", info, poll, ref, mask);
+        }
+        break;
+    }
+    case 0x21: {                                // REG_RMW
+        uint32_t info = D(0), value = regs[(info & 0x1FFF) % REG_COUNT];
+        value &= (info >> 31) ? regs[(D(1) & 0x1FFF) % REG_COUNT] : D(1);
+        value |= ((info >> 30) & 1) ? regs[(D(2) & 0x1FFF) % REG_COUNT] : D(2);
+        write_register(info & 0x1FFF, value);
+        break;
+    }
+    case 0x3E:                                  // REG_TO_MEM
+        gpu_store(D(1), regs[D(0) % REG_COUNT]);
+        break;
+    case 0x3D:                                  // MEM_WRITE
+        for (uint32_t i = 0; i + 1 < count; i++) gpu_store(D(0) + i * 4, D(1 + i));
+        break;
+    case 0x45: {                                // COND_WRITE
+        uint32_t info = D(0), value = (info & 0x10) ? gpu_load(D(1)) : regs[D(1) % REG_COUNT];
+        if (compare(info, value & D(3), D(2))) {
+            if (info & 0x100) gpu_store(D(4), D(5)); else write_register(D(4), D(5));
+        }
+        break;
+    }
+    case 0x46: case 0x58: case 0x59: case 0x5A: case 0x5B:      // EVENT_WRITE and its kin
+        write_register(0x21F9, D(0) & 0x3F);
+        if (opcode == 0x58 && count >= 3) {                     // a write of a value when the shaders are done: at once
+            if (D(0) & 0x80000000u) gpu_store(D(1), 0);         // (the vertex and pixel counters: zero)
+            else gpu_store(D(1), D(2));
+        }
+        if (opcode == 0x5A && count >= 2) {                     // the screen extent: all of it
+            uint32_t a = D(1) & ~3u;
+            for (int i = 0; i < 6; i++) W16(a + (uint32_t)i * 2, i == 3 ? 0x0FFF : 0);
+        }
+        break;
+    case 0x2D: {                                // SET_CONSTANT
+        uint32_t index = D(0) & 0x7FF, type = (D(0) >> 16) & 0xFF;
+        static const uint32_t bases[5] = {0x4000, 0x4800, 0x4900, 0x4908, 0x2000};
+        if (type < 5) for (uint32_t i = 0; i + 1 < count; i++) write_register(bases[type] + index + i, D(1 + i));
+        break;
+    }
+    case 0x55: case 0x56:                       // SET_CONSTANT2, SET_SHADER_CONSTANTS
+        for (uint32_t i = 0; i + 1 < count; i++) write_register((D(0) & 0xFFFF) + i, D(1 + i));
+        break;
+    case 0x2F: {                                // LOAD_ALU_CONSTANT
+        uint32_t address = D(0) & 0x3FFFFFFFu, index = D(1) & 0x7FF, type = (D(1) >> 16) & 0xFF, n = D(2) & 0xFFF;
+        static const uint32_t bases[5] = {0x4000, 0x4800, 0x4900, 0x4908, 0x2000};
+        if (type < 5) for (uint32_t i = 0; i < n; i++) write_register(bases[type] + index + i, M32(address + i * 4));
+        break;
+    }
+    case 0x22: case 0x36:                       // DRAW_INDX, DRAW_INDX_2
+        ++draws_this_frame;
+        note_textures();
+        break;
+    default:
+        break;                                  // everything else only matters to a GPU that draws
+    }
+#undef D
+    return count + 1;
+}
+
+static void execute(uint32_t address, uint32_t dwords) {
+    for (uint32_t i = 0; i < dwords;) i += packet_at(address + i * 4, dwords - i);
+}
+
+// ---- the GPU's thread: packets as the write pointer moves, a vertical blank interrupt 60 times a second
+static void* gpu_host_thread(void* arg) {
+    (void)arg;
+    pthread_mutex_lock(&rt_gil);
+    gpu_thread.id = 1000;
+    rt_prepare_thread(&gpu_thread);
+    W8(gpu_thread.pcr + 0x10C, 2);          // interrupts arrive on processor 2, and the program's handler looks
+    next_vblank = rt_now_ns() + 16666667;
+    for (;;) {
+        if (ring_ptr) {
+            uint32_t write_index = M32(MMIO(REG_CP_RB_WPTR)) % ring_dwords;
+            unsigned guard = 0;
+            while (read_index != write_index && guard++ < 100000) {
+                uint32_t available = write_index > read_index ? write_index - read_index : ring_dwords - read_index;
+                uint32_t used = packet_at(ring_ptr + read_index * 4, available);
+                read_index = (read_index + used) % ring_dwords;
+                if (rptr_writeback) W32(rptr_writeback, read_index);
+                write_index = M32(MMIO(REG_CP_RB_WPTR)) % ring_dwords;
+            }
+        }
+        vertical_blank_if_due();
+        wait_a_moment();
+    }
+    return NULL;
+}
+
+// ---- the system calls
 static void fill_video_mode(uint32_t p) {
     memset(HOSTP(p), 0, 48);
     W32(p, 1280); W32(p + 4, 720);      // display width and height
@@ -13,12 +261,93 @@ static void fill_video_mode(uint32_t p) {
     W32(p + 16, 1);                     // high definition
     W32(p + 20, 0x42700000);            // 60.0 Hz
     W32(p + 24, 1);                     // NTSC-M
+    W32(p + 28, 0x4A);
+    W32(p + 32, 1);
 }
+static void XGetLanguage(PPC* s) { RET(1); }                 // English
+static void XGetGameRegion(PPC* s) { RET(0x00FF); }          // North America, all
 static void XGetVideoMode(PPC* s) { fill_video_mode(A(0)); }
 static void VdQueryVideoMode(PPC* s) { fill_video_mode(A(0)); }
 static void VdQueryVideoFlags(PPC* s) { RET(3); }            // widescreen, high definition
+static void VdGetCurrentDisplayInformation(PPC* s) {
+    uint32_t p = A(0);
+    memset(HOSTP(p), 0, 0x58);
+    W16(p, 1280); W16(p + 2, 720);                           // the front buffer
+    W32(p + 4 + 8, 1280); W32(p + 4 + 12, 720);              // the scaler's source rectangle
+    W32(p + 4 + 16, 1280); W32(p + 4 + 20, 720);             // its output
+    W32(p + 4 + 24, 1); W32(p + 4 + 28, 1);
+    W16(p + 0x4C, 1280); W16(p + 0x4E, 720);
+    W32(p + 0x50, 0x42700000);
+}
+static void VdInitializeEngines(PPC* s) { RET(1); }
+static void VdGetGraphicsAsicID(PPC* s) { RET(0x11); }
+static void VdIsHSIOTrainingSucceeded(PPC* s) { RET(1); }
+static void zero(PPC* s) { RET(0); }
+static void VdSetGraphicsInterruptCallback(PPC* s) {
+    interrupt_callback = A(0);
+    interrupt_data = A(1);
+    fprintf(stderr, "gpu: interrupt callback %08x (data %08x)\n", interrupt_callback, interrupt_data);
+}
+static void VdInitializeRingBuffer(PPC* s) {
+    ring_ptr = A(0);
+    ring_dwords = (1u << (A(1) + 3)) / 4;
+    read_index = 0;
+    fprintf(stderr, "gpu: ring buffer at %08x, %u dwords\n", ring_ptr, ring_dwords);
+    static int started;
+    if (!started) {
+        started = 1;
+        if (getenv("RT_VIDEO_LOG")) video_log = atoi(getenv("RT_VIDEO_LOG"));
+        console_registers();
+        pthread_t host;
+        pthread_create(&host, NULL, gpu_host_thread, NULL);
+    }
+}
+static void VdEnableRingBufferRPtrWriteBack(PPC* s) {
+    rptr_writeback = A(0);
+    fprintf(stderr, "gpu: read pointer written back to %08x\n", rptr_writeback);
+}
+static void VdGetSystemCommandBuffer(PPC* s) {
+    memset(HOSTP(A(0)), 0, 0x94);
+    W32(A(0), 0xBEEF0000u);
+    W32(A(1), 0xBEEF0001u);
+}
+static void VdInitializeScalerCommandBuffer(PPC* s) {
+    uint32_t dest = (uint32_t)s->r[13] ? M32((uint32_t)s->r[1] + 0x54 + 2 * 8 + 4) : 0, n = M32((uint32_t)s->r[1] + 0x54 + 3 * 8 + 4);
+    // the eleventh and twelfth arguments are on the stack: where the commands go and how many dwords
+    if (n > 0x1000) n = 0;
+    for (uint32_t i = 0; i < n; i++) W32(dest + i * 4, 0x80000000u);
+    RET(n);
+}
+static void VdPersistDisplay(PPC* s) {
+    if (A(1)) W32(A(1), rt_alloc_physical(0x1000, 0x1000));
+    RET(1);
+}
+static void VdSwap(PPC* s) {            // (buffer, fetch constant, ?, ?, ?, front buffer*, format*, colour space*, width*, height*)
+    uint32_t buffer = A(0), fetch = A(1);
+    uint32_t width = M32(M32((uint32_t)s->r[1] + 0x54 + 4)), height = M32(M32((uint32_t)s->r[1] + 0x54 + 8 + 4));
+    uint32_t front = (M32(fetch + 4) >> 12) << 12;
+    uint32_t i = 0;
+    W32(buffer + i++ * 4, (0u << 30) | (5u << 16) | 0x4800);
+    for (int k = 0; k < 6; k++) W32(buffer + i++ * 4, M32(fetch + (uint32_t)k * 4));
+    W32(buffer + i++ * 4, (3u << 30) | (3u << 16) | (0x64u << 8));
+    W32(buffer + i++ * 4, 0x53574150);
+    W32(buffer + i++ * 4, front & 0x1FFFFFFFu);
+    W32(buffer + i++ * 4, width);
+    W32(buffer + i++ * 4, height);
+    for (; i < 64; i++) W32(buffer + i * 4, 0x80000000u);
+}
 
 const ImportEntry rt_video_imports[] = {
     {"XGetLanguage", XGetLanguage}, {"XGetGameRegion", XGetGameRegion}, {"XGetVideoMode", XGetVideoMode},
     {"VdQueryVideoMode", VdQueryVideoMode}, {"VdQueryVideoFlags", VdQueryVideoFlags},
+    {"VdGetCurrentDisplayInformation", VdGetCurrentDisplayInformation}, {"VdGetCurrentDisplayGamma", zero},
+    {"VdInitializeEngines", VdInitializeEngines}, {"VdShutdownEngines", zero}, {"VdGetGraphicsAsicID", VdGetGraphicsAsicID},
+    {"VdIsHSIOTrainingSucceeded", VdIsHSIOTrainingSucceeded}, {"VdEnableDisableClockGating", zero},
+    {"VdSetDisplayMode", zero}, {"VdCallGraphicsNotificationRoutines", zero},
+    {"VdSetSystemCommandBufferGpuIdentifierAddress", zero}, {"VdInitializeEDRAM", zero}, {"VdRetrainEDRAM", zero},
+    {"VdRetrainEDRAMWorker", zero},
+    {"VdSetGraphicsInterruptCallback", VdSetGraphicsInterruptCallback}, {"VdInitializeRingBuffer", VdInitializeRingBuffer},
+    {"VdEnableRingBufferRPtrWriteBack", VdEnableRingBufferRPtrWriteBack}, {"VdGetSystemCommandBuffer", VdGetSystemCommandBuffer},
+    {"VdInitializeScalerCommandBuffer", VdInitializeScalerCommandBuffer}, {"VdPersistDisplay", VdPersistDisplay},
+    {"VdSwap", VdSwap},
     {NULL, NULL}};

@@ -51,8 +51,24 @@ void rt_fatal(const char* why) {
 
 void rt_yield(void) {
     pthread_mutex_unlock(&rt_gil);
-    sched_yield();
+    struct timespec ts = {0, 100000};
+    nanosleep(&ts, NULL);       // long enough for a waiting thread to take the lock
     pthread_mutex_lock(&rt_gil);
+}
+
+volatile int ppc_preempt_flag;
+void ppc_preempt(void) {
+    ppc_preempt_flag = 0;
+    rt_yield();
+}
+static void* ticker(void* arg) {
+    (void)arg;
+    for (;;) {
+        struct timespec ts = {0, 2000000};
+        nanosleep(&ts, NULL);
+        ppc_preempt_flag = 1;
+    }
+    return NULL;
 }
 
 static PPCFunction lookup(uint32_t address) {
@@ -67,6 +83,8 @@ static PPCFunction lookup(uint32_t address) {
 void ppc_call(PPC* s, uint32_t address) {
     PPCFunction f = lookup(address);
     if (!f) {
+        // a function that only returns shares the return instruction of whatever function stands before it
+        if (M32(address) == 0x4E800020u) return;
         char text[96];
         snprintf(text, sizeof text, "indirect call to %08x, which is no known function", address);
         rt_fatal(text);
@@ -154,14 +172,15 @@ int main(int argc, char** argv) {
     for (Import* i = imports; i->name; i++) {
         ++total;
         by_ordinal[i->library][i->ordinal] = i;
-        const ImportEntry* tables[2] = {rt_kernel_imports, rt_video_imports};
-        for (int t = 0; t < 2 && !i->handler; t++)
+        const ImportEntry* tables[3] = {rt_kernel_imports, rt_video_imports, rt_xam_imports};
+        for (int t = 0; t < 3 && !i->handler; t++)
             for (const ImportEntry* e = tables[t]; e->name; e++)
                 if (!strcmp(e->name, i->name)) { i->handler = e->handler; break; }
         implemented += i->handler != NULL;
     }
     fprintf(stderr, "rt: image of %zu bytes at 82000000, %u functions; %u of the %u imported system functions implemented\n",
             n, ppc_function_count, implemented, total);
+    { pthread_t t; pthread_create(&t, NULL, ticker, NULL); }
     if (getenv("RT_SECONDS")) {
         pthread_t w;
         pthread_create(&w, NULL, watchdog, (void*)(uintptr_t)atoi(getenv("RT_SECONDS")));

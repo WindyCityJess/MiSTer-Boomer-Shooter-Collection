@@ -115,3 +115,8 @@ void ppc_unimpl(PPC* s, uint32_t at, uint32_t word, const char* what);
 uint64_t ppc_mfspr(PPC* s, int spr);
 static inline void ppc_dcbz(uint32_t a, unsigned n) { memset(HOSTP(a & ~(n - 1)), 0, n); }
 #define UNIMPL(s, at, word, what) ppc_unimpl(s, at, word, what)
+// Guest threads take turns (one lock); a loop that never calls the system gives its turn up here when the
+// runtime's ticker has asked for it.
+extern volatile int ppc_preempt_flag;
+void ppc_preempt(void);
+#define PREEMPT() do { if (__builtin_expect(ppc_preempt_flag, 0)) ppc_preempt(); } while (0)

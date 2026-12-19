@@ -14,6 +14,10 @@ for f in $W/gen.new/*; do
     b=$(basename $f)
     cmp -s $f $W/gen/$b || cp -f $f $W/gen/$b
 done
+# files of an earlier translation that this one no longer has
+for f in $W/gen/ppc_*.c; do
+    [ -f $W/gen.new/$(basename $f) ] || rm -f $f $W/obj/$(basename ${f%.c}).o
+done
 cp -f "$HERE/rt/ppc.h" $W/gen/ppc.h.new; cmp -s $W/gen/ppc.h.new $W/gen/ppc.h || cp -f $W/gen/ppc.h.new $W/gen/ppc.h
 CC=${CC:-gcc}
 FLAGS="-O1 -fno-strict-aliasing -fwrapv -w -I$W/gen"
@@ -25,7 +29,7 @@ compile() {
 }
 export -f compile; export W CC FLAGS
 ls $W/gen/ppc_*.c | xargs -P 8 -I{} bash -c 'compile {}'
-for f in "$HERE"/rt/rt_*.c; do
+for f in "$HERE"/rt/rt_*.c "$HERE"/rt/ppc_vmx.c; do
     $CC -O1 -g -fno-strict-aliasing -Wall -Wno-unused-function -I"$HERE/rt" -c "$f" -o $W/obj/$(basename ${f%.c}).o
 done
 $CC -o $W/out/rt $W/obj/*.o -lm -lpthread

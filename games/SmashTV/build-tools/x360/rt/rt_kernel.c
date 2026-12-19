@@ -90,6 +90,7 @@ static uint32_t new_handle(int type) {
     rt_fatal("out of handles");
     return 0;
 }
+uint32_t rt_new_plain_handle(void) { return new_handle(OBJ_OTHER); }
 static Object* object_of(uint32_t handle) {
     uint32_t i = (handle - 0xF8000000u) / 4;
     return (handle >= 0xF8000004u && i < MAX_OBJECTS && objects[i].type != OBJ_FREE) ? &objects[i] : NULL;
@@ -214,7 +215,8 @@ static void KeResetEvent(PPC* s) {
 // ---------------------------------------------------------------- threads
 static unsigned thread_count = 1;
 
-void rt_start_thread(GuestThread* t) {
+// a guest thread's stack and processor block; the host thread that calls this runs it from here on
+void rt_prepare_thread(GuestThread* t) {
     rt_thread = t;
     if (rt_thread_count < 64) rt_threads[rt_thread_count++] = t;
     PPC* s = &t->state;
@@ -225,6 +227,11 @@ void rt_start_thread(GuestThread* t) {
     W32(t->pcr + 0x1000 + 0x14C, t->id);        // its id
     s->r[1] = stack + 0x40000 - 0x100;
     s->r[13] = t->pcr;
+}
+
+void rt_start_thread(GuestThread* t) {
+    rt_prepare_thread(t);
+    PPC* s = &t->state;
     uint32_t entry = t->start;
     if (t->startup) {                           // the program's own thread start-up routine, given the routine and its argument
         s->r[3] = t->start;

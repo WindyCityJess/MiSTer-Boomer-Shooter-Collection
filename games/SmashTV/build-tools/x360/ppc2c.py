@@ -95,6 +95,16 @@ def find_functions(im):
                 v = (high[src][1] + (sx(w & 0xFFFF, 16) if op == 14 else (w & 0xFFFF))) & 0xFFFFFFFF
                 if im.in_text(v) and not inside_pdata(v) and im.word(v) != 0:
                     starts.add(v)
+    # code outside the function table (small functions without a stack frame, among them the "add to this,
+    # return" adjusters that only tables built at run time point at): there, what follows a return is a function
+    covered_until = 0
+    for pc in range(im.text_start + 4, im.text_end, 4):
+        if pc in pdata:
+            covered_until = pc + pdata[pc]
+        before = im.word(pc - 4)
+        ends = before == 0x4E800020 or ((before >> 26) == 18 and not (before & 1))    # a return, or a jump away
+        if pc >= covered_until and ends and im.word(pc) != 0 and pc not in thunks:
+            starts.add(pc)
     extra = Path(__file__).with_name("extra_functions.txt")
     if extra.exists():
         for line in extra.read_text().split():
@@ -145,6 +155,7 @@ class Translator:
         self.im, self.thunks = im, thunks
         self.starts = {a for a, _ in functions}
         self.unknown = Counter()
+        self.vx_used = set()
         self.cur = (0, 0)
 
     # ---- small helpers for the C text
@@ -170,7 +181,8 @@ class Translator:
     def branch_to(self, pc, target):
         a, end = self.cur
         if a <= target < end:
-            return "goto L_%08x;" % target
+            # a branch backwards is where a loop comes round: there the thread lets the others run when asked
+            return ("{ PREEMPT(); goto L_%08x; }" if target <= pc else "goto L_%08x;") % target
         if target in self.starts:
             return "{ f_%08x(s); return; }" % target
         return "{ ppc_bad_target(s, 0x%08x, 0x%08x); return; }" % (pc, target)
@@ -328,7 +340,7 @@ class Translator:
         if op == 2:
             return ["/* tdi: a checked trap */;"]
         if op in (4, 5, 6):
-            return self.unimpl(pc, w, "VMX op%d xo %d" % (op, (w & 0x7FF) if op != 6 else (w >> 4) & 0x7F))
+            return self.vmx(pc, w)
         return self.unimpl(pc, w, "op%d" % op)
 
     def op31(self, pc, w):
@@ -432,7 +444,10 @@ class Translator:
             if d == 31:
                 return ["ppc_trap(s, 0x%08x);" % pc]
             return ["/* tw %d: a checked trap */;" % d]
-        return self.unimpl(pc, w, ("VMX op31 xo %d" if xo in (6, 38, 7, 39, 71, 103, 359, 135, 167, 199, 231, 487, 519, 551, 647, 679, 1031, 1063, 1159, 1191) else "op31 xo %d") % xo)
+        vector = self.vmx31(pc, w, xo)
+        if vector:
+            return vector
+        return self.unimpl(pc, w, "op31 xo %d" % xo)
 
     def fpu(self, pc, w):
         op = w >> 26
@@ -472,6 +487,132 @@ class Translator:
             return ["/* FPSCR bit */;"]
         return self.unimpl(pc, w, "op%d xo %d" % (op, xo))
 
+    # ---- the vector instructions: calls of rt/ppc_vmx.c
+    def vx(self, name, *args):
+        self.vx_used.add((name, len(args)))
+        return ["vx_%s(s, %s);" % (name, ", ".join(str(a) for a in args))]
+
+    def soft(self, pc, w, what):
+        self.unknown["(soft) " + what] += 1
+        return ["vx_soft(s, 0x%08x, 0x%08x, \"%s\");" % (pc, w, what)]
+
+    def vmx31(self, pc, w, xo):
+        d = (w >> 21) & 31
+        names = {103: "lvx", 359: "lvx", 7: "lvx", 39: "lvx", 71: "lvx", 231: "stvx", 487: "stvx", 519: "lvlx", 1031: "lvlx",
+                 551: "lvrx", 1063: "lvrx", 647: "stvlx", 1159: "stvlx", 679: "stvrx", 1191: "stvrx", 6: "lvsl", 38: "lvsr",
+                 135: "stvebx", 167: "stvehx", 199: "stvewx"}
+        if xo in names:
+            return self.vx(names[xo], d, self.ea_x(w))
+        return None
+
+    def vmx(self, pc, w):
+        op = w >> 26
+        d, a, b, c = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31, (w >> 6) & 31
+        d128 = d | (((w >> 2) & 3) << 5)
+        a128 = a | (((w >> 10) & 1) << 5) | (((w >> 6) & 1) << 6)
+        b128 = b | ((w & 3) << 5)
+        simm5 = a - 32 if a & 16 else a
+        if op == 4:
+            low6 = w & 0x3F
+            if 32 <= low6 < 48:
+                if low6 == 42:
+                    return self.vx("sel", d, a, b, c)
+                if low6 == 43:
+                    return self.vx("perm", d, a, b, c)
+                if low6 == 44:
+                    return self.vx("sldoi", d, a, b, (w >> 6) & 15)
+                if low6 == 46:
+                    return self.vx("maddfp", d, a, c, b)
+                if low6 == 47:
+                    return self.vx("nmsubfp", d, a, c, b)
+                return self.soft(pc, w, "VMX op4 six-bit %d" % low6)
+            if (w & 0xF) == 3:
+                names = {0x003: "lvsl", 0x043: "lvsr", 0x083: "lvx", 0x0C3: "lvx", 0x2C3: "lvx", 0x183: "stvewx", 0x1C3: "stvx",
+                         0x3C3: "stvx", 0x403: "lvlx", 0x603: "lvlx", 0x443: "lvrx", 0x643: "lvrx", 0x503: "stvlx", 0x703: "stvlx",
+                         0x543: "stvrx", 0x743: "stvrx"}
+                key = w & 0x7F3
+                if key in names:
+                    return self.vx(names[key], d128, self.ea_x(w))
+                return self.unimpl(pc, w, "VMX128 load or store %03x" % key)
+            if w & 0x10:
+                return self.vx("sldoi", d128, a128, b128, (w >> 6) & 15)
+            xo = w & 0x7FF
+            two = {0x000: "addubm", 0x040: "adduhm", 0x080: "adduwm", 0x400: "sububm", 0x440: "subuhm", 0x480: "subuwm",
+                   0x200: "addubs", 0x600: "sububs", 0x340: "addshs", 0x380: "addsws", 0x740: "subshs",
+                   0x00A: "addfp", 0x04A: "subfp", 0x40A: "maxfp", 0x44A: "minfp",
+                   0x404: "and", 0x444: "andc", 0x484: "or", 0x4C4: "xor", 0x504: "nor",
+                   0x104: "slb", 0x144: "slh", 0x184: "slw", 0x204: "srb", 0x244: "srh", 0x284: "srw", 0x304: "srab", 0x344: "srah",
+                   0x384: "sraw", 0x084: "rlw", 0x1C4: "sl", 0x2C4: "sr", 0x40C: "slo", 0x44C: "sro",
+                   0x00C: "mrghb", 0x04C: "mrghh", 0x08C: "mrghw", 0x10C: "mrglb", 0x14C: "mrglh", 0x18C: "mrglw",
+                   0x00E: "pkuhum", 0x04E: "pkuwum", 0x10E: "pkshus", 0x18E: "pkshss", 0x1CE: "pkswss",
+                   0x002: "maxub", 0x202: "minub", 0x082: "maxuw", 0x282: "minuw", 0x182: "maxsw", 0x382: "minsw", 0x402: "avgub"}
+            if xo in two:
+                return self.vx(two[xo], d, a, b)
+            one = {0x10A: "refp", 0x14A: "rsqrtefp", 0x20A: "rfin", 0x24A: "rfiz", 0x28A: "rfip", 0x2CA: "rfim",
+                   0x20E: "upkhsb", 0x24E: "upkhsh", 0x28E: "upklsb", 0x2CE: "upklsh"}
+            if xo in one:
+                return self.vx(one[xo], d, b)
+            imm = {0x30A: "cfux", 0x34A: "cfsx", 0x38A: "ctuxs", 0x3CA: "ctsxs", 0x20C: "spltb", 0x24C: "splth", 0x28C: "spltw"}
+            if xo in imm:
+                return self.vx(imm[xo], d, b, a)
+            splat = {0x30C: "spltisb", 0x34C: "spltish", 0x38C: "spltisw"}
+            if xo in splat:
+                return self.vx(splat[xo], d, simm5)
+            cmp = {0x006: "cmpequb", 0x046: "cmpequh", 0x086: "cmpequw", 0x0C6: "cmpeqfp", 0x1C6: "cmpgefp", 0x206: "cmpgtub",
+                   0x286: "cmpgtuw", 0x2C6: "cmpgtfp", 0x386: "cmpgtsw"}
+            if (xo & 0x3FF) in cmp:
+                return self.vx(cmp[xo & 0x3FF], d, a, b, 1 if xo & 0x400 else 0)
+            if xo in (0x604, 0x644):
+                return ["/* the vector status register */;"]
+            return self.soft(pc, w, "VMX op4 xo 0x%03x" % xo)
+        if op == 5:
+            if (w & 0x210) == 0:
+                return self.vx("perm", d128, a128, b128, (w >> 6) & 7)
+            key = w & 0x3D0
+            two = {0x010: "addfp", 0x050: "subfp", 0x090: "mulfp", 0x190: "msum3fp", 0x1D0: "msum4fp", 0x210: "and", 0x250: "andc",
+                   0x290: "nor", 0x2D0: "or", 0x310: "xor", 0x390: "slo", 0x3D0: "sro", 0x200: "pkshss", 0x240: "pkshus",
+                   0x280: "pkswss", 0x300: "pkuhum", 0x380: "pkuwum"}
+            if key in two:
+                return self.vx(two[key], d128, a128, b128)
+            if key == 0x0D0:
+                return self.vx("maddfp", d128, a128, b128, d128)        # a * b + d
+            if key == 0x110:
+                return self.vx("maddfp", d128, a128, d128, b128)        # a * d + b
+            if key == 0x350:
+                return self.vx("sel", d128, a128, b128, d128)
+            return self.soft(pc, w, "VMX128 op5 key 0x%03x" % key)
+        # op 6
+        imm = (w >> 16) & 31
+        key = w & 0x7F0
+        one = {0x330: "rfim", 0x370: "rfin", 0x3B0: "rfip", 0x3F0: "rfiz", 0x630: "refp", 0x670: "rsqrtefp"}
+        if key in one:
+            return self.vx(one[key], d128, b128)
+        withimm = {0x230: "ctsxs", 0x270: "ctuxs", 0x2B0: "cfsx", 0x2F0: "cfux", 0x730: "spltw"}
+        if key in withimm:
+            return self.vx(withimm[key], d128, b128, imm)
+        if key == 0x770:
+            return self.vx("spltisw", d128, imm - 32 if imm & 16 else imm)
+        if (w & 0x730) == 0x710:
+            return self.vx("rlimi", d128, b128, imm, (w >> 6) & 3)
+        if (w & 0x730) == 0x610:
+            return self.soft(pc, w, "vpkd3d128")
+        if key == 0x7F0:
+            return self.soft(pc, w, "vupkd3d128")
+        if (w & 0x630) == 0x210:
+            return self.soft(pc, w, "vpermwi128")
+        key = w & 0x3D0
+        two = {0x050: "rlw", 0x0D0: "slw", 0x150: "sraw", 0x1D0: "srw", 0x280: "maxfp", 0x2C0: "minfp", 0x300: "mrghw", 0x340: "mrglw"}
+        if key in two:
+            return self.vx(two[key], d128, a128, b128)
+        if key == 0x380:
+            return self.vx("upkhsb", d128, b128)
+        if key == 0x3C0:
+            return self.vx("upklsb", d128, b128)
+        cmp = {0x000: "cmpeqfp", 0x080: "cmpgefp", 0x100: "cmpgtfp", 0x200: "cmpequw"}
+        if (w & 0x390) in cmp:
+            return self.vx(cmp[w & 0x390], d128, a128, b128, (w >> 6) & 1)
+        return self.soft(pc, w, "VMX128 op6 0x%03x" % (w & 0x7F0))
+
     # ---- a function
     def function(self, start, end):
         im = self.im
@@ -495,6 +636,10 @@ class Translator:
                     leaders.add(t)
             elif op == 19 and pc + 4 < end:
                 leaders.add(pc + 4)
+        # a jump through the count register inside the function is a jump table, whose targets no branch names:
+        # there every instruction of the function is a possible target
+        if any(im.word(pc) & 0xFC0007FF == 0x4C000420 for pc in range(start, end, 4)):
+            leaders = set(range(start, end, 4))
         ordered = sorted(leaders)
         out = ["void f_%08x(PPC* s) {" % start]
         for pc in range(start, end, 4):
@@ -549,7 +694,12 @@ def main():
         if size >= per:
             flush()
     flush()
-    (out / "ppc_gen.h").write_text("".join("void f_%08x(PPC* s);\n" % a for a, _ in functions))
+    memory_ops = {"lvx", "stvx", "lvlx", "lvrx", "stvlx", "stvrx", "stvewx", "stvehx", "stvebx", "lvsl", "lvsr"}
+    protos = ["void vx_soft(PPC* s, uint32_t at, uint32_t word, const char* what);\n"]
+    for name, n in sorted(tr.vx_used):
+        args = "int d, uint32_t ea" if name in memory_ops else ", ".join("int a%d" % i for i in range(n))
+        protos.append("void vx_%s(PPC* s, %s);\n" % (name, args))
+    (out / "ppc_gen.h").write_text("".join(protos) + "".join("void f_%08x(PPC* s);\n" % a for a, _ in functions))
     table = ['#include "ppc.h"\n#include "ppc_gen.h"\n', "const PPCEntry ppc_functions[] = {"]
     table += ["    {0x%08x, f_%08x}," % (a, a) for a, _ in functions]
     table += ["};", "const unsigned ppc_function_count = %d;" % len(functions), "const uint32_t ppc_entry_point = 0;\n"]
