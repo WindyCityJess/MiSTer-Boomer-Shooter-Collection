@@ -15,6 +15,8 @@ export MISTER_HYBRID_JN="R,B,A,L,Y,X,Select,Start"
 export MISTER_HYBRID_PND_ANYPAD=1
 export MISTER_HYBRID_PND_HIDE=1
 export AS_SECS=${AS_SECS:-86400}
+# 1000 MHz as the collection's other Pinedra entries (the driver restores 800 at exit)
+export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # switches for a test: AS_DEMO=1, AS_DIST, AS_VSYNC
 [ -f "$B/env.sh" ] && . "$B/env.sh"
 exec "$B/as_view" stage00.bin p1.bin p2.bin coll00.bin > /tmp/aliensyndrome_pinedra.log 2>&1
