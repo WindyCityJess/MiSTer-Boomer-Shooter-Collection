@@ -1,4 +1,4 @@
-From 35340dd1ea65f5dfce8a483575a9074ec86c814a Mon Sep 17 00:00:00 2001
+From 16c9a0e286651a0a963d3e6f72498f54436938d8 Mon Sep 17 00:00:00 2001
 From: WindyCityJess <4925666+WindyCityJess@users.noreply.github.com>
 Date: Fri, 18 Dec 2026 00:04:46 -0600
 Subject: [PATCH 4/5] cores.d entries: a picture each from
@@ -11,10 +11,10 @@ Subject: [PATCH 4/5] cores.d entries: a picture each from
  2 files changed, 75 insertions(+), 30 deletions(-)
 
 diff --git a/ports/config/art.c b/ports/config/art.c
-index 5365d52..b81940e 100644
+index fc02061..828e6d1 100644
 --- a/ports/config/art.c
 +++ b/ports/config/art.c
-@@ -1031,6 +1031,18 @@ static const recipe *recipe_of(const char *id)
+@@ -1032,6 +1032,18 @@ static const recipe *recipe_of(const char *id)
      for (int i = 0; i < NRECIPES; i++)
          if (!strcmp(RECIPES[i].id, id))
              return &RECIPES[i];
@@ -34,10 +34,10 @@ index 5365d52..b81940e 100644
  }
  
 diff --git a/ports/config/config.c b/ports/config/config.c
-index 64f5597..22fb3b0 100644
+index 7b5354b..09d5f8b 100644
 --- a/ports/config/config.c
 +++ b/ports/config/config.c
-@@ -4260,18 +4260,20 @@ static int desc_g = -1;
+@@ -4313,18 +4313,20 @@ static int desc_g = -1;
   * the MiSTer) after them, for the chosen picture's way to the game's page. Its size is the Games page's (gt_size:
   * w | h << 16); another size makes them again */
  enum { AR_PENDING, AR_WORKING, AR_READY, AR_NONE };
@@ -69,7 +69,7 @@ index 64f5597..22fb3b0 100644
  static _Atomic int gt_size;             /* games_page's grid_layout: 0 not yet */
  
  /* the grid's size in pixels: its w | h << 16, 0 not known */
-@@ -4314,8 +4316,32 @@ static int eng_run(char *const argv[], const char *out, const char *watch);
+@@ -4367,8 +4369,32 @@ static int eng_run(char *const argv[], const char *out, const char *watch);
   * download (fetch) comes after every game's own picture, so a slow network holds up none of them, and only with
   * Check for updates On (gl_off: then Pinedra Collection asks GitHub nothing); without the network, none (asked
   * again at the next start). Its own files win as soon as they give one (art_get2 first) */
@@ -102,7 +102,7 @@ index 64f5597..22fb3b0 100644
      const char *url = art_thumb(GAMES[g].id);
      if (!url || gs[g].data < 0)
          return 0;
-@@ -4352,7 +4378,9 @@ static int art_thumb_get(int g, const char *cache, uint8_t *px, int fetch)
+@@ -4405,7 +4431,9 @@ static int art_thumb_get(int g, const char *cache, uint8_t *px, int fetch)
  static uint64_t art_source(int g, const char *cache, const char *dir, const char *pkg, int own)
  {
      uint64_t h = 0;
@@ -113,7 +113,7 @@ index 64f5597..22fb3b0 100644
      if (own != 0 && art_kept(cache, dir, pkg, GAMES[g].id, &h))
          return h;
      if (own != 1 && art_thumb(GAMES[g].id) && gs[g].data >= 0) {
-@@ -4377,10 +4405,11 @@ static void art_grid_new(int g, const char *cache, const uint8_t *px, uint64_t h
+@@ -4430,10 +4458,11 @@ static void art_grid_new(int g, const char *cache, const uint8_t *px, uint64_t h
      if (!sz || (hash && hash == early))
          return;
      uint8_t *q = malloc((size_t)w * h * 4);
@@ -127,7 +127,7 @@ index 64f5597..22fb3b0 100644
      ar_gnew[g] = q, ar_gnsz[g] = sz;
  }
  
-@@ -4400,25 +4429,24 @@ static void *art_thread(void *arg)
+@@ -4453,25 +4482,24 @@ static void *art_thread(void *arg)
      for (int i = 0; i < 200 && !atomic_load(&gt_size); i++)
          usleep(10000);
      for (;;) {
@@ -159,7 +159,7 @@ index 64f5597..22fb3b0 100644
                  ar_gpx[g] = q, ar_gsz[g] = sz, early[g] = hash, quick++;
                  atomic_store(&ar_gready[g], 1);
              } else
-@@ -4426,17 +4454,17 @@ static void *art_thread(void *arg)
+@@ -4479,17 +4507,17 @@ static void *art_thread(void *arg)
          }
          t_quick = secs(&t0);
          /* then the large ones (and a grid copy where none was kept, or of another picture) */
@@ -183,7 +183,7 @@ index 64f5597..22fb3b0 100644
                  free(px);
                  px = NULL;
              }
-@@ -4486,7 +4514,7 @@ static void *art_thread(void *arg)
+@@ -4539,7 +4567,7 @@ static void *art_thread(void *arg)
          /* one marked again meanwhile: another round, unless a new thread took it */
          atomic_store(&ar_running, 0);
          int more = 0, exp = 0;
@@ -192,7 +192,7 @@ index 64f5597..22fb3b0 100644
              more |= atomic_load(&ar_state[g]) == AR_PENDING;
          if (!more || !atomic_compare_exchange_strong(&ar_running, &exp, 1))
              return NULL;
-@@ -4589,7 +4617,7 @@ static void art_frame(void)
+@@ -4642,7 +4670,7 @@ static void art_frame(void)
          sz_was = sz;
          memset(ar_gtry, 0, sizeof ar_gtry);
      }
@@ -201,7 +201,7 @@ index 64f5597..22fb3b0 100644
          int st = atomic_load(&ar_state[g]);
          if (atomic_load(&ar_gready[g]) == 1 && early < 8) {
              art_grid_upload(g, ar_gpx[g], ar_gsz[g]);
-@@ -4629,7 +4657,7 @@ static void art_frame(void)
+@@ -4682,7 +4710,7 @@ static void art_frame(void)
      }
      if (kick)
          art_kick();
@@ -210,7 +210,7 @@ index 64f5597..22fb3b0 100644
          if (atomic_load(&ar_state[g]) == AR_READY && ar_px[g] && !ar_tex[g]) {
              art_upload(g);
              break;
-@@ -7755,8 +7783,13 @@ static void sheen(float x, float y, float w, float h, float p, float a)
+@@ -7874,8 +7902,13 @@ static void sheen(float x, float y, float w, float h, float p, float a)
  
  
  /* a program of others (cores.d) has no picture: its name in the panel that stands for one */
