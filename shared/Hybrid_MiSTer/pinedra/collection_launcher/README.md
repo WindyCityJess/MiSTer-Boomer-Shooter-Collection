@@ -49,11 +49,12 @@ file in this repository) and what was kept and why. What the comparison of sourc
   Paintbrawl, the Duke Nukem 3D conversions), 320x200 but exact.
 - **The repository's cover and logo pictures** tell siblings apart (Splat Pack, Twin Dragon, Wanton Destruction,
   No Rest for the Living, and a caption over the title for Spear of Destiny's missions 2 and 3).
-- **A capture on the MiSTer** is what remains for a game with no static title anywhere (Electric Highways, Borg
-  Nukem, Plunder & Pillage, AWOL), and is the weakest source otherwise: these ports open on a menu.
+- **A capture on the MiSTer** is what remains for a game with no static title anywhere (Borg Nukem, Plunder &
+  Pillage, AWOL), and is the weakest source otherwise: these ports open on a menu.
 
-Still open: SIGIL II's own title picture (the Doom Wiki has it; it refuses automated downloads) and a title for
-Electric Highways.
+Two more on 2026-12-19: SIGIL II's is the `TITLEPIC` of its own WAD (`capture/wadtitle.py` pulls a WAD's title
+picture out), and Electric Highways, which has no title picture anywhere, has a typeset one: its menu's frame with
+the name in a pixel face (`capture/titles3.py`).
 
 ## After a Pinedra update
 
