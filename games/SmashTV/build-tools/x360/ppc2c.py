@@ -1,0 +1,568 @@
+#!/usr/bin/env python3
+"""ppc2c.py <image.bin> <out folder> [--files N]
+
+A static translator of an unpacked Xbox 360 program (xex_unpack.py's image.bin) to C, written for this port: one C
+function per PowerPC function, the guest's registers in a struct, its memory one arena. No other tool is used.
+The output (game-derived code) is the player's own and is not for the repository.
+
+What it does
+  * finds the functions: the function table (.pdata), every call target, the import thunks, branch targets outside
+    their function (tail calls), and pointers into the code found in the data sections;
+  * translates each instruction to a C statement or two (64-bit registers and carry, as the Xbox 360 runs its
+    32-bit-pointer code in 64-bit mode); branches inside a function are gotos, calls are C calls, a branch to the
+    count register is a switch over the function's own blocks (a jump table) or else an indirect call;
+  * an instruction it does not know becomes UNIMPL() (the program stops there with its address) and is counted in
+    the summary, which says what to write next.
+
+Files written: ppc_gen.h (prototypes), ppc_NN.c (the functions), ppc_table.c (address -> function, for indirect
+calls), ppc_imports.c (one stub call per import thunk), summary.txt.
+
+MiSTer_Tools, WindyCityJess 2026-12-19. Developed with the assistance of AI.
+"""
+import struct, sys
+from bisect import bisect_right
+from collections import Counter
+from pathlib import Path
+
+BASE = 0x82000000
+
+
+def sx(v, bits):
+    return v - (1 << bits) if v & (1 << (bits - 1)) else v
+
+
+class Image:
+    def __init__(self, path):
+        self.d = Path(path).read_bytes()
+        pe = struct.unpack("<I", self.d[0x3C:0x40])[0]
+        count = struct.unpack("<H", self.d[pe + 6:pe + 8])[0]
+        table = pe + 24 + struct.unpack("<H", self.d[pe + 20:pe + 22])[0]
+        self.sections = {}
+        for i in range(count):
+            s = self.d[table + i * 40:table + i * 40 + 40]
+            name = s[:8].rstrip(b"\0").decode("latin1")
+            vsize, vaddr = struct.unpack("<II", s[8:16])
+            self.sections[name] = (BASE + vaddr, vsize)
+        self.text_start, size = self.sections[".text"]
+        self.text_end = self.text_start + size
+
+    def word(self, address):
+        return struct.unpack(">I", self.d[address - BASE:address - BASE + 4])[0]
+
+    def in_text(self, a):
+        return self.text_start <= a < self.text_end and a % 4 == 0
+
+
+def find_functions(im):
+    start, size = im.sections[".pdata"]
+    pdata = {}
+    for at in range(start - BASE, start - BASE + size - 7, 8):
+        address, info = struct.unpack(">II", im.d[at:at + 8])
+        if address:
+            pdata[address] = ((info >> 8) & 0x3FFFFF) * 4
+    pd_starts = sorted(pdata)
+
+    def inside_pdata(a):        # strictly inside a table function (not its first instruction)
+        i = bisect_right(pd_starts, a) - 1
+        return i >= 0 and pd_starts[i] < a < pd_starts[i] + pdata[pd_starts[i]]
+
+    # import thunks: 0x0100LLOO, 0x0000LLOO, mtctr, bctr (as on disk, before the loader patches them)
+    thunks = {}
+    for a in range(im.text_start, im.text_end - 12, 4):
+        w0 = im.word(a)
+        if (w0 >> 24) == 0x01 and im.word(a + 8) == 0x7D6903A6 and im.word(a + 12) == 0x4E800420:
+            thunks[a] = ((w0 >> 16) & 0xFF, w0 & 0xFFFF)
+    starts = set(pd_starts) | set(thunks)
+    # pointers into the code from the data sections, where no table function covers them (leaf callbacks)
+    for name in (".rdata", ".data"):
+        s, n = im.sections[name]
+        for a in range(s, s + n - 3, 4):
+            v = im.word(a)
+            if im.in_text(v) and not inside_pdata(v) and im.word(v) != 0:
+                starts.add(v)
+
+    # addresses of code built in registers (lis + addi / ori within a few instructions): callbacks handed to the
+    # system, entries of tables filled at run time
+    high = {}
+    for pc in range(im.text_start, im.text_end, 4):
+        w = im.word(pc)
+        op = w >> 26
+        if op == 15 and ((w >> 16) & 31) == 0:
+            high[(w >> 21) & 31] = (pc, sx(w & 0xFFFF, 16) << 16)
+        elif op in (14, 24):
+            src = (w >> 16) & 31 if op == 14 else (w >> 21) & 31
+            if src in high and pc - high[src][0] <= 32:
+                v = (high[src][1] + (sx(w & 0xFFFF, 16) if op == 14 else (w & 0xFFFF))) & 0xFFFFFFFF
+                if im.in_text(v) and not inside_pdata(v) and im.word(v) != 0:
+                    starts.add(v)
+    extra = Path(__file__).with_name("extra_functions.txt")
+    if extra.exists():
+        for line in extra.read_text().split():
+            starts.add(int(line, 16))
+
+    def extent(order, i):
+        a = order[i]
+        end = order[i + 1] if i + 1 < len(order) else im.text_end
+        if a in pdata:
+            end = min(end, a + pdata[a])
+        elif a in thunks:
+            end = a + 16
+        else:                   # no table entry: to the first zero word (padding) or the next function
+            b = a
+            while b < end and im.word(b) != 0:
+                b += 4
+            end = b
+        return end
+
+    while True:
+        order = sorted(starts)
+        new = set()
+        for i, a in enumerate(order):
+            if a in thunks:
+                continue
+            end = extent(order, i)
+            for pc in range(a, end, 4):
+                w = im.word(pc)
+                op = w >> 26
+                if op == 18:
+                    t = (sx(w & 0x03FFFFFC, 26) + (0 if w & 2 else pc)) & 0xFFFFFFFF
+                    if (w & 1) or not (a <= t < end):
+                        if im.in_text(t) and t not in starts:
+                            new.add(t)
+                elif op == 16:
+                    t = (sx(w & 0xFFFC, 16) + (0 if w & 2 else pc)) & 0xFFFFFFFF
+                    if not (a <= t < end) and im.in_text(t) and t not in starts:
+                        new.add(t)
+        if not new:
+            break
+        starts |= new
+    order = sorted(starts)
+    return [(a, extent(order, i)) for i, a in enumerate(order)], thunks, pdata
+
+
+class Translator:
+    def __init__(self, im, functions, thunks):
+        self.im, self.thunks = im, thunks
+        self.starts = {a for a, _ in functions}
+        self.unknown = Counter()
+        self.cur = (0, 0)
+
+    # ---- small helpers for the C text
+    @staticmethod
+    def r(n):
+        return "s->r[%d]" % n
+
+    def ea_d(self, w, ds=False):
+        ra = (w >> 16) & 31
+        d = sx(w & 0xFFFF, 16)
+        if ds:
+            d &= ~3
+        return ("(uint32_t)(%s + %d)" % (self.r(ra), d)) if ra else "(uint32_t)%d" % (d & 0xFFFFFFFF)
+
+    def ea_x(self, w):
+        ra, rb = (w >> 16) & 31, (w >> 11) & 31
+        return ("(uint32_t)(%s + %s)" % (self.r(ra), self.r(rb))) if ra else "(uint32_t)%s" % self.r(rb)
+
+    def unimpl(self, pc, w, what):
+        self.unknown[what] += 1
+        return ["UNIMPL(s, 0x%08x, 0x%08x, \"%s\");" % (pc, w, what)]
+
+    def branch_to(self, pc, target):
+        a, end = self.cur
+        if a <= target < end:
+            return "goto L_%08x;" % target
+        if target in self.starts:
+            return "{ f_%08x(s); return; }" % target
+        return "{ ppc_bad_target(s, 0x%08x, 0x%08x); return; }" % (pc, target)
+
+    @staticmethod
+    def cond(w):
+        """C expression of a conditional branch's condition (with the count register's side effect), or None for always"""
+        bo, bi = (w >> 21) & 31, (w >> 16) & 31
+        parts = []
+        if not bo & 4:
+            parts.append("(--s->ctr %s 0)" % ("==" if bo & 2 else "!="))
+        if not bo & 16:
+            bit = "(s->cr[%d] & %d)" % (bi >> 2, 8 >> (bi & 3))
+            parts.append(bit if bo & 8 else "!" + bit)
+        return " && ".join(parts) if parts else None
+
+    # ---- one instruction
+    def one(self, pc, w, leaders):
+        r = self.r
+        op = w >> 26
+        d, a, b = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31
+        simm, uimm = sx(w & 0xFFFF, 16), w & 0xFFFF
+        rc = w & 1
+        cr0 = lambda reg: " CR0(s, %s);" % r(reg)
+        if op == 14:
+            return ["%s = %s;" % (r(d), ("%s + (int64_t)%d" % (r(a), simm)) if a else "(uint64_t)(int64_t)%d" % simm)]
+        if op == 15:
+            v = simm << 16
+            return ["%s = %s;" % (r(d), ("%s + (int64_t)%d" % (r(a), v)) if a else "(uint64_t)(int64_t)%d" % v)]
+        if op in (32, 33, 34, 35, 40, 41, 42, 43):
+            load = {32: "M32", 33: "M32", 34: "M8", 35: "M8", 40: "M16", 41: "M16", 42: "(int64_t)(int16_t)M16", 43: "(int64_t)(int16_t)M16"}[op]
+            if op in (33, 35, 41, 43):
+                return ["{ uint32_t ea = %s; %s = %s(ea); %s = ea; }" % (self.ea_d(w), r(d), load, r(a))]
+            return ["%s = %s(%s);" % (r(d), load, self.ea_d(w))]
+        if op in (36, 37, 38, 39, 44, 45):
+            store = {36: "W32", 37: "W32", 38: "W8", 39: "W8", 44: "W16", 45: "W16"}[op]
+            if op in (37, 39, 45):
+                return ["{ uint32_t ea = %s; %s(ea, %s); %s = ea; }" % (self.ea_d(w), store, r(d), r(a))]
+            return ["%s(%s, %s);" % (store, self.ea_d(w), r(d))]
+        if op == 58:
+            kind = w & 3
+            if kind == 0:
+                return ["%s = M64(%s);" % (r(d), self.ea_d(w, True))]
+            if kind == 1:
+                return ["{ uint32_t ea = %s; %s = M64(ea); %s = ea; }" % (self.ea_d(w, True), r(d), r(a))]
+            if kind == 2:
+                return ["%s = (int64_t)(int32_t)M32(%s);" % (r(d), self.ea_d(w, True))]
+        if op == 62:
+            kind = w & 3
+            if kind == 0:
+                return ["W64(%s, %s);" % (self.ea_d(w, True), r(d))]
+            if kind == 1:
+                return ["{ uint32_t ea = %s; W64(ea, %s); %s = ea; }" % (self.ea_d(w, True), r(d), r(a))]
+        if op in (48, 49, 50, 51):
+            load = "LOADF" if op < 50 else "LOADD"
+            if op in (49, 51):
+                return ["{ uint32_t ea = %s; s->f[%d].d = %s(ea); %s = ea; }" % (self.ea_d(w), d, load, r(a))]
+            return ["s->f[%d].d = %s(%s);" % (d, load, self.ea_d(w))]
+        if op in (52, 53, 54, 55):
+            store = "STOREF" if op < 54 else "STORED"
+            if op in (53, 55):
+                return ["{ uint32_t ea = %s; %s(ea, s->f[%d].d); %s = ea; }" % (self.ea_d(w), store, d, r(a))]
+            return ["%s(%s, s->f[%d].d);" % (store, self.ea_d(w), d)]
+        if op == 24:
+            return ["%s = %s | 0x%xull;" % (r(a), r(d), uimm)] if (d or a or uimm) else ["/* nop */;"]
+        if op == 25:
+            return ["%s = %s | 0x%xull;" % (r(a), r(d), uimm << 16)]
+        if op == 26:
+            return ["%s = %s ^ 0x%xull;" % (r(a), r(d), uimm)]
+        if op == 27:
+            return ["%s = %s ^ 0x%xull;" % (r(a), r(d), uimm << 16)]
+        if op == 28:
+            return ["%s = %s & 0x%xull;%s" % (r(a), r(d), uimm, cr0(a))]
+        if op == 29:
+            return ["%s = %s & 0x%xull;%s" % (r(a), r(d), uimm << 16, cr0(a))]
+        if op == 7:
+            return ["%s = (uint64_t)((int64_t)%s * (int64_t)%d);" % (r(d), r(a), simm)]
+        if op == 8:
+            return ["{ uint64_t x = %s; %s = (uint64_t)(int64_t)%d - x; s->ca = x <= (uint64_t)(int64_t)%d; }" % (r(a), r(d), simm, simm)]
+        if op in (12, 13):
+            return ["{ uint64_t x = %s; %s = x + (uint64_t)(int64_t)%d; s->ca = %s < x; }%s" % (r(a), r(d), simm, r(d), cr0(d) if op == 13 else "")]
+        if op in (10, 11):
+            bf, wide = (w >> 23) & 7, (w >> 21) & 1
+            if op == 11:
+                x = "(int64_t)%s" % r(a) if wide else "(int32_t)%s" % r(a)
+                return ["s->cr[%d] = CMP(%s, %d);" % (bf, x, simm)]
+            x = r(a) if wide else "(uint32_t)%s" % r(a)
+            return ["s->cr[%d] = CMP(%s, %du);" % (bf, x, uimm)]
+        if op in (20, 21, 23):
+            sh = "(%s & 31)" % r(b) if op == 23 else str(b)
+            mb, me = (w >> 6) & 31, (w >> 1) & 31
+            mask = mask64(mb + 32, me + 32)
+            rot = "ROTL32W(%s, %s)" % (r(d), sh)
+            if op == 20:
+                return ["%s = (%s & 0x%016xull) | (%s & 0x%016xull);%s" % (r(a), rot, mask, r(a), ~mask & (2**64 - 1), cr0(a) if rc else "")]
+            return ["%s = %s & 0x%016xull;%s" % (r(a), rot, mask, cr0(a) if rc else "")]
+        if op == 30:
+            sh = b | (((w >> 1) & 1) << 5)
+            raw = (w >> 5) & 0x3F
+            m = ((raw >> 1) & 31) | ((raw & 1) << 5)
+            kind = (w >> 2) & 7
+            rot = "ROTL64(%s, %d)" % (r(d), sh)
+            tail = cr0(a) if rc else ""
+            if kind == 0:
+                return ["%s = %s & 0x%016xull;%s" % (r(a), rot, mask64(m, 63), tail)]
+            if kind == 1:
+                return ["%s = %s & 0x%016xull;%s" % (r(a), rot, mask64(0, m), tail)]
+            if kind == 2:
+                return ["%s = %s & 0x%016xull;%s" % (r(a), rot, mask64(m, 63 - sh), tail)]
+            if kind == 3:
+                mask = mask64(m, 63 - sh)
+                return ["%s = (%s & 0x%016xull) | (%s & 0x%016xull);%s" % (r(a), rot, mask, r(a), ~mask & (2**64 - 1), tail)]
+            return self.unimpl(pc, w, "op30 kind %d" % ((w >> 1) & 15))
+        if op == 18:
+            target = (sx(w & 0x03FFFFFC, 26) + (0 if w & 2 else pc)) & 0xFFFFFFFF
+            if w & 1:
+                if target in self.starts:
+                    return ["s->lr = 0x%08x; f_%08x(s);" % (pc + 4, target)]
+                return ["s->lr = 0x%08x; ppc_bad_target(s, 0x%08x, 0x%08x);" % (pc + 4, pc, target)]
+            return [self.branch_to(pc, target)]
+        if op == 16:
+            target = (sx(w & 0xFFFC, 16) + (0 if w & 2 else pc)) & 0xFFFFFFFF
+            c = self.cond(w)
+            if w & 1:
+                go = "{ s->lr = 0x%08x; %s }" % (pc + 4, self.branch_to(pc, target))
+            else:
+                go = self.branch_to(pc, target)
+            return ["if (%s) %s" % (c, go)] if c else [go]
+        if op == 19:
+            xo = (w >> 1) & 0x3FF
+            c = self.cond(w)
+            if xo == 16:
+                if w & 1:
+                    go = "{ uint32_t t = (uint32_t)s->lr; s->lr = 0x%08x; ppc_call(s, t); }" % (pc + 4)
+                else:
+                    go = "return;"
+                return ["if (%s) %s" % (c, go)] if c else [go]
+            if xo == 528:
+                if w & 1:
+                    go = "{ s->lr = 0x%08x; ppc_call(s, (uint32_t)s->ctr); }" % (pc + 4)
+                else:
+                    cases = "".join(" case 0x%08x: goto L_%08x;" % (x, x) for x in leaders)
+                    go = "{ switch ((uint32_t)s->ctr) {%s default: ppc_call(s, (uint32_t)s->ctr); return; } }" % cases
+                return ["if (%s) %s" % (c, go)] if c else [go]
+            return self.unimpl(pc, w, "op19 xo %d" % xo)
+        if op == 31:
+            return self.op31(pc, w)
+        if op in (59, 63):
+            return self.fpu(pc, w)
+        if op == 3:
+            to = d
+            if to == 31:
+                return ["ppc_trap(s, 0x%08x);" % pc]
+            return ["/* twi %d: a checked trap */;" % to]
+        if op == 2:
+            return ["/* tdi: a checked trap */;"]
+        if op in (4, 5, 6):
+            return self.unimpl(pc, w, "VMX op%d xo %d" % (op, (w & 0x7FF) if op != 6 else (w >> 4) & 0x7F))
+        return self.unimpl(pc, w, "op%d" % op)
+
+    def op31(self, pc, w):
+        r = self.r
+        d, a, b = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31
+        xo, rc = (w >> 1) & 0x3FF, w & 1
+        cr0 = lambda reg: (" CR0(s, %s);" % r(reg)) if rc else ""
+        logic = {444: "%s | %s", 28: "%s & %s", 316: "%s ^ %s", 476: "~(%s & %s)", 124: "~(%s | %s)", 60: "%s & ~%s", 412: "%s | ~%s", 284: "~(%s ^ %s)"}
+        if xo in logic:
+            return ["%s = %s;%s" % (r(a), logic[xo] % (r(d), r(b)), cr0(a))]
+        if xo in (0, 32):
+            bf, wide = (w >> 23) & 7, (w >> 21) & 1
+            cast = ("(int64_t)" if wide else "(int32_t)") if xo == 0 else ("" if wide else "(uint32_t)")
+            return ["s->cr[%d] = CMP(%s%s, %s%s);" % (bf, cast, r(a), cast, r(b))]
+        arith = {266: "%s = a + b;", 40: "%s = b - a;", 104: "%s = 0 - a;",
+                 10: "%s = a + b; s->ca = %s < a;", 8: "%s = b - a; s->ca = a <= b;",
+                 138: "{ uint64_t t = a + b; uint64_t c1 = t < a; %s = t + s->ca; s->ca = c1 | (%s < t); }",
+                 136: "{ uint64_t t = ~a + b; uint64_t c1 = t < b; %s = t + s->ca; s->ca = c1 | (%s < t); }",
+                 202: "%s = a + s->ca; s->ca = %s < a;",
+                 200: "{ uint64_t t = ~a; %s = t + s->ca; s->ca = %s < t; }",
+                 234: "{ uint64_t t = a + ~0ull; uint64_t c1 = a != 0; %s = t + s->ca; s->ca = c1 | (%s < t); }",
+                 232: "{ uint64_t t = ~a + ~0ull; uint64_t c1 = ~a != 0; %s = t + s->ca; s->ca = c1 | (%s < t); }",
+                 235: "%s = (uint64_t)((int64_t)(int32_t)a * (int64_t)(int32_t)b);",
+                 233: "%s = a * b;",
+                 75: "%s = (uint64_t)(int64_t)(int32_t)(((int64_t)(int32_t)a * (int64_t)(int32_t)b) >> 32);",
+                 11: "%s = (uint64_t)(uint32_t)(((uint64_t)(uint32_t)a * (uint64_t)(uint32_t)b) >> 32);",
+                 73: "%s = (uint64_t)(((__int128)(int64_t)a * (__int128)(int64_t)b) >> 64);",
+                 9: "%s = (uint64_t)(((unsigned __int128)a * (unsigned __int128)b) >> 64);",
+                 491: "%s = DIVW(a, b);", 459: "%s = DIVWU(a, b);", 489: "%s = DIVD(a, b);", 457: "%s = DIVDU(a, b);"}
+        if xo in arith:
+            body = arith[xo]
+            body = body % ((r(d),) * body.count("%s"))
+            return ["{ uint64_t a = %s, b = %s; (void)a; (void)b; %s }%s" % (r(a), r(b), body, cr0(d))]
+        shifts = {24: "SLW(%s, %s)", 536: "SRW(%s, %s)", 27: "SLD(%s, %s)", 539: "SRD(%s, %s)"}
+        if xo in shifts:
+            return ["%s = %s;%s" % (r(a), shifts[xo] % (r(d), r(b)), cr0(a))]
+        if xo == 792:
+            return ["%s = SRAW(s, %s, %s);%s" % (r(a), r(d), r(b), cr0(a))]
+        if xo == 794:
+            return ["%s = SRAD(s, %s, %s);%s" % (r(a), r(d), r(b), cr0(a))]
+        if xo == 824:
+            return ["%s = SRAW(s, %s, %d);%s" % (r(a), r(d), b, cr0(a))]
+        if xo in (826, 827):
+            return ["%s = SRAD(s, %s, %d);%s" % (r(a), r(d), b | ((xo & 1) << 5), cr0(a))]
+        unary = {26: "CLZ32(%s)", 58: "CLZ64(%s)", 954: "(uint64_t)(int64_t)(int8_t)%s", 922: "(uint64_t)(int64_t)(int16_t)%s", 986: "(uint64_t)(int64_t)(int32_t)%s"}
+        if xo in unary:
+            return ["%s = %s;%s" % (r(a), unary[xo] % r(d), cr0(a))]
+        loads = {23: "M32", 87: "M8", 279: "M16", 343: "(int64_t)(int16_t)M16", 341: "(int64_t)(int32_t)M32", 21: "M64", 534: "M32R", 790: "M16R",
+                 20: "M32", 84: "M64"}
+        if xo in loads:
+            return ["%s = %s(%s);" % (r(d), loads[xo], self.ea_x(w))]
+        loads_u = {55: "M32", 119: "M8", 311: "M16", 375: "(int64_t)(int16_t)M16", 53: "M64"}
+        if xo in loads_u:
+            return ["{ uint32_t ea = %s; %s = %s(ea); %s = ea; }" % (self.ea_x(w), r(d), loads_u[xo], r(a))]
+        stores = {151: "W32", 215: "W8", 407: "W16", 149: "W64", 662: "W32R", 918: "W16R"}
+        if xo in stores:
+            return ["%s(%s, %s);" % (stores[xo], self.ea_x(w), r(d))]
+        stores_u = {183: "W32", 247: "W8", 439: "W16", 181: "W64"}
+        if xo in stores_u:
+            return ["{ uint32_t ea = %s; %s(ea, %s); %s = ea; }" % (self.ea_x(w), stores_u[xo], r(d), r(a))]
+        if xo == 150:
+            return ["W32(%s, %s); s->cr[0] = 2;" % (self.ea_x(w), r(d))]
+        if xo == 214:
+            return ["W64(%s, %s); s->cr[0] = 2;" % (self.ea_x(w), r(d))]
+        fl = {535: "s->f[%d].d = LOADF(%s);", 599: "s->f[%d].d = LOADD(%s);", 663: "STOREF(%s, s->f[%d].d);", 727: "STORED(%s, s->f[%d].d);",
+              983: "W32(%s, (uint32_t)s->f[%d].u);"}
+        if xo in fl:
+            return [fl[xo] % ((d, self.ea_x(w)) if xo in (535, 599) else (self.ea_x(w), d))]
+        flu = {567: "s->f[%d].d = LOADF(ea);", 631: "s->f[%d].d = LOADD(ea);", 695: "STOREF(ea, s->f[%d].d);", 759: "STORED(ea, s->f[%d].d);"}
+        if xo in flu:
+            return ["{ uint32_t ea = %s; %s %s = ea; }" % (self.ea_x(w), flu[xo] % d, r(a))]
+        if xo in (339, 467, 371):
+            spr = ((w >> 16) & 31) | (((w >> 11) & 31) << 5)
+            name = {1: "XER", 8: "s->lr", 9: "s->ctr"}.get(spr)
+            if xo == 339:
+                if name == "XER":
+                    return ["%s = (uint64_t)s->ca << 29;" % r(d)]
+                if name:
+                    return ["%s = %s;" % (r(d), name)]
+                return ["%s = ppc_mfspr(s, %d);" % (r(d), spr)]
+            if xo == 371:
+                return ["%s = ppc_mfspr(s, %d);" % (r(d), spr)]
+            if name == "XER":
+                return ["s->ca = (%s >> 29) & 1;" % r(d)]
+            if name:
+                return ["%s = %s;" % (name, r(d))]
+            return ["/* mtspr %d */;" % spr]
+        if xo == 19:
+            return ["%s = MFCR(s);" % r(d)]
+        if xo == 144:
+            return ["MTCRF(s, 0x%02x, %s);" % ((w >> 12) & 0xFF, r(d))]
+        if xo == 83:
+            return ["%s = 0x8000;" % r(d)]
+        if xo in (146, 178):
+            return ["/* mtmsr */;"]
+        if xo in (278, 246, 54, 86, 598, 854, 982):
+            return ["/* cache or sync */;"]
+        if xo == 1014:
+            return ["ppc_dcbz(%s, %d);" % (self.ea_x(w), 128 if (w >> 21) & 1 else 32)]
+        if xo in (4, 68):
+            if d == 31:
+                return ["ppc_trap(s, 0x%08x);" % pc]
+            return ["/* tw %d: a checked trap */;" % d]
+        return self.unimpl(pc, w, ("VMX op31 xo %d" if xo in (6, 38, 7, 39, 71, 103, 359, 135, 167, 199, 231, 487, 519, 551, 647, 679, 1031, 1063, 1159, 1191) else "op31 xo %d") % xo)
+
+    def fpu(self, pc, w):
+        op = w >> 26
+        d, a, b, c = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31, (w >> 6) & 31
+        single = op == 59
+        f = lambda n: "s->f[%d].d" % n
+        wrap = (lambda e: "(double)(float)(%s)" % e) if single else (lambda e: e)
+        rc = w & 1
+        tail = " CR1(s);" if rc else ""
+        if (w >> 1) & 0x10:
+            xo = (w >> 1) & 0x1F
+            forms = {18: "%s / %s" % (f(a), f(b)), 20: "%s - %s" % (f(a), f(b)), 21: "%s + %s" % (f(a), f(b)), 22: "sqrt(%s)" % f(b),
+                     24: "1.0 / %s" % f(b), 25: "%s * %s" % (f(a), f(c)), 26: "1.0 / sqrt(%s)" % f(b),
+                     28: "%s * %s - %s" % (f(a), f(c), f(b)), 29: "%s * %s + %s" % (f(a), f(c), f(b)),
+                     30: "-(%s * %s - %s)" % (f(a), f(c), f(b)), 31: "-(%s * %s + %s)" % (f(a), f(c), f(b)),
+                     23: "%s >= 0.0 ? %s : %s" % (f(a), f(c), f(b))}
+            if xo in forms:
+                return ["%s = %s;%s" % (f(d), wrap(forms[xo]), tail)]
+            return self.unimpl(pc, w, "op%d xo5 %d" % (op, xo))
+        xo = (w >> 1) & 0x3FF
+        if xo in (0, 32):
+            return ["s->cr[%d] = FCMP(%s, %s);" % ((w >> 23) & 7, f(a), f(b))]
+        simple = {72: f(b), 40: "-%s" % f(b), 264: "fabs(%s)" % f(b), 136: "-fabs(%s)" % f(b), 12: "(double)(float)%s" % f(b)}
+        if xo in simple:
+            return ["%s = %s;%s" % (f(d), simple[xo], tail)]
+        ints = {14: "s->f[%d].u = (uint64_t)(uint32_t)FCTIW(%s);", 15: "s->f[%d].u = (uint64_t)(uint32_t)FCTIWZ(%s);",
+                814: "s->f[%d].u = (uint64_t)FCTID(%s);", 815: "s->f[%d].u = (uint64_t)FCTIDZ(%s);"}
+        if xo in ints:
+            return [ints[xo] % (d, f(b)) + tail]
+        if xo == 846:
+            return ["%s = (double)(int64_t)s->f[%d].u;%s" % (f(d), b, tail)]
+        if xo == 583:
+            return ["s->f[%d].u = s->fpscr;" % d]
+        if xo == 711:
+            return ["s->fpscr = (uint32_t)s->f[%d].u;" % b]
+        if xo in (70, 38, 134, 64):
+            return ["/* FPSCR bit */;"]
+        return self.unimpl(pc, w, "op%d xo %d" % (op, xo))
+
+    # ---- a function
+    def function(self, start, end):
+        im = self.im
+        self.cur = (start, end)
+        if start in self.thunks:
+            lib, ordinal = self.thunks[start]
+            return "void f_%08x(PPC* s) { ppc_import(s, %d, %d, 0x%08x); }\n" % (start, lib, ordinal, start)
+        leaders = {start}
+        for pc in range(start, end, 4):
+            w = im.word(pc)
+            op = w >> 26
+            if op == 18 and not (w & 1):
+                t = (sx(w & 0x03FFFFFC, 26) + (0 if w & 2 else pc)) & 0xFFFFFFFF
+                if start <= t < end:
+                    leaders.add(t)
+                if pc + 4 < end:
+                    leaders.add(pc + 4)
+            elif op == 16:
+                t = (sx(w & 0xFFFC, 16) + (0 if w & 2 else pc)) & 0xFFFFFFFF
+                if start <= t < end:
+                    leaders.add(t)
+            elif op == 19 and pc + 4 < end:
+                leaders.add(pc + 4)
+        ordered = sorted(leaders)
+        out = ["void f_%08x(PPC* s) {" % start]
+        for pc in range(start, end, 4):
+            if pc in leaders:
+                out.append("L_%08x:;" % pc)
+            for line in self.one(pc, im.word(pc), ordered):
+                out.append("    " + line)
+        # running off the end: into the next function (the register save and restore helpers are entered at each
+        # instruction and run to their end)
+        last = im.word(end - 4) if end > start else 0
+        falls = not ((last >> 26) == 18 and not (last & 1)) and last not in (0x4E800020, 0x4E800420)
+        if falls:
+            if end in self.starts:
+                out.append("    f_%08x(s);" % end)
+            else:
+                out.append("    ppc_bad_target(s, 0x%08x, 0x%08x);" % (end - 4, end))
+        out.append("}\n")
+        return "\n".join(out)
+
+
+def mask64(mb, me):
+    """PowerPC mask of bits mb..me (bit 0 the most significant of 64), wrapping when mb > me"""
+    if mb <= me:
+        return ((2**64 - 1) >> mb) & (((2**64 - 1) << (63 - me)) & (2**64 - 1))
+    return (2**64 - 1) & ~mask64(me + 1, mb - 1)
+
+
+def main():
+    im = Image(sys.argv[1])
+    out = Path(sys.argv[2])
+    out.mkdir(parents=True, exist_ok=True)
+    files = int(sys.argv[sys.argv.index("--files") + 1]) if "--files" in sys.argv else 48
+    functions, thunks, pdata = find_functions(im)
+    tr = Translator(im, functions, thunks)
+    bodies = [(a, tr.function(a, e)) for a, e in functions]
+    total = sum(len(b) for _, b in bodies)
+    per = total // files + 1
+    for old in out.glob("ppc_*.c"):
+        old.unlink()
+    index, size, chunk = 0, 0, []
+
+    def flush():
+        nonlocal index, size, chunk
+        if chunk:
+            (out / ("ppc_%02d.c" % index)).write_text('#include "ppc.h"\n#include "ppc_gen.h"\n\n' + "\n".join(chunk))
+            index += 1
+            size, chunk = 0, []
+
+    for a, body in bodies:
+        chunk.append(body)
+        size += len(body)
+        if size >= per:
+            flush()
+    flush()
+    (out / "ppc_gen.h").write_text("".join("void f_%08x(PPC* s);\n" % a for a, _ in functions))
+    table = ['#include "ppc.h"\n#include "ppc_gen.h"\n', "const PPCEntry ppc_functions[] = {"]
+    table += ["    {0x%08x, f_%08x}," % (a, a) for a, _ in functions]
+    table += ["};", "const unsigned ppc_function_count = %d;" % len(functions), "const uint32_t ppc_entry_point = 0;\n"]
+    (out / "ppc_table.c").write_text("\n".join(table))
+    instructions = sum((e - a) // 4 for a, e in functions if a not in thunks)
+    lines = ["%d functions (%d from the function table, %d import thunks, %d found otherwise), %d instructions, %d C files"
+             % (len(functions), sum(1 for a, _ in functions if a in pdata), len(thunks),
+                sum(1 for a, _ in functions if a not in pdata and a not in thunks), instructions, index),
+             "not translated yet: %d instructions of %d kinds" % (sum(tr.unknown.values()), len(tr.unknown))]
+    lines += ["  %6d  %s" % (n, what) for what, n in tr.unknown.most_common()]
+    (out / "summary.txt").write_text("\n".join(lines) + "\n")
+    print("\n".join(lines[:40]))
+
+
+if __name__ == "__main__":
+    main()
