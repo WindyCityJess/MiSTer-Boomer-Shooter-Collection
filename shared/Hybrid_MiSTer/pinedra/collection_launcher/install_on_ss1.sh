@@ -71,5 +71,22 @@ while IFS='|' read -r name prog; do
 done < "$LIST"
 [ $s = 0 ] && say "entries: $e listed, every shortcut on the bsc core"
 
+# every game at Pinedra's 125 MHz GPU clock (Jess, 2026-12-19): a game's shortcut (one with a setname, so not Pinedra
+# Collection's own, which runs at 100 MHz by design) that loads the 100 MHz core file goes to the 125 MHz one.
+# Programs' own setup scripts (cvs2_setup.sh, ikaruga_setup.sh, underdefeat_setup.sh) write such shortcuts again.
+# The CPU clock is all.cfg's cpu_mhz=, which the driver applies to every program.
+g=0
+for m in "/media/fat/_Pinedra Collection"/*.mgl "/media/fat/_Other/_Pinedra Collection"/*.mgl /media/fat/_Other/*.mgl; do
+    grep -q '<rbf>pinedra/config/Pinedra Collection</rbf>' "$m" 2> /dev/null && grep -q '<setname' "$m" || continue
+    g=$((g+1))
+    if [ "${CHECK:-0}" = 1 ]; then bad "clock: $m loads the 100 MHz core"; continue; fi
+    mkdir -p "$C/bsc/mgl_backup/to125" && cp -p "$m" "$C/bsc/mgl_backup/to125/"
+    sed -i 's#<rbf>pinedra/config/Pinedra Collection</rbf>#<rbf>pinedra/config/cores/Pinedra Collection 125 MHz</rbf>#' "$m" &&
+        say "clock: $(basename "$m") now on the 125 MHz core"
+done
+[ $g = 0 ] && say "clock: every game's shortcut on a 125 MHz core"
+grep -q '^cpu_mhz=1000' "$PND/settings/all.cfg" 2> /dev/null || bad "clock: all.cfg has no cpu_mhz=1000 (Pinedra Collection's Settings, CPU clock)"
+grep -q '^gpu_mhz=125' "$PND/settings/all.cfg" 2> /dev/null || bad "clock: all.cfg has no gpu_mhz=125 (Pinedra Collection's Settings, GPU clock)"
+
 [ $warn = 0 ] && say "all done" || say "see the !! lines"
 exit $warn
