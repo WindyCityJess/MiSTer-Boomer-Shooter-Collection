@@ -96,7 +96,7 @@ never here.
 | `games/Quake2/games/dnk/YQuake2/xatrix/game.so` | 623,608 | `293d1fdad49772dc` | 84ca83cd5 2026-12-06 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/mh_message` | 546,024 | `2fe4ffc382587aa3` | 1c0260c40 2026-12-08 |
 | `games/RiseoftheTriad/games/dnk/jfSW_ROTT/rott` | 3,135,752 | `80c421ad69905fc4` | 1c0260c40 2026-12-08 |
-| `games/RiseoftheTriad/games/dnk/jfSW_ROTTTARA/taradino` | 6,206,316 | `5ba98c0bb1b9d64d` | 1c0260c40 2026-12-08 |
+| `games/RiseoftheTriad/games/dnk/jfSW_ROTTTARA/taradino` | 6,207,852 | `9ed07b4b89ab9ef9` | 72994147c 2026-12-19 |
 | `games/RocknRollShaolin/games/dnk/jfSW_SHAOLIN/jfshaolin` | 2,390,980 | `1acf75fb81667c3a` | 3ca94dc09 2026-12-17 |
 | `games/Screamer/_Other/dnk/dnk-OpenScreamer_20261214.rbf` | 2,945,780 | `943f1b1905289245` | 2c9de1f15 2026-12-16 |
 | `games/Screamer/games/dnk/OpenScreamer/OpenScreamer` | 2,835,772 | `eae29738a7cfc669` | 75f29edde 2026-12-16 |
