@@ -106,6 +106,8 @@ every 17.3 ms (58 fps) at `fps_max 60`; `userconfig.cfg` therefore asks for 62 (
   (`sprites/metalhud.spr`, `metalhud_small.spr`, from your TGAs, in the data folder; `deploy_ss1.sh` copies them),
   and the client always draws that fallback. At 640x480 the client chose the small casing, whose window holds two
   digits ("100" lost its last one under the pipe): the large casing is used from 640 on (health and armour).
+  The windows are see-through in the TGAs (like the area around the casing); their solid black backing
+  (`metalhud_back.spr`, from the same script) is drawn before the numbers and the pulse graph, the casing after.
   Seen on the SS1 2026-12-19.
 - **The main menu**: `gameinfo.txt` has `gamemode "singleplayer_only"` (FWGS reads `gamemode` there, `type` only in
   `liblist.gam`), and the menu library of the Half-Life build (`games/HalfLife/pinedra/patch_pinedra.py`) leaves

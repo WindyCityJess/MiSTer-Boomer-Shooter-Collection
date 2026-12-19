@@ -126,6 +126,28 @@ rep("cl_dll/health.cpp",
 # at 640x480 the client chose the small casing (128x128, only below 641 wide), whose window holds two of the HUD's
 # digits: the third of "100" lay under its pipe (2026-12-19). The large casing (256x128), laid out for the big digits
 # with the "100" sprite and the pulse graph, is used from 640 on.
+# the casing's windows are see-through in the TGAs, and the casing is drawn over the numbers and the pulse graph:
+# their black backing (make_metalhud_spr.py: metalhud_back.spr, metalhud_small_back.spr) is drawn first (Jess,
+# 2026-12-19: a see-through HUD background is not right)
+rep("cl_dll/health.cpp",
+    "\tm_hMetalHudSmall = SPR_Load(\"sprites/metalhud_small.spr\");\n",
+    "\tm_hMetalHudSmall = SPR_Load(\"sprites/metalhud_small.spr\");\n"
+    "\textern HSPRITE g_hMetalHudBack[2]; // MiSTer Pinedra: the windows' backing, drawn under the numbers\n"
+    "\tg_hMetalHudBack[0] = SPR_Load(\"sprites/metalhud_back.spr\");\n"
+    "\tg_hMetalHudBack[1] = SPR_Load(\"sprites/metalhud_small_back.spr\");\n")
+rep("cl_dll/health.cpp",
+    "bool CHudHealth::Draw(float flTime)\n{\n",
+    "HSPRITE g_hMetalHudBack[2]; // MiSTer Pinedra: large, small\n\n"
+    "bool CHudHealth::Draw(float flTime)\n{\n")
+rep("cl_dll/health.cpp",
+    "\tconst bool hasVGuiHud = false;\n",
+    "\tconst bool hasVGuiHud = false;\n"
+    "\tif (g_hMetalHudBack[bLargeHud ? 0 : 1]) // MiSTer Pinedra: the windows dark, before the numbers and the graph\n"
+    "\t{\n"
+    "\t\tSPR_Set(g_hMetalHudBack[bLargeHud ? 0 : 1], 255, 255, 255);\n"
+    "\t\tSPR_DrawHoles(0, bLargeHud ? 0 : 1, ScreenHeight - 128, nullptr);\n"
+    "\t}\n")
+
 for f in ("cl_dll/health.cpp", "cl_dll/battery.cpp"):  # the health and the armour parts of the casing
     rep(f, "bool bLargeHud = ScreenWidth >= 641 &&",
         "bool bLargeHud = ScreenWidth >= 640 /* MiSTer Pinedra: large casing at 640x480 too (was 641) */ &&")

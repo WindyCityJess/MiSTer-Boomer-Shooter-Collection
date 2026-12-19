@@ -20,7 +20,7 @@ if [ "$1" != "--libs-only" ]; then
 fi
 # the metal HUD sprites made from your TGAs (build-tools/make_metalhud_spr.py), also with --libs-only
 if [ -f "$G/data/rewolf/sprites/metalhud_small.spr" ]; then
-    $SCP -q "$G/data/rewolf/sprites/metalhud.spr" "$G/data/rewolf/sprites/metalhud_small.spr" "$H:/media/fat/games/dnk/Xash3D/rewolf/sprites/"
+    $SCP -q "$G/data/rewolf/sprites/metalhud.spr" "$G/data/rewolf/sprites/metalhud_small.spr" "$G/data/rewolf/sprites/metalhud_back.spr" "$G/data/rewolf/sprites/metalhud_small_back.spr" "$H:/media/fat/games/dnk/Xash3D/rewolf/sprites/"
 fi
 $SSH "$H" "rm -rf /tmp/gc_inst && mkdir -p /tmp/gc_inst"
 $SCP -q "$ST"/* "$H:/tmp/gc_inst/"
