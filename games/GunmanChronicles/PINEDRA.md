@@ -68,6 +68,24 @@ The GPU is far from the limit (6.2 ms of 16.7): the CPU is the cost. At ~95 fps 
 SS1's ssh sessions and screenshots crawled while it ran); with `fps_max 60` it shows every frame the screen shows and
 uses less CPU. In FWGS a single-player game ignores `fps_max` while `gl_vsync` is on (Pinedra's swap does not wait).
 
+| `west1`, `fps_max 60`, `sleeptime 10` | 17.31 ms | 6.31 ms | 18.51 ms | ~1,063 ms |
+| `west1`, `fps_max 60`, `sleeptime 5` | 17.25 ms (p90 17.70) | 6.30 ms | 18.65 ms | ~1,067 ms |
+
+With naps (`sleeptime` 5 or 10) the CPU falls by a third, but the engine's wait ends ~0.6 ms late, so frames come
+every 17.3 ms (58 fps) at `fps_max 60`; `userconfig.cfg` therefore asks for 62 (16.1 ms) to land on 16.7.
+
+### Suggested improvements, by what the measurements show
+
+1. **Frame pacing on the screen's refresh** (done in `userconfig.cfg`: `fps_max 62`, `sleeptime 5`): a third less
+   CPU, which is also what keeps the SS1 responsive and cooler. Better still would be a swap that waits for the
+   core's frame (`gl_vsync` 1 with a real wait in Pinedra's swap): FWGS then needs no `fps_max` at all.
+2. **The CPU side, not the GPU** (6.2 ms of 16.7 used): profile the game thread with `PND_PROF` and
+   `profsym.py` (as for Turok and Ion Fury) on a busy fight in `west1` or a `rust` map: the SDK's monster AI and
+   its HUD drawing through FreeVGUI are the likely costs. Half-Life's own client spends little there.
+3. **The CPU at 1000 MHz** (`PND_CPU_MHZ`, the run script's default) leaves headroom; nothing to raise.
+4. **640x480** costs the GPU little: a wider picture (the launcher's resolution, e.g. 854x480 for 16:9 on an HDMI
+   screen, as the Windows Xash3D 0.99 build offers) should fit in the same 16.7 ms; to measure.
+
 ### Not done yet / open
 
 - Rumble, L4/R4 quick save and load, the OSD cheats (Give all = Gunman's arsenal through `impulse 101`) and R3: the
@@ -77,6 +95,14 @@ uses less CPU. In FWGS a single-player game ignores `fps_max` while `gl_vsync` i
 - The main menu shows Multiplayer, Custom game and Previews, a mouse pointer and window buttons (Half-Life's Pinedra
   menu to compare).
 - The SDK is "Alpha 2": some monsters and entities do not behave as in the retail game yet.
+- **The gauss pistol's mode panel** (PULSE / CHARGE / RAPID, `sprites/gausshud1.spr`, cut in `hud.txt`) shows as a
+  black box in the middle of the screen, also while another weapon is in hand (the AI core in the controls run of
+  2026-12-18); it went away after L1 (`+custom`) and R4. The label code (`cl_dll/ammo.cpp`, `DrawCustomizationPanel`)
+  draws them additively at the top (y = 35), so this box comes from another path: open, in the SDK's client.
+- Controls run (2026-12-18, virtual 8BitDo): L4, L1 and R4 arrived (`pad.txt`), the panel reacted to L1 / R4;
+  quick save's "Saving" line and the Give all pulse are still to be read from the log; `fps_max 62` + `sleeptime 5`:
+  17.04 ms median (p90 25.4), ~1,018 ms CPU a second.
+- `gm_info 0` in `userconfig.cfg`: the SDK's developer cvar was on (a debug line every second).
 
 ---
 
