@@ -21,7 +21,7 @@ for p in "$S"/as_view "$S"/run.sh "$S"/*.bin "$S"/*.txt "$S"/*.wav; do
     cmp -s "$p" "$B/$f" || { cp -f "$p" "$B/$f"; n=$((n + 1)); }
 done
 chmod +x "$B/as_view" "$B/run.sh"
-M=$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" /media/fat/_Other 2> /dev/null | head -1)
+M=$(d=$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" 2> /dev/null | head -1); if [ -n "$d" ]; then mkdir -p "$d/_Boomer Shooter Collection" && echo "$d/_Boomer Shooter Collection"; else echo /media/fat/_Other; fi)
 cat > "$M/$NAME.mgl" <<EOT
 <mistergamedescription>
   <rbf>pinedra/config/bsc/Pinedra Collection 125</rbf>

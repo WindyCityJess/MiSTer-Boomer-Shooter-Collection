@@ -22,6 +22,23 @@ function RepoGit { & git.exe -C $Repo @args 2>&1; if ($LASTEXITCODE) { throw "gi
 $Bash = 'C:\Program Files\Git\bin\bash.exe'
 
 try {
+    # our three reports upstream (2026-12-19): a change of state or a new comment is logged, so a fix there can be
+    # weighed against patch_arm.py's (FIXED: when one is closed, its patch may no longer be needed)
+    $issuesFile = Join-Path $Dir 'issues.txt'
+    $was = @{}
+    if (Test-Path $issuesFile) { Get-Content $issuesFile | ForEach-Object { $p = $_ -split "`t"; if ($p.Count -ge 3) { $was[$p[0]] = "$($p[1])`t$($p[2])" } } }
+    $now = @()
+    foreach ($n in 1, 2, 3) {
+        $j = gh issue view $n -R hammermaps/halflife-updated-gunman --json state,comments,title 2>$null | ConvertFrom-Json
+        if (-not $j) { continue }
+        $cur = "$($j.state)`t$($j.comments.Count)"
+        if ($was.ContainsKey("$n") -and $was["$n"] -ne $cur) {
+            Log "upstream issue #${n} ($($j.title)): $($was["$n"] -replace "`t", ' comments ') -> $($cur -replace "`t", ' comments ')$(if ($j.state -eq 'CLOSED') { ' FIXED? check patch_arm.py' })"
+        }
+        $now += "$n`t$cur"
+    }
+    if ($now) { $now | Set-Content -Path $issuesFile -Encoding utf8 }
+
     $head = (git ls-remote https://github.com/hammermaps/halflife-updated-gunman.git refs/heads/gunman 2>$null) -split '\s+' | Select-Object -First 1
     if (-not $head) { Log 'SDK head not read (offline?)'; exit 0 }
     $have = if (Test-Path $Built) { ((Get-Content $Built -Raw) -split '\s+')[0] } else { '' }

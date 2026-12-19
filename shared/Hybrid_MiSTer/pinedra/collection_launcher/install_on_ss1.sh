@@ -62,11 +62,20 @@ h100=$(md5sum "$C/Pinedra Config.rbf" 2> /dev/null | cut -d' ' -f1)
 [ "$h100" = "$BASE_100" ] || bad "core: the 100 MHz release core changed ($h100): make bsc/Pinedra Collection.rbf again (corepatch/README.md)"
 
 # the entries and their shortcuts
+# their place: Pinedra Collection's menu folder's _Boomer Shooter Collection subfolder (2026-12-19, the launcher's
+# sixth patch finds them there); one an older installer put in the menu folder itself or in _Other is moved there
+MD=$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" 2> /dev/null | head -1)
+SUB="$MD/_Boomer Shooter Collection"
 e=0; s=0
 while IFS='|' read -r name prog; do
     case "$name" in ''|'#'*) continue ;; esac
     e=$((e+1))
-    m=$(ls "/media/fat/_Pinedra Collection/$name.mgl" "/media/fat/_Other/_Pinedra Collection/$name.mgl" "/media/fat/_Other/$name.mgl" 2> /dev/null | head -1)
+    if [ -n "$MD" ] && [ ! -e "$SUB/$name.mgl" ] && [ "${CHECK:-0}" != 1 ]; then
+        for o in "$MD/$name.mgl" "/media/fat/_Other/$name.mgl"; do
+            [ -f "$o" ] && { mkdir -p "$SUB" && mv "$o" "$SUB/$name.mgl" && say "shortcut moved to the collection's folder: $name"; break; }
+        done
+    fi
+    m=$(ls "$SUB/$name.mgl" "/media/fat/_Pinedra Collection/$name.mgl" "/media/fat/_Other/_Pinedra Collection/$name.mgl" "/media/fat/_Other/$name.mgl" 2> /dev/null | head -1)
     grep -q '<rbf>pinedra/config/bsc/' "$m" 2> /dev/null || { s=$((s+1)); bad "shortcut: $name.mgl missing or not on the bsc core"; }
 done < "$LIST"
 [ $s = 0 ] && say "entries: $e listed, every shortcut on the bsc core"
@@ -76,7 +85,14 @@ done < "$LIST"
 # Programs' own setup scripts (cvs2_setup.sh, ikaruga_setup.sh, underdefeat_setup.sh) write such shortcuts again.
 # The CPU clock is all.cfg's cpu_mhz=, which the driver applies to every program.
 g=0
-for m in "/media/fat/_Pinedra Collection"/*.mgl "/media/fat/_Other/_Pinedra Collection"/*.mgl /media/fat/_Other/*.mgl; do
+# the standalone setups' copies of games Pinedra Collection has itself (their setup scripts are in
+# Scripts/.disabled_20261219 since 2026-12-19): taken out of _Other if they come back
+for d in "CVS2 Arcade" "CVS2 Arcade USA" "CVS2 Dreamcast" "Ikaruga" "MVC2 Arcade" "MVC2 Dreamcast" "Super Geometry Dust" "Under Defeat"; do
+    f="/media/fat/_Other/$d (Pinedra).mgl"
+    [ -f "$f" ] || continue
+    if [ "${CHECK:-0}" = 1 ]; then bad "duplicate: $f"; else rm -f "$f" && say "duplicate taken out: $d (Pinedra).mgl"; fi
+done
+for m in "$SUB"/*.mgl "/media/fat/_Pinedra Collection"/*.mgl "/media/fat/_Other/_Pinedra Collection"/*.mgl /media/fat/_Other/*.mgl; do
     grep -q '<rbf>pinedra/config/Pinedra Collection</rbf>' "$m" 2> /dev/null && grep -q '<setname' "$m" || continue
     g=$((g+1))
     if [ "${CHECK:-0}" = 1 ]; then bad "clock: $m loads the 100 MHz core"; continue; fi

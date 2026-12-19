@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs Corridor 7's Pinedra build on the MiSTer (run there, from a folder holding ec7wolf, ec7wolf.pk3 and
-# run.sh): the program and run.sh in games/dnk/EC7Wolf_PND, a menu entry in Pinedra Collection's menu folder, the cores.d line, the 8BitDo
+# run.sh): the program and run.sh in games/dnk/EC7Wolf_PND, a menu entry in Pinedra Collection's menu folder (its _Boomer Shooter Collection subfolder), the cores.d line, the 8BitDo
 # (D-input) pad map copied from Ion Fury's. Only at the menu, with no update running. WindyCityJess, 2026-12-14.
 HERE=$(cd "$(dirname "$0")" && pwd)
 # the collection's own copy of the Pinedra core (its OSD text has Cheats, Rumble and the stick sensitivity lines:
@@ -16,7 +16,7 @@ name="Corridor 7"
 mkdir -p "$B"
 for f in ec7wolf ec7wolf.pk3; do cp -f "$HERE/$f" "$B/$f"; done; chmod +x "$B/ec7wolf"
 tr -d '\r' < "$HERE/run.sh" > "$B/run.sh" && chmod +x "$B/run.sh"
-printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" /media/fat/_Other 2> /dev/null | head -1)/$name (Pinedra).mgl"
+printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "$(d=$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" 2> /dev/null | head -1); if [ -n "$d" ]; then mkdir -p "$d/_Boomer Shooter Collection" && echo "$d/_Boomer Shooter Collection"; else echo /media/fat/_Other; fi)/$name (Pinedra).mgl"
 grep -q "^$name (Pinedra)|" "$CORES" || echo "$name (Pinedra)|$B/run.sh" >> "$CORES"
 [ -f "$MAP" ] && [ ! -e "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map" ] && cp "$MAP" "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map"
 echo "installed: $name (Pinedra)"

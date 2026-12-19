@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs the extra Doom entries for Pinedra on the MiSTer (run there, from a folder holding run.sh and sets.txt):
-# run.sh in games/dnk/Doom_PND, a one-line script and a menu entry in Pinedra Collection's menu folder per set whose file is in
+# run.sh in games/dnk/Doom_PND, a one-line script and a menu entry in Pinedra Collection's menu folder (its _Boomer Shooter Collection subfolder) per set whose file is in
 # games/dnk/CrispyDoom, the cores.d lines. Pinedra Collection's Doom port runs them; Strife has a program of ours
 # (crispy-strife, copied when it is in the folder), the Master Levels too (crispy-doom).
 # Only at the menu, with no update running. WindyCityJess, 2026-12-14.
@@ -21,7 +21,7 @@ tr -d '\r' < "$HERE/sets.txt" | grep -v '^#' | while IFS='|' read -r set name ne
     [ -n "$set" ] || continue
     [ -f "/media/fat/games/dnk/CrispyDoom/$need" ] || ls /media/usb[0-7]/games/dnk/CrispyDoom/$need > /dev/null 2>&1 || { echo "skipped (no $need): $name"; continue; }
     printf '#!/bin/sh\nexec %s/run.sh %s "$@"\n' "$B" "$set" > "$B/sets/$set.sh"; chmod +x "$B/sets/$set.sh"
-    printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" /media/fat/_Other 2> /dev/null | head -1)/$name (Pinedra).mgl"
+    printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "$(d=$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" 2> /dev/null | head -1); if [ -n "$d" ]; then mkdir -p "$d/_Boomer Shooter Collection" && echo "$d/_Boomer Shooter Collection"; else echo /media/fat/_Other; fi)/$name (Pinedra).mgl"
     [ "$set" = strife ] && [ ! -x "$B/crispy-strife" ] && { echo "skipped (no crispy-strife): $name"; continue; }
     [ "$set" = master ] && [ ! -x "$B/crispy-doom" ] && { echo "skipped (no crispy-doom): $name"; continue; }
     grep -q "^$name (Pinedra)|" "$CORES" || echo "$name (Pinedra)|$B/sets/$set.sh" >> "$CORES"

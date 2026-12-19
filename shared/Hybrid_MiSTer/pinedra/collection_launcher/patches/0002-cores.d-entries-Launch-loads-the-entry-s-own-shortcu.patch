@@ -1,7 +1,7 @@
-From 1e15d5bdcf72341c638b00036bbe94f95f7d0195 Mon Sep 17 00:00:00 2001
+From 0efbad0dc9f9f305925c792aa5dd9597ef7a2b7e Mon Sep 17 00:00:00 2001
 From: WindyCityJess <4925666+WindyCityJess@users.noreply.github.com>
 Date: Mon, 14 Dec 2026 18:09:31 -0600
-Subject: [PATCH 2/5] cores.d entries: Launch loads the entry's own shortcut as
+Subject: [PATCH 2/6] cores.d entries: Launch loads the entry's own shortcut as
  it is, or one on the 100 MHz core
 
 The daemon starts a program of others only on the core file Pinedra Collection.rbf (/tmp/RBFNAME), and

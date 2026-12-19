@@ -14,7 +14,8 @@ for line in open('/media/fat/pinedra/cores.d/boomer_shooter_collection.txt', err
     name = line.split('|')[0].strip()
     if not name or name.startswith('#'):
         continue
-    p = next((q for q in ('/media/fat/_Pinedra Collection/%s.mgl' % name, '/media/fat/_Other/_Pinedra Collection/%s.mgl' % name)
+    p = next((q for q in ('/media/fat/_Pinedra Collection/_Boomer Shooter Collection/%s.mgl' % name,
+                          '/media/fat/_Pinedra Collection/%s.mgl' % name, '/media/fat/_Other/_Pinedra Collection/%s.mgl' % name)
               if os.path.exists(q)), '/media/fat/_Other/%s.mgl' % name)
     if os.path.exists(p):
         t = open(p).read()

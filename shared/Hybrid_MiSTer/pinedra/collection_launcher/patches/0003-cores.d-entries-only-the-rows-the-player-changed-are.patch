@@ -1,7 +1,7 @@
-From 7316e5aa59e697d31efd05091794aace284d883b Mon Sep 17 00:00:00 2001
+From c596c3b9c76aa5804e5a0a4dd65efcb8ceba2368 Mon Sep 17 00:00:00 2001
 From: WindyCityJess <4925666+WindyCityJess@users.noreply.github.com>
 Date: Mon, 14 Dec 2026 21:53:28 -0600
-Subject: [PATCH 3/5] cores.d entries: only the rows the player changed are
+Subject: [PATCH 3/6] cores.d entries: only the rows the player changed are
  written, OSD for the sticks and the rumble, Analog video and 240p
 
 A row never changed on the page leaves the file's line for it as it is, or leaves none: the programs
