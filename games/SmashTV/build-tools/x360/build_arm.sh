@@ -22,6 +22,7 @@ ls $W/gen/ppc_*.c | xargs -P 8 -I{} bash -c 'compile {}'
 for f in "$HERE"/rt/rt_*.c "$HERE"/rt/ppc_vmx.c; do
     $CC -O2 -D_FILE_OFFSET_BITS=64 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-strict-aliasing -Wall -Wno-unused-function -I"$HERE/rt" -I$W/gen -c "$f" -o $W/obj-arm/$(basename ${f%.c}).o
 done
-$CC -o $W/out/rt.arm $W/obj-arm/*.o -lm -lpthread
+# static: the profile then names the C library's functions too
+$CC -static -o $W/out/rt.arm $W/obj-arm/*.o -lm -lpthread
 arm-linux-gnueabihf-strip -o $W/out/rt.arm.stripped $W/out/rt.arm
 ls -la $W/out/rt.arm $W/out/rt.arm.stripped

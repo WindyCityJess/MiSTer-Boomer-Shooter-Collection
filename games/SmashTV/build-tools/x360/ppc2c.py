@@ -19,7 +19,7 @@ calls), ppc_imports.c (one stub call per import thunk), summary.txt.
 
 MiSTer_Tools, WindyCityJess 2026-12-19. Developed with the assistance of AI.
 """
-import struct, sys
+import re, struct, sys
 from bisect import bisect_right
 from collections import Counter
 from pathlib import Path
@@ -190,7 +190,7 @@ class Translator:
                 return ("{ ppc_spin(); goto L_%08x; }" if a in self.spin else "{ PREEMPT(); goto L_%08x; }") % target
             return "goto L_%08x;" % target
         if target in self.starts:
-            return "{ f_%08x(s); return; }" % target
+            return "{ FA f_%08x(s); return; }" % target
         return "{ ppc_bad_target(s, 0x%08x, 0x%08x); return; }" % (pc, target)
 
     @staticmethod
@@ -306,7 +306,7 @@ class Translator:
             target = (sx(w & 0x03FFFFFC, 26) + (0 if w & 2 else pc)) & 0xFFFFFFFF
             if w & 1:
                 if target in self.starts:
-                    return ["s->lr = 0x%08x; f_%08x(s);" % (pc + 4, target)]
+                    return ["FA s->lr = 0x%08x; f_%08x(s); RV" % (pc + 4, target)]
                 return ["s->lr = 0x%08x; ppc_bad_target(s, 0x%08x, 0x%08x);" % (pc + 4, pc, target)]
             return [self.branch_to(pc, target)]
         if op == 16:
@@ -322,16 +322,16 @@ class Translator:
             c = self.cond(w)
             if xo == 16:
                 if w & 1:
-                    go = "{ uint32_t t = (uint32_t)s->lr; s->lr = 0x%08x; ppc_call(s, t); }" % (pc + 4)
+                    go = "{ uint32_t t = (uint32_t)s->lr; s->lr = 0x%08x; FA ppc_call(s, t); RV }" % (pc + 4)
                 else:
-                    go = "return;"
+                    go = "{ FA return; }"
                 return ["if (%s) %s" % (c, go)] if c else [go]
             if xo == 528:
                 if w & 1:
-                    go = "{ s->lr = 0x%08x; ppc_call(s, (uint32_t)s->ctr); }" % (pc + 4)
+                    go = "{ s->lr = 0x%08x; FA ppc_call(s, (uint32_t)s->ctr); RV }" % (pc + 4)
                 else:
                     cases = "".join(" case 0x%08x: goto L_%08x;" % (x, x) for x in leaders)
-                    go = "{ switch ((uint32_t)s->ctr) {%s default: ppc_call(s, (uint32_t)s->ctr); return; } }" % cases
+                    go = "{ switch ((uint32_t)s->ctr) {%s default: FA ppc_call(s, (uint32_t)s->ctr); return; } }" % cases
                 return ["if (%s) %s" % (c, go)] if c else [go]
             return self.unimpl(pc, w, "op19 xo %d" % xo)
         if op == 31:
@@ -659,11 +659,19 @@ class Translator:
         falls = not ((last >> 26) == 18 and not (last & 1)) and last not in (0x4E800020, 0x4E800420)
         if falls:
             if end in self.starts:
-                out.append("    f_%08x(s);" % end)
+                out.append("    FA f_%08x(s);" % end)
             else:
                 out.append("    ppc_bad_target(s, 0x%08x, 0x%08x);" % (end - 4, end))
         out.append("}\n")
-        return "\n".join(out)
+        text = "\n".join(out[1:])
+        used = sorted({int(n) for n in re.findall(r"s->r\[(\d+)\]", text)})
+        text = re.sub(r"s->r\[(\d+)\]", r"r\1", text)
+        head = [out[0]]
+        if used:
+            head.append("    uint64_t " + ", ".join("r%d = s->r[%d]" % (n, n) for n in used) + ";")
+        head.append("#define FA " + " ".join("s->r[%d] = r%d;" % (n, n) for n in used))
+        head.append("#define RV " + " ".join("r%d = s->r[%d];" % (n, n) for n in used if n <= 13))
+        return "\n".join(head) + "\n" + text + "#undef FA\n#undef RV\n"
 
 
 def mask64(mb, me):
