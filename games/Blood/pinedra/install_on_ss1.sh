@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs the NBlood games' Pinedra build on the MiSTer (run there, from a folder holding nblood, rednukem, pcexhumed, voidsw, etekwar, ewitchaven, run.sh and
 # sets.txt): the program and run.sh in games/dnk/NBlood_PND, a one-line script per set, a menu entry per set in
-# _Other ("<name> (Pinedra).mgl"), the cores.d lines, and the 8BitDo (D-input) pad map copied from Ion Fury's.
+# Pinedra Collection's menu folder ("<name> (Pinedra).mgl"), the cores.d lines, and the 8BitDo (D-input) pad map copied from Ion Fury's.
 # Only sets whose hybrid folder exists get an entry. Only at the menu, with no update running.
 # WindyCityJess, 2026-12-13.
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -24,7 +24,7 @@ tr -d '\r' < "$HERE/sets.txt" | grep -v '^#' | while IFS='|' read -r set name ne
     [ -n "$set" ] || continue
     [ -d "/media/fat/games/dnk/$need" ] || ls -d /media/usb[0-7]/games/dnk/$need > /dev/null 2>&1 || { echo "skipped (no $need): $name"; continue; }
     printf '#!/bin/sh\nexec %s/run.sh %s "$@"\n' "$B" "$set" > "$B/sets/$set.sh"; chmod +x "$B/sets/$set.sh"
-    printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
+    printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" /media/fat/_Other 2> /dev/null | head -1)/$name (Pinedra).mgl"
     grep -q "^$name (Pinedra)|" "$CORES" || echo "$name (Pinedra)|$B/sets/$set.sh" >> "$CORES"
     [ -f "$MAP" ] && [ ! -e "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map" ] && cp "$MAP" "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map"
     echo "installed: $name (Pinedra) -> $set"

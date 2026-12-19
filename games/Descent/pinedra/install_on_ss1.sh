@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs Descent's Pinedra build on the MiSTer (run there, from a folder holding d1x-rebirth, d2x-rebirth, run.sh and sets.txt):
-# the program and run.sh in games/dnk/DXX_PND, a one-line script and a menu entry in _Other per game whose folder
+# the program and run.sh in games/dnk/DXX_PND, a one-line script and a menu entry in Pinedra Collection's menu folder per game whose folder
 # exists in games/dnk/Xash3D, the cores.d lines, the 8BitDo (D-input) pad map copied from Ion Fury's.
 # Only at the menu, with no update running. WindyCityJess, 2026-12-13.
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -20,7 +20,7 @@ tr -d '\r' < "$HERE/sets.txt" | grep -v '^#' | while IFS='|' read -r set name ne
     [ -n "$set" ] || continue
     [ -f "/media/fat/games/dnk/DXXRebirth/$need" ] || ls /media/usb[0-7]/games/dnk/DXXRebirth/$need > /dev/null 2>&1 || { echo "skipped (no $need): $name"; continue; }
     printf '#!/bin/sh\nexec %s/run.sh %s "$@"\n' "$B" "$set" > "$B/sets/$set.sh"; chmod +x "$B/sets/$set.sh"
-    printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
+    printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" /media/fat/_Other 2> /dev/null | head -1)/$name (Pinedra).mgl"
     grep -q "^$name (Pinedra)|" "$CORES" || echo "$name (Pinedra)|$B/sets/$set.sh" >> "$CORES"
     [ -f "$MAP" ] && [ ! -e "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map" ] && cp "$MAP" "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map"
     echo "installed: $name (Pinedra) -> $set"

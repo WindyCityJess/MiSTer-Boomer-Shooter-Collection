@@ -30,7 +30,8 @@ fi
 # seconds late (pnd_confirm_pass.sh); kept at SCHED_OTHER for as long as this script lives
 (while kill -0 $$ 2> /dev/null; do for p in $$ $(ps w | grep -e pad_8bitdo_test -e pinedra_shot | grep -v grep | awk '{print $1}'); do
     python3 -c "import os,sys; os.sched_setscheduler(int(sys.argv[1]), os.SCHED_OTHER, os.sched_param(0))" $p 2> /dev/null; done; sleep 1; done) &
-echo "load_core /media/fat/_Other/Gunman Chronicles (Pinedra).mgl" > /dev/MiSTer_cmd
+M=$(ls "/media/fat/_Pinedra Collection/Gunman Chronicles (Pinedra).mgl" "/media/fat/_Other/Gunman Chronicles (Pinedra).mgl" 2> /dev/null | head -1)
+echo "load_core $M" > /dev/MiSTer_cmd
 t0=$(date +%s)
 # where the game libraries are loaded (a crash prints frames without the base): the last seen is kept
 (while [ ! -f "$O/t.txt" ] || ! grep -q "NOT running\|running at the end" "$O/t.txt"; do

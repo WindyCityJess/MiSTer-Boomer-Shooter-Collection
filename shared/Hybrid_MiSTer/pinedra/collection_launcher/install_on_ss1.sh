@@ -66,7 +66,8 @@ e=0; s=0
 while IFS='|' read -r name prog; do
     case "$name" in ''|'#'*) continue ;; esac
     e=$((e+1))
-    grep -q '<rbf>pinedra/config/bsc/' "/media/fat/_Other/$name.mgl" 2> /dev/null || { s=$((s+1)); bad "shortcut: $name.mgl missing or not on the bsc core"; }
+    m=$(ls "/media/fat/_Pinedra Collection/$name.mgl" "/media/fat/_Other/_Pinedra Collection/$name.mgl" "/media/fat/_Other/$name.mgl" 2> /dev/null | head -1)
+    grep -q '<rbf>pinedra/config/bsc/' "$m" 2> /dev/null || { s=$((s+1)); bad "shortcut: $name.mgl missing or not on the bsc core"; }
 done < "$LIST"
 [ $s = 0 ] && say "entries: $e listed, every shortcut on the bsc core"
 

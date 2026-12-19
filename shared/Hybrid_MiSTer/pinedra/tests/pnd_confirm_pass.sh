@@ -38,7 +38,8 @@ while read -r name; do
     (python3 /tmp/padwatch.py $((${TEND:-57} + 3)) > $O/watch.txt 2>&1 &)
     (cd /media/fat/games/dnk/jfSW_UT/pinedra && eval "python3 pad_8bitdo_test.py ${ATOUR_STEPS:-\"32500 k130 250\" \"37500 k130 250\" \"50500 start 250\"}" > $O/pad_$nn.txt 2>&1 < /dev/null &)
     sleep 6
-    echo "load_core /media/fat/_Other/$name.mgl" > /dev/MiSTer_cmd
+    m=$(ls "/media/fat/_Pinedra Collection/$name.mgl" "/media/fat/_Other/_Pinedra Collection/$name.mgl" "/media/fat/_Other/$name.mgl" 2> /dev/null | head -1)
+    echo "load_core $m" > /dev/MiSTer_cmd
     # a screenshot stalls the SS1 for a second or two (a press sent meanwhile arrived with no length): the presses
     # are 8 s after a screenshot starts and 5 s before the next one. Times after the load: shots at 20, 38 and 51 s,
     # A at 28 and 33 s, Start at 46 s.

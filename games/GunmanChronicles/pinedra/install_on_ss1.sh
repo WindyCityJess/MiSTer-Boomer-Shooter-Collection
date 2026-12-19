@@ -49,7 +49,7 @@ standin trainride_ambient2.wav "$V/plats/ttrain_start1.wav"
 standin trainride_rotates_loop.wav "$V/plats/ttrain1.wav"
 standin training_wind_stops.wav "$D/sound/range/training_wind_stops.wav"
 printf '#!/bin/sh\nexec %s/run.sh rewolf "$@"\n' "$B" > "$B/sets/rewolf.sh"; chmod +x "$B/sets/rewolf.sh"
-printf '<mistergamedescription>\n  <rbf>%s</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$RBF" "$NAME" > "/media/fat/_Other/$NAME (Pinedra).mgl"
+printf '<mistergamedescription>\n  <rbf>%s</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$RBF" "$NAME" > "$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" /media/fat/_Other 2> /dev/null | head -1)/$NAME (Pinedra).mgl"
 grep -q "^$NAME (Pinedra)|" "$CORES" || echo "$NAME (Pinedra)|$B/sets/rewolf.sh" >> "$CORES"
 # the OSD's saved state of Half-Life (Pinedra) (same engine, same lines: Full screen, sticks, rumble) as the start
 CFG="/media/fat/config/Half-Life (Pinedra).CFG"

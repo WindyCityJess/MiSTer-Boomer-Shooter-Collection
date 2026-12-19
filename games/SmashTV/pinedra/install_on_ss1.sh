@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs Smash T.V.'s Pinedra build on the MiSTer (run there, from a folder holding smashtv_pnd, run.sh and, for
-# the launcher's Games page, smash_tv.png): the program and run.sh in games/dnk/SmashTV_PND, a menu entry in _Other,
+# the launcher's Games page, smash_tv.png): the program and run.sh in games/dnk/SmashTV_PND, a menu entry in Pinedra Collection's menu folder,
 # the cores.d line, the launcher's picture, the 8BitDo (D-input) pad map copied from Ion Fury's. Needs the hybrid
 # set's folder games/dnk/jfSW_SMASHTV (the player's smashtv.zip; sounds/ for the recorded sound).
 # Only at the menu, with no update running. WindyCityJess, 2026-12-18.
@@ -22,7 +22,7 @@ mkdir -p "$B"
 [ -f "$B/smashtv_pnd" ] && cp -f "$B/smashtv_pnd" "$B/smashtv_pnd.prev"
 cp -f "$HERE/smashtv_pnd" "$B/smashtv_pnd"; chmod +x "$B/smashtv_pnd"
 tr -d '\r' < "$HERE/run.sh" > "$B/run.sh" && chmod +x "$B/run.sh"
-printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR$PND_RBF"'</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
+printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR$PND_RBF"'</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" /media/fat/_Other 2> /dev/null | head -1)/$name (Pinedra).mgl"
 grep -q "^$name (Pinedra)|" "$CORES" || echo "$name (Pinedra)|$B/run.sh" >> "$CORES"
 [ -f "$HERE/smash_tv.png" ] && mkdir -p /media/fat/pinedra/cores.d/pictures && cp -f "$HERE/smash_tv.png" /media/fat/pinedra/cores.d/pictures/smash_tv.png
 [ -f "$MAP" ] && [ ! -e "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map" ] && cp "$MAP" "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map"

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs OutRun's Pinedra build on the MiSTer (run there, from a folder holding cannonball and
-# run.sh): the program and run.sh in games/dnk/OutRun_PND, a menu entry in _Other, the cores.d line, the 8BitDo
+# run.sh): the program and run.sh in games/dnk/OutRun_PND, a menu entry in Pinedra Collection's menu folder, the cores.d line, the 8BitDo
 # (D-input) pad map copied from Ion Fury's. Only at the menu, with no update running. WindyCityJess, 2026-12-14.
 HERE=$(cd "$(dirname "$0")" && pwd)
 # the collection's own copy of the Pinedra core (its OSD text has Cheats, Rumble and the stick sensitivity lines:
@@ -17,7 +17,7 @@ mkdir -p "$B"
 cp -f "$HERE/cannonball" "$B/cannonball"; chmod +x "$B/cannonball"
 RUN=run.sh; [ -f "$HERE/run_hybrid.sh" ] && RUN=run_hybrid.sh   # the hybrid build when the package holds it
 tr -d '\r' < "$HERE/$RUN" > "$B/run.sh" && chmod +x "$B/run.sh"
-printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
+printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" /media/fat/_Other 2> /dev/null | head -1)/$name (Pinedra).mgl"
 grep -q "^$name (Pinedra)|" "$CORES" || echo "$name (Pinedra)|$B/run.sh" >> "$CORES"
 [ -f "$MAP" ] && [ ! -e "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map" ] && cp "$MAP" "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map"
 echo "installed: $name (Pinedra)"
