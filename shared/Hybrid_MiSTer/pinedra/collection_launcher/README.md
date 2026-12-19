@@ -35,6 +35,26 @@ TekWar's is its title tile (319 of its `TILES###.ART`), Fate's its logo (part of
 (`shared/EDuke32/package/logos`) over its menu (`capture/menus/`), darkened. Both Rise of the Triad entries keep the
 same title: they are the same game on two engines.
 
+**Pictures replaced on 2026-12-18.** 37 of the captures showed a menu over the title, a dialog, an engine screen or
+the same picture as a sibling entry, and were replaced; `pictures/SOURCES.tsv` has the source of each (URL or the
+file in this repository) and what was kept and why. What the comparison of sources showed:
+
+- **Title screens from the internet** (the `Named_Titles` folders of github.com/libretro-thumbnails, 320x200 or
+  320x240) are the best source for a DOS game with a static title: no menu and no engine text, and they scale
+  cleanly to 640x480. Many of them have a menu or a copyright line of their own, and add-ons are mostly missing.
+- **A store logo over store art** (Steam's `logo.png` over `library_hero.jpg`) is the sharpest, and suits a game
+  whose port opens on a menu (the Half-Life three, SiN, Screamer, Shadow Warrior). It is not what the game shows,
+  and the edition's name on it (Gold, Redux) needs a look.
+- **The game's own files** win where no site has the title: a logo tile over a backdrop tile (Skilander, Extreme
+  Paintbrawl, the Duke Nukem 3D conversions), 320x200 but exact.
+- **The repository's cover and logo pictures** tell siblings apart (Splat Pack, Twin Dragon, Wanton Destruction,
+  No Rest for the Living, and a caption over the title for Spear of Destiny's missions 2 and 3).
+- **A capture on the MiSTer** is what remains for a game with no static title anywhere (Electric Highways, Borg
+  Nukem, Plunder & Pillage, AWOL), and is the weakest source otherwise: these ports open on a menu.
+
+Still open: SIGIL II's own title picture (the Doom Wiki has it; it refuses automated downloads) and a title for
+Electric Highways.
+
 ## After a Pinedra update
 
 A Pinedra update (Update All, or Pinedra's own `pinedra_setup.sh`) replaces everything under `/media/fat/pinedra`

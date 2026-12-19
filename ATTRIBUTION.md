@@ -268,3 +268,14 @@ entry and `games/SmashTV/build-tools/fastdiv.c`.
 | Cheat definitions (Infinite Lives, Infinite Ammo, Invincibility) | MAME cheat collection (Pugsy), `smashtv.xml`; the older `cheat.dat` as in https://github.com/libretro/mame2003-plus-libretro/blob/master/metadata/cheat.dat | facts (addresses and values), re-implemented |
 | The player process's structure (`ROBO.EQU`, `SHOTS.ASM`), read for the cheats | https://github.com/historicalsource/smashtv | read only, nothing copied |
 | Wave slot addresses, read for the Next Level cheat | https://github.com/atomic14/smashtv | read only |
+
+## Pinedra launcher pictures (2026-12-18)
+
+The 640 x 480 pictures in `shared/Hybrid_MiSTer/pinedra/collection_launcher/pictures/`. The source of every picture
+replaced on 2026-12-18 is in `SOURCES.tsv` in that folder; the others are captures of the ports on the MiSTer.
+
+| What | Source | Terms |
+|---|---|---|
+| Title screens and logos of DOS games (Descent, SIGIL, Wolfenstein 3D, Spear of Destiny, Blood, Cryptic Passage's logo, Dark Forces, Liquidator, The Need for Speed SE, SkyNET, Redneck Rampage Rides Again, WWII GI, PowerSlave, the Master Levels logo) | https://github.com/libretro-thumbnails/DOS and https://github.com/libretro-thumbnails/DOOM (`Named_Titles`, `Named_Logos`) | the games' own art, the rights are their publishers'; scaled to 640 x 480 |
+| Logos and key art (Half-Life, Opposing Force, Blue Shift, Descent II, Screamer, Screamer 2, SiN, Shadow Warrior, Redneck Rampage, Unreal Tournament's backdrop) | the games' Steam store pages (`cdn.cloudflare.steamstatic.com/steam/apps/<id>/logo.png`, `library_hero.jpg`; the ids are in `SOURCES.tsv`) | the publishers' art; logo set over the art, cut to 4:3 |
+| Backdrops of Twin Dragon and Wanton Destruction | Shadow Warrior Wiki (static.wikia.nocookie.net/shadowwarrior), blurred under the repository's logos | the publishers' art |
