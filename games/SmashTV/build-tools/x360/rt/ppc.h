@@ -130,4 +130,5 @@ static inline void ppc_dcbz(uint32_t a, unsigned n) { memset(HOSTP(a & ~(n - 1))
 // runtime's ticker has asked for it.
 extern volatile int ppc_preempt_flag;
 void ppc_preempt(void);
+void ppc_spin(void);           // a loop that waits for the GPU: hand over to it now
 #define PREEMPT() do { if (__builtin_expect(ppc_preempt_flag, 0)) ppc_preempt(); } while (0)

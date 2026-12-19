@@ -3,7 +3,9 @@
 // report when something is missing.
 //   rt <image.bin> <package folder> [save folder]
 //   RT_LOG=1 every system call's first uses; RT_LOG=2 every call. RT_SECONDS=n: end after n seconds.
+//   RT_PROF=<file>: a sampling profile (rt_prof_report.py reads it).
 // MiSTer_Tools, WindyCityJess 2026-12-19. Developed with the assistance of AI.
+#define _GNU_SOURCE
 #include "rt.h"
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -34,6 +36,9 @@ uint64_t rt_now_ns(void) {
     return (uint64_t)t.tv_sec * 1000000000ull + (uint64_t)t.tv_nsec;
 }
 
+void rt_profile_write(void);
+static void profile_start(void);
+
 void rt_fatal(const char* why) {
     PPC* s = rt_thread ? &rt_thread->state : NULL;
     fprintf(stderr, "rt: stopped: %s (thread %u, lr %08x, r1 %08x, r3 %08x) after %.1f s\n", why, rt_thread ? rt_thread->id : 0,
@@ -45,8 +50,63 @@ void rt_fatal(const char* why) {
         if (!i->handler) { ++missing; fprintf(stderr, "rt:   not implemented: %s (%u calls)\n", i->name, i->calls); }
     }
     fprintf(stderr, "rt: %u system functions used, %u of them not implemented\n", used, missing);
+    // the most called system functions (a busy wait shows here)
+    for (int top = 0; top < 8; top++) {
+        Import* best = NULL;
+        for (Import* i = imports; i->name; i++) if (i->calls && (!best || i->calls > best->calls)) best = i;
+        if (!best) break;
+        fprintf(stderr, "rt:   %9u calls of %s\n", best->calls, best->name);
+        best->calls = 0;
+    }
+    rt_profile_write();
     fflush(stderr);
     _exit(3);
+}
+
+// RT_PROF=<file>: a sampling profile: every millisecond of the process's CPU time the address then running goes into
+// a table; at the end the file gets the address of rt_profile_anchor and then one address a line
+// (build-tools/prof_report.py reads it with the program's symbols: the guest functions are named f_<address>).
+#include <signal.h>
+#include <sys/time.h>
+#include <ucontext.h>
+#define PROFILE_MAX 400000
+static uintptr_t* profile;
+static volatile unsigned profile_count;
+static const char* profile_path;
+void rt_profile_anchor(void) {}
+static void on_profile(int sig, siginfo_t* info, void* context) {
+    (void)sig; (void)info;
+    ucontext_t* uc = context;
+#if defined(__arm__)
+    uintptr_t pc = uc->uc_mcontext.arm_pc;
+#elif defined(__x86_64__)
+    uintptr_t pc = (uintptr_t)uc->uc_mcontext.gregs[REG_RIP];
+#else
+    uintptr_t pc = 0;
+#endif
+    unsigned n = profile_count;
+    if (n < PROFILE_MAX) { profile[n] = pc; profile_count = n + 1; }
+}
+static void profile_start(void) {
+    profile_path = getenv("RT_PROF");
+    if (!profile_path) return;
+    profile = calloc(PROFILE_MAX, sizeof *profile);
+    struct sigaction action;
+    memset(&action, 0, sizeof action);
+    action.sa_sigaction = on_profile;
+    action.sa_flags = SA_SIGINFO | SA_RESTART;
+    sigaction(SIGPROF, &action, NULL);
+    struct itimerval timer = {{0, 1000}, {0, 1000}};
+    setitimer(ITIMER_PROF, &timer, NULL);
+}
+void rt_profile_write(void) {
+    if (!profile_path) return;
+    FILE* f = fopen(profile_path, "w");
+    if (!f) return;
+    fprintf(f, "%lx\n", (unsigned long)(uintptr_t)&rt_profile_anchor);
+    for (unsigned i = 0; i < profile_count; i++) fprintf(f, "%lx\n", (unsigned long)profile[i]);
+    fclose(f);
+    fprintf(stderr, "rt: %u profile samples written to %s\n", profile_count, profile_path);
 }
 
 void rt_yield(void) {
@@ -60,6 +120,14 @@ volatile int ppc_preempt_flag;
 void ppc_preempt(void) {
     ppc_preempt_flag = 0;
     rt_yield();
+}
+void ppc_spin(void) {
+    struct timespec ts;
+    pthread_cond_broadcast(&rt_wake);       // the GPU stand-in looks at once
+    clock_gettime(CLOCK_REALTIME, &ts);
+    ts.tv_nsec += 500000;
+    if (ts.tv_nsec >= 1000000000) { ts.tv_nsec -= 1000000000; ts.tv_sec++; }
+    pthread_cond_timedwait(&rt_wake, &rt_gil, &ts);
 }
 static void* ticker(void* arg) {
     (void)arg;
@@ -180,6 +248,7 @@ int main(int argc, char** argv) {
     }
     fprintf(stderr, "rt: image of %zu bytes at 82000000, %u functions; %u of the %u imported system functions implemented\n",
             n, ppc_function_count, implemented, total);
+    profile_start();
     { pthread_t t; pthread_create(&t, NULL, ticker, NULL); }
     if (getenv("RT_SECONDS")) {
         pthread_t w;

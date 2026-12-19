@@ -62,12 +62,21 @@ static uint32_t gpu_swap(uint32_t v, unsigned endian) {
 static void gpu_store(uint32_t address, uint32_t value) { W32R(address & ~3u, gpu_swap(value, address & 3)); }
 static uint32_t gpu_load(uint32_t address) { return gpu_swap(M32R(address & ~3u), address & 3); }
 
+static uint32_t current_packet, current_head;
 static void write_register(uint32_t index, uint32_t value) {
+    if ((index == REG_SCRATCH_UMSK || index == REG_SCRATCH_ADDR) && video_log >= 0) {
+        static int said;
+        if (said++ < 12) fprintf(stderr, "gpu: scratch register %04x = %08x by the packet at %08x (%08x), frame %u\n", index, value, current_packet, current_head, frames);
+    }
     if (index >= REG_COUNT) return;
     regs[index] = value;
     if (index >= REG_SCRATCH_REG0 && index < REG_SCRATCH_REG0 + 8) {
         uint32_t n = index - REG_SCRATCH_REG0;
-        if (regs[REG_SCRATCH_UMSK] & (1u << n)) W32(regs[REG_SCRATCH_ADDR] + n * 4, value);
+        // the mask and the address may have been set through the command stream or by a plain register write
+        // (which is a memory write here)
+        uint32_t mask = regs[REG_SCRATCH_UMSK] | M32(MMIO(REG_SCRATCH_UMSK));
+        uint32_t address = regs[REG_SCRATCH_ADDR] ? regs[REG_SCRATCH_ADDR] : M32(MMIO(REG_SCRATCH_ADDR));
+        if (mask & (1u << n)) W32(address + n * 4, value);
     }
 }
 
@@ -121,13 +130,42 @@ static void wait_a_moment(void) {       // rt_gil given up for a millisecond: th
 
 static void execute(uint32_t address, uint32_t dwords);
 
+// the last packets, for the report when the stream stops at a wait
+static struct { uint32_t at, head, d[4]; unsigned frame; } history[48];
+static unsigned history_count;
+static void show_history(void) {
+    for (unsigned i = history_count > 48 ? history_count - 48 : 0; i < history_count; i++) {
+        typeof(history[0])* h = &history[i % 48];
+        if ((h->head >> 30) == 3)
+            fprintf(stderr, "gpu:   frame %u, at %08x: packet %02x (%u dwords): %08x %08x %08x %08x\n", h->frame, h->at, (h->head >> 8) & 0x7F,
+                    ((h->head >> 16) & 0x3FFF) + 1, h->d[0], h->d[1], h->d[2], h->d[3]);
+        else if ((h->head >> 30) == 0)
+            fprintf(stderr, "gpu:   frame %u, at %08x: registers from %04x (%u): %08x %08x %08x %08x\n", h->frame, h->at, h->head & 0x7FFF,
+                    ((h->head >> 16) & 0x3FFF) + 1, h->d[0], h->d[1], h->d[2], h->d[3]);
+    }
+}
+
 // one packet at p (a guest address); returns the number of dwords it takes
 static uint32_t packet_at(uint32_t p, uint32_t available) {
     uint32_t head = M32(p);
+    current_packet = p; current_head = head;
     ++packets;
+    if ((head >> 30) != 2) {
+        typeof(history[0])* h = &history[history_count++ % 48];
+        h->at = p; h->head = head; h->frame = frames;
+        for (int i = 0; i < 4; i++) h->d[i] = M32(p + 4 + (uint32_t)i * 4);
+    }
     switch (head >> 30) {
     case 0: {
         uint32_t count = ((head >> 16) & 0x3FFF) + 1, base = head & 0x7FFF, one = (head >> 15) & 1;
+        if (base + (one ? 1 : count) > REG_COUNT || count > 0x800) {    // not a packet: the reading has lost its place
+            static int said;
+            if (!said++) {
+                fprintf(stderr, "gpu: the command stream is out of step at %08x (%08x), frame %u; the packets before:\n", p, head, frames);
+                show_history();
+            }
+            return 1;
+        }
         for (uint32_t m = 0; m < count && m + 1 < available; m++) write_register(one ? base : base + m, M32(p + 4 + m * 4));
         return count + 1;
     }
@@ -182,7 +220,13 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
             if (compare(info, value & mask, ref)) break;
             wait_a_moment();
             vertical_blank_if_due();        // what the stream waits for may be the interrupt's doing
-            if (++spins == 3000) fprintf(stderr, "gpu: a WAIT_REG_MEM has waited 3 s (info %x, at %08x, wants %08x of mask %08x)\n", info, poll, ref, mask);
+            if (++spins == 3000) {
+                fprintf(stderr, "gpu: a WAIT_REG_MEM has waited 3 s (info %x, at %08x, wants %08x of mask %08x; it reads %08x)\n", info, poll, ref, mask, value);
+                fprintf(stderr, "gpu:   scratch write-back: mask %08x (as memory %08x), address %08x (as memory %08x), registers 0578.. %08x %08x\n",
+                        regs[REG_SCRATCH_UMSK], M32(MMIO(REG_SCRATCH_UMSK)), regs[REG_SCRATCH_ADDR], M32(MMIO(REG_SCRATCH_ADDR)),
+                        regs[REG_SCRATCH_REG0], regs[REG_SCRATCH_REG0 + 1]);
+                show_history();
+            }
         }
         break;
     }
@@ -266,6 +310,7 @@ static void* gpu_host_thread(void* arg) {
                 if (rptr_writeback) W32(rptr_writeback, read_index);
                 write_index = M32(MMIO(REG_CP_RB_WPTR)) % ring_dwords;
             }
+            if (guard) pthread_cond_broadcast(&rt_wake);     // a thread that waits for the GPU (ppc_spin) goes on
         }
         vertical_blank_if_due();
         wait_a_moment();
@@ -344,18 +389,18 @@ static void VdPersistDisplay(PPC* s) {
     RET(1);
 }
 static void VdSwap(PPC* s) {            // (buffer, fetch constant, ?, ?, ?, front buffer*, format*, colour space*, width*, height*)
+    // The 64 dwords the program left free in its command stream for the system: all "no operation" packets, and
+    // the swap packet (4 dwords of data: its mark, the front buffer, two unused) at their end. Nothing else is put
+    // there: this program's Direct3D (2005) writes a packet of its own over the block's first four dwords after
+    // the call, and a register write of ours ahead of the swap packet threw the reading out of step.
     uint32_t buffer = A(0), fetch = A(1);
-    uint32_t width = M32(M32((uint32_t)s->r[1] + 0x54 + 4)), height = M32(M32((uint32_t)s->r[1] + 0x54 + 8 + 4));
     uint32_t front = (M32(fetch + 4) >> 12) << 12;
-    uint32_t i = 0;
-    W32(buffer + i++ * 4, (0u << 30) | (5u << 16) | 0x4800);
-    for (int k = 0; k < 6; k++) W32(buffer + i++ * 4, M32(fetch + (uint32_t)k * 4));
-    W32(buffer + i++ * 4, (3u << 30) | (3u << 16) | (0x64u << 8));
-    W32(buffer + i++ * 4, 0x53574150);
-    W32(buffer + i++ * 4, front & 0x1FFFFFFFu);
-    W32(buffer + i++ * 4, width);
-    W32(buffer + i++ * 4, height);
-    for (; i < 64; i++) W32(buffer + i * 4, 0x80000000u);
+    for (uint32_t i = 0; i < 59; i++) W32(buffer + i * 4, 0x80000000u);
+    W32(buffer + 59 * 4, (3u << 30) | (3u << 16) | (0x64u << 8));
+    W32(buffer + 60 * 4, 0x53574150);
+    W32(buffer + 61 * 4, front & 0x1FFFFFFFu);
+    W32(buffer + 62 * 4, 0);
+    W32(buffer + 63 * 4, 0);
 }
 
 const ImportEntry rt_video_imports[] = {

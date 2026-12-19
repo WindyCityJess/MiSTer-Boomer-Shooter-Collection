@@ -1,0 +1,4 @@
+# functions of the program that wait for the GPU by spinning (Direct3D): at each turn of their loops the thread
+# hands over to the GPU stand-in instead (ppc_spin). Found with the runtime profile (RT_PROF).
+820d15e8
+820ca540

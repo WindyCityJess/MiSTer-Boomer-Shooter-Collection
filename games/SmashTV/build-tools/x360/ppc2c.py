@@ -156,6 +156,10 @@ class Translator:
         self.starts = {a for a, _ in functions}
         self.unknown = Counter()
         self.vx_used = set()
+        spin = Path(__file__).with_name("spin_functions.txt")
+        self.spin = set()
+        if spin.exists():
+            self.spin = {int(w, 16) for w in spin.read_text().splitlines() if w.strip() and not w.startswith("#")}
         self.cur = (0, 0)
 
     # ---- small helpers for the C text
@@ -182,7 +186,9 @@ class Translator:
         a, end = self.cur
         if a <= target < end:
             # a branch backwards is where a loop comes round: there the thread lets the others run when asked
-            return ("{ PREEMPT(); goto L_%08x; }" if target <= pc else "goto L_%08x;") % target
+            if target <= pc:
+                return ("{ ppc_spin(); goto L_%08x; }" if a in self.spin else "{ PREEMPT(); goto L_%08x; }") % target
+            return "goto L_%08x;" % target
         if target in self.starts:
             return "{ f_%08x(s); return; }" % target
         return "{ ppc_bad_target(s, 0x%08x, 0x%08x); return; }" % (pc, target)
