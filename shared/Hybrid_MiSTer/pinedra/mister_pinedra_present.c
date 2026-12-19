@@ -119,6 +119,15 @@ static int open_screen(void) {
     return 1;
 }
 
+static int smooth = -1;     // -1: not said (PND_SMOOTH decides); 0 nearest; 1 linear
+
+void MH_PndPresentSmooth(int on) {
+    smooth = on ? 1 : 0;
+    if (texture) {
+        SDL_SetTextureScaleMode(texture, smooth ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+    }
+}
+
 void MH_PndPresent(const void* pixels, int pitch) {
     void* out = NULL;
     int out_pitch = 0, x, y;
@@ -152,6 +161,11 @@ void MH_PndPresent(const void* pixels, int pitch) {
         // small menu text, 2026-12-15); linear takes both rows of a pair
         {
             const char* p240 = getenv("PND_240P");
+            const char* ps = getenv("PND_SMOOTH");
+
+            if (smooth > 0 || (smooth < 0 && ps && *ps && *ps != '0')) {
+                SDL_SetTextureScaleMode(texture, SDL_ScaleModeLinear);
+            }
             if (p240 && *p240 && *p240 != '0' && frame_h > 240) {
                 SDL_SetTextureScaleMode(texture, SDL_ScaleModeLinear);
             }

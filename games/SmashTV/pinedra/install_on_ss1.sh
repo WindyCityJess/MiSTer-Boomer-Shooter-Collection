@@ -8,6 +8,9 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 # the collection's own copy of the Pinedra core (its OSD text has Cheats, Rumble and the stick sensitivity lines:
 # shared/Hybrid_MiSTer/pinedra/corepatch) when it is on the card, else Pinedra Collection's
 PND_RBFDIR=; [ -f "/media/fat/pinedra/config/bsc/Pinedra Collection.rbf" ] && PND_RBFDIR=bsc/
+# the 125 MHz GPU core with the collection's OSD text, as every other entry of the collection loads (2026-12-15);
+# the CPU's 1000 MHz is run.sh's PND_CPU_MHZ
+PND_RBF="Pinedra Collection"; [ -f "/media/fat/pinedra/config/bsc/Pinedra Collection 125.rbf" ] && { PND_RBFDIR=bsc/; PND_RBF="Pinedra Collection 125"; }
 grep -qx MENU /tmp/CORENAME || { echo "not at the menu"; exit 1; }
 ps | grep -v grep | grep -q -e update_all -e downloader -e ucf.py -e pinedra_setup && { echo "an update is running"; exit 1; }
 [ -f /media/fat/games/dnk/jfSW_SMASHTV/smashtv.zip ] || { echo "no games/dnk/jfSW_SMASHTV/smashtv.zip"; exit 1; }
@@ -19,7 +22,7 @@ mkdir -p "$B"
 [ -f "$B/smashtv_pnd" ] && cp -f "$B/smashtv_pnd" "$B/smashtv_pnd.prev"
 cp -f "$HERE/smashtv_pnd" "$B/smashtv_pnd"; chmod +x "$B/smashtv_pnd"
 tr -d '\r' < "$HERE/run.sh" > "$B/run.sh" && chmod +x "$B/run.sh"
-printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
+printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR$PND_RBF"'</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$name" > "/media/fat/_Other/$name (Pinedra).mgl"
 grep -q "^$name (Pinedra)|" "$CORES" || echo "$name (Pinedra)|$B/run.sh" >> "$CORES"
 [ -f "$HERE/smash_tv.png" ] && mkdir -p /media/fat/pinedra/cores.d/pictures && cp -f "$HERE/smash_tv.png" /media/fat/pinedra/cores.d/pictures/smash_tv.png
 [ -f "$MAP" ] && [ ! -e "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map" ] && cp "$MAP" "/media/fat/config/inputs/$name (Pinedra)_input_2dc8_6006_v3.map"
