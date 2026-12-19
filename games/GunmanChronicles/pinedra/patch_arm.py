@@ -115,6 +115,21 @@ rep("cl_dll/ammo.cpp",
     'gEngfuncs.pfnRegisterVariable("gm_info", "1", FCVAR_ARCHIVE);',
     'gEngfuncs.pfnRegisterVariable("gm_info", "0", FCVAR_ARCHIVE); // MiSTer Pinedra: off (was "1")')
 
+# the metal frame behind health and armour: its VGUI image (gfx/vgui/640_metalhud*.tga) never showed through
+# FreeVGUI on the MiSTer; the client's sprite fallback is drawn instead, always (the sprites come from the same TGAs:
+# build-tools/make_metalhud_spr.py, in the data folder)
+rep("cl_dll/health.cpp",
+    "\tconst bool hasVGuiHud = VGui_UpdateGunmanHud(true, bLargeHud);\n",
+    "\tVGui_UpdateGunmanHud(false, false); // MiSTer Pinedra: the sprite casing below instead (FreeVGUI showed no image)\n"
+    "\tconst bool hasVGuiHud = false;\n")
+
+# at 640x480 the client chose the small casing (128x128, only below 641 wide), whose window holds two of the HUD's
+# digits: the third of "100" lay under its pipe (2026-12-19). The large casing (256x128), laid out for the big digits
+# with the "100" sprite and the pulse graph, is used from 640 on.
+for f in ("cl_dll/health.cpp", "cl_dll/battery.cpp"):  # the health and the armour parts of the casing
+    rep(f, "bool bLargeHud = ScreenWidth >= 641 &&",
+        "bool bLargeHud = ScreenWidth >= 640 /* MiSTer Pinedra: large casing at 640x480 too (was 641) */ &&")
+
 rep("cl_dll/CMakeLists.txt",
     "target_link_libraries(client PRIVATE\n\tvgui\n",
     "target_link_libraries(client PRIVATE\n\t$<LINK_LIBRARY:WHOLE_ARCHIVE,vgui>\n")

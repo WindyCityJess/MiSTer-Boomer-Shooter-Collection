@@ -198,3 +198,14 @@ rep("3rdparty/mainui/controls/BaseWindow.cpp",
     "\t\t}\n"
     "\t}\n"
     "#else\n")
+
+# a game marked single-player only (gameinfo.txt gamemode, e.g. Gunman Chronicles) leaves Multiplayer, Custom game
+# (changing games) and Previews (a web page) out of its main menu instead of showing them greyed (2026-12-19); the
+# Half-Life games are not single-player only and keep their menus
+rep("3rdparty/mainui/menus/Main.cpp",
+    "\tAddItem( multiPlayer );\n\n\tif ( bCustomGame )\n",
+    "\tif ( gMenu.m_gameinfo.gamemode != GAME_SINGLEPLAYER_ONLY ) // MiSTer Pinedra\n\t\tAddItem( multiPlayer );\n\n"
+    "\tif ( bCustomGame && gMenu.m_gameinfo.gamemode != GAME_SINGLEPLAYER_ONLY )\n")
+rep("3rdparty/mainui/menus/Main.cpp",
+    "\tAddItem( previews );\n",
+    "\tif ( gMenu.m_gameinfo.gamemode != GAME_SINGLEPLAYER_ONLY ) // MiSTer Pinedra\n\t\tAddItem( previews );\n")

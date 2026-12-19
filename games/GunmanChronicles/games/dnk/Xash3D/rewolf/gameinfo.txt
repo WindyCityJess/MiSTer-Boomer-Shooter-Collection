@@ -6,6 +6,8 @@ gamedir		"rewolf"
 title		"Gunman Chronicles"
 version		"1.0"
 type		"singleplayer_only"
+// what FWGS reads in gameinfo.txt for the menu ("type" only counts in liblist.gam): no Multiplayer entry
+gamemode	"singleplayer_only"
 startmap	"city1a"
 url_info	"www.gunmanchronicles.com"
 gamedll		"dlls\gunman.dll"

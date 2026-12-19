@@ -92,8 +92,7 @@ every 17.3 ms (58 fps) at `fps_max 60`; `userconfig.cfg` therefore asks for 62 (
   engine's, as in Half-Life; not yet seen in Gunman.
 - Missing sounds the maps ask for: `ambience/tr1.wav`, `tr5.wav`, `train_driveby.wav` (Half-Life's; in neither Gunman's
   data nor the SS1's `valve` folder).
-- The main menu shows Multiplayer, Custom game and Previews, a mouse pointer and window buttons (Half-Life's Pinedra
-  menu to compare).
+- The main menu shows a mouse pointer and window buttons (as Half-Life's Pinedra menu does).
 - The SDK is "Alpha 2": some monsters and entities do not behave as in the retail game yet.
 - **The black box in the middle of the screen** (the gauss pistol's PULSE / CHARGE / RAPID strip, whole and opaque):
   it was the **crosshair**. A weapon with an empty sprite list (`weapon_aicore.txt`) left `LoadWeaponSprites` before
@@ -102,7 +101,16 @@ every 17.3 ms (58 fps) at `fps_max 60`; `userconfig.cfg` therefore asks for 62 (
   draw of it). Fixed in `patch_arm.py` (the crosshairs cleared first); the flashlight HUD, which read its sprite
   arrays at -1 every frame, is switched off without its sprites. Confirmed on the SS1 (2026-12-18, 23:55: west1 with
   `crosshair 1` and `hud_draw 1`: no box, the HUD as before).
-- The metal HUD frame (`gfx/vgui/640_metalhud.tga`, a VGUI image behind health and armour) is not drawn: open.
+- **The metal frame behind health and armour** (Rewolf's VGUI image `gfx/vgui/640_metalhud*.tga`) never showed
+  through FreeVGUI. `build-tools/make_metalhud_spr.py` makes the sprites the SDK's fallback asks for
+  (`sprites/metalhud.spr`, `metalhud_small.spr`, from your TGAs, in the data folder; `deploy_ss1.sh` copies them),
+  and the client always draws that fallback. At 640x480 the client chose the small casing, whose window holds two
+  digits ("100" lost its last one under the pipe): the large casing is used from 640 on (health and armour).
+  Seen on the SS1 2026-12-19.
+- **The main menu**: `gameinfo.txt` has `gamemode "singleplayer_only"` (FWGS reads `gamemode` there, `type` only in
+  `liblist.gam`), and the menu library of the Half-Life build (`games/HalfLife/pinedra/patch_pinedra.py`) leaves
+  Multiplayer, Custom game and Previews out for a single-player-only game: New game, Configuration, Load game,
+  Quit. Seen on the SS1 2026-12-19.
 - Controls run (2026-12-18, virtual 8BitDo): L4, L1 and R4 arrived (`pad.txt`), the panel reacted to L1 / R4;
   quick save's "Saving" line and the Give all pulse are still to be read from the log; `fps_max 62` + `sleeptime 5`:
   17.04 ms median (p90 25.4), ~1,018 ms CPU a second.
