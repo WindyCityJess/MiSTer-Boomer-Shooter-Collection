@@ -18,6 +18,9 @@ export HOME="$G"
 PND_SLUG=$(sed -e 's/ (Pinedra)$//' /tmp/CORENAME 2> /dev/null | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9][^a-z0-9]*/_/g' -e 's/^_//' -e 's/_$//')
 [ -f /media/fat/pinedra/settings.sh ] && PND_DIR=doom . /media/fat/pinedra/settings.sh "${PND_SLUG:-smash_tv}" 2> /dev/null
 export PND_MODE=${PND_MODE:-${pnd_w:-640}x${pnd_h:-480}}
+# 1000 MHz as the collection's other Pinedra entries (stable on the SS1; the driver restores 800 at exit): the
+# translated game is about a third slower beside the GPU core than on the hybrid core at the same clock
+export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # the game shows 54.7 frames a second from a thread of its own: the wait for the field costs it nothing
 export PND_VSYNC=${PND_VSYNC:-1}
 # the hybrid set's own switches (STV_ARGS, STV_COVERAGE, STV_SOUND=chips ...), then the library on its Pinedra bridge
