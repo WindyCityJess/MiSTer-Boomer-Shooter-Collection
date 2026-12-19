@@ -212,7 +212,7 @@ class Translator:
         d, a, b = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31
         simm, uimm = sx(w & 0xFFFF, 16), w & 0xFFFF
         rc = w & 1
-        cr0 = lambda reg: " CR0(s, %s);" % r(reg)
+        cr0 = lambda reg: " s->cr[0] = CMP((int64_t)%s, (int64_t)0);" % r(reg)
         if op == 14:
             return ["%s = %s;" % (r(d), ("%s + (int64_t)%d" % (r(a), simm)) if a else "(uint64_t)(int64_t)%d" % simm)]
         if op == 15:
@@ -353,7 +353,7 @@ class Translator:
         r = self.r
         d, a, b = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31
         xo, rc = (w >> 1) & 0x3FF, w & 1
-        cr0 = lambda reg: (" CR0(s, %s);" % r(reg)) if rc else ""
+        cr0 = lambda reg: (" s->cr[0] = CMP((int64_t)%s, (int64_t)0);" % r(reg)) if rc else ""
         logic = {444: "%s | %s", 28: "%s & %s", 316: "%s ^ %s", 476: "~(%s & %s)", 124: "~(%s | %s)", 60: "%s & ~%s", 412: "%s | ~%s", 284: "~(%s ^ %s)"}
         if xo in logic:
             return ["%s = %s;%s" % (r(a), logic[xo] % (r(d), r(b)), cr0(a))]
@@ -663,15 +663,32 @@ class Translator:
             else:
                 out.append("    ppc_bad_target(s, 0x%08x, 0x%08x);" % (end - 4, end))
         out.append("}\n")
-        text = "\n".join(out[1:])
+        # The registers and the condition fields the function uses become locals. FA writes all of them back (before
+        # a call and at every exit), RV reloads after a call what a callee may change: r0..r13 and the condition
+        # fields. The few things that work on the condition register in the state itself (mfcr, mtcrf, the vector
+        # compares' record form) get the fields written back before (FC) and reloaded after (RC).
+        lines = []
+        for line in out[1:]:
+            if "MFCR(s)" in line or "MTCRF(s" in line or "vx_cmp" in line:
+                line = "    FC " + line.strip() + " RC"
+            lines.append(line)
+        text = "\n".join(lines)
         used = sorted({int(n) for n in re.findall(r"s->r\[(\d+)\]", text)})
+        fields = sorted({int(n) for n in re.findall(r"s->cr\[(\d+)\]", text)})
         text = re.sub(r"s->r\[(\d+)\]", r"r\1", text)
+        text = re.sub(r"s->cr\[(\d+)\]", r"cr\1", text)
         head = [out[0]]
         if used:
             head.append("    uint64_t " + ", ".join("r%d = s->r[%d]" % (n, n) for n in used) + ";")
-        head.append("#define FA " + " ".join("s->r[%d] = r%d;" % (n, n) for n in used))
-        head.append("#define RV " + " ".join("r%d = s->r[%d];" % (n, n) for n in used if n <= 13))
-        return "\n".join(head) + "\n" + text + "#undef FA\n#undef RV\n"
+        if fields:
+            head.append("    uint8_t " + ", ".join("cr%d = s->cr[%d]" % (n, n) for n in fields) + ";")
+        flush_cr = " ".join("s->cr[%d] = cr%d;" % (n, n) for n in fields)
+        reload_cr = " ".join("cr%d = s->cr[%d];" % (n, n) for n in fields)
+        head.append("#define FC " + flush_cr)
+        head.append("#define RC " + reload_cr)
+        head.append("#define FA " + " ".join("s->r[%d] = r%d;" % (n, n) for n in used) + " " + flush_cr)
+        head.append("#define RV " + " ".join("r%d = s->r[%d];" % (n, n) for n in used if n <= 13) + " " + reload_cr)
+        return "\n".join(head) + "\n" + text + "#undef FA\n#undef RV\n#undef FC\n#undef RC\n"
 
 
 def mask64(mb, me):

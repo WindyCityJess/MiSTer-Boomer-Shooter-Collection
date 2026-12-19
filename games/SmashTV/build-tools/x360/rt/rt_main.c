@@ -22,7 +22,9 @@ int rt_log;
 GuestThread* rt_threads[64];
 int rt_thread_count;
 
-typedef struct { int library, ordinal; const char* name; ImportHandler handler; unsigned calls; } Import;
+typedef struct { int library, ordinal; const char* name; ImportHandler handler; unsigned calls; uint64_t ns; } Import;
+static uint64_t rt_spin_ns;
+static unsigned rt_spin_count;
 #define IMPORT(lib, ord, name) {lib, ord, #name, NULL, 0},
 static Import imports[] = {
 #include "imports.inc"
@@ -50,13 +52,15 @@ void rt_fatal(const char* why) {
         if (!i->handler) { ++missing; fprintf(stderr, "rt:   not implemented: %s (%u calls)\n", i->name, i->calls); }
     }
     fprintf(stderr, "rt: %u system functions used, %u of them not implemented\n", used, missing);
-    // the most called system functions (a busy wait shows here)
+    // the system functions the program spent the most time in, by the clock (its sleeps and waits show here), and
+    // the time threads stood in the GPU hand-over
+    fprintf(stderr, "rt:   %.1f s in %u GPU hand-overs (ppc_spin)\n", (double)rt_spin_ns / 1e9, rt_spin_count);
     for (int top = 0; top < 8; top++) {
         Import* best = NULL;
-        for (Import* i = imports; i->name; i++) if (i->calls && (!best || i->calls > best->calls)) best = i;
+        for (Import* i = imports; i->name; i++) if (i->ns && (!best || i->ns > best->ns)) best = i;
         if (!best) break;
-        fprintf(stderr, "rt:   %9u calls of %s\n", best->calls, best->name);
-        best->calls = 0;
+        fprintf(stderr, "rt:   %7.2f s in %u calls of %s\n", (double)best->ns / 1e9, best->calls, best->name);
+        best->ns = 0;
     }
     rt_profile_write();
     fflush(stderr);
@@ -133,7 +137,10 @@ void ppc_spin(void) {
     clock_gettime(CLOCK_REALTIME, &ts);
     ts.tv_nsec += 1000000;
     if (ts.tv_nsec >= 1000000000) { ts.tv_nsec -= 1000000000; ts.tv_sec++; }
+    uint64_t before = rt_now_ns();
     pthread_cond_timedwait(&rt_spin_wake, &rt_gil, &ts);
+    rt_spin_ns += rt_now_ns() - before;
+    ++rt_spin_count;
 }
 static void* ticker(void* arg) {
     (void)arg;
@@ -216,7 +223,13 @@ void ppc_import(PPC* s, int library, int ordinal, uint32_t thunk) {
         fprintf(stderr, "rt: [%u] %s(%08x, %08x, %08x, %08x) from %08x\n", rt_thread ? rt_thread->id : 0, i->name,
                 A(0), A(1), A(2), A(3), (uint32_t)s->lr);
     if (i->handler) {
-        i->handler(s);
+        if (rt_thread && rt_thread->id == 1) {      // the first thread's time in the system, for the report
+            uint64_t before = rt_now_ns();
+            i->handler(s);
+            i->ns += rt_now_ns() - before;
+        } else {
+            i->handler(s);
+        }
     } else {
         if (i->calls == 1) fprintf(stderr, "rt: not implemented: %s (returns 0); first called from %08x\n", i->name, (uint32_t)s->lr);
         RET(0);
@@ -225,7 +238,9 @@ void ppc_import(PPC* s, int library, int ordinal, uint32_t thunk) {
 }
 
 static void* watchdog(void* seconds) {
-    sleep((unsigned)(uintptr_t)seconds);
+    // by the clock: a sleep() ends early when the profile's signal lands on this thread
+    uint64_t end = rt_now_ns() + (uint64_t)(uintptr_t)seconds * 1000000000ull;
+    while (rt_now_ns() < end) usleep(100000);
     // without the lock: the thread that holds it may be the one that never gives it up
     for (int i = 0; i < rt_thread_count; i++) {
         GuestThread* t = rt_threads[i];
