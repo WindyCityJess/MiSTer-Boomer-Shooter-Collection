@@ -36,7 +36,8 @@ def main():
 
     run("rw2bench.py", o("stage%02d.bin" % st), mapfile)
     run("rwcoll.py", o("coll%02d.bin" % st), os.path.join(M, "as_map%02dcoli.rp2" % st), os.path.join(M, "as_map%02dcoli2.rp2" % st))
-    run("stagetab.py", elf, st, o("stage%02d.txt" % st), os.path.join(S, "Path.fbc"))
+    paths = os.path.join(S, "Path.fbc")           # not every stage has patrol paths
+    run("stagetab.py", elf, st, o("stage%02d.txt" % st), *([paths] if os.path.isdir(paths) else []))
     B = os.path.join(U, "BSTAGE%02d.FBC" % st, "MapModel.fbc")        # the boss room
     if os.path.isdir(B):                        # the names' case and extensions differ between stages
         names = {os.path.splitext(n)[0].lower(): os.path.join(B, n) for n in os.listdir(B)}
@@ -71,7 +72,8 @@ def main():
     tex = os.path.join(z, "zako%02dTex.rp2" % st)
     zako = {0: [("zako00.fbc", "enm00A"), ("zako00.fbc", "enm00B"), ("zako00.fbc", "enm00C"), ("zako00tama.fbc", "enm00_tama")],
             1: [("zako01.fbc", "enm01A"), ("zako01.fbc", "enm01B"), ("zako01.fbc", "enm01C"), ("zako01gen.fbc", "enm01Gen")],
-            2: [("zako02.fbc", "enm02"), ("zako02.fbc", "enm02.slot001"), ("zako02.fbc", "enm02.slot002"), ("zako02eye.fbc", "enm02_eye")]}
+            2: [("zako02.fbc", "enm02"), ("zako02.fbc", "enm02.slot001"), ("zako02.fbc", "enm02.slot002"), ("zako02eye.fbc", "enm02_eye")],
+            3: [("zako03.fbc", "enm03"), ("zako03gen.fbc", "enm03Gen")]}
     for n, (cont, name) in enumerate(zako.get(st, [])):
         run("rwchar.py", "pack", o("enm%d_%d.bin" % (st, n)), os.path.join(z, cont, "Model.fbc", name + ".dff"), tex,
             os.path.join(z, cont, "Anm.fbc"))

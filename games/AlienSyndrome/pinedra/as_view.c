@@ -1093,7 +1093,7 @@ typedef struct {
     float opt_pos[2][3], opt_yaw[2], opt_delay[2];
 } Player;
 
-typedef struct { int type, state; float pos[3], yaw, t; float tri[16 * 9]; int ntri; } Door;
+typedef struct { int type, state; float pos[3], yaw, t; float tri[32 * 9]; int ntri; } Door;
 typedef struct { int type, flags; float pos[3], yaw, t; } Item;
 typedef struct { int id, mode; float mx[3], mn[3], extra[4]; } Trig;
 typedef struct { int n; float *p; } Path;
@@ -1910,7 +1910,7 @@ static void door_pose(int i, int draw)
     root_at(root, d->yaw, d->pos, 1.0f);
     pose_model(m, root, m->na ? &m->anim[0] : NULL, d->t, NULL, 0);
     d->ntri = 0;
-    for (k = 0; k + 2 < m->nt * 3 && d->ntri < 16; k += 3) {
+    for (k = 0; k + 2 < m->nt * 3 && d->ntri < 32; k += 3) {
         int j;
         for (j = 0; j < 3; j++) {
             const Vert *v = &m->out[m->idx[k + j]];

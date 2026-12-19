@@ -17,12 +17,17 @@
  *   Frog1         the same, hopping up to 45 degrees aside, and spits an eye from up to 800
  *   Frog2         10 of them under the pits, out of reach; now and then one leaps up out of its pit and spits an eye
  *   Eye           flies straight at 10 per frame, 25 damage; any shot ends it
+ * Stage 3, the caterpillars (docs/logic_enemies_stage3.md): no waves, no path walkers
+ *   Nest          19 at fixed places, 50 hit points; lets a caterpillar out when a player is within 1600
+ *   Caterpillar   four segments (3 hit points each, 25 damage by touch); the first heads for the nearest player now
+ *                 and then, curves, bounces off walls; the others follow its track 16 frames apart; at most 4 alive
  *
  * An enemy's yaw is atan2(dx, dz): 0 faces +z. Its position is the center of its sphere, 100 above the floor.
  */
 enum { EM_NORMAL = 0, EM_BITE = 1, EM_DYING = 3, EM_SPLIT = 6, EM_NEWBORN = 7, EM_SPIT = 8, EM_SHOOT = 9, EM_LEAP = 0xC, EM_FADE = 0x11 };
-enum { B_PATH, B_PURPLE, B_YELLOW, B_BALL, B_HUMAN, B_NEST, B_BOSS, B_FROG, B_FROG2 };
-enum { K_PINK, K_PURPLE, K_YELLOW, K_BALL, K_HPINK, K_HGREEN, K_HBLUE, K_NEST, K_FROG0, K_FROG1, K_FROG2, K_EYE, K_STAGE_END,
+enum { B_PATH, B_PURPLE, B_YELLOW, B_BALL, B_HUMAN, B_NEST, B_BOSS, B_FROG, B_FROG2, B_CTPL, B_CGEN };
+enum { K_PINK, K_PURPLE, K_YELLOW, K_BALL, K_HPINK, K_HGREEN, K_HBLUE, K_NEST, K_FROG0, K_FROG1, K_FROG2, K_EYE,
+       K_CTPL, K_CGEN, K_STAGE_END,
        K_BOSS0 = K_STAGE_END, K_ASLIME, K_BSLIME, K_GSLIME, K_TSLIME,
        K_B1BASE, K_B1HEAD, K_B1PARA, K_B1CANNON, K_B1LID, K_B1EYE, K_B1ZAKO, K_B1FORMB,
        K_B2BODY, K_B2ARMOR, K_B2EYE, K_B2MAGGOT, K_B2EGG, NKIND };
@@ -48,6 +53,8 @@ static const Kind kind[NKIND] = {
     { 2, B_FROG,    5, 0, 2, 0x38, 100, 14, 3.0f, 0.5f / 24, { 1, 1, 1 },    0xC0C040 },
     { 2, B_FROG2,  10, 0, 2, 0x38, 100, 14, 3.0f, 0.5f / 24, { 1, 1, 1 },    0x4040C0 },
     { 2, B_BALL,   10, 0, 0, 0x38,  64, 10, 0.01f, 0.5f / 24, { 10, 10, 10 }, 0xFF4040 },
+    { 3, B_CTPL,   16, 0, 1, 0x3A, 128, 6, 3.0f,  1.0f / 24, { 15, 15, 15 }, 0xC08040 },
+    { 3, B_CGEN,   19, 0, 0, 0x3A, 128, 0, 50.0f, 0.5f / 24, { 30, 30, 30 }, 0xA08060 },
     { 100, B_BOSS,  1, 0, 0, 0x37, 300, 3, 100.0f, 0.5f / 24, { 1, 1, 1 },   0xFF4020 },
     { 100, B_BOSS,  8, 0, 0, 0x37,  80, 4, 3.0f,  0.5f / 24, { 1, 1, 1 },    0xFF4060 },
     { 100, B_BOSS,  3, 0, 0, 0x37, 160, 0, 5.0f,  0.5f / 24, { 1, 1, 1 },    0xFFA020 },
@@ -73,6 +80,11 @@ static Model *m_kind[NKIND];
 static float wave_timer;
 
 static int enemy_is_ball(const Enemy *e) { return kind[e->type].behave == B_BALL; }
+
+/* a caterpillar: four segments; the first one's track is kept, the others replay it 16 frames apart */
+typedef struct { int on, seg[4], head, clock, turn_dir; float hist[64][3], turn; } Cat;
+#define MAXCAT 4
+static Cat cat[MAXCAT];
 
 /* the enemies' own shots, which cannot be shot down: the humans' bullet (14 per frame, 32 damage) and the stage 1
  * boss's slow homing ones */
@@ -122,12 +134,12 @@ static Enemy *en_new(int type, const float *pos, float yaw)
             e->state = EN_ALIVE; e->type = type; e->path = -1; e->target = -1;
             e->pos[0] = pos[0]; e->pos[1] = 100; e->pos[2] = pos[2];
             e->yaw = yaw; e->radius = k->radius; e->speed = k->speed;
-            e->hp = (difficulty == 3 && k->behave != B_NEST && k->behave != B_BOSS) ? 0.001f : k->hp;
+            e->hp = (difficulty == 3 && k->behave != B_NEST && k->behave != B_CGEN && k->behave != B_BOSS) ? 0.001f : k->hp;
             e->score = 200;
             memcpy(e->scale, k->scale, sizeof e->scale);
             e->alpha = 255; e->anim = k->walk_anim;
             e->wob[0] = e->wob[1] = e->wob[2] = 1;
-            if (k->behave == B_PATH || k->behave == B_BALL || k->behave == B_NEST) e->flags |= 1;
+            if (k->behave == B_PATH || k->behave == B_BALL || k->behave == B_NEST || k->behave == B_CTPL || k->behave == B_CGEN) e->flags |= 1;
             return e;
         }
     return NULL;
@@ -152,6 +164,7 @@ static void enemies_reset(void)
     int i, k, walker = -1;
     memset(enemy, 0, sizeof enemy);
     memset(eshot, 0, sizeof eshot);
+    memset(cat, 0, sizeof cat);
     wave_timer = 300;
     if (no_enemy || room != 0) return;
     for (k = 0; k < K_STAGE_END; k++) if (kind[k].stage == stage && kind[k].behave == B_PATH) walker = k;
@@ -165,6 +178,9 @@ static void enemies_reset(void)
         if (place[i].id == 0xF) {                       /* a nest: its first try after 300..600 frames */
             Enemy *e = en_new(K_NEST, place[i].pos, frand() * 360);
             if (e) e->shot_t = (float)((5 + (int)(frand() * 5.99f)) * 60);
+        } else if (place[i].id == 0x26) {               /* a caterpillar nest: its first try after 300 frames */
+            Enemy *e = en_new(K_CGEN, place[i].pos, frand() * 360);
+            if (e) e->shot_t = 300;
         } else if (place[i].id == 0x1A) {               /* a Frog2 under its pit: its first leap after 900..1200 frames */
             Enemy *e = en_new(K_FROG2, place[i].pos, 0);
             if (e) { e->pos[1] = -2000; e->flags |= 1 | 2 | 4; e->shot_t = (float)((15 + (int)(frand() * 5.99f)) * 60); }
@@ -175,7 +191,7 @@ static void boss_child_killed(Enemy *e);
 
 static void en_die(Enemy *e)
 {
-    if (kind[e->type].behave == B_NEST) { e->mode = EM_FADE; return; }      /* no death animation */
+    if (kind[e->type].behave == B_NEST || kind[e->type].behave == B_CGEN) { e->mode = EM_FADE; return; }    /* no death animation */
     e->mode = EM_DYING; e->anim = kind[e->type].die_anim; e->anim_t = 0; e->gen = 0;
 }
 
@@ -296,6 +312,67 @@ static void eshots_update(void)
     }
 }
 
+/* the caterpillars: the leader's cycle is 390 frames: head for the nearest player at 0 and at 90, curve from 180
+ * to 300, straight to the end; walls turn it back like a mirror */
+static void cats_update(const float *avg)
+{
+    int c, k;
+    for (c = 0; c < MAXCAT; c++) {
+        Cat *ct = &cat[c];
+        Enemy *lead = NULL, *first;
+        int nlive = 0, any = 0;
+        float f[3], p[3], dx, dz;
+        if (!ct->on) continue;
+        first = &enemy[ct->seg[0]];
+        for (k = 0; k < 4; k++) {
+            Enemy *e = &enemy[ct->seg[k]];
+            if (e->state == EN_FREE || e->type != K_CTPL) continue;
+            any = 1;
+            if (e->hp > 0 && e->mode == EM_NORMAL && !lead) lead = e;
+        }
+        dx = first->pos[0] - avg[0]; dz = first->pos[2] - avg[2];
+        if (!any || sqrtf(dx * dx + dz * dz) > 2000) {                /* all gone, or too far from the players */
+            for (k = 0; k < 4; k++) if (enemy[ct->seg[k]].type == K_CTPL) enemy[ct->seg[k]].state = EN_FREE;
+            ct->on = 0;
+            continue;
+        }
+        if (!lead) continue;
+        if (lead->aim[2] != 1) {                                      /* a new leader, where it is: the track starts over */
+            lead->aim[2] = 1;
+            for (k = 0; k < 64; k++) { ct->hist[k][0] = lead->pos[0]; ct->hist[k][1] = lead->pos[2]; ct->hist[k][2] = lead->yaw; }
+        }
+        ct->clock = (ct->clock + 1) % 390;
+        if (ct->clock == 1 || ct->clock == 90) {
+            Player *tp = nearest_player(lead->pos, 1);
+            if (tp) lead->yaw = atan2f(tp->pos[0] - lead->pos[0], tp->pos[2] - lead->pos[2]) * 180.0f / PI;
+        }
+        if (ct->clock == 180) ct->turn = (2 + frand() * 2) * (frand() < 0.5f ? -1.0f : 1.0f);
+        if (ct->clock >= 180 && ct->clock < 300) lead->yaw += ct->turn;
+        en_forward(lead, f);
+        lead->pos[0] += f[0] * 6; lead->pos[2] += f[2] * 6;
+        p[0] = lead->pos[0]; p[1] = 100 - 64; p[2] = lead->pos[2];
+        if (push_out_of_walls(p, 64)) {
+            float n[3] = { p[0] - lead->pos[0], 0, p[2] - lead->pos[2] }, d;
+            norm(n);
+            d = f[0] * n[0] + f[2] * n[2];
+            if (d < 0) lead->yaw = atan2f(f[0] - 2 * d * n[0], f[2] - 2 * d * n[2]) * 180.0f / PI;
+            lead->pos[0] = p[0]; lead->pos[2] = p[2];
+        }
+        ct->head = (ct->head + 1) & 63;
+        ct->hist[ct->head][0] = lead->pos[0]; ct->hist[ct->head][1] = lead->pos[2]; ct->hist[ct->head][2] = lead->yaw;
+        for (k = 0; k < 4; k++) {                                     /* the living ones close up behind the leader */
+            Enemy *e = &enemy[ct->seg[k]];
+            const float *h;
+            if (e->state == EN_FREE || e->type != K_CTPL || e->hp <= 0 || e->mode != EM_NORMAL) continue;
+            if (e != lead) {
+                h = ct->hist[(ct->head - 16 * nlive) & 63];
+                e->pos[0] = h[0]; e->pos[2] = h[1]; e->yaw = h[2];
+            }
+            nlive++;
+        }
+    }
+}
+
 static void enemies_update(void)
 {
     static const float reload[4] = { 60, 30, 15, 0 };
@@ -309,6 +386,7 @@ static void enemies_update(void)
 
     if (room == 0 && gstate == GS_PLAY && enemy_scale > 0 && (wave_timer -= 1) <= 0 && en_wave()) wave_timer = reload[difficulty];
     if (gstate == GS_PLAY) eshots_update();
+    if (gstate == GS_PLAY && enemy_scale > 0) cats_update(avg);
 
     /* the 10 path walkers nearest to the players are the active ones */
     for (i = 0; i < MAXENEMY; i++) {
@@ -403,6 +481,33 @@ static void enemies_update(void)
             }
             continue;
         }
+        case B_CTPL:                                             /* moved by cats_update */
+            break;
+        case B_CGEN:
+            /* a caterpillar comes out when the nearest player is within 1600 and fewer than 4 are about */
+            if ((e->shot_t -= 1) <= 0) {
+                Player *np = nearest_player(e->pos, 1);
+                float c[3];
+                e->shot_t = 180 + frand() * 120;
+                if (np) { c[0] = np->pos[0] - e->pos[0]; c[1] = PRADIUS - 100; c[2] = np->pos[2] - e->pos[2]; }
+                if (np && sqrtf(dot3(c, c)) <= 1600 && en_count(K_CTPL) + 4 <= kind[K_CTPL].pool) {
+                    for (k = 0; k < MAXCAT && cat[k].on; k++) ;
+                    if (k < MAXCAT) {
+                        Cat *ct = &cat[k];
+                        int j, ok = 1;
+                        memset(ct, 0, sizeof *ct);
+                        for (j = 0; j < 4; j++) {
+                            Enemy *sg = en_new(K_CTPL, e->pos, e->yaw);
+                            if (!sg) { ok = 0; break; }
+                            if (j == 0 && difficulty == 3) sg->hp = 3.0f;      /* the first segment keeps its 3 hit points */
+                            ct->seg[j] = (int)(sg - enemy);
+                        }
+                        if (ok) { ct->on = 1; burst(e->pos, 32, 12, 24, kd->color); }
+                        else for (j = 0; j < 4; j++) if (enemy[ct->seg[j]].type == K_CTPL && ct->seg[j]) enemy[ct->seg[j]].state = EN_FREE;
+                    }
+                }
+            }
+            break;
         case B_NEST:
             /* a Green Human comes out: a try every 240 frames, while on screen, one time in two */
             if ((e->shot_t -= 1) <= 0) {
@@ -582,7 +687,7 @@ static void enemies_update(void)
         }
 
         /* touching a player: 10 damage (not the newborn slime) */
-        if (e->hp > 0 && !(e->mode == EM_NEWBORN && kd->behave == B_PURPLE)) en_touch(e, 10);
+        if (e->hp > 0 && !(e->mode == EM_NEWBORN && kd->behave == B_PURPLE)) en_touch(e, kd->behave == B_CTPL || kd->behave == B_CGEN ? 25 : 10);
     }
 }
 

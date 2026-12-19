@@ -10,8 +10,9 @@ points, lives, the time limit, the prisoner quota, the exit, sound effects and m
 its boss room with the boss, its rings, walkers and bombs; stage 2 has its humans and nests, and its boss in two
 forms (the floating body with mortar, parasite, cannon and eye, then the one that comes out of it); stage 3 has
 its frogs (the hoppers, the spitters and the ones that leap out of the pits) and its boss, the eight-legged
-walker with its flying eyes, Maggots and eggs. A cleared stage leads to the next. The rules and numbers are the game's own, read from its program (`docs/`). Not there
-yet: stages 4 to 7, the bosses' shape changes (morph targets), the game's own HUD
+walker with its flying eyes, Maggots and eggs; stage 4 has its caterpillars and their nests, and a boss room
+without a boss yet (it clears after a wait). A cleared stage leads to the next. The rules and numbers are the game's own, read from its program (`docs/`). Not there
+yet: the stage 4 boss, stages 5 to 7, the bosses' shape changes (morph targets), the game's own HUD
 graphics and effects (the port uses the game's font and title logo, and plain shapes otherwise), the stage map
 terminals, the demos. Nothing has been compared with the original running, and the sound was not listened to.
 
