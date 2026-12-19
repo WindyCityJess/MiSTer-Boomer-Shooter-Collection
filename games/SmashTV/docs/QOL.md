@@ -15,7 +15,7 @@ the hybrid build, which are one program. "seen" = seen on the SS1; "PC" = checke
 | View centering, free look, aim assist, target lock-on | - (fixed top view) |
 | Inversion, sensitivity, deadzones | - (the arcade sticks are 8-way switches; the stick's threshold is fixed) |
 | Toggle / hold, auto-run | - (no run, crouch or aim) |
-| Rumble, strength in the OSD | yes: a player's death rumbles; the OSD's Rumble line scales it. PC (the call logged) |
+| Rumble, strength in the OSD | yes: a player's death rumbles; the OSD's Rumble line scales it; a pause stops it. Seen on the SS1 (the call logged); the quiet pause confirmed by WindyCityJess |
 | Weapon wheel, quick swap | - (weapons are pickups); the cheat "Next weapon" gives the next one |
 | Input buffering, coyote time | - (no jumps) |
 | Stick sensitivity 25 to 300 % | - (digital directions) |
@@ -42,9 +42,9 @@ the hybrid build, which are one program. "seen" = seen on the SS1; "PC" = checke
 | Full color logo at start | yes on the hybrid core (seen); the Pinedra bridge shows the loading text |
 | True widescreen | yes: smashport's 16:9 playfield (547 x 256, a real wider arena), the default; Arcade 4:3 in the pause menu. Seen. A field-of-view slider does not apply |
 | Uncapped frame rate | - (the arcade's 54.7 frames a second, every one shown) |
-| HUD and crosshair | crosshair styles and off in the pause menu. PC |
+| HUD and crosshair | no crosshair (removed 2026-12-18: it did not point where the shots go) |
 | Motion comfort | - (no view bob or shake to switch) |
-| Brightness, gamma, filters | not done (the Pinedra presenter scales sharp; a smoothing option is open) |
+| Brightness, gamma, filters | Picture in the pause menu: Sharp, Smooth, Enhanced (every line twice, then the GPU's blending: sharp and smooth; the default on Pinedra). Seen on the SS1: Enhanced and Sharp both show every frame (game work 15.8 to 16.9 ms and 13.5 to 14.3 ms of 18.3) |
 
 ## Navigation and information
 
@@ -80,7 +80,7 @@ the hybrid build, which are one program. "seen" = seen on the SS1; "PC" = checke
 | Item | State |
 |---|---|
 | Separate audio sliders | yes with the recorded sound: Music, Effects, Voices in the pause menu. PC |
-| Settings kept per game | yes: playfield, crosshair, new weapons, bonus skip, sound mode and the three volumes are files in the set's data folder |
+| Settings kept per game | yes: playfield, picture, new weapons, bonus skip, sound mode and the three volumes are files in the set's data folder |
 
 ---
 

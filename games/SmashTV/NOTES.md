@@ -23,7 +23,7 @@ the translated program, and cross-builds. `build-tools/pgo_all.sh` makes the pro
   long the core's queue would run dry and crackle: that frame's sound is stretched to cover the gap instead.
 - **Input**: left stick or d-pad moves, right stick or the face buttons fire (top up, bottom down, left left, right
   right), Select is a coin. Start starts or joins in attract mode and at a continue; anywhere else it opens the
-  pause menu (playfield, crosshair, new weapons, bonus skip, restart). L4 saves the game, R4 loads it (F5 / F8), one
+  pause menu (playfield, new weapons, bonus skip, restart; more since: see the README). L4 saves the game, R4 loads it (F5 / F8), one
   slot per playfield. A player's death rumbles. The MiSTer menu pauses the game.
 - **Cheats**: [docs/CHEATS.md](docs/CHEATS.md).
 

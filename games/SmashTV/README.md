@@ -23,7 +23,8 @@ Playing on the SS1, both playfields, measured with a scripted game (a frame has 
 | Widescreen 16:9 (the default) | 17 to 19 ms | full speed but for the busiest moments, where the sound is stretched a few percent instead of crackling |
 
 - Controls: left stick or d-pad moves, right stick or the face buttons fire, Select is a coin, Start starts or
-  joins; during play Start opens the pause menu (playfield, crosshair, new weapons, bonus skip, restart).
+  joins; during play Start opens the pause menu (save and load, playfield, sound, picture, new weapons, bonus
+  skip, cheats, restart).
 - L4 saves the game and R4 loads it (one slot per playfield). A player's death rumbles.
 - Cheats on the MiSTer menu's Cheats page, which shows this game's lines only (the jfSW core of 2026-12-18):
   [docs/CHEATS.md](docs/CHEATS.md).
@@ -48,6 +49,10 @@ Playing on the SS1, both playfields, measured with a scripted game (a frame has 
 - **Save and resume**: L4 saves the game and R4 loads it, at any moment; "Save game" and "Load saved game" in
   the pause menu do the same. The saved game is a file on the card and is loaded as well after the MiSTer was off
   (R4 at the title page). Seen on the SS1.
+- **Picture**: Sharp, Smooth or Enhanced in the pause menu (Enhanced, the default on Pinedra: every line twice,
+  then the GPU's blending). The Pinedra build hands the GPU 32-bit pixels, its own format.
+- **Played by hand on the SS1** (2026-12-18): voices at their pitch, a pause is quiet and stops the rumble, the
+  infinite lives cheat works. No crosshair any more.
 - **Fast start**: the board's half-minute self test is skipped from the second start on (the machine is saved at
   the first title page).
 
