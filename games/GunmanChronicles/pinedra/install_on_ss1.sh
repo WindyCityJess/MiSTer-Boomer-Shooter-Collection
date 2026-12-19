@@ -48,6 +48,8 @@ standin tr6.wav "$D/sound/ambience/copterfly1.wav" "$V/ambience/jetflyby1.wav"
 standin trainride_ambient2.wav "$V/plats/ttrain_start1.wav"
 standin trainride_rotates_loop.wav "$V/plats/ttrain1.wav"
 standin training_wind_stops.wav "$D/sound/range/training_wind_stops.wav"
+# MAYAN0B (a demo level) asks for mechagun2, which no release has either: its sibling mechagun1 (2026-12-19)
+standin mechagun2.wav "$D/sound/ambience/mechagun1.wav"
 printf '#!/bin/sh\nexec %s/run.sh rewolf "$@"\n' "$B" > "$B/sets/rewolf.sh"; chmod +x "$B/sets/rewolf.sh"
 printf '<mistergamedescription>\n  <rbf>%s</rbf>\n  <setname same_dir="1">%s (Pinedra)</setname>\n</mistergamedescription>\n' "$RBF" "$NAME" > "$(d=$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" 2> /dev/null | head -1); if [ -n "$d" ]; then mkdir -p "$d/_Boomer Shooter Collection" && echo "$d/_Boomer Shooter Collection"; else echo /media/fat/_Other; fi)/$NAME (Pinedra).mgl"
 grep -q "^$NAME (Pinedra)|" "$CORES" || echo "$NAME (Pinedra)|$B/sets/rewolf.sh" >> "$CORES"

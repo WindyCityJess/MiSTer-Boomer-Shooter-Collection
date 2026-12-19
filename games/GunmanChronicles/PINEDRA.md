@@ -90,6 +90,22 @@ choices are 640x360, 960x540 and 1280x720. Measured in `west1` at **960x540**: 1
 the HUD in place. 1280x720 has 1.8 times the pixels (~17 ms GPU by the same rate: over a 60 Hz frame); not run. The
 default stays 640x480 (a 15 kHz CRT shows it whole): 960x540 is the choice for an HDMI screen.
 
+### Every map once (2026-12-19, `gc_maps.sh`)
+
+The five demo levels (demo6, demo6a, demo7, MAYAN0A, MAYAN0B) and the 24 multiplayer maps (the retail frontier,
+highnoon, meltdown, rusted, takeoff and the 19 of the map pack, as a two-player game): all 29 load, run and draw
+(HUD included), no crash. MAYAN0B asked for `ambience/mechagun2.wav`, which no release has: `install_on_ss1.sh` puts
+Gunman's `mechagun1.wav` in its place.
+
+### Profile (2026-12-19, `PND_PROF` + `profsym.py`, rust4a, God mode, the last 60 s)
+
+16.15 ms a frame (p90 16.19: a steady 60), the GPU 6.0 ms. The game's thread: 31 s of CPU time in 60 s, of which
+the system-call entry (the waits between frames, `sleeptime`) 17 %, the engine's server side (`SV_Physics` 4 %,
+entity packing and visibility ~4 %), the GL renderer (`ref_gl` + `libGL` ~12 %), SDL 15 % (spread thin: the sound's
+mixing and conversion), and **Gunman's own game code 2.7 %**: the reconstruction costs little. Pinedra's GL driver
+thread: 8 s of CPU a minute. Not yet measured: a fight with monsters on screen (the player stood at the start; none
+came into view): it needs the pad scripted into the level.
+
 ### Suggested improvements, by what the measurements show
 
 1. **Frame pacing on the screen's refresh** (done in `userconfig.cfg`: `fps_max 62`, `sleeptime 5`): a third less
