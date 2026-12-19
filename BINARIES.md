@@ -54,7 +54,7 @@ never here.
 | `games/ElectricHighways/games/dnk/EDuke32_EHIGHWAYS/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
 | `games/ExtremePaintbrawl/games/dnk/EDuke32_PAINTBRAWL/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
 | `games/Fate/games/dnk/jfSW_FATE/jffate` | 2,862,752 | `53419e035cd0a8a2` | 37dbb7c9c 2026-12-17 |
-| `games/GunmanChronicles/games/dnk/Xash3D/rewolf/cl_dlls/client_armv7hf.so` | 1,060,680 | `5a33f49292f1202d` | 80cd0cbe8 2026-12-19 |
+| `games/GunmanChronicles/games/dnk/Xash3D/rewolf/cl_dlls/client_armv7hf.so` | 1,060,680 | `303b2fc133589846` | 52ab43774 2026-12-19 |
 | `games/GunmanChronicles/games/dnk/Xash3D/rewolf/dlls/gunman_armv7hf.so` | 2,172,728 | `3494811a35b683d9` | 66ea7dbeb 2026-12-18 |
 | `games/HalfLife/_Other/dnk/dnk-Xash3D_20261028.rbf` | 2,913,268 | `0ad5ab183db65d59` | 84ca83cd5 2026-12-06 |
 | `games/HalfLife/games/dnk/Xash3D/Xash3D` | 5,687,636 | `9246e5a91168b4a2` | cca1fb62e 2026-12-08 |
