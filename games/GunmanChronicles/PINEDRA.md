@@ -95,10 +95,13 @@ every 17.3 ms (58 fps) at `fps_max 60`; `userconfig.cfg` therefore asks for 62 (
 - The main menu shows Multiplayer, Custom game and Previews, a mouse pointer and window buttons (Half-Life's Pinedra
   menu to compare).
 - The SDK is "Alpha 2": some monsters and entities do not behave as in the retail game yet.
-- **The gauss pistol's mode panel** (PULSE / CHARGE / RAPID, `sprites/gausshud1.spr`, cut in `hud.txt`) shows as a
-  black box in the middle of the screen, also while another weapon is in hand (the AI core in the controls run of
-  2026-12-18); it went away after L1 (`+custom`) and R4. The label code (`cl_dll/ammo.cpp`, `DrawCustomizationPanel`)
-  draws them additively at the top (y = 35), so this box comes from another path: open, in the SDK's client.
+- **The black box in the middle of the screen** (the gauss pistol's PULSE / CHARGE / RAPID strip, whole and opaque):
+  it was the **crosshair**. A weapon with an empty sprite list (`weapon_aicore.txt`) left `LoadWeaponSprites` before
+  its crosshair handles were set; the engine drew the stale handle as the crosshair. Found by elimination on the
+  SS1 (`r_drawviewmodel 0`, `hud_draw 0` kept it; `crosshair 0` removed it; `patch_sprdbg.py` showed no client HUD
+  draw of it). Fixed in `patch_arm.py` (the crosshairs cleared first); the flashlight HUD, which read its sprite
+  arrays at -1 every frame, is switched off without its sprites. To confirm on the SS1 with `crosshair 1`.
+- The metal HUD frame (`gfx/vgui/640_metalhud.tga`, a VGUI image behind health and armour) is not drawn: open.
 - Controls run (2026-12-18, virtual 8BitDo): L4, L1 and R4 arrived (`pad.txt`), the panel reacted to L1 / R4;
   quick save's "Saving" line and the Give all pulse are still to be read from the log; `fps_max 62` + `sleeptime 5`:
   17.04 ms median (p90 25.4), ~1,018 ms CPU a second.

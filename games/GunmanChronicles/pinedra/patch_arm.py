@@ -97,6 +97,18 @@ rep("cl_dll/flashlight.cpp",
     "\tif (HUD_flash_empty < 0 || HUD_flash_full < 0 || HUD_flash_beam < 0) // MiSTer Pinedra: Gunman has none\n"
     "\t{\n\t\tm_iFlags &= ~HUD_ACTIVE;\n\t\treturn true;\n\t}\n")
 
+# A weapon whose sprite list is empty (weapon_aicore.txt: 0 entries) left LoadWeaponSprites before its crosshair
+# handles were set: they kept a stale handle and rectangle, and the engine drew that as the crosshair (2026-12-18:
+# the gauss pistol's PULSE / CHARGE / RAPID strip, whole and opaque, in the middle of the screen). Cleared first.
+rep("cl_dll/ammo.cpp",
+    "\tpWeapon->hAmmo2 = 0;\n\n\tsprintf(sz, \"sprites/%s.txt\", pWeapon->szName);\n",
+    "\tpWeapon->hAmmo2 = 0;\n"
+    "\t// MiSTer Pinedra: the crosshairs too, before a missing sprite list returns (they were left stale)\n"
+    "\tpWeapon->hCrosshair = pWeapon->hAutoaim = pWeapon->hZoomedCrosshair = pWeapon->hZoomedAutoaim = 0;\n"
+    "\tmemset(&pWeapon->rcCrosshair, 0, sizeof(Rect));\n\tmemset(&pWeapon->rcAutoaim, 0, sizeof(Rect));\n"
+    "\tmemset(&pWeapon->rcZoomedCrosshair, 0, sizeof(Rect));\n\tmemset(&pWeapon->rcZoomedAutoaim, 0, sizeof(Rect));\n"
+    "\n\tsprintf(sz, \"sprites/%s.txt\", pWeapon->szName);\n")
+
 rep("cl_dll/CMakeLists.txt",
     "target_link_libraries(client PRIVATE\n\tvgui\n",
     "target_link_libraries(client PRIVATE\n\t$<LINK_LIBRARY:WHOLE_ARCHIVE,vgui>\n")
