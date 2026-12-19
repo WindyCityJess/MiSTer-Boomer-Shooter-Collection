@@ -9,6 +9,9 @@
 B=/media/fat/games/dnk/SmashTV_PND
 G=/media/fat/games/dnk/jfSW_SMASHTV
 [ -x "$B/smashtv_pnd" ] && [ -f "$G/smashtv.zip" ] || exit 1
+# never two of them: a copy left from an earlier start would play its own sound and rumble beside this one
+# (2026-12-18). This script runs as the program after its exec, so its own process is not among them yet.
+for old in $(pidof smashtv_pnd); do kill -9 "$old" 2> /dev/null; done
 cd "$G" || exit 1
 mkdir -p "$G/data"
 export LD_LIBRARY_PATH=/media/fat/pinedra/lib
