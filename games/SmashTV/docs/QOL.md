@@ -24,7 +24,7 @@ the hybrid build, which are one program. "seen" = seen on the SS1; "PC" = checke
 
 | Item | State |
 |---|---|
-| Quick save / quick load | yes: L4 saves, R4 loads (keyboard F5 / F8), one slot per playfield and sound mode. PC: a loaded game continues frame for frame |
+| Quick save / quick load | yes: **L4 saves, R4 loads** (keyboard F5 / F8); the pause menu has the same as "Save game" and "Load saved game" for a pad without paddles. One slot per playfield and sound mode, a file on the card (`data/quick-*.sav`), so a saved game is still there after the MiSTer was off. Seen on the SS1 with a scripted pad: L4, R4, both menu lines, and R4 after a new start of the game loading the game saved before. PC: a loaded game continues frame for frame, also when loaded by a new run of the program |
 | Autosaves, checkpoints | high scores and the game's adjustments are kept (CMOS file); the machine at the title page is kept for the fast start |
 | Several slots with pictures | not done (one slot) |
 | Save states and rewind | the quick save is a save state of the whole machine; no rewind |
@@ -65,7 +65,7 @@ the hybrid build, which are one program. "seen" = seen on the SS1; "PC" = checke
 | Item | State |
 |---|---|
 | Skippable cutscenes and logos | fast start (above); Start skips the game's own pages as in the arcade |
-| Pause anywhere | yes: Start during play; both stick clicks together anywhere, also in attract mode and on the pages where Start starts or joins a game; keyboard P. The whole machine stands still |
+| Pause anywhere | yes: Start during play; both stick clicks together anywhere, also in attract mode and on the pages where Start starts or joins a game; keyboard P. The whole machine stands still. Seen on the SS1: a pause in play, and both stick clicks of a scripted pad in attract mode, the menu walked to the Cheats page, God Mode switched, Start resuming |
 | Fast-forward / turbo, slower speed | yes: Game Speed 50 to 200 % on the Cheats page. PC |
 | Mid-game difficulty | not done (the game's operator menu has the difficulty: keyboard F2) |
 
@@ -73,7 +73,7 @@ the hybrid build, which are one program. "seen" = seen on the SS1; "PC" = checke
 
 | Item | State |
 |---|---|
-| Dedicated cheat menu with a switch per cheat | yes: the pause menu's Cheats page (God Mode, Unlimited Ammo, Infinite Lives, Game Speed, Next weapon, Call off the room's waves), and the MiSTer menu's Cheats page. [CHEATS.md](CHEATS.md) |
+| Dedicated cheat menu with a switch per cheat | yes: the pause menu's Cheats page (God Mode, Unlimited Ammo, Infinite Lives, Game Speed, Next weapon, Call off the room's waves), and the MiSTer menu's Cheats page. The page seen on the SS1. [CHEATS.md](CHEATS.md) |
 
 ## Audio and settings
 

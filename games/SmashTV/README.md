@@ -34,7 +34,7 @@ Playing on the SS1, both playfields, measured with a scripted game (a frame has 
 - Not done: button remapping, the rest of the QOL list. The pause menu, rumble and the
   cheats have been tested on a PC and by script; a hands-on playtest is still to come.
 
-### Since (2026-12-18, evening; built and checked on the PC, not yet run on the MiSTer)
+### Since (2026-12-18, evening; the Pinedra entry is on the SS1: widescreen play at 13 to 15 ms a frame of 18.3)
 
 - **Recorded sound**: with the recordings of the Xbox Live Arcade version (your own copy;
   [docs/X360.md](docs/X360.md)) the game plays a recording per sound command and does not emulate the sound board:
@@ -45,6 +45,9 @@ Playing on the SS1, both playfields, measured with a scripted game (a frame has 
 - **Pause menu** in two pages: settings and cheats (God mode, unlimited ammo, infinite lives, game speed, next
   weapon, call off the room's waves), so the cheats need no MiSTer menu page. Both stick clicks together pause
   anywhere, also where Start starts a game.
+- **Save and resume**: L4 saves the game and R4 loads it, at any moment; "Save game" and "Load saved game" in
+  the pause menu do the same. The saved game is a file on the card and is loaded as well after the MiSTer was off
+  (R4 at the title page). Seen on the SS1.
 - **Fast start**: the board's half-minute self test is skipped from the second start on (the machine is saved at
   the first title page).
 
