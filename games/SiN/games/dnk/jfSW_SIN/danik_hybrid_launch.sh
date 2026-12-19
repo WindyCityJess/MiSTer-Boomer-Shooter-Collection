@@ -88,6 +88,8 @@ while :; do
     # GAME: its command line (where it finds data, settings and saved games:
     # DATADIR, the current folder; what came with the port, libraries the game
     # loads among them: GAMEDIR)
+    # a crash leaves a core file in the data folder (SIN_CORE=1 in eduke32_env.sh), for gdb
+    [ -n "$SIN_CORE" ] && ulimit -c unlimited
     # SIN_ARGS (eduke32_env.sh): more of the command line, e.g. "+map bank" for a test
     nice -n -20 taskset 0x03 "$GAMEDIR/sin" +set basedir "$DATADIR" $SIN_ARGS >> "$RUNLOG" 2>&1 &
     GAME=$!
