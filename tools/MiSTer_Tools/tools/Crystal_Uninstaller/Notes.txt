@@ -1,0 +1,24 @@
+Looking for a crystal-fantasy-uninstall.sh to go along with the install script. If you run the install again, it doesn't seem to ask if you want to uninstall. Is there a manual process for this?
+
+Some recommendations I noticed while trying to build my own uninstaller:
+
+    The installer saves Console.ini.before_crystal_x43 after it has already edited the file. That copy should either be taken first or not taken when or before_cm114 exists. Fixing the installer is better than relying on the uninstaller's order.
+    The installer should record what it creates: a list of new files plus a hash of each edited .ini after its edits. The uninstaller could then put back only files you haven't changed since, instead of overwriting all of them.
+    The installer could save the old gameStyle before older releases forced SS4, which would remove the guesswork if there is a previous version of the script.
+
+Before using it on the MiSTer
+1. Back up first. Copy /media/fat/ConsoleMode to your PC or NAS. The uninstaller rewrites config.ini and the section .ini files, and a copy is the only sure undo.
+2. Check the MiSTer's shell once over SSH, because my test couldn't:
+   - sh -n Uninstall_CRysTal_Fantasy_1.00_fixed.sh checks the syntax.
+   - [ /etc/passwd -ot /tmp ] && echo ok shows whether the file-age test works.
+3. Run it over SSH, not from ConsoleMode's script menu. It stops CRysTal's helpers and replaces the running frontend. Starting it from inside that frontend could cut it off halfway.
+4. Reboot right after, as the script says. Stock ConsoleMode rebuilds global_cache.json on its first boot, so the first scan may be slow.
+
+Choosing a mode
+- Default: right if you might reinstall. A reinstall finds the backup in ConsoleMode_Reset_Backups and brings back your playtime and profiles automatically.
+- --keep-data: only useful if you plan to reinstall soon and want to skip that step.
+- --purge: only if you're done with CRysTal for good.
+
+After uninstalling
+- Compare section_groups_before_uninstall/ with the restored .ini files. Copy back any ROM-path changes you made while CRysTal was installed.
+- ConsoleMode_Reset_Backups grows by one folder per uninstall. Delete old ones once you've confirmed everything works.
