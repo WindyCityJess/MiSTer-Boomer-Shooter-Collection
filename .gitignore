@@ -28,6 +28,8 @@
 # Terminator (SkyNET / Future Shock): the MiSTer port project folder (tools, notes); the game data stays out
 !games/Terminator/**
 games/Terminator/data/
+# Gunman Chronicles: its game data (a readme.txt in it matched the README.txt line, 2026-12-18)
+games/GunmanChronicles/data/
 # Unreal Tournament: the SurrealEngine hybrid core (UnrealTournament/README.md); the engine itself is the submodule
 !games/UnrealTournament/**
 # EDuke32: the core and the engine (EDuke32/README.md), merged in from the two forks
