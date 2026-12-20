@@ -279,3 +279,14 @@ replaced on 2026-12-18 is in `SOURCES.tsv` in that folder; the others are captur
 | Title screens and logos of DOS games (Descent, SIGIL, Wolfenstein 3D, Spear of Destiny, Blood, Cryptic Passage's logo, Dark Forces, Liquidator, The Need for Speed SE, SkyNET, Redneck Rampage Rides Again, WWII GI, PowerSlave, the Master Levels logo) | https://github.com/libretro-thumbnails/DOS and https://github.com/libretro-thumbnails/DOOM (`Named_Titles`, `Named_Logos`) | the games' own art, the rights are their publishers'; scaled to 640 x 480 |
 | Logos and key art (Half-Life, Opposing Force, Blue Shift, Descent II, Screamer, Screamer 2, SiN, Shadow Warrior, Redneck Rampage, Unreal Tournament's backdrop) | the games' Steam store pages (`cdn.cloudflare.steamstatic.com/steam/apps/<id>/logo.png`, `library_hero.jpg`; the ids are in `SOURCES.tsv`) | the publishers' art; logo set over the art, cut to 4:3 |
 | Backdrops of Twin Dragon and Wanton Destruction | Shadow Warrior Wiki (static.wikia.nocookie.net/shadowwarrior), blurred under the repository's logos | the publishers' art |
+
+## Alien Syndrome (Pinedra): HUD layout (2026-12-20)
+
+The places of the HUD's pieces (frames, life bar, timer, prisoner gauge, boss gauge) were measured on published
+screenshots of the PlayStation 2 game; the pieces themselves come from the user's own disc at build time. No
+screenshot is in this repository.
+
+| What | Source |
+|---|---|
+| PlayStation 2 screenshots (`alien-ps2-1.png`, `alien-ps2-2.png`) | Hardcore Gaming 101, "Alien Syndrome": https://www.hardcoregaming101.net/alien-syndrome/ |
+| One more gameplay screenshot | LaunchBox Games Database: https://gamesdb.launchbox-app.com/games/details/75628-sega-ages-2500-series-vol-14-alien-syndrome |
