@@ -1,0 +1,62 @@
+# A machine playthrough of the port, title to ending
+
+On 2026-12-21 the port's test autopilot (`AS_AUTOPILOT=1`, `pinedra/as_auto.h`) played the PC build in one run
+from the title to the ending and on into a second game. It fills in player 1's pad and nothing else: the menus,
+the rules, the doors, the quota, the exits, the bosses and the demos are the game's own code paths.
+
+What it is and is not:
+
+- It walks to the nearest prisoner the search can reach until the quota is met, then to the exit; it fires at the
+  nearest enemy; in a boss room it stands where it starts and fires at the nearest part.
+- The run had damage off (`AS_GOD=1`), the time limit stopped (`AS_NOTIMER=1`), homing missiles from the start
+  (`AS_WEAPON=5`) and the players' damage times 6 (`AS_DMG=6`), with the demos on. So it shows that every stage
+  can be walked from its start to its exit, every boss beaten, and the whole sequence reached; it says nothing
+  about how hard or fair the game is, how it looks, or how it sounds.
+- It was the PC build (software OpenGL under Xvfb, no sound device), run by `data/autoplay_full.sh`. On the
+  MiSTer the autopilot was run for one short stretch only (four prisoners rescued in stage 1).
+
+## The log
+
+One line each time the stage, the room (0 stage, 1 boss room), the state (0 play, 1 result screen) or the scene
+changes. Scenes ("demo"): 1 stage start, 2 the boss comes, 3 the boss is beaten, 5 escape (4, the approach, falls
+between two log lines), 6 and 7 the ending's two scenes, 8 the staff roll. Frames are 1/60 s.
+
+| Frame | Stage | Where | Rescued | Score |
+|---|---|---|---|---|
+| 599 | 1 | stage start demo | 0 of 10 | 0 |
+| 1,199 | 1 | stage | 1 | 1,200 |
+| 4,799 | 1 | boss room, the boss comes | 11 | 26,800 |
+| 6,599 | 1 | the boss is beaten | 11 | 315,300 |
+| 7,199 | 1 | result screen | 11 | 566,700 |
+| 7,799 | 1 | escape | | 566,700 |
+| 8,399 | 2 | stage | 1 | 567,000 |
+| 13,799 | 2 | boss room | 10 | 590,500 |
+| 16,799 | 2 | the boss is beaten | 10 | 791,100 |
+| 17,999 | 3 | stage start demo | 0 | 1,039,000 |
+| 34,199 | 3 | boss room, the boss comes | 10 | 1,103,600 |
+| 68,399 | 3 | the boss is beaten | 10 | 4,305,700 |
+| 69,599 | 4 | stage start demo | 0 | 4,681,600 |
+| 75,599 | 4 | boss room, the boss comes | 11 | 4,735,000 |
+| 79,199 | 4 | the boss is beaten | 11 | 5,135,000 |
+| 80,399 | 5 | stage start demo | 0 | 5,531,900 |
+| 85,799 | 5 | boss room, the boss comes | 10 | 5,886,900 |
+| 88,199 | 5 | the boss is beaten | 10 | 6,387,300 |
+| 89,999 | 6 | stage start demo | 0 | 6,808,900 |
+| 99,599 | 6 | boss room | 10 | 6,862,100 |
+| 102,599 | 6 | the boss is beaten | 10 | 7,806,300 |
+| 103,799 | 7 | the last boss comes | | 8,223,200 |
+| 104,999 | 7 | the last boss is beaten | | 9,723,200 |
+| 105,599 | 7 | result screen | | 10,249,800 |
+| 106,199 | | ending, scene 1 | | |
+| 106,799 | | ending, scene 2 | | |
+| 107,399 | | staff roll | | |
+| 107,999 | 1 | a new game: stage start demo | 0 | 0 |
+
+The stage 3 boss took the longest (about nine and a half minutes of game time): its eight legs must all be shot
+off, and the autopilot does not move in a boss room.
+
+After the staff roll the run went on by itself through the title and the menus and had reached stage 4 of a
+second game when its time was up (frame 148,078).
+
+Part of the [MiSTer Boomer Shooter Collection](../../../README.md).
+This project was developed with the assistance of AI.
