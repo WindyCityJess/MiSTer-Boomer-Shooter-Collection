@@ -38,7 +38,8 @@ enum { K_PINK, K_PURPLE, K_YELLOW, K_BALL, K_HPINK, K_HGREEN, K_HBLUE, K_NEST, K
        K_CTPL, K_CGEN, K_SPITA, K_SPITAB, K_SPITB, K_STAGE_END,
        K_BOSS0 = K_STAGE_END, K_ASLIME, K_BSLIME, K_GSLIME, K_TSLIME,
        K_B1BASE, K_B1HEAD, K_B1PARA, K_B1CANNON, K_B1LID, K_B1EYE, K_B1ZAKO, K_B1FORMB,
-       K_B2BODY, K_B2ARMOR, K_B2EYE, K_B2MAGGOT, K_B2EGG, K_B3BODY, K_B3SHELL, NKIND };
+       K_B2BODY, K_B2ARMOR, K_B2EYE, K_B2MAGGOT, K_B2EGG, K_B3BODY, K_B3SHELL,
+       K_B4BODY, K_B4WORM, NKIND };
 
 typedef struct {
     int stage, behave, pool, walk_anim, die_anim, snd_kill;
@@ -89,6 +90,9 @@ static const Kind kind[NKIND] = {
     /* stage 3's boss (as_boss3.h): the body; its shell is only a model */
     { 103, B_BOSS,  1, 0, 0, 0x37, 300, 0, 100.0f, 0.5f / 24, { 35, 35, 35 }, 0xFF8020 },
     { 103, B_BOSS,  1, 0, 0, 0x37, 300, 0, 100.0f, 0.5f / 24, { 35, 35, 35 }, 0xFF8020 },
+    /* stage 4's boss (as_boss4.h): the boss, a worm */
+    { 104, B_BOSS,  1, 0, 0, 0x37, 256, 0, 100.0f, 0.5f / 24, { 1, 1, 0.7f }, 0xFF8020 },
+    { 104, B_BOSS, 10, 0, 0, 0x38,  64, 0, 30.0f, 0.5f / 24, { 1, 1, 1 },    0xC08060 },
 };
 static Model *m_kind[NKIND];
 static float wave_timer;

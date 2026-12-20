@@ -12,9 +12,9 @@ forms (the floating body with mortar, parasite, cannon and eye, then the one tha
 its frogs (the hoppers, the spitters and the ones that leap out of the pits) and its boss, the eight-legged
 walker with its flying eyes, Maggots and eggs; stage 4 has its caterpillars and their nests, and its boss with
 machine guns, the wide laser, homing beams and the spark bomb; stage 5 has its spitters (the runners that
-come out of the floor and the hidden shell throwers) and a boss room without a boss yet (it clears after a
-wait). A cleared stage leads to the next. The rules and numbers are the game's own, read from its program (`docs/`). Not there
-yet: the stage 5 boss, stages 6 and 7, the bosses' shape changes (morph targets), the game's own HUD
+come out of the floor and the hidden shell throwers) and its boss, which rises out of holes in the floor with
+its flame breath and fireballs among ten worms. A cleared stage leads to the next. The rules and numbers are the game's own, read from its program (`docs/`). Not there
+yet: stages 6 and 7, the bosses' shape changes (morph targets), the game's own HUD
 graphics and effects (the port uses the game's font and title logo, and plain shapes otherwise), the stage map
 terminals, the demos. Nothing has been compared with the original running, and the sound was not listened to.
 
