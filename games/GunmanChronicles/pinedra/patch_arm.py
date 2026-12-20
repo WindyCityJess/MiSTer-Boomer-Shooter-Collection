@@ -155,3 +155,186 @@ for f in ("cl_dll/health.cpp", "cl_dll/battery.cpp"):  # the health and the armo
 rep("cl_dll/CMakeLists.txt",
     "target_link_libraries(client PRIVATE\n\tvgui\n",
     "target_link_libraries(client PRIVATE\n\t$<LINK_LIBRARY:WHOLE_ARCHIVE,vgui>\n")
+
+# the cover search spread over the monster's thinks (Jess, 2026-12-20; measured on the SS1: rust6a's rustbits,
+# fighting the beaks, searched for cover 32 times in 22 s and found none; each search built routes to 12-16 nodes,
+# BuildRoute -> FTriangulate -> CheckLocalMove -> WALK_MOVE, ~10 ms a node, 70-190 ms of the game's thread at once:
+# a hitch each time). A search started by a task (StartTask) tries at most GUNMAN_COVERCAP nodes (default
+# PND_COVER_CAP) per think; then the task stays running and the search goes on with the next node at the next
+# think, in the node order an uninterrupted search has (the graph's m_iLastCoverSearch is kept and put back),
+# lateral cover not tried again. It starts over when the monster moved 16 units, the threat 64, the distances or
+# the task changed, or a second passed. Cover found among the first nodes: the same result as before, at once.
+# Other callers of FindCover search whole, as before. GUNMAN_COVERCAP=0: no limit; GUNMAN_COVERCAP_AB=S: the
+# limit on and off every S seconds of game time; GUNMAN_COVERSTATS=1: the searches' cost every 10 s (stderr).
+rep("dlls/basemonster.h",
+    "\tvirtual bool FindCover(Vector vecThreat, Vector vecViewOffset, float flMinDist, float flMaxDist);\n",
+    "\tvirtual bool FindCover(Vector vecThreat, Vector vecViewOffset, float flMinDist, float flMaxDist);\n"
+    "\tbool FindCoverSearch(Vector vecThreat, Vector vecViewOffset, float flMinDist, float flMaxDist); // MiSTer Pinedra\n")
+rep("dlls/monsters.cpp",
+    "bool CBaseMonster::FindCover(Vector vecThreat, Vector vecViewOffset, float flMinDist, float flMaxDist)\n{\n",
+    r"""// MiSTer Pinedra: the cover search spread over thinks (patch_arm.py)
+#include <time.h>
+#define PND_COVER_CAP 2 // measured 2026-12-20: 2 nodes ~20-25 ms a think, 3 ~30 ms, 16 ~150 ms
+struct PndCoverResume
+{
+	int active, task, nextI, savedLast;
+	float saveTime, minDist, maxDist;
+	Vector origin, threat;
+};
+static PndCoverResume g_pndCoverState[2048];
+bool g_pndCoverCapAllowed, g_pndCoverPending, g_pndCoverResuming;
+int g_pndCoverTask;
+static int g_pndCoverCapEnv = -2, g_pndCoverAB, g_pndCoverStats;
+static struct
+{
+	int calls, pending, found;
+	double ms, maxMs;
+} g_pndCoverStat[2];
+static double g_pndCoverStatNext;
+static double PndCoverNowMs()
+{
+	timespec t;
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+}
+static int PndCoverCap()
+{
+	if (g_pndCoverCapEnv == -2)
+	{
+		const char* e = getenv("GUNMAN_COVERCAP");
+		g_pndCoverCapEnv = e ? atoi(e) : PND_COVER_CAP;
+		e = getenv("GUNMAN_COVERCAP_AB");
+		g_pndCoverAB = e ? atoi(e) : 0;
+		g_pndCoverStats = getenv("GUNMAN_COVERSTATS") != nullptr;
+	}
+	if (g_pndCoverAB > 0 && (static_cast<int>(gpGlobals->time) / g_pndCoverAB) % 2 != 0)
+		return 0;
+	return g_pndCoverCapEnv;
+}
+static PndCoverResume* PndCoverStateOf(CBaseMonster* m)
+{
+	const int idx = ENTINDEX(m->edict());
+	return (idx > 0 && idx < 2048) ? &g_pndCoverState[idx] : nullptr;
+}
+// MaintainSchedule: a search left at the cap on an earlier think goes on (through StartTask) instead of RunTask
+bool PndCoverResumeDue(CBaseMonster* m, Task_t* pTask)
+{
+	PndCoverResume* s = PndCoverStateOf(m);
+	return s && s->active && pTask && s->task == pTask->iTask && gpGlobals->time > s->saveTime &&
+		   gpGlobals->time < s->saveTime + 1.0f;
+}
+
+bool CBaseMonster::FindCover(Vector vecThreat, Vector vecViewOffset, float flMinDist, float flMaxDist)
+{
+	const int cap = PndCoverCap(); // the A/B phase (and the switches, read once)
+	const double t0 = g_pndCoverStats ? PndCoverNowMs() : 0;
+	g_pndCoverPending = false;
+	const bool found = FindCoverSearch(vecThreat, vecViewOffset, flMinDist, flMaxDist);
+	if (g_pndCoverStats)
+	{
+		const double now = PndCoverNowMs(), ms = now - t0;
+		auto& st = g_pndCoverStat[cap > 0 ? 1 : 0];
+		st.calls++;
+		st.pending += g_pndCoverPending ? 1 : 0;
+		st.found += found ? 1 : 0;
+		st.ms += ms;
+		if (ms > st.maxMs)
+			st.maxMs = ms;
+		if (now >= g_pndCoverStatNext)
+		{
+			for (int m = 0; m < 2; m++)
+				fprintf(stderr, "gunman cover %s: %d calls (%d continued later, %d found cover) %.1f ms, max %.1f ms\n",
+					m ? "cap on" : "cap off", g_pndCoverStat[m].calls, g_pndCoverStat[m].pending,
+					g_pndCoverStat[m].found, g_pndCoverStat[m].ms, g_pndCoverStat[m].maxMs);
+			memset(g_pndCoverStat, 0, sizeof(g_pndCoverStat));
+			g_pndCoverStatNext = now + 10000;
+		}
+	}
+	return found;
+}
+
+bool CBaseMonster::FindCoverSearch(Vector vecThreat, Vector vecViewOffset, float flMinDist, float flMaxDist)
+{
+""")
+rep("dlls/monsters.cpp",
+    "\tint iDbgInRange = 0, iDbgBlocked = 0, iDbgPathOk = 0;\n\n"
+    "\tfor (i = 0; i < WorldGraph.m_cNodes; i++)\n\t{\n"
+    "\t\tint nodeNumber = (i + WorldGraph.m_iLastCoverSearch) % WorldGraph.m_cNodes;\n",
+    "\tint iDbgInRange = 0, iDbgBlocked = 0, iDbgPathOk = 0;\n\n"
+    "\t// MiSTer Pinedra: go on where the last think's part of this search stopped (patch_arm.py)\n"
+    "\tPndCoverResume* pnd = PndCoverStateOf(this);\n"
+    "\tconst int iPndCap = g_pndCoverCapAllowed ? PndCoverCap() : 0;\n"
+    "\tint iPndStart = 0, iPndTried = 0;\n"
+    "\tif (pnd && g_pndCoverResuming && pnd->active && pnd->task == g_pndCoverTask &&\n"
+    "\t\tgpGlobals->time >= pnd->saveTime && gpGlobals->time < pnd->saveTime + 1.0f &&\n"
+    "\t\t(pev->origin - pnd->origin).Length() < 16 && (vecThreat - pnd->threat).Length() < 64 &&\n"
+    "\t\tflMinDist == pnd->minDist && flMaxDist == pnd->maxDist)\n"
+    "\t{\n"
+    "\t\tiPndStart = pnd->nextI;\n"
+    "\t\tWorldGraph.m_iLastCoverSearch = pnd->savedLast;\n"
+    "\t}\n"
+    "\tif (pnd)\n"
+    "\t\tpnd->active = 0;\n\n"
+    "\tfor (i = iPndStart; i < WorldGraph.m_cNodes; i++)\n\t{\n"
+    "\t\tconst int iPndLastBefore = WorldGraph.m_iLastCoverSearch;\n"
+    "\t\tint nodeNumber = (i + WorldGraph.m_iLastCoverSearch) % WorldGraph.m_cNodes;\n")
+rep("dlls/monsters.cpp",
+    "\t\t\t\t\tif (FValidateCover(node.m_vecOrigin) && MoveToLocation(ACT_RUN, 0, node.m_vecOrigin))\n",
+    "\t\t\t\t\tif (iPndCap > 0 && iPndTried >= iPndCap && pnd) // MiSTer Pinedra: the rest at the next think\n"
+    "\t\t\t\t\t{\n"
+    "\t\t\t\t\t\tpnd->active = 1;\n"
+    "\t\t\t\t\t\tpnd->task = g_pndCoverTask;\n"
+    "\t\t\t\t\t\tpnd->nextI = i;\n"
+    "\t\t\t\t\t\tpnd->savedLast = iPndLastBefore;\n"
+    "\t\t\t\t\t\tpnd->saveTime = gpGlobals->time;\n"
+    "\t\t\t\t\t\tpnd->minDist = flMinDist;\n"
+    "\t\t\t\t\t\tpnd->maxDist = flMaxDist;\n"
+    "\t\t\t\t\t\tpnd->origin = pev->origin;\n"
+    "\t\t\t\t\t\tpnd->threat = vecThreat;\n"
+    "\t\t\t\t\t\tg_pndCoverPending = true;\n"
+    "\t\t\t\t\t\tRouteClear(); // no half-built route to walk meanwhile\n"
+    "\t\t\t\t\t\treturn false;\n"
+    "\t\t\t\t\t}\n"
+    "\t\t\t\t\t++iPndTried;\n"
+    "\t\t\t\t\tif (FValidateCover(node.m_vecOrigin) && MoveToLocation(ACT_RUN, 0, node.m_vecOrigin))\n")
+rep("dlls/schedule.cpp",
+    "\tif (TaskIsRunning())\n\t{\n\t\tTask_t* pTask = GetTask();\n\t\tASSERT(pTask != NULL);\n\t\tRunTask(pTask);\n\t}\n",
+    "\tif (TaskIsRunning())\n\t{\n\t\tTask_t* pTask = GetTask();\n\t\tASSERT(pTask != NULL);\n"
+    "\t\textern bool g_pndCoverResuming; // MiSTer Pinedra (monsters.cpp)\n"
+    "\t\textern bool PndCoverResumeDue(CBaseMonster * m, Task_t * pTask);\n"
+    "\t\tif (PndCoverResumeDue(this, pTask)) // MiSTer Pinedra: the cover search's next part (patch_arm.py)\n"
+    "\t\t{\n"
+    "\t\t\tg_pndCoverResuming = true;\n"
+    "\t\t\tStartTask(pTask);\n"
+    "\t\t\tg_pndCoverResuming = false;\n"
+    "\t\t}\n"
+    "\t\telse\n"
+    "\t\t\tRunTask(pTask);\n\t}\n")
+rep("dlls/schedule.cpp",
+    "void CBaseMonster::StartTask(Task_t* pTask)\n{\n",
+    "// MiSTer Pinedra: the cover search spread over thinks (patch_arm.py, monsters.cpp)\n"
+    "extern bool g_pndCoverCapAllowed, g_pndCoverPending, g_pndCoverResuming;\n"
+    "extern int g_pndCoverTask;\n"
+    "bool PndCoverResumeDue(CBaseMonster* m, Task_t* pTask);\n"
+    "namespace\n{\n"
+    "struct PndCoverTaskScope\n{\n"
+    "\tCBaseMonster* m;\n"
+    "\tbool outer;\n"
+    "\tPndCoverTaskScope(CBaseMonster* mon, Task_t* t) : m(mon), outer(!g_pndCoverCapAllowed)\n\t{\n"
+    "\t\tif (outer)\n\t\t{\n"
+    "\t\t\tg_pndCoverCapAllowed = true;\n"
+    "\t\t\tg_pndCoverPending = false;\n"
+    "\t\t\tg_pndCoverTask = t ? t->iTask : -1;\n"
+    "\t\t}\n\t}\n"
+    "\t~PndCoverTaskScope()\n\t{\n"
+    "\t\tif (!outer)\n\t\t\treturn;\n"
+    "\t\tif (g_pndCoverPending) // not a failure: the task goes on at the next think\n"
+    "\t\t\tm->ClearConditions(bits_COND_TASK_FAILED);\n"
+    "\t\tg_pndCoverCapAllowed = false;\n"
+    "\t\tg_pndCoverPending = false;\n"
+    "\t}\n};\n}\n\n"
+    "void CBaseMonster::StartTask(Task_t* pTask)\n{\n"
+    "\tPndCoverTaskScope pndCoverScope(this, pTask);\n")
+rep("dlls/schedule.cpp",
+    "\t\tif (FindLateralCover(pevCover->origin, pevCover->view_ofs))\n",
+    "\t\tif (!g_pndCoverResuming && FindLateralCover(pevCover->origin, pevCover->view_ofs)) // MiSTer Pinedra: once\n")

@@ -132,9 +132,29 @@ counting monsters near each map's start) and `rebar0a`, at 640x480 on the SS1:
   stayed within 16/32 units, for 2 s). 8 of 22 searches were answered from it, but the beaks fly, so most searches
   still ran, and two runs (with and without) differed more by chance (9 against 12 stalls; the AI's timing varies
   from run to run) than by the change. Not committed.
-- **What would remove the hitch** (changes the monsters' behavior slightly, so for Jess to decide): a limit on the
-  routes one search may build (e.g. the first 4 candidate nodes, the rest at the next think), or a pause of a second
-  or two before a monster that found no cover searches again.
+- **Done (Jess chose it): the cover search spread over the monster's thinks** (`patch_arm.py`, the last block). A
+  search started by a task tries at most **2** candidate nodes per think (`PND_COVER_CAP`; `GUNMAN_COVERCAP=N` sets
+  it, 0 = no limit); the task stays running and the next think goes on with the next node, in the order an
+  uninterrupted search takes (the graph's `m_iLastCoverSearch` is kept and put back), without trying lateral cover
+  again. The search starts over when the monster moved 16 units, the threat 64, the distances or the task changed,
+  or a second passed. Cover among the first nodes: found at once, as before; other callers of `FindCover` search
+  whole. The monster stands (its half-built route cleared) during the 0.1-0.8 s the search takes.
+  Measured in rust6a (stall catcher at 30 ms, seconds 9-100; `GUNMAN_COVERSTATS=1` times each call):
+
+  | rust6a | longest call | stalls over 30 ms (over 45) | stall time | longest stall | frame, s 3-42 (mean / worst s) |
+  |---|---|---|---|---|---|
+  | no limit | 162 ms | 23 (16) | 2293 ms | 191 ms | 17.11 / 21.88 ms |
+  | 3 nodes a think | 31 ms | 38 (4) | 1461 ms | 61 ms | 16.82 / 20.98 ms |
+  | **2 nodes a think** | 25 ms | 25 (1) | 895 ms | 53 ms | 16.80 / 21.04 ms |
+
+  In one run with the limit switched on and off every 4 s of game time (`GUNMAN_COVERCAP_AB=4`): calls without it
+  up to 154-160 ms, with it (3 nodes) at most 29 ms. The searches' CPU in all is no higher (about 1.5 s against
+  2.3 s in the first 30 s), and cover is found as often (once a run: rust6a has little cover from a flying beak).
+  The remaining 30-40 ms frames come from a 20-25 ms part of a search on top of a frame's own work. Played with the
+  limit: rust6a 3 min (`developer 2`), rebar2a and west2: no crash. The installed library (md5 6e9d7877), once
+  more in rust6a: calls at most 22 ms, no stall over 43 ms in the fight (seconds 9-60).
+  Left: in one run, from 87 s on, 60-75 ms frames every ~2.3 s from another route search (`BuildRoute` ->
+  `FTriangulate` for a monster's move, not `FindCover`); the next candidate if it shows up in play.
 
 ### Suggested improvements, by what the measurements show
 
