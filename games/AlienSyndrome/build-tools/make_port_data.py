@@ -109,6 +109,74 @@ def main():
         for k in (0, 1):
             dm = os.path.join(bd, "DEnm.fbc", "B%02dDEnm%02d.rp2" % (st, k))
             run("rwchar.py", "pack", o("bdemo%d_%d.bin" % (st, k)), dm, os.path.join(bz, "boss%02dTex.rp2" % st), dm)
+    # the scenes between the stages: the approach (INST) and the escape (OUTST) in space, each with its cameras, the
+    # player's ship and the stage's ship; the approach also has two text pictures
+    import struct
+
+    def picture(src, tname, dst):
+        for t in rwps2.textures(open(src, "rb").read()):
+            if t.name.lower() == tname.lower():
+                rwps2.decode_texture(t)
+                with open(o(dst), "wb") as f:
+                    f.write(b"ASI1" + struct.pack("<2I", t.w, t.h) + bytes(t.rgba))
+                print("   %s -> %s (%dx%d)" % (tname, dst, t.w, t.h))
+                return True
+        print("!! no picture %s in %s" % (tname, src))
+        return False
+
+    sys.path.insert(0, HERE)
+    import rwps2
+    for kind, ship in (("INST", "demoOP"), ("OUTST", "demoEND")):
+        c = os.path.join(U, "%s%02d.FBC" % (kind, st))
+        if not os.path.isdir(c):
+            continue
+        pre = kind.lower() + str(st)
+        run("demopack.py", "cams", o(pre + ".bin"), os.path.join(c, "DCam.fbc"))
+        if not os.path.exists(o("space.bin")):
+            run("rw2bench.py", o("space.bin"), os.path.join(c, "DMdl.fbc", "space.rp2"))
+        for k, name in enumerate((ship, "%02d_%s" % (st, ship))):
+            m = os.path.join(c, "DMdl.fbc", name + ".rp2")
+            if os.path.exists(m):
+                run("rwchar.py", "pack", o("%s_%d.bin" % (pre, k)), m, m, m)
+        txd = os.path.join(c, "terop.txd")
+        if os.path.exists(txd):
+            picture(txd, "evtit_%02d" % (st + 1), pre + "_t0.bin")
+            picture(txd, "evtxt_%02d" % (st + 1), pre + "_t1.bin")
+    # the ending (with the last stage): two scenes, then the staff roll's pictures and lines
+    e1, e2 = os.path.join(U, "EDEMOS1.FBC"), os.path.join(U, "EDEMOS2.FBC")
+    if st == 6 and os.path.isdir(e1) and os.path.isdir(e2):
+        for n, e in ((1, e1), (2, e2)):
+            run("demopack.py", "cams", o("end%d.bin" % n), os.path.join(e, "DCam.fbc"))
+            run("rw2bench.py", o("end%d_w.bin" % n), os.path.join(e, "DMdl.fbc", "scene%02dmap.rp2" % n))
+            k = 0
+            if n == 1:
+                for name in ["scene01_pris%02d" % i for i in range(7)] + ["scene01map_d"]:
+                    m = os.path.join(e, "DMdl.fbc", name + ".rp2")
+                    tex = m if name != "scene01map_d" else m + "," + os.path.join(e, "DMdl.fbc", "scene01map.rp2")
+                    run("rwchar.py", "pack", o("end1_%d.bin" % k), m, tex, m)
+                    k += 1
+            for p in (1, 2):
+                d2 = os.path.join(e, "DMdl2.fbc")
+                run("rwchar.py", "pack", o("end%d_%d.bin" % (n, k)), os.path.join(d2, "scene%02d_P%d.dff" % (n, p)),
+                    os.path.join(d2, "p%d_tex.rp2" % p), os.path.join(d2, "scene%02d_P%d.anm" % (n, p)))
+                k += 1
+        sr = os.path.join(os.path.dirname(elf), "DATA", "AS", "STFROLL", "STFROLL.TXD")
+        if os.path.exists(sr):
+            picture(sr, "ending_bg_01", "staff_bg1.bin")
+            picture(sr, "ending_bg_02", "staff_bg2.bin")
+        with open(elf, "rb") as f:
+            ed = f.read()
+        lines = []
+        for a in range(0x39C6E0, 0x39C8FC, 4):
+            (p,) = struct.unpack_from("<I", ed, a - 0xFFF80)
+            s = b""
+            if p:
+                q = p - 0xFFF80
+                s = ed[q:ed.index(b"\0", q)]
+            lines.append(s.decode("latin-1"))
+        with open(o("staff.txt"), "w", newline="\n") as f:
+            f.write("\n".join(lines) + "\n")
+        print("   staff roll: %d lines" % len(lines))
     op = os.path.join(P, "option0.fbc", "Model.fbc", "opt_00.rp2")
     run("rwchar.py", "pack", o("option.bin"), op, op, op)
 
@@ -186,7 +254,8 @@ def main():
             print("   %d sound effects of %s (%s_NNN.wav)" % (n, bank, prefix))
         boss_track = (9, 8, 9, 8, 9, 8, 10)[st]
         for src, dst in (("BGM%02d.WAV" % (st + 2), "bgm%02d.wav" % (st + 2)), ("BGM%02d.WAV" % boss_track, "bgm%02d.wav" % boss_track),
-                         ("JGL03.WAV", "jgl03.wav"), ("JGL02.WAV", "jgl02.wav"), ("JGL07.WAV", "jgl07.wav")):
+                         ("JGL03.WAV", "jgl03.wav"), ("JGL02.WAV", "jgl02.wav"), ("JGL07.WAV", "jgl07.wav"),
+                         ("BGM11.WAV", "bgm11.wav")) + ((("BGM12.WAV", "bgm12.wav"), ("BGM13.WAV", "bgm13.wav"), ("BGM15.WAV", "bgm15.wav")) if st == 6 else ()):
             p = os.path.join(snd, "BGM", "ST", src)
             if os.path.exists(p) and not os.path.exists(o(dst)):
                 shutil.copyfile(p, o(dst))

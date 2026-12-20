@@ -17,6 +17,10 @@ static Model *dm_boss[2];
 static int demo, demo_shot, demo_nshot, demo_list[4], demo3_played, no_demo, demo_dead_wait;
 static float demo_t, demo_shot_t0, demo_cut[4], demo_end_t, demo_sink, demo_eye[3], demo_look[3];
 static float view_up[3] = { 0, 1, 0 };
+static void scene_step(void);
+static void scene_view(float *cam, float *look_at);
+static void scene_draw(void);
+static void scene_hud(void);
 
 static void cams_free(DCams *d)
 {
@@ -112,9 +116,11 @@ static void demo_step(void)
 {
     static const float mid[3] = { 0, 200, 0 };
     int i;
+    if (demo >= 4) { scene_step(); return; }
     demo_t += 1;
     if (demo_t > 30 && ((pad[0].start && !pad_prev[0].start) || (pad[1].start && !pad_prev[1].start))) { demo_end(); return; }
     while (demo_shot + 1 < demo_nshot && demo_t >= demo_cut[demo_shot + 1]) demo_shot++;
+    if (fade > 0 && (fade -= 0.05f) < 0) fade = 0;
     if (demo == 3) {
         int every = 0;
         float last = demo_cut[3] + (dc_boss.n > 7 ? dc_boss.c[7].dur * 48 : 0);
@@ -142,25 +148,30 @@ static void demo_step(void)
     if (demo_t >= demo_end_t) demo_end();
 }
 
-/* the demo's camera for this frame: where it is and a point it looks at; sets the up direction for look() */
-static void demo_view(float *cam, float *look_at)
+/* a camera at time t (seconds): where it is and a point it looks at; sets the up direction for look() */
+static void cam_eval(const DCam *c, float t, float *cam, float *look_at)
 {
-    const DCam *c = demo_camera();
     Anim a;
-    uint32_t nk;
-    Key *keys;
-    float local[12], m[12], t;
-    if (!c) return;
-    nk = c->nk; keys = c->k;
+    uint32_t nk = c->nk;
+    Key *keys = c->k;
+    float local[12], m[12];
     memset(&a, 0, sizeof a);
     a.n = 1; a.nkeys = &nk; a.keys = &keys; a.dur = c->dur;
-    t = (demo_t - demo_cut[demo_shot]) / 48.0f;
     if (t > c->dur) t = c->dur;                 /* a shot holds its last frame */
     sample_key(&a, 0, t, local);
     mat_mul(m, local, c->base);
     cam[0] = m[9]; cam[1] = m[10]; cam[2] = m[11];
     look_at[0] = cam[0] + m[6] * 1000; look_at[1] = cam[1] + m[7] * 1000; look_at[2] = cam[2] + m[8] * 1000;
     view_up[0] = m[3]; view_up[1] = m[4]; view_up[2] = m[5];
+}
+
+/* the demo's camera for this frame */
+static void demo_view(float *cam, float *look_at)
+{
+    const DCam *c;
+    if (demo >= 4) { scene_view(cam, look_at); return; }
+    if (!(c = demo_camera())) return;
+    cam_eval(c, (demo_t - demo_cut[demo_shot]) / 48.0f, cam, look_at);
     if (shake > 0) { cam[1] += sinf(demo_t * 2.1f) * shake * 0.5f; shake -= 1; }
     memcpy(demo_eye, cam, 12); memcpy(demo_look, look_at, 12);
 }
@@ -181,6 +192,7 @@ static void demo_draw(void)
 
 static void demo_bars(void)
 {
+    if (demo >= 4) { scene_hud(); return; }
     rect(0, 0, 640, 56, 0x000000FF);
     rect(0, 424, 640, 56, 0x000000FF);
 }

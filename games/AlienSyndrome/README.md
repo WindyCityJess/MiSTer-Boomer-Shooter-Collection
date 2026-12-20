@@ -22,9 +22,13 @@ numbers are the game's own, read from its program (`docs/`). The HUD is built fr
 life bar, timer digits, prisoner gauge, boss gauge), laid out after screenshots of the PlayStation 2 game. The
 shape changes of the models that have them (the first boss's pulse and its hatching blobs, the second boss's
 eyelid, mortar head and base, the stage 2 nests, the back of the stage 6 boss, the last boss's face) are played
-from the game's delta-morph data (`docs/format_dmorph.md`). Not there: most of the game's effects (the port uses
-the game's shot, explosion and smoke pictures, and plain shapes otherwise), the demos between stages and the
-game's own ending. Nothing has been compared with the original running, and the sound was not listened to.
+from the game's delta-morph data (`docs/format_dmorph.md`). The game's demos are played from its own cameras and
+models (`docs/logic_demos.md`): the approach to each stage in space with its title and message, the start of
+the stage, the boss coming, the boss beaten, the escape as the ship blows up, and after the last boss the two
+ending scenes and the staff roll. Start skips a demo. Not there: most of the game's effects (the port uses the
+game's shot, explosion and smoke pictures, and plain shapes otherwise), the dissolves between the demos' shots,
+the attract sequence and the memory card screens. Nothing has been compared with the original running (the HUD
+only with published screenshots), and the sound was not listened to.
 
 You need your own copy of the game disc. No game data is in this repository.
 
@@ -65,7 +69,7 @@ You need your own copy of the game disc. No game data is in this repository.
 Needs the Pinedra GPU core and Pinedra Collection on the MiSTer.
 
 1. `python build-tools/make_port_data.py data/unpacked data/AS/AS.ELF data/port 0`, and the same with `1` to
-   `6`, make every data file of the port for the seven stages (about 270 MB, most of it music: the stages and boss rooms
+   `6`, make every data file of the port for the seven stages (about 290 MB, most of it music: the stages and boss rooms
    with their collision and tables, players, weapons, options, doors, items, prisoners, enemies, bosses, font,
    logo, sound effects).
 2. Copy `games/dnk/AlienSyndrome_PND/as_view`, `pinedra/run.sh`, `pinedra/install_on_ss1.sh`, everything in

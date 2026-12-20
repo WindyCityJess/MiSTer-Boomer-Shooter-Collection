@@ -18,6 +18,8 @@
  * AS_SCRIPT="frames:mx,mz,fx,fz[,buttons];..." (scripted pad for tests: sticks -1..1, buttons 1 A + 2 B + 4 R + 8 Start),
  * AS_DMG=n (the players' damage times n), AS_SHOT=<prefix> and
  * AS_SHOTAT="f1,f2,..." (writes <prefix>NNNNN.ppm at those logic frames), AS_NOENEMY=1, AS_NOSOUND=1.
+ * AS_NODEMO=1 (no demos; they are also off under AS_SCRIPT unless AS_DEMO=1), AS_SCENE=4..8 (starts with that scene:
+ * approach, escape, ending 1, ending 2, staff roll), AS_NOMORPH=1, AS_MORPHLOG=1, AS_OLDHUD=1.
  *
  * Built for the MiSTer with -DMISTER_PINEDRA (pad through the hybrid library's Pinedra bridge); without it,
  * a PC build with plain SDL2 for checking the picture.
@@ -49,7 +51,8 @@ static GLuint *texid;
 static Mesh *meshes;
 static uint32_t ntex, nmesh;
 static int W = 640, H = 480, mips = 1;
-static const float znear = 20.0f, zfar = 30000.0f;
+static const float znear = 20.0f;
+static float zfar = 30000.0f;
 static float fov_half_deg = 20.0f;
 static unsigned long long tris_drawn, batches_drawn;
 static double t_pose, t_draw, t_logic, t_scene, t_swap;        /* where a frame's time goes (seconds, per log period) */
@@ -152,7 +155,8 @@ typedef struct {
 } Model;
 
 static int no_morph;                            /* AS_NOMORPH: the shape changes off */
-static int n_morph;                             /* shape changes applied (AS_MORPHLOG prints the count) */
+static int n_morph, morph_log;                  /* shape changes applied (AS_MORPHLOG prints them at the end) */
+static struct { const void *m; uint32_t nv; int n; float lo, hi; } mlog[32];
 #define RD(p, n, f) do { if (fread(p, 1, n, f) != (size_t)(n)) die("short model file"); } while (0)
 
 static Model *load_model(const char *name, int must)
@@ -287,6 +291,22 @@ static void morph_apply(Model *c)
     }
     c->posed = 0;
     n_morph++;
+    if (morph_log) {                            /* AS_MORPHLOG: which models changed shape, and how far */
+        int j;
+        for (j = 0; j < 32 && mlog[j].m && mlog[j].m != c; j++) ;
+        if (j < 32) {
+            if (!mlog[j].m) { mlog[j].m = c; mlog[j].nv = c->nv; mlog[j].lo = 1e9f; mlog[j].hi = -1e9f; }
+            mlog[j].n++;
+            for (k = 0; k < c->nmd; k++) { if (c->mt[k].w < mlog[j].lo) mlog[j].lo = c->mt[k].w; if (c->mt[k].w > mlog[j].hi) mlog[j].hi = c->mt[k].w; }
+        }
+    }
+}
+
+static void morph_report(void)
+{
+    int j;
+    for (j = 0; j < 32 && mlog[j].m; j++)
+        printf("as_view: morph: the model of %u vertices changed shape %d times, weights %.2f to %.2f\n", mlog[j].nv, mlog[j].n, mlog[j].lo, mlog[j].hi);
 }
 
 /* Sets the model's shape to its first morph target times w. */
@@ -2122,6 +2142,7 @@ static void load_room(int r)
 }
 
 #include "as_demo.h"
+#include "as_scene.h"
 
 static void load_stage(int n)
 {
@@ -2305,13 +2326,13 @@ static void rules_update(void)
             if ((nf = data_open(nm, 0))) fclose(nf);
             else if (data_exists("bstage%02d.bin", next)) ;
             else {                                  /* that was the last stage: the ending, then the title */
-                gstate = GS_ENDING; gstate_t = 0;
                 for (i = 0; i < 2; i++) if (pl[i].active) hiscore_note(pl[i].score);
+                if (!scene_begin(6, 0)) { gstate = GS_ENDING; gstate_t = 0; }
                 break;
             }
-            if (next != stage) load_stage(next);
-            stage_reset(1);
-            demo_start(boss_only ? 2 : 1);
+            /* the escape from this stage, the approach to the next, then the stage */
+            sc_stage = next; sc_keep = 1; sc_two = 0; sc_skip = 0;
+            if (!scene_begin(5, stage) && !scene_begin(4, next)) scene_start_stage();
         }
         break;
     case GS_GAMEOVER:
@@ -2349,13 +2370,8 @@ static void rules_update(void)
         if (menu_row == 1) difficulty = (difficulty + right + 3 * left) & 3;
         if (menu_row == 2) menu_stage = (menu_stage + right + (menu_nstage - 1) * left) % menu_nstage;
         if (go) {
-            if (menu_stage != stage) load_stage(menu_stage);
-            stage_reset(0);
-            if (menu_players == 2) {
-                float p1[3] = { pl[0].pos[0] + 135, 0, pl[0].pos[2] };
-                player_spawn(&pl[1], p1);
-            }
-            demo_start(boss_only ? 2 : 1);
+            sc_stage = menu_stage; sc_keep = 0; sc_two = menu_players == 2; sc_skip = 0;
+            if (!scene_begin(4, menu_stage)) scene_start_stage();
         }
         break;
     }
@@ -2777,6 +2793,7 @@ static void draw_world(void)
 {
     int i;
     double t_in = seconds();
+    if (demo >= 4) { scene_draw(); return; }
     draw_scene();
     t_scene += seconds() - t_in;
     for (i = 0; i < ndoor; i++) door_pose(i, on_screen(door[i].pos, 0.6f));
@@ -2907,6 +2924,7 @@ int main(int argc, char **argv)
     logo_tex = load_image("logo.bin", &logo_w, &logo_h);
     ui_tex = load_image("ui.bin", &ui_w, &ui_h);
     no_morph = getenv("AS_NOMORPH") != NULL;
+    morph_log = getenv("AS_MORPHLOG") != NULL;
     old_hud = getenv("AS_OLDHUD") != NULL;
     no_demo = getenv("AS_NODEMO") || (getenv("AS_SCRIPT") && !getenv("AS_DEMO"));    /* scripted tests count frames */
     fx_tex = getenv("AS_NOFX") ? 0 : load_image("fx.bin", NULL, NULL);
@@ -2933,7 +2951,8 @@ int main(int argc, char **argv)
     menu_stage = stage;
     if (!script && !shot_prefix && !getenv("AS_NOTITLE") && !getenv("AS_BOSS")) { gstate = GS_TITLE; gstate_t = 0; }
     if (getenv("AS_TITLE")) { gstate = GS_TITLE; gstate_t = 0; }
-    if (gstate == GS_PLAY && !getenv("AS_BOSS")) demo_start(boss_only ? 2 : 1);
+    if ((e = getenv("AS_SCENE"))) { sc_stage = stage; sc_keep = 0; sc_two = 0; scene_begin(atoi(e), stage); }   /* a test: scene 4 to 8 */
+    else if (gstate == GS_PLAY && !getenv("AS_BOSS")) demo_start(boss_only ? 2 : 1);
     if (getenv("AS_BOSS") && have_boss_room) {     /* a test: straight into the boss room */
         for (i = 0; i < 2; i++) if (pl[i].active) pl[i].flags |= PF_EXITED | PF_HIDDEN;
         enter_boss_room();
@@ -3011,6 +3030,7 @@ int main(int argc, char **argv)
     glFinish();
     {
         double secs = seconds() - t0;
+        morph_report();
         printf("%dx%d  %d frames in %.2f s  = %.1f fps  (%.2f ms/frame)  avg %.0f triangles in %.0f draw calls per frame, GL error %04x\n",
             W, H, frame, secs, frame / secs, secs * 1000.0 / frame, (double)tris_drawn / frame,
             (double)batches_drawn / frame, (unsigned)glGetError());
