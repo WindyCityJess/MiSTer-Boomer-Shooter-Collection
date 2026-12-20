@@ -27,6 +27,10 @@ export PND_CPU_MHZ=${PND_CPU_MHZ:-1000}
 # frames; 3 keeps the game at full speed in the heaviest views at about 11 frames a second instead of 13.
 export MISTER_PND_RENDERTHREAD=${MISTER_PND_RENDERTHREAD:-1}
 export MISTER_PND_RENDERCPU=${MISTER_PND_RENDERCPU:-1}
+# the scripts' skybox view (EVENT_DISPLAYROOMS' showview) always on the view's thread (2026-12-20): Ion Fury's tics
+# alone fill the game's thread (a tic takes 43 ms in E1L1's opening, 30 are due a second), so the view's thread,
+# which has time to spare, takes the 18 ms a frame; E1L1: 19.7 -> 20.8 tics a second at the same 3.4 frames a second
+export MISTER_PND_SHOWVIEWTHREAD=${MISTER_PND_SHOWVIEWTHREAD:-1}
 # the logos and the title sequence play (MISTER_HYBRID_NOINTRO=1 skips them, as the hybrid set does): the main
 # menu's painted background is set up by the title sequence, and was black without it (2026-12-12)
 export MISTER_HYBRID_NOINTRO=${MISTER_HYBRID_NOINTRO:-0}

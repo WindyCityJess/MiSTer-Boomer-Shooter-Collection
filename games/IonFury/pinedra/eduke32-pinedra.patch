@@ -77,6 +77,49 @@ index 624e3cf..0e21544 100644
          SoundCard = ASS_OPL3;
  #endif
      }
+diff --git a/source/build/include/build.h b/source/build/include/build.h
+index 576fdc5..d50eb2e 100644
+--- a/source/build/include/build.h
++++ b/source/build/include/build.h
+@@ -1479,9 +1479,27 @@ static FORCE_INLINE void getcorrectzsofslope(int16_t sectnum, int32_t dax, int32
+     getzsofslopeptr((usectorptr_t)&sector[sectnum], closest.x, closest.y, ceilz, florz);
+ }
+ 
++// MiSTer Pinedra (2026-12-20): a sector whose ceiling or floor slopes. The engine clamps a point into a sector
++// (getsectordist, which walks all its walls through inside()) before reading the sector's height there; for a flat
++// ceiling and floor the height is the same everywhere, so the clamp is skipped - the same result, ~7 % of a game tic
++// in E1L1 (the scripts' getflorzofslope, getzrange, clipmove).
++#ifdef MISTER_PINEDRA
++// pndFastPaths (engine.cpp): 1, or flipped every 64 tics by MISTER_PND_ABTEST=1 (actors.cpp) to time the shortcut
++extern int pndFastPaths;
++// MISTER_PND_CHECKFAST=1: the shortcuts that skip work do it anyway and log where they would have been wrong
++extern int pndCheckFast, pndCheckSkips;
++# define PND_SECTOR_SLOPED(s) (!pndFastPaths || ((sector[s].ceilingstat | sector[s].floorstat) & 2))
++#else
++# define PND_SECTOR_SLOPED(s) 1
++#endif
++
+ static FORCE_INLINE int32_t getcorrectceilzofslope(int16_t sectnum, int32_t dax, int32_t day)
+ {
+     vec2_t closest = { dax, day };
++#ifdef MISTER_PINEDRA
++    if (pndFastPaths && !(sector[sectnum].ceilingstat & 2))
++        return sector[sectnum].ceilingz;
++#endif
+     getsectordist(closest, sectnum, &closest);
+     return getceilzofslopeptr((usectorptr_t)&sector[sectnum], closest.x, closest.y);
+ }
+@@ -1489,6 +1507,10 @@ static FORCE_INLINE int32_t getcorrectceilzofslope(int16_t sectnum, int32_t dax,
+ static FORCE_INLINE int32_t getcorrectflorzofslope(int16_t sectnum, int32_t dax, int32_t day)
+ {
+     vec2_t closest = { dax, day };
++#ifdef MISTER_PINEDRA
++    if (pndFastPaths && !(sector[sectnum].floorstat & 2))
++        return sector[sectnum].floorz;
++#endif
+     getsectordist(closest, sectnum, &closest);
+     return getflorzofslopeptr((usectorptr_t)&sector[sectnum], closest.x, closest.y);
+ }
 diff --git a/source/build/include/glbuild.h b/source/build/include/glbuild.h
 index ebd5084..71a6a1c 100644
 --- a/source/build/include/glbuild.h
@@ -243,8 +286,128 @@ index 711f60e..18b5c70 100644
          return !throttle || MH_FieldCounter() != misterShownField;
  #endif
  
+diff --git a/source/build/src/clip.cpp b/source/build/src/clip.cpp
+index c7ce570..e69c880 100644
+--- a/source/build/src/clip.cpp
++++ b/source/build/src/clip.cpp
+@@ -2021,7 +2021,7 @@ void getzrange(const vec3_t *pos, int16_t sectnum,
+     const int32_t dasprclipmask = (cliptype>>16);
+ 
+     vec2_t closest = pos->xy;
+-    if (enginecompatibilitymode == ENGINE_EDUKE32)
++    if (enginecompatibilitymode == ENGINE_EDUKE32 && PND_SECTOR_SLOPED(sectnum))
+         getsectordist(closest, sectnum, &closest);
+     if (enginecompatibilitymode == ENGINE_19950829)
+     {
+@@ -2085,13 +2085,13 @@ restart_grand:
+ 
+                 int32_t daz, daz2;
+                 closest = pos->xy;
+-                if (enginecompatibilitymode == ENGINE_EDUKE32)
++                if (enginecompatibilitymode == ENGINE_EDUKE32 && PND_SECTOR_SLOPED(k))
+                     getsectordist(closest, k, &closest);
+                 getzsofslope(k,closest.x,closest.y,&daz,&daz2);
+ 
+                 int32_t fz, cz;
+                 closest = pos->xy;
+-                if (enginecompatibilitymode == ENGINE_EDUKE32)
++                if (enginecompatibilitymode == ENGINE_EDUKE32 && PND_SECTOR_SLOPED(sectq[clipinfo[curidx].qend]))
+                     getsectordist(closest, sectq[clipinfo[curidx].qend], &closest);
+                 getzsofslope(sectq[clipinfo[curidx].qend],closest.x,closest.y,&cz,&fz);
+ 
+@@ -2184,7 +2184,7 @@ restart_grand:
+                 //It actually got here, through all the continue's!!!
+                 int32_t daz, daz2;
+                 closest = pos->xy;
+-                if (enginecompatibilitymode == ENGINE_EDUKE32)
++                if (enginecompatibilitymode == ENGINE_EDUKE32 && PND_SECTOR_SLOPED(k))
+                     getsectordist(closest, k, &closest);
+                 if (enginecompatibilitymode == ENGINE_19950829)
+                 {
+@@ -2200,7 +2200,7 @@ restart_grand:
+                     int32_t fz,cz, hitwhat=(curspr-(uspritetype *)sprite)+49152;
+ 
+                     closest = pos->xy;
+-                    if (enginecompatibilitymode == ENGINE_EDUKE32)
++                    if (enginecompatibilitymode == ENGINE_EDUKE32 && PND_SECTOR_SLOPED(sectq[clipinfo[curidx].qend]))
+                         getsectordist(closest, sectq[clipinfo[curidx].qend], &closest);
+                     getzsofslope(sectq[clipinfo[curidx].qend],closest.x,closest.y,&cz,&fz);
+ 
+@@ -2257,6 +2257,9 @@ restart_grand:
+         {
+             const int32_t cstat = sprite[j].cstat;
+             int32_t daz = 0, daz2 = 0;
++#ifdef MISTER_PINEDRA
++            int pndWouldSkip = 0;
++#endif
+ 
+             if (cstat&dasprclipmask)
+             {
+@@ -2300,6 +2303,28 @@ restart_grand:
+                     case CSTAT_SPRITE_ALIGNMENT_FLOOR:
+                     case CSTAT_SPRITE_ALIGNMENT_SLOPE:
+                     {
++#ifdef MISTER_PINEDRA
++                        // MiSTer Pinedra (2026-12-20): a floor sprite too far away is passed over before its corners
++                        // are worked out. get_floorspr_points puts them within (|center.x| + |center.y| + span.x *
++                        // repeat.x + span.y * repeat.y) / 4 of the sprite (sintable is +-16384, the slope's ratio only
++                        // shrinks them), the push below adds walldist + 4, and get_floorspr_clipyou (a ray from pos) is 0
++                        // for a pos outside the corners' box: the same result, without the work for the ~16 floor
++                        // sprites around each falling actor in E1L1.
++                        if (pndFastPaths)
++                        {
++                            auto const fd = get_floorspr_dims((uspriteptr_t)&sprite[j], spriteGetSlope(j) != 0);
++                            int32_t const reach = ((klabs((fd.span.x >> 1) + fd.adjofs.x) * fd.repeat.x
++                                                    + klabs((fd.span.y >> 1) + fd.adjofs.y) * fd.repeat.y
++                                                    + fd.span.x * fd.repeat.x + fd.span.y * fd.repeat.y) >> 2)
++                                                  + walldist + 16;
++                            if (klabs(sprite[j].x - pos->x) > reach || klabs(sprite[j].y - pos->y) > reach)
++                            {
++                                if (!pndCheckFast)
++                                    continue;
++                                pndWouldSkip = 1;  // MISTER_PND_CHECKFAST=1: work it out anyway, log a disagreement
++                            }
++                        }
++#endif
+                         daz = daz2 = spriteGetZOfSlope(j, pos->xy);
+ 
+                         vec2_t v2, v3, v4;
+@@ -2348,6 +2373,15 @@ restart_grand:
+                         v1.y += da.y; v2.y += da.x; v3.y -= da.y; v4.y -= da.x;
+ 
+                         clipyou = get_floorspr_clipyou(v1, v2, v3, v4);
++#ifdef MISTER_PINEDRA
++                        if (pndWouldSkip)
++                        {
++                            pndCheckSkips++;
++                            if (clipyou)
++                                LOG_F(ERROR, "CHECKFAST: floor sprite %d at %d,%d skipped for pos %d,%d but it clips", j,
++                                      sprite[j].x, sprite[j].y, pos->x, pos->y);
++                        }
++#endif
+                         break;
+                     }
+                 }
+@@ -2424,7 +2458,7 @@ restart_grand:
+                             addclipsect(j);
+ 
+                             closest = pos->xy;
+-                            if (enginecompatibilitymode == ENGINE_EDUKE32)
++                            if (enginecompatibilitymode == ENGINE_EDUKE32 && PND_SECTOR_SLOPED(j))
+                                 getsectordist(closest, j, &closest);
+                             int const daz = getceilzofslope(j, closest.x, closest.y);
+ 
+@@ -2480,7 +2514,7 @@ restart_grand:
+                             addclipsect(j);
+ 
+                             closest = pos->xy;
+-                            if (enginecompatibilitymode == ENGINE_EDUKE32)
++                            if (enginecompatibilitymode == ENGINE_EDUKE32 && PND_SECTOR_SLOPED(j))
+                                 getsectordist(closest, j, &closest);
+                             int const daz = getflorzofslope(j, closest.x,closest.y);
+ 
 diff --git a/source/build/src/engine.cpp b/source/build/src/engine.cpp
-index 1aa149f..e2c46af 100644
+index 1aa149f..9534960 100644
 --- a/source/build/src/engine.cpp
 +++ b/source/build/src/engine.cpp
 @@ -8003,7 +8003,7 @@ void dorotspr_handle_bit2(int32_t *sxptr, int32_t *syptr, int32_t *z, int32_t da
@@ -382,7 +545,18 @@ index 1aa149f..e2c46af 100644
      for (native_t i = 0; i < MAXSPRITES + MAXUNIQHUDID; ++i)
          if ((mdpause && spriteext[i].mdanimtims) || (spriteext[i].flags & SPREXT_NOMDANIM))
              spriteext[i].mdanimtims += mdtims - omdtims;
-@@ -14076,7 +14158,7 @@ void videoSetCorrectedAspect()
+@@ -13629,6 +13711,10 @@ int findwallbetweensectors(int sect1, int sect2)
+ //
+ // updatesector[z]
+ //
++#ifdef MISTER_PINEDRA
++int pndFastPaths = 1; // build.h: PND_SECTOR_SLOPED
++int pndCheckFast, pndCheckSkips;
++#endif
+ int16_t updatesectorneighborlist[MAXSECTORS];
+ uint8_t updatesectorneighbormap[bitmap_size(MAXSECTORS)];
+ 
+@@ -14076,7 +14162,7 @@ void videoSetCorrectedAspect()
      // Every mode is shown 4:3 (mister.h): a pixel is as wide as 4/3 of the
      // screen's height over xdim, and the world as EDuke32 has it on a 4:3
      // screen of square pixels
@@ -391,7 +565,7 @@ index 1aa149f..e2c46af 100644
      {
          int32_t const pixw = divscale16(ydim*4, xdim*3);
          int32_t const xd = setaspect_new_use_dimen ? xdimen : xdim;
-@@ -14136,8 +14218,16 @@ void videoSetCorrectedAspect()
+@@ -14136,8 +14222,16 @@ void videoSetCorrectedAspect()
  //
  // setview
  //
@@ -408,7 +582,7 @@ index 1aa149f..e2c46af 100644
      windowxy1.x = x1; wx1 = (x1<<12);
      windowxy1.y = y1; wy1 = (y1<<12);
      windowxy2.x = x2; wx2 = ((x2+1)<<12);
-@@ -14161,11 +14251,110 @@ void videoSetViewableArea(int32_t x1, int32_t y1, int32_t x2, int32_t y2)
+@@ -14161,11 +14255,110 @@ void videoSetViewableArea(int32_t x1, int32_t y1, int32_t x2, int32_t y2)
  }
  
  
@@ -519,7 +693,7 @@ index 1aa149f..e2c46af 100644
      viewingrange = daxrange;
      viewingrangerecip = divscale32(1,daxrange);
  #ifdef USE_OPENGL
-@@ -14202,6 +14391,18 @@ void rotatesprite_(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t picnum,
+@@ -14202,6 +14395,18 @@ void rotatesprite_(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t picnum,
  
      if ((cx1 > cx2) || (cy1 > cy2)) return;
      if (z <= 16) return;
@@ -538,7 +712,7 @@ index 1aa149f..e2c46af 100644
      tileUpdatePicnum(&picnum, (int16_t)0xc000);
      if ((tilesiz[picnum].x <= 0) || (tilesiz[picnum].y <= 0)) return;
  
-@@ -14292,6 +14493,9 @@ void rotatesprite_(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t picnum,
+@@ -14292,6 +14497,9 @@ void rotatesprite_(int32_t sx, int32_t sy, int32_t z, int16_t a, int16_t picnum,
  void videoClearViewableArea(int32_t dacol)
  {
      if (!in3dmode() && dacol != -1) return;
@@ -548,7 +722,7 @@ index 1aa149f..e2c46af 100644
  
      if (dacol == -1) dacol = 0;
  
-@@ -14331,6 +14535,9 @@ void videoClearViewableArea(int32_t dacol)
+@@ -14331,6 +14539,9 @@ void videoClearViewableArea(int32_t dacol)
  void videoClearScreen(int32_t dacol)
  {
      if (!in3dmode()) return;
@@ -558,7 +732,7 @@ index 1aa149f..e2c46af 100644
      //dacol += (dacol<<8); dacol += (dacol<<16);
  
  #ifdef USE_OPENGL
-@@ -15173,6 +15380,22 @@ int32_t printext16(int32_t xpos, int32_t ypos, int16_t col, int16_t backcol, con
+@@ -15173,6 +15384,22 @@ int32_t printext16(int32_t xpos, int32_t ypos, int16_t col, int16_t backcol, con
  //
  void printext256(int32_t xpos, int32_t ypos, int16_t col, int16_t backcol, const char *name, char fontsize)
  {
@@ -1864,7 +2038,7 @@ index c97a96a..d1911e9 100644
          misterFieldBase = MH_FieldCounter(), misterLastTick = 0;
  }
 diff --git a/source/duke3d/src/actors.cpp b/source/duke3d/src/actors.cpp
-index 9cbb279..72ead0e 100644
+index 9cbb279..7d10209 100644
 --- a/source/duke3d/src/actors.cpp
 +++ b/source/duke3d/src/actors.cpp
 @@ -36,6 +36,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
@@ -1885,6 +2059,39 @@ index 9cbb279..72ead0e 100644
      if (misterWorldOn) misterWorldT = timerGetFractionalTicks();
  #endif
      //Bassert(mco_running() != co_drawframe);
+@@ -9500,4 +9502,32 @@ void G_MoveWorld(void)
+         worldTime -= (double)g_lastFrameDuration2 * (g_frameCounter - framecnt) * 1000.0 / (double)timerGetNanoTickRate();
+ 
+     g_moveWorldTime = (1-0.033)*g_moveWorldTime + 0.033*worldTime;
++#ifdef MISTER_PINEDRA
++    // MISTER_PND_ABTEST=1 (2026-12-20): the engine's shortcuts (pndFastPaths, build.h) on and off by turns of 64 tics,
++    // each tic's time (frames drawn inside it taken out) summed for each; one line every 512 tics. The same run, the
++    // same part of the level for both: a fair comparison where two runs differ by more than the gain.
++    {
++        static int abOn = -1, abTic, abN[2];
++        static double abMs[2];
++        if (abOn < 0)
++        {
++            abOn = getenv("MISTER_PND_ABTEST") && atoi(getenv("MISTER_PND_ABTEST"));
++            pndCheckFast = getenv("MISTER_PND_CHECKFAST") && atoi(getenv("MISTER_PND_CHECKFAST"));
++            abOn |= pndCheckFast;
++        }
++        if (abOn)
++        {
++            int const mode = pndFastPaths ? 1 : 0;
++            abMs[mode] += worldTime, abN[mode]++;
++            if (++abTic % 64 == 0 && !pndCheckFast)
++                pndFastPaths ^= 1;
++            if (abTic % 512 == 0)
++            {
++                fprintf(stderr, "abtest: shortcuts on %.2f ms a tic (%d tics), off %.2f ms a tic (%d tics); checked skips %d\n",
++                        abN[1] ? abMs[1] / abN[1] : 0.0, abN[1], abN[0] ? abMs[0] / abN[0] : 0.0, abN[0], pndCheckSkips);
++                abMs[0] = abMs[1] = 0, abN[0] = abN[1] = 0;
++            }
++        }
++    }
++#endif
+ }
 diff --git a/source/duke3d/src/config.cpp b/source/duke3d/src/config.cpp
 index 7466c6f..066019b 100644
 --- a/source/duke3d/src/config.cpp
@@ -2621,7 +2828,7 @@ index 8a7f9a3..2c4659f 100644
      // it isn't cleared until the next game tic is processed.
      auto ticks = timerGetNanoTicks();
 diff --git a/source/duke3d/src/gameexec.cpp b/source/duke3d/src/gameexec.cpp
-index f0ff6d8..0c13b29 100644
+index f0ff6d8..c028b83 100644
 --- a/source/duke3d/src/gameexec.cpp
 +++ b/source/duke3d/src/gameexec.cpp
 @@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
@@ -2632,7 +2839,17 @@ index f0ff6d8..0c13b29 100644
  #include "duke3d.h"
  #include "gamestructures.h"
  #include "input.h"
-@@ -1361,6 +1362,47 @@ static int G_StartTrackSlotWrap(int const volumeNum, int const levelNum)
+@@ -249,7 +250,9 @@ void MiSTer_ConProfileLog(double updateMs, double frameMs)
+ static FORCE_INLINE int32_t VM_EventInlineInternal__(int const eventNum, int const spriteNum, int const playerNum,
+                                                        int const playerDist = -1, int32_t returnValue = 0)
+ {
++#ifndef MISTER_PINEDRA
+     ERROR_CONTEXT("VM event execution", &EventNames[eventNum][0]);
++#endif
+     MICROPROFILE_SCOPE_TOKEN(g_eventTokens[eventNum]);
+     MicroProfileCounterAdd(g_eventCounterTokens[eventNum], 1);
+ 
+@@ -1361,6 +1364,47 @@ static int G_StartTrackSlotWrap(int const volumeNum, int const levelNum)
      return 0;
  }
  
@@ -2680,7 +2897,7 @@ index f0ff6d8..0c13b29 100644
  static void G_ShowView(vec3_t vec, fix16_t a, fix16_t horiz, int sect, int ix1, int iy1, int ix2, int iy2, int unbiasedp)
  {
      int x1 = min(ix1, ix2);
-@@ -1390,6 +1432,16 @@ static void G_ShowView(vec3_t vec, fix16_t a, fix16_t horiz, int sect, int ix1,
+@@ -1390,6 +1434,16 @@ static void G_ShowView(vec3_t vec, fix16_t a, fix16_t horiz, int sect, int ix1,
  
      horiz = fix16_clamp(horiz, F16(HORIZ_MIN), F16(HORIZ_MAX));
  
@@ -2697,6 +2914,21 @@ index f0ff6d8..0c13b29 100644
      int const viewingRange = viewingrange;
      int const yxAspect = yxaspect;
  
+@@ -7094,12 +7148,14 @@ void A_Execute(int const spriteNum, int const playerNum, int const playerDist)
+ 
+     MICROPROFILE_SCOPE_TOKEN(g_actorTokens[picnum]);
+ 
++#ifndef MISTER_PINEDRA // the crash log's context: two thread-local entries per actor a tic, ~2 % of a tic (2026-12-20)
+     if (g_tileLabels[picnum])
+         ERROR_CONTEXT("actor", &g_tileLabels[picnum][0]);
+     else
+         ERROR_CONTEXT("actor", picnum);
+ 
+     ERROR_CONTEXT("spritenum", spriteNum);
++#endif
+ 
+     //    Bsprintf(tempbuf, "%s (%d)", g_tileLabels[picnum], picnum);
+     //else
 diff --git a/source/duke3d/src/mister_port.cpp b/source/duke3d/src/mister_port.cpp
 index 5d51839..eedd271 100644
 --- a/source/duke3d/src/mister_port.cpp
@@ -3076,6 +3308,48 @@ index 9eae875..12f240f 100644
  
      if (TEST_SYNC_KEY(playerBits, SK_CENTER_VIEW) || pPlayer->hard_landing)
          if (VM_OnEvent(EVENT_RETURNTOCENTER, pPlayer->i,playerNum) == 0)
+diff --git a/source/duke3d/src/sounds.cpp b/source/duke3d/src/sounds.cpp
+index a4ee398..420fed7 100644
+--- a/source/duke3d/src/sounds.cpp
++++ b/source/duke3d/src/sounds.cpp
+@@ -1026,6 +1026,37 @@ void S_StopEnvSound(int soundNum, int spriteNum)
+         return;
+     }
+ 
++#ifdef MISTER_PINEDRA
++    // MiSTer Pinedra (2026-12-20): one pass, no waiting. The loop below scans again after each stop until the
++    // sound's playing bits are clear; a voice the mixer has finished but whose slot its thread has not handed back
++    // yet keeps its bit, and the scan spun (S_Cleanup, MV_VoicePlaying) until the audio thread's next round - a
++    // stall of the game's thread (8.7 % of E1L1's tics on the PC, two "stopsound" calls). Each matching voice is
++    // stopped once here; the finished ones are freed by S_Cleanup when the mixer hands them back, as for any sound.
++    {
++        if (g_sounds[soundNum]->playing == 0)
++            return;
++
++        for (int j = 0; j < MAXSOUNDINSTANCES; ++j)
++        {
++            if (!bitmap_test(&g_sounds[soundNum]->playing, j))
++                continue;
++
++            auto &voice = g_sounds[soundNum]->voices[j];
++
++            if ((spriteNum == -1 && voice.handle > FX_Ok) || (spriteNum != -1 && voice.owner == spriteNum))
++            {
++                if (EDUKE32_PREDICT_FALSE(spriteNum >= 0 && voice.handle <= FX_Ok))
++                    LOG_F(ERROR, "Invalid voice for sound #%d index #%d! (%d)", soundNum, j, voice.handle);
++                else if (FX_SoundValidAndActive(voice.handle))
++                    FX_StopSound(voice.handle);
++            }
++        }
++
++        S_Cleanup();
++        return;
++    }
++#endif
++
+     int j;
+ 
+     do
 diff --git a/source/glad/src/glad.c b/source/glad/src/glad.c
 index 81fcb0c..b0bb51d 100644
 --- a/source/glad/src/glad.c

@@ -247,6 +247,73 @@ Measured on the SS1 (`fury` md5 ff0e16ca, E1L1 from the start, no input, 640 x 4
   keeping up to date; worth it only with a call graph showing who calls `inside` (the profile's callers are
   unknown for 92 % of its samples).
 
+## The game's tic: call graph and shortcuts (2026-12-20)
+
+**Result** (SS1, E1L1 from the start, no input, `MISTER_PND_PHASELOG=1`, the installed `fury` md5 f339cf5c and
+`run.sh`):
+
+| | before (ff0e16ca) | now |
+|---|---|---|
+| game tics a second (30 = real speed) | 19.3 | 24.3 |
+| frames a second | 3.4 (294 ms) | 4.0 (249 ms) |
+| a tic | 44.6 ms | 38.8 ms |
+
+**The call graph.** The PC build under Valgrind's callgrind (`--toggle-collect='G_DoMoveThings*'`: only the tics),
+E1L1 with the view on the game's thread, 81 and 216 tics; `callgrind_annotate --tree=both` gives every function's
+callers and callees with counts. The game's tic, inclusive:
+- `G_MoveWorld` 100 %: the two world events (`EVENT_PREWORLD`, `EVENT_WORLD`) 55 %, the actors' scripts 31 %
+  (`A_Execute`, ~920 actors a tic), the player's script 11 %, the effectors 1.4 %.
+- Under the scripts: the interpreter (`VM_Execute`) 26 % of the tic by itself, the variables (`Gv_GetVar`,
+  `Gv_GetArrayOrStruct`, `Gv_SetVar`) 26 %; `getzrange` 11 % (from `fall` through `A_GetZLimits`, ~350 a tic, and
+  `A_MoveSpriteClipdist`); `getsectordist` 7-15 % (from `clipmove`'s wall test, the scripts' `getflorzofslope`, and
+  `getzrange`); `updatesectorz` 7 % (the scripts' rain: `sectors.con` line 5479 drops raindrops at random points
+  around the player, and each point outside the map makes the engine try all ~2,200 sectors); `S_StopEnvSound`
+  8.7 % in two calls; loguru's crash-log context ~2 %.
+- By script (the hybrid build's `MISTER_HYBRID_CONPROFILE=1`, the PC with the view on its thread): `EVENT_WORLD`
+  2.6 ms a tic (the rain), the actors 3 ms (`A_CULTIST`, `APLAYER`, `A_CLOCK`, `A_BIGASSFAN`, the bottles and
+  roaches), `EVENT_PREWORLD` 0.7 ms (a loop over every actor), `EVENT_DISPLAYROOMS` 2.6 ms a frame.
+- On the SS1 (`PND_PROF`, this build): the game's thread 92 % busy - `VM_Execute` 31 %, `getzrange` 10.5 %, the
+  variables ~16 %, `inside` 6 % (8.7 % before), `getzsofslopeptr` 3.6 %; the view's thread only 28 % busy.
+
+**What changed** (all `MISTER_PINEDRA`, in `eduke32-pinedra.patch`):
+- `S_StopEnvSound` (`sounds.cpp`) stops each matching voice once and returns: it scanned again after each stop until
+  the sound's playing bits were clear, and a voice the mixer had finished but not yet handed back kept its bit, so
+  the game's thread spun until the audio thread's next round.
+- loguru's `ERROR_CONTEXT` per actor and per event (`gameexec.cpp`) is left out (two thread-local entries an actor).
+- Flat sectors (`build.h` `PND_SECTOR_SLOPED`, `getcorrectceilzofslope` / `getcorrectflorzofslope`, seven sites in
+  `clip.cpp`): the engine clamps a point into a sector (`getsectordist`, all its walls through `inside()`) before
+  reading the sector's height there; a flat ceiling and floor have the same height everywhere, so the clamp is
+  skipped. Exact: the height readers return the stored height for a flat surface without looking at the point.
+- Floor sprites in `getzrange`'s sprite loop: a floor sprite farther than its corners can reach is passed over
+  before the corners are worked out (`sintable` is +-16384, so each rotated offset is at most a quarter of its
+  length; the push adds `walldist + 4`; `get_floorspr_clipyou` is 0 outside the corners' box). Checked with
+  `MISTER_PND_CHECKFAST=1` on the PC: 2.66 million skips, none where the sprite would have clipped.
+- `run.sh`: `MISTER_PND_SHOWVIEWTHREAD=1`. The scripts' skybox view (18 ms a frame) went to the game's thread when
+  the last view took 30 ms or more, which in Ion Fury is always; but here the game's thread is the one that is full
+  (a tic alone takes ~40 ms, 30 are due a second) and the view's thread has room. 19.7 -> 20.8 tics a second.
+
+**Measured inside one run** (`MISTER_PND_ABTEST=1`: the shortcuts on and off by turns of 64 tics, a line every 512
+tics with each half's average tic; two runs of the same build differ by +-1.5 ms, more than some of the gains):
+the flat-sector shortcut 1.1-1.7 ms a tic (about 4 %), with the floor sprites 1.1-2.6 ms (about 4.6 %); in the
+first 512 tics (the level's start) 8-11 ms. On the PC the same switch shows 4-14 %.
+
+**Tried and not kept:**
+- The scripts' plain variable reads inlined into the interpreter (instead of a call to `Gv_GetVar` each): its own
+  A/B still showed 2 ms, but both halves were ~3.5 ms slower than without it - 86 KB more code in `VM_Execute` and
+  the Cortex-A9's 32 KB instruction cache (the same reason LTO gave nothing on 2026-12-14).
+- A bounding box per sector for `inside()` and the rain's full scans: walls move through generic pointers (the
+  sliding doors' animations, the view's interpolations, the scripts' structure writes), so the boxes cannot be kept
+  exact cheaply; checking a copy of every wall before each use reads as much memory as the scan it would save.
+- The divisions (`tabledivide64`, 2.3 % on the SS1): already the hybrid build's FPU division.
+
+**Next, by the numbers:** the rest is the scripts themselves (the interpreter and its variables ~47 % of the game's
+thread) and `getzrange`'s loops over the sprites near each falling actor. The rain (`EVENT_WORLD`) is the largest
+single script in this view; Ion Fury has no setting for it.
+
+**Test switches** (off by default): `MISTER_PND_ABTEST=1`, `MISTER_PND_CHECKFAST=1` (above). The PC test bed needs
+`SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/dev/null` for E1L1: its intro screen waits for the intro sound to end,
+which SDL's dummy driver never plays.
+
 ## Open
 
 - Checked 2026-12-13 (Unreal Tournament's Pinedra build found that Main_MiSTer sends R as Tab and Start as Enter
