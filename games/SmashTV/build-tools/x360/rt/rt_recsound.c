@@ -41,6 +41,7 @@ int rt_rec_paused;                      // the front end's pause: silence, and n
 static float tune_level = 1.0f;
 static int strobe_high = 1;
 static unsigned commands;
+unsigned rt_rec_explosions;             // how many explosion sounds the game has asked for
 
 // a 16-bit mono WAV file's samples: where they begin and how many bytes
 static FILE* open_wav(const char* path, uint32_t* bytes) {
@@ -165,6 +166,7 @@ static void command(uint8_t code) {
         return;
     }
     if (loop_code && code == 0xb3) { stream_stop(&loop); loop_code = 0; }       // the bonus count's end
+    if (code == 0x9c || code == 0x9d || code == 0x9e) rt_rec_explosions++;      // (the explosions: a front end's rumble)
     if (!sample[code].count) return;
     Voice* pick = NULL;
     for (int i = 0; i < VOICES && !pick; i++) if (voices[i].active && voices[i].code == code) pick = &voices[i];   // the same sound again
