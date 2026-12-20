@@ -290,3 +290,15 @@ screenshot is in this repository.
 |---|---|
 | PlayStation 2 screenshots (`alien-ps2-1.png`, `alien-ps2-2.png`) | Hardcore Gaming 101, "Alien Syndrome": https://www.hardcoregaming101.net/alien-syndrome/ |
 | One more gameplay screenshot | LaunchBox Games Database: https://gamesdb.launchbox-app.com/games/details/75628-sega-ages-2500-series-vol-14-alien-syndrome |
+
+More pictures of the PlayStation 2 game looked at on 2026-12-20 for the map overlay, the "GO TO THE EXIT"
+message, the boss gauge's colors, the result screen and player 2's panel (none is in this repository):
+
+| What | Source |
+|---|---|
+| 20 screenshots | PSX Data Center: https://psxdatacenter.com/psx2/games2/SLPM-62500.html |
+| 19 screenshots | Kimimi the Game-Eating She-Monster: https://kimimithegameeatingshemonster.com/2023/02/10/sega-ages-2500-series-vol-14-alien-syndrome/ |
+| 4 screenshots | Mega Visions: https://www.megavisions.net/review-alien-syndrome-sega-ages-ps2/ |
+| 1 boss screenshot | ScrollBoss: https://www.scrollboss.illmosis.net/review_segaclassicscol-ps2.php |
+| Title and stage intro | Retro Replay: https://retro-replay.com/db/playstation-2/sega-ages-2500-vol-14-alien-syndrome |
+| Stills of a two-player game | YouTube, "Sega Classics Collection: Alien Syndrome 2 player 60fps": https://www.youtube.com/watch?v=OZRbTZsHHTo |
