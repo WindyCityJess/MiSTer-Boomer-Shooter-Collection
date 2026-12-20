@@ -166,7 +166,8 @@ static void command(uint8_t code) {
         return;
     }
     if (loop_code && code == 0xb3) { stream_stop(&loop); loop_code = 0; }       // the bonus count's end
-    if (code == 0x9c || code == 0x9d || code == 0x9e) rt_rec_explosions++;      // (the explosions: a front end's rumble)
+    // the explosions, by the recordings' own names (8A hexp, 9C hexp2, 9D glsexp, C0 exp3, C2 exp1, A0 mbang): a front end's rumble
+    if (code == 0x8a || code == 0x9c || code == 0x9d || code == 0x9e || code == 0xc0 || code == 0xc2 || code == 0xa0) rt_rec_explosions++;
     if (!sample[code].count) return;
     Voice* pick = NULL;
     for (int i = 0; i < VOICES && !pick; i++) if (voices[i].active && voices[i].code == code) pick = &voices[i];   // the same sound again
