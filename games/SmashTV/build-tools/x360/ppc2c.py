@@ -25,6 +25,8 @@ from collections import Counter
 from pathlib import Path
 
 BASE = 0x82000000
+sys.path.insert(0, str(Path(__file__).parent))
+from natives import NATIVES     # hand-written C for the program's hottest loops
 
 
 def sx(v, bits):
@@ -662,11 +664,21 @@ class Translator:
             leaders = set(range(start, end, 4))
         ordered = sorted(leaders)
         out = ["void f_%08x(PPC* s) {" % start]
-        for pc in range(start, end, 4):
+        pc = start
+        while pc < end:
             if pc in leaders:
                 out.append("L_%08x:;" % pc)
+            if pc in NATIVES:
+                # a stretch of the program written by hand (natives.py): its C in place of the instructions up to
+                # the stretch's end (the end of the function when none is given)
+                until, code = NATIVES[pc]
+                out.append("    /* native code for %08x..%08x (natives.py) */" % (pc, until or end))
+                out.extend("    " + line for line in code.strip().split("\n"))
+                pc = until or end
+                continue
             for line in self.one(pc, im.word(pc), ordered):
                 out.append("    " + line)
+            pc += 4
         # running off the end: into the next function (the register save and restore helpers are entered at each
         # instruction and run to their end)
         last = im.word(end - 4) if end > start else 0
