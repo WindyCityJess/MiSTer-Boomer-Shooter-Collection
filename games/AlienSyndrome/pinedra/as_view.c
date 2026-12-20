@@ -1098,7 +1098,7 @@ typedef struct { int type, flags; float pos[3], yaw, t; } Item;
 typedef struct { int id, mode; float mx[3], mn[3], extra[4]; } Trig;
 typedef struct { int n; float *p; } Path;
 typedef struct { int id; float pos[3]; } Place;        /* an enemy placement record of the stage (the nests) */
-#define MAXPLACE 32
+#define MAXPLACE 64
 static Place place[MAXPLACE];
 static int nplace;
 

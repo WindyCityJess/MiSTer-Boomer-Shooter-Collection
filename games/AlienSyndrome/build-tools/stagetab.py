@@ -55,6 +55,11 @@ def main():
         r = struct.unpack_from("<2i3f", d, o)
         out.append("enemy %d %g %g %g" % (r[0], r[2], r[3], r[4]))
         o += 60
+    if stage == 4:              # stage 4 keeps two more position tables in the program: its 21 SpitBs and 13 spawn spots
+        for addr, count, ident in ((0x2D5FE0, 21, 0x2B), (0x2D6090, 13, 0x2C)):
+            for i in range(count):
+                x, z = struct.unpack_from("<2f", d, addr - BASE + 8 * i)
+                out.append("enemy %d %g 0 %g" % (ident, x, z))
     if len(sys.argv) > 4:
         for n in sorted(os.listdir(sys.argv[4])):
             if not n.lower().endswith(".spl"):
