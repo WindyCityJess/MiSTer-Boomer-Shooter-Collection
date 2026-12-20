@@ -30,3 +30,12 @@ The hybrid build's MiSTer code runs on the library's Pinedra bridge (`--mister-h
 Open: the rest of `QOL.txt`, Opposing Force and Blue Shift runs, a hand test.
 
 This build was developed with the assistance of AI.
+
+## The pointer at the top left of the menus (2026-12-19)
+
+The arrow at the top left of the menus and the console was the MiSTer engine's own pointer (`cl_view.c`,
+`V_MiSTerCursor`: the hybrid core has no pointer of the system, so the engine draws one with `FillRGBA` where the
+mouse is), at 0,0 on the SS1, which has no mouse. Found by logging every 2D picture the renderer drew (none was it)
+and a preloaded library that kept SDL's cursor hidden (no change). `patch_pinedra.py` now draws it only once the
+mouse has moved. Checked on the SS1: Half-Life's and Gunman Chronicles' main menus without it (`libxash.so` md5
+42102750; the one before kept as `Xash3D_PND/libxash.so.b1219`).

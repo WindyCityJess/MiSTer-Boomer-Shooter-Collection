@@ -211,9 +211,30 @@ rep("3rdparty/mainui/menus/Main.cpp",
     "\tif ( gMenu.m_gameinfo.gamemode != GAME_SINGLEPLAYER_ONLY ) // MiSTer Pinedra\n\t\tAddItem( previews );\n")
 
 # no mouse on the MiSTer (2026-12-19): the menu's minimize / close buttons at the top right answer the mouse
-# alone. (The pointer at the top left of the menus is not SDL's cursor, the engine's, the menu's nor FreeVGUI's:
-# hiding SDL's cursor and a see-through one changed nothing; open, probably drawn by Pinedra's runtime.)
+# alone.
 rep("3rdparty/mainui/menus/Main.cpp",
     "\tAddItem( minimizeBtn );\n\tAddItem( quitButton );\n",
     "#ifndef MISTER_PINEDRA // MiSTer Pinedra: mouse-only buttons; Quit is in the list\n"
     "\tAddItem( minimizeBtn );\n\tAddItem( quitButton );\n#endif\n")
+
+# the pointer at the top left of the menus and the console (2026-12-19): the hybrid build's own arrow
+# (cl_view.c V_MiSTerCursor, drawn with FillRGBA because the hybrid core has no pointer of the system), drawn
+# wherever the mouse is - at 0,0 when there is none, which on the SS1 (played with a pad) is always. Hiding SDL's
+# cursor changed nothing for that reason. Now it is drawn once the mouse has moved: a mouse on the SS1 still has
+# its pointer, a pad never shows one.
+rep("engine/client/cl_view.c",
+    "\tPlatform_GetMousePos( &x, &y );\n\n\tfor( int row = 0; row < ARRAYSIZE( arrow ); row++ )\n",
+    "\tPlatform_GetMousePos( &x, &y );\n\n"
+    "#ifdef MISTER_PINEDRA\n"
+    "\t{\n"
+    "\t\t// MiSTer Pinedra: no pointer until the mouse has moved (a pad alone never moves it)\n"
+    "\t\tstatic int first_x = -1, first_y = -1, moved;\n"
+    "\t\tif( first_x < 0 )\n"
+    "\t\t\tfirst_x = x, first_y = y;\n"
+    "\t\tif( x != first_x || y != first_y )\n"
+    "\t\t\tmoved = 1;\n"
+    "\t\tif( !moved )\n"
+    "\t\t\treturn;\n"
+    "\t}\n"
+    "#endif\n"
+    "\tfor( int row = 0; row < ARRAYSIZE( arrow ); row++ )\n")

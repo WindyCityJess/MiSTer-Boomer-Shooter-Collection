@@ -130,7 +130,9 @@ came into view): it needs the pad scripted into the level.
   `plats/ttrain_start1`, the passing ships `tr5` Gunman's `ambience/alienflyby1`, `tr6` `ambience/copterfly1`,
   `train_driveby` `ambience/jetflyby1`. A looping sound needs a source with a loop point, a triggered one-shot one
   without. Seen: the whole opening ride (city1a, city1b, city2a) with no missing sound.
-- The main menu shows a mouse pointer and window buttons (as Half-Life's Pinedra menu does).
+- The menu's mouse pointer and window buttons: gone (2026-12-19). The buttons are left out of the Pinedra menu; the
+  pointer was the MiSTer engine's own arrow (`cl_view.c`, `V_MiSTerCursor`) drawn where the mouse is, at 0,0 with
+  none: now drawn once the mouse has moved (`games/HalfLife/pinedra/patch_pinedra.py`; Half-Life's menu too).
 - The SDK is "Alpha 2": some monsters and entities do not behave as in the retail game yet.
 - **The black box in the middle of the screen** (the gauss pistol's PULSE / CHARGE / RAPID strip, whole and opaque):
   it was the **crosshair**. A weapon with an empty sprite list (`weapon_aicore.txt`) left `LoadWeaponSprites` before
