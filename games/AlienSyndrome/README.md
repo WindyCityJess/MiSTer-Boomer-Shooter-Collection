@@ -27,9 +27,10 @@ models (`docs/logic_demos.md`): the opening scene behind the title, the approach
 title and message, the start of the stage (its shots dissolve into each other), the boss coming, the boss beaten,
 the escape as the ship blows up, and after the last boss the two ending scenes and the staff roll. The pad
 rumbles when a player is hurt and with the demos' shakes. As in the
-game, Start skips the scenes in space and the staff roll, not the others. Not there: most of the game's effects
-(the port uses the game's shot, explosion and smoke pictures, and plain shapes otherwise) and the memory card
-screens (the port keeps only the high score, in a file).
+game, Start skips the scenes in space and the staff roll, not the others. The effects are drawn with the game's
+own pictures (shot, muzzle flash, explosion, smoke, blood, flesh chunks, and its soft glow for every light), but
+how many, how big and how they move is the port's own, not read from the game's effect code. Not there: the
+memory card screens (the port keeps only the high score, in a file).
 
 Checked by machine, not by a person: every boss beaten in scripted runs; the HUD against published screenshots
 of the PlayStation 2 game; the mixed sound measured (it plays, with next to no clipping); on the MiSTer a

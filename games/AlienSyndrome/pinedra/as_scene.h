@@ -216,7 +216,16 @@ static void scene_draw(void)
         a = m->na ? &m->anim[0] : NULL;
         model_morph_time(m, t, 0);
         /* (behind the title the ship's animation plays once and holds, the camera goes round: 0x1BB200) */
+        /* The ending's first scene has nine skinned figures, too many to pose every frame at full speed on the
+         * MiSTer: a figure that was well outside the picture is posed only now and then and not drawn (the first
+         * shot shows only the two players), and the seven of the crew are posed every other frame, in turns. */
+        if (demo == 6 && m->posed && m->nb > 1) {
+            int out = !on_screen(&m->world[1][9], 1.2f);
+            if (out && ((frame_no + k) & 7)) continue;
+            if (!out && k < 7 && ((frame_no + k) & 1)) { draw_model(m); continue; }
+        }
         pose_model(m, ident, a, a ? (t < a->dur ? t : a->dur) : 0, NULL, 0);
+        if (demo == 6 && m->nb > 1 && !on_screen(&m->world[1][9], 1.2f)) continue;
         draw_model(m);
         if (demo == 5 && k == 1 && (b = bone_by_id(m, 1000)) >= 0) memcpy(sc_blast, &m->world[b][9], 12);
     }

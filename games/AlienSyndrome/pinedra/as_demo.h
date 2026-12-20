@@ -10,7 +10,7 @@
  * library can copy the screen; hard cuts otherwise). The scripts' extra records are in devent[].
  *
  * Not from the game: the look of the bursts, the players' own start animation, the bars' height; the boss's
- * shadow is a plain disc; no effect strands.
+ * shadow is a plain disc; the effect strands are rows of glow.
  */
 typedef struct { float base[12], dur; uint32_t nk; Key *k; } DCam;
 typedef struct { uint32_t n; DCam *c; } DCams;
@@ -234,6 +234,29 @@ static void demo_draw(void)
     model_morph_time(m, t, 0);
     pose_model(m, root, a, a ? (t < a->dur ? t : a->dur) : 0, NULL, 0);
     draw_model(m);
+}
+
+/* The effect strands of two boss scenes, drawn with the other lights: the stage 3 boss's two trails (on the
+ * nodes 100 and 200, until frame 230) and the stage 6 boss's three threads of slime, which hang from node 0x2F
+ * from frame 150 on. Their look here is the port's: rows of the game's glow. */
+static void demo_strands(void)
+{
+    static const float off[3][3] = { { 20, 0, 10 }, { 10, 0, 0 }, { 20, 0, -10 } };
+    Model *m = dm_boss[0];
+    int k, j, b;
+    if (!m) return;
+    if (stage == 2 && demo_t < 230)
+        for (k = 100; k <= 200; k += 100)
+            if ((b = bone_by_id(m, k)) >= 0) { spark(&m->world[b][9], 120, 0x60FFC0C0); spark(&m->world[b][9], 50, 0xFFFFFFE0); }
+    if (stage == 5 && demo_t >= 150 && m->nb > 0x2F)
+        for (k = 0; k < 3; k++) {
+            const float *w = m->world[0x2F];
+            float top[3] = { w[9] + off[k][0], w[10], w[11] + off[k][2] }, len = top[1] < 60 ? top[1] : 60 + 40 * sinf(demo_t * 0.05f + (float)k);
+            for (j = 0; j < 8; j++) {
+                float p[3] = { top[0], top[1] - len * (float)j / 8.0f, top[2] };
+                spark(p, 10 - (float)j * 0.7f, 0x40FF20B0);
+            }
+        }
 }
 
 static void demo_bars(void)

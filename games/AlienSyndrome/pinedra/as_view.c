@@ -2602,6 +2602,26 @@ static void draw_lights(void)
         case 5: spark(s->head, 60, 0xFF8040C0); spark(s->head, 26, 0xFFFFFFFF); break;
         }
     }
+    if (demo == 2) demo_strands();
+    if (fx_tex && demo == 0) {                      /* the game's muzzle flash at a firing player's gun */
+        glBindTexture(GL_TEXTURE_2D, fx_tex);
+        for (i = 0; i < 2; i++) {
+            const Player *p = &pl[i];
+            float d[3], t0[3], sx, sz, len = 70 + 30 * (float)(frame_no & 1);
+            if (!p->active || !p->firing || (p->flags & (PF_HIDDEN | PF_EXITED | PF_OUT | PF_FALL | PF_DEAD)) || (frame_no & 3) > 1) continue;
+            fwd_of(p->fire_ang, d);
+            t0[0] = p->pos[0] + d[0] * 95; t0[1] = p->pos[1] + 92; t0[2] = p->pos[2] + d[2] * 95;
+            sx = -d[2] * 20; sz = d[0] * 20;
+            glColor4ub(255, 220, 140, 230);
+            glBegin(GL_QUADS);
+            glTexCoord2f(448 / 512.0f, 0.75f); glVertex3f(t0[0] - sx, t0[1], t0[2] - sz);
+            glTexCoord2f(480 / 512.0f, 0.75f); glVertex3f(t0[0] + sx, t0[1], t0[2] + sz);
+            glTexCoord2f(480 / 512.0f, 0.5f); glVertex3f(t0[0] + sx + d[0] * len, t0[1], t0[2] + sz + d[2] * len);
+            glTexCoord2f(448 / 512.0f, 0.5f); glVertex3f(t0[0] - sx + d[0] * len, t0[1], t0[2] - sz + d[2] * len);
+            glEnd();
+        }
+        glBindTexture(GL_TEXTURE_2D, glow_tex);
+    }
     for (i = 0; i < MAXFX; i++) {
         const Fx *f = &fx[i];
         uint32_t a;
@@ -2627,6 +2647,27 @@ static void draw_lights(void)
             continue;
         }
         if (f->kind == 2) continue;
+        if (fx_tex && f->kind == 0) {
+            /* a red burst is drawn with the game's blood splats, a gray one with its flesh chunks */
+            int cr = (int)(f->rgb >> 16 & 255), cg = (int)(f->rgb >> 8 & 255), cb = (int)(f->rgb & 255);
+            int blood = cr > 2 * cg && cr > 2 * cb, gray = abs(cr - cg) < 48 && abs(cg - cb) < 48 && cr < 0xE0;
+            if (blood || gray) {
+                float w = blood ? 64.0f : 32.0f, r = blood ? 2.2f * f->size * (1.4f - 0.6f * f->life / f->life0) : 1.1f * f->size;
+                float u0 = ((blood ? 256.0f : 384.0f) + (float)(i & 1) * w) / 512.0f, v0 = 0.5f, u1 = u0 + w / 512.0f, v1 = v0 + w / 256.0f;
+                glBindTexture(GL_TEXTURE_2D, fx_tex);
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                glColor4ub((uint8_t)cr, (uint8_t)cg, (uint8_t)cb, (uint8_t)(a > 255 ? 255 : a));
+                glBegin(GL_QUADS);
+                glTexCoord2f(u0, v1); glVertex3f(f->pos[0] - (rgt[0] + up[0]) * r, f->pos[1] - (rgt[1] + up[1]) * r, f->pos[2] - (rgt[2] + up[2]) * r);
+                glTexCoord2f(u1, v1); glVertex3f(f->pos[0] + (rgt[0] - up[0]) * r, f->pos[1] + (rgt[1] - up[1]) * r, f->pos[2] + (rgt[2] - up[2]) * r);
+                glTexCoord2f(u1, v0); glVertex3f(f->pos[0] + (rgt[0] + up[0]) * r, f->pos[1] + (rgt[1] + up[1]) * r, f->pos[2] + (rgt[2] + up[2]) * r);
+                glTexCoord2f(u0, v0); glVertex3f(f->pos[0] - (rgt[0] - up[0]) * r, f->pos[1] - (rgt[1] - up[1]) * r, f->pos[2] - (rgt[2] - up[2]) * r);
+                glEnd();
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+                glBindTexture(GL_TEXTURE_2D, glow_tex);
+                continue;
+            }
+        }
         spark(f->pos, 1.8f * f->size * (f->kind == 1 ? 2.0f - f->life / f->life0 : 0.4f + 0.6f * f->life / f->life0), f->rgb << 8 | a);
     }
     eshots_draw();
@@ -3042,6 +3083,15 @@ int main(int argc, char **argv)
     old_hud = getenv("AS_OLDHUD") != NULL;
     no_demo = getenv("AS_NODEMO") || (getenv("AS_SCRIPT") && !getenv("AS_DEMO"));    /* scripted tests count frames */
     fx_tex = getenv("AS_NOFX") ? 0 : load_image("fx.bin", NULL, NULL);
+    if (fx_tex) {                                   /* the game's soft glow instead of the port's own */
+        GLuint g = load_image("glow.bin", NULL, NULL);
+        if (g) {
+            glow_tex = g;
+            glBindTexture(GL_TEXTURE_2D, glow_tex);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+        }
+    }
     {
         FILE *hf = data_open("hiscore.txt", 0);
         if (hf) { if (fscanf(hf, "%d", &hiscore) != 1) hiscore = 0; fclose(hf); }

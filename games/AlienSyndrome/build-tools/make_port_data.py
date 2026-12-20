@@ -224,6 +224,14 @@ def main():
             paste("exp0_%02d" % i, (i % 8) * 64, (i // 8) * 64)
         for i, name in enumerate(("sphere00", "sphere01", "smoke00", "shot00")):
             paste(name, i * 64, 128)
+        # blood splats, flesh chunks, the muzzle flash, the shock wave, the flame and lightning strips
+        for name, x0, y0 in (("blood00", 256, 128), ("blood01", 320, 128), ("mince00", 384, 128), ("mince01", 416, 128),
+                             ("muzzle00", 448, 128), ("wave00", 0, 192), ("flame00", 128, 192), ("thunder00", 128, 208)):
+            paste(name, x0, y0)
+        if "sphere00" in pics:                     # the game's soft glow: the texture of every light the port draws
+            t = pics["sphere00"]
+            with open(o("glow.bin"), "wb") as f:
+                f.write(b"ASI1" + struct.pack("<2I", t.w, t.h) + bytes(t.rgba))
         with open(o("fx.bin"), "wb") as f:
             f.write(b"ASI1" + struct.pack("<2I", 512, 256) + bytes(sheet))
         print("   effect pictures -> fx.bin")
