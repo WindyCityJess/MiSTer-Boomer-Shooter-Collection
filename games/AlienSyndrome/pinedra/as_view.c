@@ -49,7 +49,8 @@ static GLuint *texid;
 static Mesh *meshes;
 static uint32_t ntex, nmesh;
 static int W = 640, H = 480, mips = 1;
-static const float znear = 20.0f, zfar = 30000.0f, fov_half_deg = 20.0f;
+static const float znear = 20.0f, zfar = 30000.0f;
+static float fov_half_deg = 20.0f;
 static unsigned long long tris_drawn, batches_drawn;
 static double t_pose, t_draw, t_logic, t_scene, t_swap;        /* where a frame's time goes (seconds, per log period) */
 static unsigned n_pose, n_skin, n_skin_verts, n_keys;
@@ -145,13 +146,13 @@ typedef struct {
     int posed;
     /* the delta-morph target (RenderWare's RpDMorph): vertex numbers, their moves at weight 1, their places at
      * weight 0, and the weight's animation: frames of (start weight, end weight, seconds, next frame) */
-    uint32_t nmd, nmf;
-    struct { uint32_t v; float d[3]; } *md;
-    float *mbase, morph_w;
-    struct { float a, b, dur; uint32_t next; } *mf;
+    uint32_t nmd;               /* targets */
+    struct MTarget { uint32_t nd, nf; struct { uint32_t v; float d[3]; } *d; struct { float a, b, dur; uint32_t next; } *f; float w; } *mt;
+    float *mbase;               /* every vertex's place at weight 0 */
 } Model;
 
 static int no_morph;                            /* AS_NOMORPH: the shape changes off */
+static int n_morph;                             /* shape changes applied (AS_MORPHLOG prints the count) */
 #define RD(p, n, f) do { if (fread(p, 1, n, f) != (size_t)(n)) die("short model file"); } while (0)
 
 static Model *load_model(const char *name, int must)
@@ -224,14 +225,17 @@ static Model *load_model(const char *name, int must)
             RD(a->keys[k], a->nkeys[k] * sizeof(Key), f);
         }
     }
-    if (fread(magic, 1, 4, f) == 4 && !memcmp(magic, "MRPH", 4)) {
-        RD(&c->nmd, 4, f); RD(&c->nmf, 4, f);
-        c->md = malloc(c->nmd * sizeof *c->md); c->mf = malloc((c->nmf ? c->nmf : 1) * sizeof *c->mf);
-        c->mbase = malloc(c->nmd * 12);
-        RD(c->md, c->nmd * sizeof *c->md, f); RD(c->mf, c->nmf * sizeof *c->mf, f);
-        for (i = 0; i < c->nmd; i++) {
-            if (c->md[i].v >= c->nv) die("bad morph vertex");
-            memcpy(&c->mbase[i * 3], &c->v[c->md[i].v].x, 12);
+    if (fread(magic, 1, 4, f) == 4 && !memcmp(magic, "MRP2", 4)) {
+        RD(&c->nmd, 4, f);
+        c->mt = calloc(c->nmd ? c->nmd : 1, sizeof *c->mt);
+        c->mbase = malloc(c->nv * 12);
+        for (i = 0; i < c->nv; i++) memcpy(&c->mbase[i * 3], &c->v[i].x, 12);
+        for (k = 0; k < c->nmd; k++) {
+            struct MTarget *t = &c->mt[k];
+            RD(&t->nd, 8, f);
+            t->d = malloc((t->nd ? t->nd : 1) * sizeof *t->d); t->f = malloc((t->nf ? t->nf : 1) * sizeof *t->f);
+            RD(t->d, t->nd * sizeof *t->d, f); RD(t->f, t->nf * sizeof *t->f, f);
+            for (i = 0; i < t->nd; i++) if (t->d[i].v >= c->nv) die("bad morph vertex");
         }
     }
     fclose(f);
@@ -239,40 +243,71 @@ static Model *load_model(const char *name, int must)
     return c;
 }
 
-/* The delta-morph weight at time t (seconds of morph animation). Once: stays at the end of the last frame. */
-static float morph_at(const Model *c, float t, int loop)
+/* The weight of target k at time t (seconds of morph animation). Once: stays at the end of the last frame. */
+static float morph_at_k(const Model *c, uint32_t k, float t, int loop)
 {
+    const struct MTarget *m;
     uint32_t f = 0, guard = 0;
-    if (!c || !c->nmf) return 0;
+    if (!c || k >= c->nmd || !c->mt[k].nf) return 0;
+    m = &c->mt[k];
     if (t < 0) t = 0;
-    while (t >= c->mf[f].dur && guard++ < 4096) {
-        uint32_t nx = c->mf[f].next < c->nmf ? c->mf[f].next : 0;
-        if (!loop && nx <= f) return c->mf[f].b;
-        t -= c->mf[f].dur; f = nx;
+    while (t >= m->f[f].dur && guard++ < 4096) {
+        uint32_t nx = m->f[f].next < m->nf ? m->f[f].next : 0;
+        if (!loop && nx <= f) return m->f[f].b;
+        t -= m->f[f].dur; f = nx;
     }
-    return c->mf[f].a + (c->mf[f].b - c->mf[f].a) * (c->mf[f].dur > 0 ? t / c->mf[f].dur : 1.0f);
+    return m->f[f].a + (m->f[f].b - m->f[f].a) * (m->f[f].dur > 0 ? t / m->f[f].dur : 1.0f);
 }
+static float morph_at(const Model *c, float t, int loop) { return morph_at_k(c, 0, t, loop); }
 
-/* the length of one pass through the morph animation, in seconds */
+/* the length of one pass through the first target's morph animation, in seconds */
 static float morph_len(const Model *c)
 {
     float s = 0;
     uint32_t f = 0, n = 0;
-    if (!c || !c->nmf) return 0;
-    do { s += c->mf[f].dur; f = c->mf[f].next < c->nmf ? c->mf[f].next : 0; } while (f != 0 && ++n < c->nmf);
+    const struct MTarget *m;
+    if (!c || !c->nmd || !c->mt[0].nf) return 0;
+    m = &c->mt[0];
+    do { s += m->f[f].dur; f = m->f[f].next < m->nf ? m->f[f].next : 0; } while (f != 0 && ++n < m->nf);
     return s;
 }
 
-/* Sets the model's shape to the morph target times w; the next pose_model() skins it again. */
+/* the shape from the targets' weights; the next pose_model() skins it again */
+static void morph_apply(Model *c)
+{
+    uint32_t i, k;
+    for (i = 0; i < c->nv; i++) memcpy(&c->v[i].x, &c->mbase[i * 3], 12);
+    for (k = 0; k < c->nmd; k++) {
+        const struct MTarget *t = &c->mt[k];
+        if (t->w == 0) continue;
+        for (i = 0; i < t->nd; i++) {
+            CVert *v = &c->v[t->d[i].v];
+            v->x += t->w * t->d[i].d[0]; v->y += t->w * t->d[i].d[1]; v->z += t->w * t->d[i].d[2];
+        }
+    }
+    c->posed = 0;
+    n_morph++;
+}
+
+/* Sets the model's shape to its first morph target times w. */
 static void model_morph(Model *c, float w)
 {
-    uint32_t i;
-    if (!c || !c->nmd || w == c->morph_w || no_morph) return;
-    for (i = 0; i < c->nmd; i++) {
-        CVert *v = &c->v[c->md[i].v];
-        v->x = c->mbase[i * 3] + w * c->md[i].d[0]; v->y = c->mbase[i * 3 + 1] + w * c->md[i].d[1]; v->z = c->mbase[i * 3 + 2] + w * c->md[i].d[2];
+    if (!c || !c->nmd || w == c->mt[0].w || no_morph) return;
+    c->mt[0].w = w;
+    morph_apply(c);
+}
+
+/* Sets every target's weight from its own animation at time t. */
+static void model_morph_time(Model *c, float t, int loop)
+{
+    uint32_t k;
+    int changed = 0;
+    if (!c || !c->nmd || no_morph) return;
+    for (k = 0; k < c->nmd; k++) {
+        float w = morph_at_k(c, k, t, loop);
+        if (w != c->mt[k].w) { c->mt[k].w = w; changed = 1; }
     }
-    c->morph_w = w; c->posed = 0;
+    if (changed) morph_apply(c);
 }
 
 static void free_model(Model *c)
@@ -284,7 +319,8 @@ static void free_model(Model *c)
         for (k = 0; k < c->anim[i].n; k++) free(c->anim[i].keys[k]);
         free(c->anim[i].keys); free(c->anim[i].nkeys);
     }
-    free(c->md); free(c->mf); free(c->mbase);
+    for (i = 0; i < c->nmd; i++) { free(c->mt[i].d); free(c->mt[i].f); }
+    free(c->mt); free(c->mbase);
     free(c->tex); free(c->alpha); free(c->v); free(c->out); free(c->idx); free(c->batch); free(c->bone);
     free(c->anim); free(c->world); free(c->local); free(c->skin); free(c);
 }
@@ -552,9 +588,10 @@ static void cross(float *o, const float *a, const float *b)
 
 static float dot3(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 
+static float view_up[3];
 static void look(const float *e, const float *target)
 {
-    float wup[3] = { 0, 1, 0 };
+    float wup[3] = { view_up[0], view_up[1], view_up[2] };
     float m[16];
     eye[0] = e[0]; eye[1] = e[1]; eye[2] = e[2];
     fwd[0] = target[0] - e[0]; fwd[1] = target[1] - e[1]; fwd[2] = target[2] - e[2];
@@ -2084,6 +2121,8 @@ static void load_room(int r)
     ndoor = r ? 0 : ndoor_s; nitem = r ? 0 : nitem_s; ntrig = r ? 0 : ntrig_s;
 }
 
+#include "as_demo.h"
+
 static void load_stage(int n)
 {
     char name[64];
@@ -2093,6 +2132,8 @@ static void load_stage(int n)
     npath = nitem = ndoor = ntrig = nplace = 0;
     snprintf(name, sizeof name, "stage%02d.txt", stage); load_stage_table(name);
     boss_only = !data_exists("stage%02d.bin", stage);
+    demo_load_stage();
+    if (boss_only) demo_load_boss();
     if (boss_only) nitem_s = ndoor_s = ntrig_s = npath = nplace = 0;
     load_room(boss_only ? 1 : 0);
     for (i = 0; i < 2; i++) {
@@ -2119,6 +2160,7 @@ static void enter_boss_room(void)
     static const float bonus[4] = { 60, 45, 30, 45 };
     int i;
     load_room(1);
+    demo_load_boss();
     memset(shot, 0, sizeof shot); memset(fx, 0, sizeof fx); memset(popup, 0, sizeof popup);
     for (i = 0; i < 2; i++) {
         Player *p = &pl[i];
@@ -2135,6 +2177,7 @@ static void enter_boss_room(void)
     boss_enter();
     sound_bank = 1; music_track(stage_track(1));
     gstate = GS_PLAY; gstate_t = 0;
+    demo_start(2);
 }
 
 static void stage_reset(int keep_players)
@@ -2207,6 +2250,10 @@ static void rules_update(void)
         if (bomb_t >= 210) { bomb_owner = -1; enemy_scale = 1; for (i = 0; i < 2; i++) if (pl[i].active) pl[i].inv = 120; }
     }
     if (gstate != GS_TOBOSS && fade > 0 && (fade -= 1.0f / 45.0f) < 0) fade = 0;
+    if (room == 1 && gstate == GS_PLAY && !demo3_played && !no_enemy && boss_is_dead() && ++demo_dead_wait > 40) {
+        demo3_played = 1;                           /* the boss is beaten: its last scene, then the stage is cleared */
+        if (demo_start(3)) return;
+    }
     if (room == 1 && gstate == GS_PLAY && boss_done()) {        /* the boss is beaten: the stage is cleared */
         gstate = GS_CLEAR; gstate_t = 0; music_track(103);
     }
@@ -2264,6 +2311,7 @@ static void rules_update(void)
             }
             if (next != stage) load_stage(next);
             stage_reset(1);
+            demo_start(boss_only ? 2 : 1);
         }
         break;
     case GS_GAMEOVER:
@@ -2307,6 +2355,7 @@ static void rules_update(void)
                 float p1[3] = { pl[0].pos[0] + 135, 0, pl[0].pos[2] };
                 player_spawn(&pl[1], p1);
             }
+            demo_start(boss_only ? 2 : 1);
         }
         break;
     }
@@ -2584,16 +2633,15 @@ static void draw_game_hud(void)
             ui_bar(364, 44, 50, 26, 14, 80, 424, 480);
             rect(98, 430, 444 * (g > 1 ? 1 : g), 15, 0x00FF20FF);
         }
-    } else {                                        /* the prisoners to rescue: orange behind those still missing */
-        int n = quota > 15 ? 15 : quota, got = pl[0].prisoners + pl[1].prisoners;
-        if (got > n) got = n;
+    } else {
+        /* the prisoners: 16 places; a rescue takes the last icon away; the orange part is as many places as the
+         * quota, at the right end, so the exit opens when no icon is left on orange (two screenshots agree) */
+        int q = quota > 16 ? 16 : quota, left = 16 - (pl[0].prisoners + pl[1].prisoners);
+        float x0 = 199 + (float)(16 - q) * 16 - 4;
         ui_bar(364, 44, 50, 26, 14, 180, 424, 280);
-        if (got < n) {
-            float x0 = 199 + (float)got * 16 - 3;
-            rect(x0, 429, 445 - x0, 16, 0xE86020FF);
-            blit(ui_tex, ui_w, ui_h, 149, 112, 10, 16, 445, 429, 10, 16, 0xFFFFFFFF);
-        }
-        for (k = 0; k < n; k++) blit(ui_tex, ui_w, ui_h, 145, 97, 14, 14, 199 + (float)k * 16, 430, 14, 14, 0xFFFFFFFF);
+        rect(x0, 429, 446 - x0, 16, quota_met ? 0x80401880 : 0xE86020FF);
+        blit(ui_tex, ui_w, ui_h, 149, 112, 10, 16, 446, 429, 10, 16, quota_met ? 0xFFFFFF80 : 0xFFFFFFFF);
+        for (k = 0; k < left; k++) blit(ui_tex, ui_w, ui_h, 145, 97, 14, 14, 199 + (float)k * 16, 430, 14, 14, 0xFFFFFFFF);
         if (quota_met && gstate == GS_PLAY && (frame_no & 32)) text(320, 402, 2, 1, 0x60FF60, "GO TO THE EXIT");
     }
 }
@@ -2613,7 +2661,8 @@ static void draw_hud(void)
         snprintf(s, sizeof s, "%d", popup[i].value);
         text(320 + sx * 320, 240 - sy * 240 - (60 - popup[i].t) * 0.6f, 2, 1, 0xFFFF60, s);
     }
-    if (ui_tex && !old_hud && gstate != GS_TITLE) draw_game_hud();
+    if (demo) demo_bars();
+    else if (ui_tex && !old_hud && gstate != GS_TITLE) draw_game_hud();
     else {
     for (i = 0; i < 2 && gstate != GS_TITLE; i++) {
         const Player *p = &pl[i];
@@ -2756,9 +2805,12 @@ static void draw_world(void)
             }
         }
     }
-    enemies_draw();
-    if (room == 1) boss_draw();
-    for (i = 0; i < 2; i++) draw_player(i);
+    if (demo >= 2) demo_draw();                     /* the boss's scene: only its demo model */
+    else {
+        enemies_draw();
+        if (room == 1) boss_draw();
+        for (i = 0; i < 2; i++) draw_player(i);
+    }
     draw_lights();
 }
 
@@ -2766,6 +2818,7 @@ static void logic_step(void)
 {
     int i;
     frame_no++;
+    if (demo) { demo_step(); return; }
     doors_update();
     doors_collision();
     for (i = 0; i < 2; i++) { player_update(i); options_update(i); }
@@ -2855,6 +2908,7 @@ int main(int argc, char **argv)
     ui_tex = load_image("ui.bin", &ui_w, &ui_h);
     no_morph = getenv("AS_NOMORPH") != NULL;
     old_hud = getenv("AS_OLDHUD") != NULL;
+    no_demo = getenv("AS_NODEMO") || (getenv("AS_SCRIPT") && !getenv("AS_DEMO"));    /* scripted tests count frames */
     fx_tex = getenv("AS_NOFX") ? 0 : load_image("fx.bin", NULL, NULL);
     {
         FILE *hf = data_open("hiscore.txt", 0);
@@ -2879,6 +2933,7 @@ int main(int argc, char **argv)
     menu_stage = stage;
     if (!script && !shot_prefix && !getenv("AS_NOTITLE") && !getenv("AS_BOSS")) { gstate = GS_TITLE; gstate_t = 0; }
     if (getenv("AS_TITLE")) { gstate = GS_TITLE; gstate_t = 0; }
+    if (gstate == GS_PLAY && !getenv("AS_BOSS")) demo_start(boss_only ? 2 : 1);
     if (getenv("AS_BOSS") && have_boss_room) {     /* a test: straight into the boss room */
         for (i = 0; i < 2; i++) if (pl[i].active) pl[i].flags |= PF_EXITED | PF_HIDDEN;
         enter_boss_room();
@@ -2915,6 +2970,7 @@ int main(int argc, char **argv)
         if (mh && !MH_CheckAlive()) running = 0;
 #endif
         camera_update(cam, look_at);
+        if (demo) demo_view(cam, look_at);
         music_pump();
 
         glClearColor(0, 0, 0, 1);

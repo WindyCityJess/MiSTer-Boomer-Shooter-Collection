@@ -99,6 +99,16 @@ def main():
     for n, (cont, name) in enumerate(boss.get(st, [])):
         run("rwchar.py", "pack", o("boss%d_%d.bin" % (st, n)), os.path.join(bz, cont + ".fbc", "Model.fbc", name + ".dff"),
             os.path.join(bz, "boss%02dTex.rp2" % st), os.path.join(bz, cont + ".fbc", "Anm.fbc"))
+    # the demos (docs/logic_demos.md): the stage start's cameras, the boss scenes' cameras and their two models
+    rd = os.path.join(U, "RDEMO%02d.FBC" % st, "DCam.fbc")
+    if os.path.isdir(rd):
+        run("demopack.py", "cams", o("rdemo%d.bin" % st), rd)
+    bd = os.path.join(U, "BRDEMO%02d.FBC" % st)
+    if os.path.isdir(bd):
+        run("demopack.py", "cams", o("bdemo%d.bin" % st), os.path.join(bd, "DCam.fbc"))
+        for k in (0, 1):
+            dm = os.path.join(bd, "DEnm.fbc", "B%02dDEnm%02d.rp2" % (st, k))
+            run("rwchar.py", "pack", o("bdemo%d_%d.bin" % (st, k)), dm, os.path.join(bz, "boss%02dTex.rp2" % st), dm)
     op = os.path.join(P, "option0.fbc", "Model.fbc", "opt_00.rp2")
     run("rwchar.py", "pack", o("option.bin"), op, op, op)
 
@@ -176,7 +186,7 @@ def main():
             print("   %d sound effects of %s (%s_NNN.wav)" % (n, bank, prefix))
         boss_track = (9, 8, 9, 8, 9, 8, 10)[st]
         for src, dst in (("BGM%02d.WAV" % (st + 2), "bgm%02d.wav" % (st + 2)), ("BGM%02d.WAV" % boss_track, "bgm%02d.wav" % boss_track),
-                         ("JGL03.WAV", "jgl03.wav")):
+                         ("JGL03.WAV", "jgl03.wav"), ("JGL02.WAV", "jgl02.wav"), ("JGL07.WAV", "jgl07.wav")):
             p = os.path.join(snd, "BGM", "ST", src)
             if os.path.exists(p) and not os.path.exists(o(dst)):
                 shutil.copyfile(p, o(dst))

@@ -121,17 +121,25 @@ def read_dmorph(d, gs, ge, nverts):
 
 
 def read_dma(path):
-    """A delta-morph animation: the frames of target 0 as (start weight, end weight, seconds, next frame)."""
+    """A delta-morph animation (a .dma file, or the DeltaMorphAnim chunk of a .rp2): per target the frames
+    (start weight, end weight, seconds, next frame)."""
     with open(path, "rb") as f:
         d = f.read()
     for cid, s, e, _ in chunks(d, 0, len(d)):
         if cid == DMORPHANIM:
             st = find(d, s, e, STRUCT)[0]
-            _ver, _fl, _nt, _nf, cnt = struct.unpack_from("<5I", d, st)
+            _ver, _fl, nt, _nf = struct.unpack_from("<4I", d, st)
+            o = st + 16
             out = []
-            for i in range(cnt):
-                a, b, dur, _inv, nxt = struct.unpack_from("<4fI", d, st + 20 + i * 20)
-                out.append((a, b, dur, nxt))
+            for _ in range(nt):
+                (cnt,) = struct.unpack_from("<I", d, o)
+                o += 4
+                fr = []
+                for i in range(cnt):
+                    a, b, dur, _inv, nxt = struct.unpack_from("<4fI", d, o + i * 20)
+                    fr.append((a, b, dur, nxt))
+                o += cnt * 20
+                out.append(fr)
             return out
     return []
 
@@ -187,8 +195,10 @@ def read_clump(path):
                 continue
             skin = read_skin(d, *geoms[geom], len(m.verts))
             base, mbase = len(out.verts), len(out.mats)
-            for t in read_dmorph(d, *geoms[geom], len(m.verts))[:1]:
-                out.morph += [(v + base, x, y, z) for v, x, y, z in t]
+            for ti, t in enumerate(read_dmorph(d, *geoms[geom], len(m.verts))):
+                while len(out.morph) <= ti:
+                    out.morph.append([])
+                out.morph[ti] += [(v + base, x, y, z) for v, x, y, z in t]
             out.verts += m.verts
             out.uvs += m.uvs or [(0.0, 0.0)] * len(m.verts)
             out.colors += m.colors or [(255, 255, 255, 255)] * len(m.verts)
@@ -392,13 +402,19 @@ def pack(out, model, texfiles, anms):
                 if n.lower().endswith(".dma"):
                     frames = read_dma(os.path.join(dma, n))
                     break
+        elif m.morph:
+            frames = read_dma(model)             # a .rp2 carries its own
         if m.morph:
-            f.write(b"MRPH" + struct.pack("<2I", len(m.morph), len(frames)))
-            for v, x, y, z in m.morph:
-                f.write(struct.pack("<I3f", v, x, y, z))
-            for a, b, dur, nxt in frames:
-                f.write(struct.pack("<3fI", a, b, dur, nxt))
-            print("   delta-morph: %d vertices, frames %s" % (len(m.morph), frames))
+            f.write(b"MRP2" + struct.pack("<I", len(m.morph)))
+            for ti, t in enumerate(m.morph):
+                fr = frames[ti] if ti < len(frames) else []
+                f.write(struct.pack("<2I", len(t), len(fr)))
+                for v, x, y, z in t:
+                    f.write(struct.pack("<I3f", v, x, y, z))
+                for a, b, dur, nxt in fr:
+                    f.write(struct.pack("<3fI", a, b, dur, nxt))
+            print("   delta-morph: %d targets, %s vertices, %s frames"
+                  % (len(m.morph), [len(t) for t in m.morph], [len(frames[i]) if i < len(frames) else 0 for i in range(len(m.morph))]))
     print("wrote %s: %d textures, %d vertices, %d triangles, %d bones, %d animations, %d bytes"
           % (out, len(texs), len(m.verts), len(tris), len(bones), len(anims), os.path.getsize(out)))
 
