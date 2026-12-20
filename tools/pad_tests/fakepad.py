@@ -7,6 +7,7 @@ one has that vendor id and product 0xfff0, so Main_MiSTer's button maps of the r
 
 usage: fakepad.py STEP...      each STEP is  wait:<ms>  or  <button>:<ms>  (pressed that long, then released)
        buttons: l4 r4 a b x y l1 r1 select start l3 r3
+       sticks (pushed fully for <ms>): lleft lright lup ldown rleft rright rup rdown
 example: fakepad.py wait:3000 l4:300 wait:2000 r4:300
 """
 import fcntl, os, struct, sys, time
@@ -17,6 +18,8 @@ EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
 BUTTONS = {'a': 0x130, 'b': 0x131, 'r4': 0x132, 'x': 0x133, 'y': 0x134, 'l4': 0x135, 'l1': 0x136, 'r1': 0x137,
            'select': 0x13a, 'start': 0x13b, 'l3': 0x13d, 'r3': 0x13e}   # r4 = BTN_C, l4 = BTN_Z
 AXES = (0, 1, 3, 4)   # ABS_X, ABS_Y, ABS_RX, ABS_RY
+STICKS = {'lleft': (0, 0), 'lright': (0, 255), 'lup': (1, 0), 'ldown': (1, 255),
+          'rleft': (3, 0), 'rright': (3, 255), 'rup': (4, 0), 'rdown': (4, 255)}
 EVENT = 'llHHi'       # struct input_event on the MiSTer's 32-bit ARM
 
 
@@ -48,6 +51,13 @@ def main(steps):
             name, ms = step.split(':')
             if name == 'wait':
                 time.sleep(int(ms) / 1000)
+                continue
+            if name in STICKS:      # a stick pushed fully one way for that long, then centered
+                axis, value = STICKS[name]
+                print('stick', name, flush=True)
+                emit(fd, EV_ABS, axis, value); emit(fd, EV_SYN, 0, 0)
+                time.sleep(int(ms) / 1000)
+                emit(fd, EV_ABS, axis, 128); emit(fd, EV_SYN, 0, 0)
                 continue
             code = BUTTONS[name]
             print('press', name, flush=True)
