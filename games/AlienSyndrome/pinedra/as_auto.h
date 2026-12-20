@@ -92,6 +92,16 @@ static int auto_path(int from, int to)
     }
 }
 
+/* is there floor all the way along a step from p in direction (mx, mz)? (a pit's corner can lie between the
+ * player and a far point that is over the floor again) */
+static int auto_step_ok(const float *p, float mx, float mz)
+{
+    static const float at[5] = { 8, 16, 40, 80, 130 };
+    int k;
+    for (k = 0; k < 5; k++) { float q[3] = { p[0] + mx * at[k], 100, p[2] + mz * at[k] }; if (!over_floor(q)) return 0; }
+    return 1;
+}
+
 static void autopilot(void)
 {
     Pad *in = &pad[0];
@@ -166,9 +176,9 @@ static void autopilot(void)
     }
     if (auto_stuck) { auto_wander = 70; auto_stuck = 0; if (!quota_met && auto_goal_item >= 0 && auto_goal_item < MAXITEM) auto_skip[auto_goal_item] = 1800; }
     if (auto_wander > 0) {
-        float a = (float)(frame_no / 45) * 2.4f, q[3] = { p->pos[0] + cosf(a) * 150, 100, p->pos[2] + sinf(a) * 150 };
+        float a = (float)(frame_no / 45) * 2.4f;
         auto_wander--;
-        if (over_floor(q)) { in->mx = cosf(a); in->mz = sinf(a); }
+        if (auto_step_ok(p->pos, cosf(a), sinf(a))) { in->mx = cosf(a); in->mz = sinf(a); }
         return;
     }
     next = auto_path(auto_cell(p->pos), auto_cell(goal));
@@ -176,14 +186,11 @@ static void autopilot(void)
     else { float c[3]; auto_center(next, c); d[0] = c[0] - p->pos[0]; d[2] = c[2] - p->pos[2]; }
     { float l = sqrtf(d[0] * d[0] + d[2] * d[2]); if (l > 1) { in->mx = d[0] / l; in->mz = d[2] / l; } }
     /* never a step toward where there is no floor (a pit): try the two sideways steps, else stand */
-    {
-        float q[3] = { p->pos[0] + in->mx * 110, 100, p->pos[2] + in->mz * 110 };
-        if (!over_floor(q)) {
-            float mx = in->mx, mz = in->mz, l[3] = { p->pos[0] - mz * 110, 100, p->pos[2] + mx * 110 }, r[3] = { p->pos[0] + mz * 110, 100, p->pos[2] - mx * 110 };
-            if (over_floor(l)) { in->mx = -mz; in->mz = mx; }
-            else if (over_floor(r)) { in->mx = mz; in->mz = -mx; }
-            else { in->mx = in->mz = 0; }
-        }
+    if (!auto_step_ok(p->pos, in->mx, in->mz)) {
+        float mx = in->mx, mz = in->mz;
+        if (auto_step_ok(p->pos, -mz, mx)) { in->mx = -mz; in->mz = mx; }
+        else if (auto_step_ok(p->pos, mz, -mx)) { in->mx = mz; in->mz = -mx; }
+        else { in->mx = in->mz = 0; }
     }
     if (best >= 1400.0f * 1400.0f) { in->fx = in->mx; in->fz = in->mz; }
 }

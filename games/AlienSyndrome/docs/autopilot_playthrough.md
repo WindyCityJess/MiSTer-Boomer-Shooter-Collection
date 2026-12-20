@@ -76,15 +76,18 @@ With one more ability, circling the nearest part of the boss at a distance (`AS_
 - Stage 1 and its boss with two lives left; stage 2, and its boss beaten on the fourth attempt (three times
   through GAME OVER and CONTINUE? YES, each starting the stage again); result screen; stage 3 reached at frame
   55,799.
-- Stage 3: it rescues up to six prisoners and then falls into a pit at the same place, at the rim of a walkway
-  near (-853, 51), on every attempt, losing its three lives there within seconds. Two changes to its steering (no
-  straight line over a pit, no step toward a place without floor) did not get it past that place. The floor data
-  there is whole (`AS_FLOORMAP=-900,30` prints it): the walkway ends in a straight rim at z = 60 and the autopilot
-  goes over it. Whether something in the game pushes it over (a hit, an enemy) or the autopilot steps over by
-  itself was not found out.
+- Stage 3, first tries: it fell into a pit at the same place on every attempt. A fall log (`AS_PADLOG=1`) showed
+  that this was the autopilot's own step: its "wander when stuck" move looked for floor only at a point far
+  ahead, which lay beyond the corner of a pit. The floor there is whole, with a clean rim (`AS_FLOORMAP=-853,52,1`
+  prints it); nothing in the game pushed the player.
+- Stage 3, with every step checked for floor (278,664 frames from the stage's start): no more falls. On each of
+  nine attempts it met the quota (10 rescued) and was on its way to the exit when the time ran out (TIME OVER,
+  a life lost, the stage begun again). It needs about 16,000 frames for this stage (measured in the run without a
+  time limit); the limit is 10,800.
 
-So under the real rules this autopilot finishes two stages and their bosses with continues and no more. It is a
-simple test player; this is not evidence either way about whether a person can finish the game.
+So under the real rules this autopilot finishes two stages and their bosses, with continues, and is too slow for
+the third stage's time limit. It is a simple test player that walks to the nearest prisoner and loses time in
+dead ends; this is not evidence either way about whether a person can finish the game.
 
 Part of the [MiSTer Boomer Shooter Collection](../../../README.md).
 This project was developed with the assistance of AI.

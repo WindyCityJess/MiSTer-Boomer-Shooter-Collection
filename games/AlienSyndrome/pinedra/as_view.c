@@ -1642,7 +1642,7 @@ static const char *script;
 static int script_left;
 static float script_v[5], dmg_scale = 1.0f;
 
-static int auto_on;
+static int auto_on, pad_log;
 static void autopilot(void);
 
 static void read_pads(int mh)
@@ -1895,7 +1895,13 @@ static void player_update(int n)
         float dx = p->pos[0] - ax, dz = p->pos[2] - az, l = sqrtf(dx * dx + dz * dz);
         if (l > 750.0f) { p->pos[0] = ax + dx / l * 750.0f; p->pos[2] = az + dz / l * 750.0f; }
     }
-    push_out_of_walls(p->pos, PRADIUS);
+    {
+        float pre[3] = { p->pos[0], p->pos[1], p->pos[2] };
+        push_out_of_walls(p->pos, PRADIUS);
+        if (pad_log && !over_floor(p->pos) && !(p->flags & PF_FALL))   /* AS_PADLOG: how a fall came about */
+            printf("as_view: fall: frame %d at %.1f %.1f; before the walls pushed %.1f %.1f (floor there: %d); last good %.1f %.1f; stick %.2f %.2f, speed %.1f, moving %d\n",
+                frame_no, p->pos[0], p->pos[2], pre[0], pre[2], over_floor(pre), p->good[0], p->good[2], in->mx, in->mz, p->speed, moving);
+    }
     if (!over_floor(p->pos)) {                      /* no floor: a fall and a life lost */
         if (!god) {
             p->flags |= PF_FALL; p->hp = 0; p->vy = 0.8f; p->legs = 31; p->anim_t = 0; p->body_t = 0; p->firing = 0;
@@ -3116,7 +3122,6 @@ static void draw_world(void)
     draw_lights();
 }
 
-static int pad_log;
 static int shots_alive(void)
 {
     int i, n = 0;
@@ -3279,14 +3284,14 @@ int main(int argc, char **argv)
     if (getenv("AS_TITLE")) { gstate = GS_TITLE; gstate_t = 0; }
     if (gstate == GS_TITLE) menu_enter();
     if ((e = getenv("AS_FLOORMAP"))) {              /* a test: the floor around x,z as text ('#' floor, '.' none), 10 units a cell */
-        float cx = 0, cz = 0;
+        float cx = 0, cz = 0, st = 10;
         int ix, iz;
-        sscanf(e, "%f,%f", &cx, &cz);
+        sscanf(e, "%f,%f,%f", &cx, &cz, &st);      /* x, z and the cell size (10 if left out) */
         for (iz = -30; iz <= 30; iz++) {
             char line[96];
-            for (ix = -45; ix <= 45; ix++) { float q[3] = { cx + (float)ix * 10, 100, cz + (float)iz * 10 }; line[ix + 45] = over_floor(q) ? '#' : '.'; }
+            for (ix = -45; ix <= 45; ix++) { float q[3] = { cx + (float)ix * st, 100, cz + (float)iz * st }; line[ix + 45] = over_floor(q) ? '#' : '.'; }
             line[91] = 0;
-            printf("floor z %6.0f  %s\n", cz + (float)iz * 10, line);
+            printf("floor z %7.1f  %s\n", cz + (float)iz * st, line);
         }
         return 0;
     }
