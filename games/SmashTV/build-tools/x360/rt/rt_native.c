@@ -1,0 +1,210 @@
+// rt_native.c: the screen conversion's two loops with a memory of what they did last time (called from the
+// hand-written stretches in natives.py).
+//
+// Once a frame the emulator inside the program (1) makes a table "pixel value -> 16-bit colour" from the arcade
+// machine's palette, up to 65536 entries, and (2) converts every pixel of the arcade screen through it into the
+// texture that is shown. Most of both is the same from one frame to the next: the palette rarely changes, and
+// most of the picture stands still. So each loop keeps a copy of its input and redoes only the parts whose input
+// changed: the table in pieces of 64 entries, a screen row in pieces of 16 pixels. When the table changes at
+// all, every row is converted again. Other code that writes the same table or texture rows tells
+// (rt_conv_invalidate, rt_conv_row_written), and once a second everything is redone regardless.
+// RT_CONV_CACHE=0 switches the memory off (every call converts everything, as the program's own loops do).
+// MiSTer_Tools, WindyCityJess 2026-12-19. Developed with the assistance of AI.
+#include "rt.h"
+#include <stdlib.h>
+#ifdef __ARM_NEON
+#include <arm_neon.h>
+#endif
+
+#define TABLE_BYTES 131072
+#define ROW_SLOTS 1024
+#define ROW_PIXELS 512
+
+static int cache_on = -1;
+static uint32_t generation = 1;         // goes up whenever the table's contents change: rows of an older one are redone
+static uint8_t* seen_source;            // the table's input last time (palette numbers)
+static uint8_t* seen_palette;           // and the palette's colours
+static uint32_t table_key[4];           // source, table, palette, entries
+static unsigned table_calls;
+unsigned rt_conv_table_pieces, rt_conv_row_pieces, rt_conv_row_pieces_done;     // for the report
+
+static struct { uint32_t dst, generation, pixels; } row_tag[ROW_SLOTS];
+static uint8_t (*row_seen)[ROW_PIXELS * 2];
+static uint32_t row_key[2];             // mask, table
+
+static int on(void) {
+    if (cache_on < 0) {
+        const char* e = getenv("RT_CONV_CACHE");
+        cache_on = !(e && *e == '0');
+        seen_source = malloc(TABLE_BYTES);
+        seen_palette = malloc(TABLE_BYTES);
+        row_seen = malloc(sizeof *row_seen * ROW_SLOTS);
+        if (!seen_source || !seen_palette || !row_seen) cache_on = 0;
+    }
+    return cache_on;
+}
+
+static inline void entries(const uint8_t* sp, uint8_t* dp, const uint8_t* pp, uint32_t first, uint32_t end) {
+    for (uint32_t i = first; i < end; i++) {
+        uint16_t v, c;
+        __builtin_memcpy(&v, sp + i * 2, 2);
+        __builtin_memcpy(&c, pp + __builtin_bswap16(v) * 2u, 2);
+        __builtin_memcpy(dp + i * 2, &c, 2);
+    }
+}
+
+// somebody else wrote into the table: the next call makes all of it, and every row is converted again
+void rt_conv_invalidate(void) {
+    table_key[3] = 0;
+    generation++;
+}
+
+// table[i] = palette[source[i]] for n entries (guest addresses; the 16-bit values are copied as they are)
+void rt_conv_table(uint32_t n, uint32_t source, uint32_t table, uint32_t palette) {
+    const uint8_t* sp = HOSTP(source);
+    uint8_t* dp = HOSTP(table);
+    const uint8_t* pp = HOSTP(palette);
+    if (!on() || n * 2 > TABLE_BYTES || !n) { entries(sp, dp, pp, 0, n); generation++; return; }
+    int all = table_key[0] != source || table_key[1] != table || table_key[2] != palette || table_key[3] != n
+        || (++table_calls & 63) == 0 || memcmp(pp, seen_palette, TABLE_BYTES) != 0;
+    if (all) {
+        table_key[0] = source; table_key[1] = table; table_key[2] = palette; table_key[3] = n;
+        memcpy(seen_palette, pp, TABLE_BYTES);
+        memcpy(seen_source, sp, n * 2);
+        entries(sp, dp, pp, 0, n);
+        generation++;
+        rt_conv_table_pieces += (n + 63) / 64;
+        return;
+    }
+    int changed = 0;
+    for (uint32_t i = 0; i < n; i += 64) {
+        uint32_t end = i + 64 < n ? i + 64 : n;
+        if (!memcmp(sp + i * 2, seen_source + i * 2, (end - i) * 2)) continue;
+        memcpy(seen_source + i * 2, sp + i * 2, (end - i) * 2);
+        entries(sp, dp, pp, i, end);
+        changed = 1;
+        rt_conv_table_pieces++;
+    }
+    if (changed) generation++;
+}
+
+// The table's other form (another screen mode of the emulator): `count` banks of 64 colours; bank j goes to the
+// table at entry list[j] (16-bit numbers), from the next 64 palette numbers of the source.
+void rt_conv_bank(uint32_t count, uint32_t list, uint32_t source, uint32_t table, uint32_t palette) {
+    const uint8_t* lp = HOSTP(list);
+    const uint8_t* sp = HOSTP(source);
+    uint8_t* dp = HOSTP(table);
+    const uint8_t* pp = HOSTP(palette);
+    static uint8_t seen_list[1024];
+    const uint32_t marker = 0xB0000000u | count;
+    int usable = on() && count && count <= 512 && count * 128 <= TABLE_BYTES;
+    int all = !usable || table_key[0] != source || table_key[1] != table || table_key[2] != palette || table_key[3] != marker
+        || (++table_calls & 63) == 0 || memcmp(lp, seen_list, count * 2) != 0 || memcmp(pp, seen_palette, TABLE_BYTES) != 0;
+    if (all && usable) {
+        table_key[0] = source; table_key[1] = table; table_key[2] = palette; table_key[3] = marker;
+        memcpy(seen_list, lp, count * 2);
+        memcpy(seen_palette, pp, TABLE_BYTES);
+    }
+    int changed = all;
+    for (uint32_t j = 0; j < count; j++) {
+        const uint8_t* src = sp + j * 128;
+        if (!all && !memcmp(src, seen_source + j * 128, 128)) continue;
+        if (usable) memcpy(seen_source + j * 128, src, 128);
+        uint16_t at;
+        __builtin_memcpy(&at, lp + j * 2, 2);
+        entries(src, dp + __builtin_bswap16(at) * 2u, pp, 0, 64);
+        changed = 1;
+        rt_conv_table_pieces++;
+    }
+    if (changed) generation++;
+}
+
+static inline void pixels(const uint8_t* sp, uint8_t* dp, const uint8_t* tp, uint32_t mask, uint32_t first, uint32_t end) {
+    for (uint32_t i = first; i < end; i++) {
+        uint16_t v, c;
+        __builtin_memcpy(&v, sp + i * 2, 2);
+        __builtin_memcpy(&c, tp + (__builtin_bswap16(v) & mask) * 2u, 2);
+        __builtin_memcpy(dp + i * 2, &c, 2);
+    }
+}
+
+// somebody else wrote this texture row: its next conversion does all of it
+void rt_conv_row_written(uint32_t dst) {
+    unsigned slot = (dst >> 10) & (ROW_SLOTS - 1);
+    if (row_tag[slot].dst == dst) row_tag[slot].generation = 0;
+}
+
+// one screen row: dst[i] = table[source[i] & mask] for n pixels
+void rt_conv_row(uint32_t source, uint32_t dst, uint32_t n, uint32_t mask, uint32_t table) {
+    const uint8_t* sp = HOSTP(source);
+    uint8_t* dp = HOSTP(dst);
+    const uint8_t* tp = HOSTP(table);
+    if (!on() || n > ROW_PIXELS) { pixels(sp, dp, tp, mask, 0, n); return; }
+    if (row_key[0] != mask || row_key[1] != table) { row_key[0] = mask; row_key[1] = table; generation++; }
+    unsigned slot = (dst >> 10) & (ROW_SLOTS - 1);
+    uint8_t* seen = row_seen[slot];
+    rt_conv_row_pieces += (n + 15) / 16;
+    if (row_tag[slot].dst != dst || row_tag[slot].generation != generation || row_tag[slot].pixels != n) {
+        row_tag[slot].dst = dst; row_tag[slot].generation = generation; row_tag[slot].pixels = n;
+        memcpy(seen, sp, n * 2);
+        pixels(sp, dp, tp, mask, 0, n);
+        rt_conv_row_pieces_done += (n + 15) / 16;
+        return;
+    }
+    uint32_t i = 0;
+    for (; i + 16 <= n; i += 16) {              // whole pieces: the compare and the copy are a few words in line
+        if (!__builtin_memcmp(sp + i * 2, seen + i * 2, 32)) continue;
+        __builtin_memcpy(seen + i * 2, sp + i * 2, 32);
+        pixels(sp, dp, tp, mask, i, i + 16);
+        rt_conv_row_pieces_done++;
+    }
+    if (i < n && memcmp(sp + i * 2, seen + i * 2, (n - i) * 2)) {
+        memcpy(seen + i * 2, sp + i * 2, (n - i) * 2);
+        pixels(sp, dp, tp, mask, i, n);
+        rt_conv_row_pieces_done++;
+    }
+}
+
+// The emulator's sprite copy (the translated functions 820b3268 and, for a mirrored sprite, 820b32c8): h rows of
+// w pixels, one byte a pixel in the source (read backwards when mirrored), two in the destination (1024 bytes a
+// row). A pixel that is not 0 is stored as the two bytes (palette, pixel); 0 is see-through. Sprites are mostly
+// see-through at their edges: four source pixels that are all 0 are passed over with one compare.
+void rt_blit(uint32_t w, uint32_t h, uint32_t source, uint32_t dst, uint32_t palette, uint32_t pitch, int mirrored) {
+    const uint8_t high = (uint8_t)palette;
+    do {
+        const uint8_t* sp = HOSTP(source);
+        uint8_t* dp = HOSTP(dst);
+        uint32_t x = 0;
+#ifdef __ARM_NEON
+        // eight pixels at a time: the (palette, pixel) pairs take the place of the destination where the pixel is not 0
+        const uint8x8_t highs = vdup_n_u8(high);
+        for (; x + 8 <= w; x += 8) {
+            uint8x8_t p = mirrored ? vrev64_u8(vld1_u8(sp - x - 7)) : vld1_u8(sp + x);
+            uint8x8_t zero = vceq_u8(p, vdup_n_u8(0));
+            if (vget_lane_u64(vreinterpret_u64_u8(zero), 0) == ~0ull) continue;
+            uint8x8x2_t pairs = vzip_u8(highs, p), keep = vzip_u8(zero, zero);
+            uint8x16_t old = vld1q_u8(dp + x * 2);
+            vst1q_u8(dp + x * 2, vbslq_u8(vcombine_u8(keep.val[0], keep.val[1]), old, vcombine_u8(pairs.val[0], pairs.val[1])));
+        }
+#endif
+        if (!mirrored) {
+            for (; x + 4 <= w; x += 4) {
+                uint32_t four;
+                __builtin_memcpy(&four, sp + x, 4);
+                if (!four) continue;
+                for (uint32_t k = x; k < x + 4; k++) { uint8_t p = sp[k]; if (p) { dp[k * 2] = high; dp[k * 2 + 1] = p; } }
+            }
+            for (; x < w; x++) { uint8_t p = sp[x]; if (p) { dp[x * 2] = high; dp[x * 2 + 1] = p; } }
+        } else {
+            for (; x + 4 <= w; x += 4) {
+                uint32_t four;
+                __builtin_memcpy(&four, sp - x - 3, 4);
+                if (!four) continue;
+                for (uint32_t k = x; k < x + 4; k++) { uint8_t p = *(sp - k); if (p) { dp[k * 2] = high; dp[k * 2 + 1] = p; } }
+            }
+            for (; x < w; x++) { uint8_t p = *(sp - x); if (p) { dp[x * 2] = high; dp[x * 2 + 1] = p; } }
+        }
+        source += pitch;
+        dst += 1024;
+    } while (--h);
+}

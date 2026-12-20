@@ -34,20 +34,21 @@ if (rt_skip_screen()) { FA return; }
     # clobber them). r4, r5, r6 end as the instructions leave them.
     0x820b3268: (None, """
 {
-    uint32_t w = (uint32_t)s->r[3] & 0x7FFFFFFFu, h = (uint32_t)s->r[4], src = (uint32_t)s->r[5], dst = (uint32_t)s->r[6];
-    uint32_t pitch = (uint32_t)s->r[8];
-    uint8_t high = (uint8_t)s->r[7];
-    do {
-        const uint8_t* sp = HOSTP(src);
-        uint8_t* dp = HOSTP(dst);
-        for (uint32_t x = 0; x < w; x++) {
-            uint8_t p = sp[x];
-            if (p) { dp[x * 2] = high; dp[x * 2 + 1] = p; }
-        }
-        src += pitch;
-        dst += 1024;
-    } while (--h);
-    s->r[4] = 0; s->r[5] = src; s->r[6] = dst;
+    uint32_t h = (uint32_t)s->r[4], src = (uint32_t)s->r[5], dst = (uint32_t)s->r[6], pitch = (uint32_t)s->r[8];
+    rt_blit((uint32_t)s->r[3] & 0x7FFFFFFFu, h, src, dst, (uint32_t)s->r[7], pitch, 0);
+    s->r[4] = 0; s->r[5] = src + h * pitch; s->r[6] = dst + h * 1024;
+}
+{ FA return; }
+"""),
+
+    # The same for a mirrored sprite: the whole function at 820b32c8. As above, but the source is read backwards
+    # from r5 within a row. Left different: r3, r9, r10, r11 (scratch); r31, which the function saved and
+    # restored without changing it, is not touched.
+    0x820b32c8: (None, """
+{
+    uint32_t h = (uint32_t)s->r[4], src = (uint32_t)s->r[5], dst = (uint32_t)s->r[6], pitch = (uint32_t)s->r[8];
+    rt_blit((uint32_t)s->r[3] & 0x7FFFFFFFu, h, src, dst, (uint32_t)s->r[7], pitch, 1);
+    s->r[4] = 0; s->r[5] = src + h * pitch; s->r[6] = dst + h * 1024;
 }
 { FA return; }
 """),
@@ -55,7 +56,8 @@ if (rt_skip_screen()) { FA return; }
     # The emulator's screen conversion, one row: the inner loop at 820b7fec..820b8010 of the function 820b7d58.
     #   r10 source (the arcade's video memory, 16 bits a pixel), r11 destination (the screen texture), r9 the
     #   destination's end, r30 a mask for the pixel, r3 a table of 16-bit colours.
-    # For every pixel: destination = table[source & mask], the table's two bytes copied as they are.
+    # For every pixel: destination = table[source & mask], the table's two bytes copied as they are. Done by
+    # rt/rt_native.c, which converts only the pieces of the row whose source changed since the last frame.
     # The loop is entered only when r11 != r9 (the test before it stays translated).
     # Left different: r8 (the last colour; not read again before it is set). r10, r11, r29 and the condition
     # field end as the instructions leave them.
@@ -63,15 +65,7 @@ if (rt_skip_screen()) { FA return; }
 {
     uint32_t src = (uint32_t)s->r[10], dst = (uint32_t)s->r[11], n = ((uint32_t)s->r[9] - dst) >> 1;
     uint32_t mask = (uint32_t)s->r[30] & 0xFFFFu;
-    const uint8_t* sp = HOSTP(src);
-    uint8_t* dp = HOSTP(dst);
-    const uint8_t* tp = HOSTP((uint32_t)s->r[3]);
-    for (uint32_t i = 0; i < n; i++) {
-        uint16_t v, c;
-        __builtin_memcpy(&v, sp + i * 2, 2);
-        __builtin_memcpy(&c, tp + (__builtin_bswap16(v) & mask) * 2u, 2);
-        __builtin_memcpy(dp + i * 2, &c, 2);
-    }
+    rt_conv_row(src, dst, n, mask, (uint32_t)s->r[3]);
     s->r[10] = src + n * 2; s->r[11] = dst + n * 2; s->r[29] = mask; s->cr[6] = 2;
 }
 """),
@@ -79,23 +73,69 @@ if (rt_skip_screen()) { FA return; }
     # The same function's table of colours, made again at each frame's first line: the loop at 820b7f34..820b7f54.
     #   r11 entries (the pixel mask + 1: up to 65536), r10 the source (16-bit palette numbers), r8 the palette (16-bit
     #   colours), r9 the table. For every entry: table[i] = palette[source[i]], the two bytes copied as they are.
-    # On the MiSTer this loop was most of the function's time. Left different: r4, r5, r6 (the last entry's
-    # values; all three are set again before they are read). r9, r10, r11 and the condition field end as the
-    # instructions leave them.
+    # Done by rt/rt_native.c, which makes again only the pieces whose source changed. On the MiSTer this loop was
+    # most of the function's time. Left different: r4, r5, r6 (the last entry's values; all three are set again
+    # before they are read). r9, r10, r11 and the condition field end as the instructions leave them.
     0x820b7f34: (0x820b7f58, """
 {
     uint32_t n = (uint32_t)s->r[11], src = (uint32_t)s->r[10], dst = (uint32_t)s->r[9];
-    const uint8_t* sp = HOSTP(src);
-    uint8_t* dp = HOSTP(dst);
-    const uint8_t* pp = HOSTP((uint32_t)s->r[8]);
-    uint32_t i = 0;
-    do {
-        uint16_t v, c;
-        __builtin_memcpy(&v, sp + i * 2, 2);
-        __builtin_memcpy(&c, pp + __builtin_bswap16(v) * 2u, 2);
-        __builtin_memcpy(dp + i * 2, &c, 2);
-    } while (++i != n);
+    rt_conv_table(n, src, dst, (uint32_t)s->r[8]);
     s->r[11] = 0; s->r[10] = src + n * 2; s->r[9] = dst + n * 2; s->cr[6] = 2;
+}
+"""),
+
+    # The function's other way of filling the same table, for the screen mode Smash T.V. runs in: the loops at
+    # 820b7ea4..820b7f18. 64 banks (r5) of 64 colours: bank j goes to the table (r3) at the entry the list (r6,
+    # 16-bit numbers) names, from the next 64 palette numbers of the source (r10) through the palette (r8).
+    # Done by rt/rt_native.c, which makes again only the banks whose source changed.
+    # Left different: r4, r5, r6, r7, r9, r10, r11 and the condition field (all set again after the loop before
+    # they are read; r3 and r8 are not changed, as in the instructions).
+    0x820b7ea4: (0x820b7f1c, """
+rt_conv_bank((uint32_t)s->r[5], (uint32_t)s->r[6], (uint32_t)s->r[10], (uint32_t)s->r[3], (uint32_t)s->r[8]);
+"""),
+
+    # The function's copy of whole rows into the texture (the call at 820b809c: r3 is the row): in front of it,
+    # word to rt_native.c that its memory of that row no longer holds.
+    0x820b809c: (0x820b809c, """
+rt_conv_row_written((uint32_t)s->r[3]);
+"""),
+
+    # The emulator's main loop: the whole function at 820a5b90. The emulator keeps the arcade machine's program
+    # as a list of records (a routine's address and two arguments) and this loop runs them: four records, then
+    # the count of instructions left (at 8231CDF8) goes down by four; when it is below zero, 820a3c38 (the end of
+    # a time slice) says whether to stop. The pointer to the next record is at 8236A96C; a routine may change it.
+    # Written against the state itself ("(s)->r": no locals, so nothing is written back and reloaded around each
+    # of the machine's instructions), the routine found with one table read. As the instructions: the stack
+    # pointer is 112 lower while the loop runs. Left different: r30, r31 (the loop kept two addresses there and
+    # restored them at its end: here they are never changed), r10, r11 (scratch).
+    0x820a5b90: (None, """
+{
+    const uint32_t sp = (uint32_t)(s)->r[1];
+    const uint64_t lr = (s)->lr;
+    W32(sp - 112, sp);
+    (s)->r[1] = sp - 112;
+    for (;;) {
+        for (int k = 0; k < 4; k++) {
+            uint32_t p = M32(0x8236A96Cu);
+            W32(0x8236A96Cu, p + 12);
+            (s)->r[4] = M32(p + 8);
+            (s)->r[3] = M32(p + 4);
+            uint32_t routine = M32(p);
+            (s)->ctr = routine;
+            (s)->lr = 0x820a5bccu;
+            PPC_CALLI(s, routine);
+        }
+        int32_t left = (int32_t)M32(0x8231CDF8u) - 4;
+        W32(0x8231CDF8u, (uint32_t)left);
+        if (left >= 0) { PREEMPT(); continue; }
+        (s)->lr = 0x820a5c44u;
+        f_820a3c38(s);
+        if (((s)->r[3] & 0xFF) == 0) { PREEMPT(); continue; }
+        break;
+    }
+    (s)->r[1] = sp;
+    (s)->lr = lr;
+    return;
 }
 """),
 }

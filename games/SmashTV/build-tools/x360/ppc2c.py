@@ -162,10 +162,22 @@ class Translator:
         # project's XenonAnalyse writes for the player's executable): the address of each table's jump -> its
         # targets. Without the list every instruction of a function with such a jump is a possible target, which
         # keeps the compiler from optimizing across them.
+        # the compiler's register save and restore helpers (std r14,-0x98(r1) ... / ld r14,-0x98(r1) ...): one entry
+        # an instruction for r14..r31
+        self.save_base = self.restore_base = 0
+        self.cur_narrow = False
+        for a in range(im.text_start, im.text_end - 80, 4):
+            w = im.word(a)
+            if w == 0xF9C1FF68 and im.word(a + 68) == 0xFBE1FFF0 and im.word(a + 72) == 0x9181FFF8 and im.word(a + 76) == 0x4E800020:
+                self.save_base = a
+            if w == 0xE9C1FF68 and im.word(a + 68) == 0xEBE1FFF0 and im.word(a + 72) == 0x8181FFF8 and im.word(a + 76) == 0x7D8803A6:
+                self.restore_base = a
         self.narrow, self.narrow_done = set(), {}
         listed = Path(__file__).with_name("narrow_functions.txt")
         if listed.exists() and "--no-narrow" not in sys.argv:
             self.narrow = {int(line.split()[0], 16) for line in listed.read_text().splitlines() if line.strip() and not line.startswith("#")}
+        if "--narrow-skip" in sys.argv:         # (to find a function that does not take the 32-bit locals)
+            self.narrow -= {int(v, 16) for v in sys.argv[sys.argv.index("--narrow-skip") + 1].split(",")}
         self.trace_values = []
         if "--trace-args" in sys.argv:
             self.trace_values = [int(v, 16) for v in sys.argv[sys.argv.index("--trace-args") + 1].split(",")]
@@ -222,6 +234,11 @@ class Translator:
                     return "goto L_%08x;" % target
                 return "{ PREEMPT(); goto L_%08x; }" % target
             return "goto L_%08x;" % target
+        if self.restore_base and self.restore_base <= target <= self.restore_base + 68:
+            # the helper that restores r(n)..r31 and returns to the address it loads: in line
+            first = 14 + (target - self.restore_base) // 4
+            loads = " ".join(self.ld64(n, "(uint32_t)(s->r[1] + %d)" % (-0x10 - 8 * (31 - n))) for n in range(first, 32))
+            return "{ %s s->r[12] = M32((uint32_t)(s->r[1] + -8)); s->lr = s->r[12]; FA return; }" % loads
         if target in self.starts:
             return "{ FA f_%08x(s); return; }" % target
         return "{ ppc_bad_target(s, 0x%08x, 0x%08x); return; }" % (pc, target)
@@ -231,6 +248,8 @@ class Translator:
         """whether the instruction reads or makes the upper half of a 64-bit register, or uses the carry of an
         earlier one (what keeps a function from 32-bit locals)"""
         op = w >> 26
+        if op in (58, 62) and (w & 3) == 0 and ((w >> 16) & 31) == 1 and ((w >> 21) & 31) >= 14:
+            return False                                # ld / std of r14..r31 on the stack: a save or a restore (ld64, st64)
         if op in (2, 30, 58, 62):                       # tdi, the rld family, ld/ldu/lwa, std/stdu
             return True
         if op in (10, 11) and w & 0x00200000:           # a 64-bit compare with a number
@@ -242,9 +261,25 @@ class Translator:
             if xo in (9, 73, 233, 457, 489, 27, 539, 794, 826, 827, 58, 986, 21, 53, 149, 181, 84, 214, 341, 373, 68,
                       9 + 512, 73 + 512, 233 + 512, 457 + 512, 489 + 512,          # (the same with overflow)
                       136, 138, 200, 202, 232, 234, 136 + 512, 138 + 512, 200 + 512, 202 + 512, 232 + 512, 234 + 512,
-                      339):                             # the carry's users; mfspr (the carry can be read through it)
+                      ):                                # the carry's users
                 return True
+            if xo == 339 and (((w >> 16) & 31) | ((w >> 11) & 31) << 5) == 1:      # mfxer: the carry can be read through it
+                return True                             # (mflr and mfctr are fine: addresses and counts)
         return False
+
+    # A 64-bit load or store of a register. In a function with 32-bit locals the registers r14..r31 (the ones a
+    # function must hand back unchanged, saved and restored on the stack with exactly these instructions) keep their
+    # upper half in a local of its own (upN): the save writes it, the restore reads it back, so the caller gets
+    # all 64 bits back.
+    def ld64(self, n, ea):
+        if self.cur_narrow and n >= 14:
+            return "{ uint64_t t_ = M64(%s); s->r[%d] = (uint32_t)t_; up%d = (uint32_t)(t_ >> 32); }" % (ea, n, n)
+        return "s->r[%d] = M64(%s);" % (n, ea)
+
+    def st64(self, n, ea):
+        if self.cur_narrow and n >= 14:
+            return "W64(%s, ((uint64_t)up%d << 32) | s->r[%d]);" % (ea, n, n)
+        return "W64(%s, s->r[%d]);" % (ea, n)
 
     def loop_stores(self, first, last):
         """whether the instructions first..last are a loop that walks through memory storing: no call in it, and a
@@ -287,7 +322,7 @@ class Translator:
         d, a, b = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31
         simm, uimm = sx(w & 0xFFFF, 16), w & 0xFFFF
         rc = w & 1
-        cr0 = lambda reg: " s->cr[0] = CMP((int64_t)%s, (int64_t)0);" % r(reg)
+        cr0 = lambda reg: " s->cr[0] = CMP(%s%s, 0);" % ("(int32_t)" if self.cur_narrow else "(int64_t)", r(reg))
         if op == 14:
             return ["%s = %s;" % (r(d), ("%s + (int64_t)%d" % (r(a), simm)) if a else "(uint64_t)(int64_t)%d" % simm)]
         if op == 15:
@@ -306,7 +341,7 @@ class Translator:
         if op == 58:
             kind = w & 3
             if kind == 0:
-                return ["%s = M64(%s);" % (r(d), self.ea_d(w, True))]
+                return [self.ld64(d, self.ea_d(w, True))]
             if kind == 1:
                 return ["{ uint32_t ea = %s; %s = M64(ea); %s = ea; }" % (self.ea_d(w, True), r(d), r(a))]
             if kind == 2:
@@ -314,7 +349,7 @@ class Translator:
         if op == 62:
             kind = w & 3
             if kind == 0:
-                return ["W64(%s, %s);" % (self.ea_d(w, True), r(d))]
+                return [self.st64(d, self.ea_d(w, True))]
             if kind == 1:
                 return ["{ uint32_t ea = %s; W64(ea, %s); %s = ea; }" % (self.ea_d(w, True), r(d), r(a))]
         if op in (48, 49, 50, 51):
@@ -380,6 +415,12 @@ class Translator:
         if op == 18:
             target = (sx(w & 0x03FFFFFC, 26) + (0 if w & 2 else pc)) & 0xFFFFFFFF
             if w & 1:
+                if self.save_base and self.save_base <= target <= self.save_base + 68:
+                    # the compiler's helper that saves r(n)..r31 and the return address (in r12) below the stack
+                    # pointer: the stores here, in line, in place of a call with everything written back and reloaded
+                    first = 14 + (target - self.save_base) // 4
+                    return [self.st64(n, "(uint32_t)(s->r[1] + %d)" % (-0x10 - 8 * (31 - n))) for n in range(first, 32)] \
+                        + ["W32((uint32_t)(s->r[1] + -8), s->r[12]);"]
                 if target in self.starts:
                     return ["FA s->lr = 0x%08x; f_%08x(s); RV" % (pc + 4, target)]
                 return ["s->lr = 0x%08x; ppc_bad_target(s, 0x%08x, 0x%08x);" % (pc + 4, pc, target)]
@@ -397,13 +438,13 @@ class Translator:
             c = self.cond(w)
             if xo == 16:
                 if w & 1:
-                    go = "{ uint32_t t = (uint32_t)s->lr; s->lr = 0x%08x; FA ppc_call(s, t); RV }" % (pc + 4)
+                    go = "{ uint32_t t = (uint32_t)s->lr; s->lr = 0x%08x; FA PPC_CALLI(s, t); RV }" % (pc + 4)
                 else:
                     go = "{ FA return; }"
                 return ["if (%s) %s" % (c, go)] if c else [go]
             if xo == 528:
                 if w & 1:
-                    go = "{ s->lr = 0x%08x; FA ppc_call(s, (uint32_t)s->ctr); RV }" % (pc + 4)
+                    go = "{ s->lr = 0x%08x; FA PPC_CALLI(s, (uint32_t)s->ctr); RV }" % (pc + 4)
                 else:
                     if self.tables is None:
                         targets = leaders                   # no list of jump tables: any block of the function
@@ -413,7 +454,7 @@ class Translator:
                         a, end = self.cur
                         targets = [x for x in self.tables.get(pc, []) if a <= x < end]
                     cases = "".join(" case 0x%08x: goto L_%08x;" % (x, x) for x in sorted(set(targets)))
-                    go = "{ switch ((uint32_t)s->ctr) {%s default: FA ppc_call(s, (uint32_t)s->ctr); return; } }" % cases
+                    go = "{ switch ((uint32_t)s->ctr) {%s default: FA PPC_CALLI(s, (uint32_t)s->ctr); return; } }" % cases
                 return ["if (%s) %s" % (c, go)] if c else [go]
             return self.unimpl(pc, w, "op19 xo %d" % xo)
         if op == 31:
@@ -435,7 +476,7 @@ class Translator:
         r = self.r
         d, a, b = (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31
         xo, rc = (w >> 1) & 0x3FF, w & 1
-        cr0 = lambda reg: (" s->cr[0] = CMP((int64_t)%s, (int64_t)0);" % r(reg)) if rc else ""
+        cr0 = lambda reg: (" s->cr[0] = CMP(%s%s, 0);" % ("(int32_t)" if self.cur_narrow else "(int64_t)", r(reg))) if rc else ""
         logic = {444: "%s | %s", 28: "%s & %s", 316: "%s ^ %s", 476: "~(%s & %s)", 124: "~(%s | %s)", 60: "%s & ~%s", 412: "%s | ~%s", 284: "~(%s ^ %s)"}
         if xo in logic:
             return ["%s = %s;%s" % (r(a), logic[xo] % (r(d), r(b)), cr0(a))]
@@ -719,6 +760,7 @@ class Translator:
     def function(self, start, end):
         im = self.im
         self.cur = (start, end)
+        self.cur_narrow = start in self.narrow and not any(self.wide(self.im.word(pc)) for pc in range(start, end, 4))
         if start in self.thunks:
             lib, ordinal = self.thunks[start]
             return "void f_%08x(PPC* s) { ppc_import(s, %d, %d, 0x%08x); }\n" % (start, lib, ordinal, start)
@@ -809,8 +851,11 @@ class Translator:
         written = set(used)
         if narrow:
             written = {int(n) for n in re.findall(r"(?<![\w\]>.])r(\d+)\s*(?:[-+|&^]|<<|>>)?=(?!=)", text)}
+        ups = sorted({int(n) for n in re.findall(r"\bup(\d+)\b", text)}) if narrow else []
         if used and narrow:
             head.append("    uint32_t " + ", ".join("r%d = (uint32_t)s->r[%d]" % (n, n) for n in used) + ";")
+            if ups:
+                head.append("    uint32_t " + ", ".join("up%d = (uint32_t)(s->r[%d] >> 32)" % (n, n) for n in ups) + ";")
         elif used:
             head.append("    uint64_t " + ", ".join("r%d = s->r[%d]" % (n, n) for n in used) + ";")
         if vectors:
@@ -823,7 +868,8 @@ class Translator:
         head.append("#define RC " + reload_cr)
         flush_v = " ".join("s->v[%d] = v%d;" % (n, n) for n in vectors)
         reload_v = " ".join("v%d = s->v[%d];" % (n, n) for n in vectors)
-        head.append("#define FA " + " ".join("s->r[%d] = r%d;" % (n, n) for n in used if n in written) + " " + flush_cr + " " + flush_v)
+        head.append("#define FA " + " ".join(("s->r[%d] = ((uint64_t)up%d << 32) | r%d;" % (n, n, n)) if n in ups else ("s->r[%d] = r%d;" % (n, n))
+                                             for n in used if n in written) + " " + flush_cr + " " + flush_v)
         head.append("#define RV " + " ".join("r%d = s->r[%d];" % (n, n) for n in used if n <= 13) + " " + reload_cr + " " + reload_v)
         return "\n".join(head) + "\n" + text + "#undef FA\n#undef RV\n#undef FC\n#undef RC\n"
 
@@ -866,6 +912,16 @@ def main():
     (out / "ppc_gen.h").write_text('#include "ppc_vmx_inline.h"\n'
                                    'void ppc_trace(uint32_t function, uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6);\n'
                                    'void rt_rec_port(uint32_t value);\nint rt_skip_screen(void);\n'
+                                   'void rt_conv_table(uint32_t n, uint32_t source, uint32_t table, uint32_t palette);\n'
+                                   'void rt_conv_row(uint32_t source, uint32_t dst, uint32_t n, uint32_t mask, uint32_t table);\n'
+                                   'void rt_conv_bank(uint32_t count, uint32_t list, uint32_t source, uint32_t table, uint32_t palette);'
+                                   'void rt_blit(uint32_t w, uint32_t h, uint32_t source, uint32_t dst, uint32_t palette, uint32_t pitch, int mirrored);'
+                                   'void rt_conv_invalidate(void);\nvoid rt_conv_row_written(uint32_t dst);\n'
+                                   '#define PPC_TEXT_START 0x%08xu\n' % im.text_start +
+                                   '// an indirect call: the function from the table of all code addresses, read in line\n'
+                                   '#define PPC_CALLI(s, a) do { uint32_t a_ = (a), n_ = (a_ - PPC_TEXT_START) >> 2; '
+                                   'PPCFunction f_ = n_ < ppc_direct_count ? ppc_direct[n_] : 0; '
+                                   'if (__builtin_expect(f_ != 0, 1)) f_(s); else ppc_call(s, a_); } while (0)\n'
                                    + "".join("void f_%08x(PPC* s);\n" % a for a, _ in functions))
     table = ['#include "ppc.h"\n#include "ppc_gen.h"\n', "const PPCEntry ppc_functions[] = {"]
     table += ["    {0x%08x, f_%08x}," % (a, a) for a, _ in functions]

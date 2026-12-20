@@ -56,6 +56,9 @@ void rt_fatal(const char* why) {
     // the time threads stood in the GPU hand-over
     fprintf(stderr, "rt:   %.1f s in %u GPU hand-overs (ppc_spin)\n", (double)rt_spin_ns / 1e9, rt_spin_count);
     { extern unsigned rt_skipped; fprintf(stderr, "rt:   %u screen conversions left out of %u frames (frame skip)\n", rt_skipped, rt_frames); }
+    {   extern unsigned rt_conv_table_pieces, rt_conv_row_pieces, rt_conv_row_pieces_done;
+        fprintf(stderr, "rt:   screen conversion: %u of %u row pieces converted (the others had not changed), %u table pieces made\n",
+                rt_conv_row_pieces_done, rt_conv_row_pieces, rt_conv_table_pieces); }
     for (int top = 0; top < 8; top++) {
         Import* best = NULL;
         for (Import* i = imports; i->name; i++) if (i->ns && (!best || i->ns > best->ns)) best = i;
@@ -187,13 +190,17 @@ static PPCFunction lookup(uint32_t address) {
     return lo < ppc_function_count && ppc_functions[lo].address == address ? ppc_functions[lo].function : NULL;
 }
 
+PPCFunction* ppc_direct;
+uint32_t ppc_direct_count;
 void ppc_call(PPC* s, uint32_t address) {
     // every instruction address of the program's code -> its function, or null: an indirect call is one table read
     // (the emulator inside the program calls a routine through a pointer for every instruction it emulates)
-    static PPCFunction* direct;
+    PPCFunction* direct = ppc_direct;
     if (!direct) {
         direct = calloc((ppc_text_end - ppc_text_start) / 4, sizeof *direct);
         for (unsigned i = 0; i < ppc_function_count; i++) direct[(ppc_functions[i].address - ppc_text_start) / 4] = ppc_functions[i].function;
+        ppc_direct = direct;
+        ppc_direct_count = (ppc_text_end - ppc_text_start) / 4;
     }
     uint32_t slot = (address - ppc_text_start) >> 2;
     PPCFunction f = slot < (ppc_text_end - ppc_text_start) / 4 ? direct[slot] : NULL;
