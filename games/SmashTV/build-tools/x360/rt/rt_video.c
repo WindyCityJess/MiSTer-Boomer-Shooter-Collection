@@ -296,7 +296,8 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
         }
         draws_this_frame = 0;
         rt_frames = frames;
-        rt_state_test();                        // (RT_STATE: the saved games' test)
+        rt_imports_mark();                      // (RT_IMPORTS: the count of the system calls starts at a swap)
+        rt_state_test();                       // (RT_STATE: the saved games' test)
         if (rt_frame_hook) rt_frame_hook();     // the front end: the picture, the pad, pause, saved games
         {   // how long the last frames took, for the frame skip (rt_skip_screen)
             static uint64_t last;

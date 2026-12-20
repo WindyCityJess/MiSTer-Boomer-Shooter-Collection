@@ -30,6 +30,8 @@ int rt_kernel_is_stack(uint32_t address) {
     return 0;
 }
 
+void rt_kernel_memory(uint32_t* virtual_used, uint32_t* physical_used) { *virtual_used = virtual_next; *physical_used = physical_next; }
+
 uint32_t rt_alloc_virtual(uint32_t size, uint32_t align) {
     if (align < 16) align = 16;
     uint32_t at = (virtual_next + align - 1) & ~(align - 1);

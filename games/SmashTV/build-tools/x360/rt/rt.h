@@ -44,6 +44,8 @@ extern uint32_t rt_main_spin_site;
 void rt_fatal(const char* why);               // report and end the program
 void rt_yield(void);                          // let another guest thread run
 uint64_t rt_now_ns(void);
+void rt_imports_mark(void);                   // rt_main.c (RT_IMPORTS)
+void rt_kernel_memory(uint32_t* virtual_used, uint32_t* physical_used);
 uint32_t rt_alloc_virtual(uint32_t size, uint32_t align);
 uint32_t rt_alloc_physical(uint32_t size, uint32_t align);
 

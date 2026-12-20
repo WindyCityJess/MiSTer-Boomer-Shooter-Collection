@@ -41,8 +41,43 @@ uint64_t rt_now_ns(void) {
 void rt_profile_write(void);
 static void profile_start(void);
 
+// RT_IMPORTS=<swap>: a study of what the program asks of the system while the game runs (its memory above all):
+// the calls are counted from that swap on and all of them are listed at the end, with the memory handed out since.
+static unsigned imports_from;           // 0: no study
+static unsigned imports_marked_at;
+static uint32_t marked_virtual, marked_physical;
+static const char* who_name;
+static struct { uint32_t lr, first; unsigned calls; } who[64];
+static unsigned who_count;
+void rt_imports_mark(void) {
+    static int asked;
+    if (!asked) { asked = 1; const char* e = getenv("RT_IMPORTS"); imports_from = e ? (unsigned)atoi(e) : 0; }
+    if (!imports_from || imports_marked_at || rt_frames < imports_from) return;
+    imports_marked_at = rt_frames;
+    for (Import* i = imports; i->name; i++) { i->calls = 0; i->ns = 0; }
+    rt_kernel_memory(&marked_virtual, &marked_physical);
+}
+static void imports_report(void) {
+    if (!imports_marked_at) return;
+    uint32_t v, p;
+    rt_kernel_memory(&v, &p);
+    fprintf(stderr, "rt: system calls from swap %u to swap %u; memory handed out in that time: %u bytes virtual, %u bytes physical\n",
+            imports_marked_at, rt_frames, v - marked_virtual, p - marked_physical);
+    for (Import* i = imports; i->name; i++)
+        if (i->calls) fprintf(stderr, "rt:   %9u %s (%.3f s)\n", i->calls, i->name, (double)i->ns / 1e9);
+    for (unsigned k = 0; k < who_count; k++) fprintf(stderr, "rt:   %s: %9u calls from %08x (first argument then %08x)\n", who_name, who[k].calls, who[k].lr, who[k].first);
+}
+// RT_IMPORTS_WHO=<name>: with RT_IMPORTS, where the calls of that one function come from
+static void imports_who(const Import* i, PPC* s) {
+    if (!who_name) { who_name = getenv("RT_IMPORTS_WHO"); if (!who_name) who_name = ""; }
+    if (!*who_name || strcmp(i->name, who_name)) return;
+    for (unsigned k = 0; k < who_count; k++) if (who[k].lr == (uint32_t)s->lr) { ++who[k].calls; return; }
+    if (who_count < 64) { who[who_count].lr = (uint32_t)s->lr; who[who_count].first = A(0); who[who_count++].calls = 1; }
+}
+
 void rt_fatal(const char* why) {
     PPC* s = rt_thread ? &rt_thread->state : NULL;
+    imports_report();
     fprintf(stderr, "rt: stopped: %s (thread %u, lr %08x, r1 %08x, r3 %08x) after %.1f s\n", why, rt_thread ? rt_thread->id : 0,
             s ? (uint32_t)s->lr : 0, s ? (uint32_t)s->r[1] : 0, s ? (uint32_t)s->r[3] : 0, (double)(rt_now_ns() - start_ns) / 1e9);
     unsigned used = 0, missing = 0;
@@ -270,12 +305,18 @@ void ppc_import(PPC* s, int library, int ordinal, uint32_t thunk) {
     (void)thunk;
     if (!i) rt_fatal("an import that is not in imports.inc");
     ++i->calls;
+    if (imports_marked_at) imports_who(i, s);
     if (rt_thread) rt_thread->last_import = i->name;
     if (rt_log > 1 || (rt_log && i->calls <= 3))
         fprintf(stderr, "rt: [%u] %s(%08x, %08x, %08x, %08x) from %08x\n", rt_thread ? rt_thread->id : 0, i->name,
                 A(0), A(1), A(2), A(3), (uint32_t)s->lr);
     if (i->handler) {
-        if (rt_thread && rt_thread->id == 1) {      // the first thread's time in the system, for the report
+        // the first thread's time in the system, for the report: only when asked for (RT_IMPORT_TIMES or RT_IMPORTS).
+        // Two readings of the clock around each of some 2,300 calls a second were 1.5 % of the SS1's CPU time
+        // (clock_gettime in the profile of 2026-12-20).
+        static int timed = -1;
+        if (timed < 0) timed = getenv("RT_IMPORT_TIMES") != NULL || getenv("RT_IMPORTS") != NULL;
+        if (timed && rt_thread && rt_thread->id == 1) {
             uint64_t before = rt_now_ns();
             i->handler(s);
             i->ns += rt_now_ns() - before;
