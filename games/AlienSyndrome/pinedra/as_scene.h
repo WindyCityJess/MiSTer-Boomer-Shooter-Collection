@@ -101,6 +101,7 @@ static int scene_begin(int kind, int st)
         zfar = 2000000.0f;
         demo = 9; demo_t = 0;
         fov_half_deg = 20.56f;
+        fade = 0;
         return 1;
     default:
         if (!(f = data_open("staff.txt", 0))) return 0;
@@ -159,9 +160,8 @@ static void scene_finish(void)
         /* fall through */
     default:                                    /* after the staff roll: the title */
         scene_free();
-        load_stage(0); scene_dirty = 0;
-        stage_reset(0); gstate = GS_TITLE; gstate_t = 0; menu_stage = 0;
-        scene_begin(9, 0);
+        scene_dirty = 1;
+        menu_to_title();
         break;
     }
 }

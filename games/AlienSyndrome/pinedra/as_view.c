@@ -9,8 +9,8 @@
  *
  * Pad (MISTER_HYBRID_JN="R,B,A,L,Y,X,Select,Start"): left stick or d-pad moves (the d-pad always runs), right
  * stick fires in its direction, A fires the way the player faces, B fires and keeps the facing, R starts the
- * option attack, Start on the second pad joins player 2; Start + Select held for 2 s ends the program. In the
- * title menu any of A, B, R or Start confirms. AS_PADLOG=1 prints what the game reads from pad 1 twice a second.
+ * option attack, Start on the second pad joins player 2, Start in the game pauses; Start + Select held for 2 s
+ * ends the program. In the menus A, R or Start is OK and B is back. AS_PADLOG=1 prints what the game reads from pad 1 twice a second.
  * PC build: arrows move, W A S D fire, Space = A, left Shift = B, E = R, Enter = Start, Escape ends.
  *
  * Environment: AS_W, AS_H (640x480), AS_SECS (time limit of the run), AS_VSYNC (0/1), AS_NOMIPS=1, AS_NOMH=1,
@@ -934,6 +934,7 @@ static volatile uint32_t mus_r, mus_w;
 static FILE *mus_f;
 static long mus_start;
 static uint32_t mus_frames, mus_at;
+static int p1_char, opt_mono, opt_vib = 1;      /* the menus' choices: who player 1 is; sound in mono; vibration */
 static int sound_on, music_vol = 110, se_vol = 90;      /* of 256; AS_SEVOL, AS_MUSVOL (measured: little clipping) */
 static SDL_AudioDeviceID audio_dev;
 
@@ -979,6 +980,7 @@ static void audio_cb(void *user, Uint8 *stream, int len)
             l += v->s->pcm[v->pos] * v->vol >> 8; r += v->s->pcm[v->pos] * v->vol >> 8;
             if (++v->pos >= v->s->n) { if (v->loop) v->pos = 0; else v->s = NULL; }
         }
+        if (opt_mono) l = r = (l + r) / 2;
         o[i * 2] = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
         o[i * 2 + 1] = (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
     }
@@ -1383,16 +1385,9 @@ static Model *m_player[2], *m_weapon[7], *m_door[2], *m_item[9], *m_pris[6], *m_
 /* the stage's rules */
 enum { GS_PLAY = 0, GS_CLEAR, GS_TIMEOVER, GS_GAMEOVER, GS_TOBOSS, GS_TITLE, GS_ENDING };
 
-static void hiscore_note(int score)
-{
-    char path[1024];
-    FILE *f;
-    if (score <= hiscore) return;
-    hiscore = score;
-    snprintf(path, sizeof path, "%s/hiscore.txt", datadir);
-    if ((f = fopen(path, "w"))) { fprintf(f, "%d\n", hiscore); fclose(f); }
-}
-static int menu_row, menu_players = 1, menu_stage, menu_nstage = 1;
+static void rank_note(int score);
+static void hiscore_note(int score) { rank_note(score); }
+static int menu_stage, menu_nstage = 1;
 static float fade;                              /* 0 = clear picture, 1 = black */
 static float white_a, white_step;               /* a white flash over the picture, fading by white_step a frame */
 static void flash_white(float a, float frames) { white_a = a; white_step = a / frames; }
@@ -1407,6 +1402,7 @@ static int rumble_s;
 static void rumble(int s, float frames)
 {
     if (s > 255) s = 255;
+    if (!opt_vib) return;
     if (rumble_t <= 0 || s >= rumble_s) { rumble_s = s; rumble_t = frames; }
 }
 
@@ -2156,7 +2152,7 @@ static void items_update(void)
             float pp[3] = { it->pos[0], 200, it->pos[2] };
             add_score(p, score);
             add_popup(pp, score);
-            if (it->type >= 9) { it->flags |= 1; it->t = 0; burst(pp, 16, 10, 16, 0x80E0FF); }
+            if (it->type >= 9) { it->flags |= 1; it->t = 0; if (fx_tex) vfx_rescue(it->pos); else burst(pp, 16, 10, 16, 0x80E0FF); }
             else { it->flags |= 2; burst(pp, 10, 8, 12, 0xFFFF80); }
         }
     }
@@ -2278,6 +2274,10 @@ static void dissolve_draw(void)
     glEnd();
 }
 
+static void menu_update(void);
+static void menu_enter(void);
+static void menu_to_title(void);
+static int cont_row;
 #include "as_demo.h"
 #include "as_scene.h"
 
@@ -2529,49 +2529,32 @@ static void rules_update(void)
             if (!scene_begin(5, stage) && !scene_begin(4, next)) scene_start_stage();
         }
         break;
-    case GS_GAMEOVER:
-        /* continue with Start within 10 seconds: three lives again, the score falls to its count of continues
-         * (its last digit, one more each time, 9 at most) */
-        if (gstate_t > 30 && gstate_t <= 630 && ((pad[0].start && !pad_prev[0].start) || (pad[1].start && !pad_prev[1].start))) {
+    case GS_GAMEOVER: {
+        /* CONTINUE? YES / NO within 10 seconds. Yes: three lives again, the score falls to its count of continues
+         * (its last digit, one more each time, 9 at most). No, or no answer: the title. */
+        int lr = 0, ok = 0;
+        for (i = 0; i < 2; i++) {
+            lr |= (pad[i].mx < -0.5f && !(pad_prev[i].mx < -0.5f)) || (pad[i].mx > 0.5f && !(pad_prev[i].mx > 0.5f));
+            ok |= (pad[i].a && !pad_prev[i].a) || (pad[i].start && !pad_prev[i].start) || (pad[i].r && !pad_prev[i].r);
+        }
+        if (gstate_t <= 1) cont_row = 0;
+        if (lr) { cont_row ^= 1; se_play(0x1E); }
+        if (gstate_t > 30 && gstate_t <= 630 && ok && cont_row == 0) {
             int sc[2] = { pl[0].score % 10 + 1, pl[1].score % 10 + 1 }, act[2] = { pl[0].active, pl[1].active };
             for (i = 0; i < 2; i++) if (act[i]) { hiscore_note(pl[i].score); pl[i].lives = 3; no_continue[i] = 0; }
             stage_reset(1);
             for (i = 0; i < 2; i++) if (act[i]) pl[i].score = sc[i] > 9 ? 9 : sc[i];
-        } else if (gstate_t > 630) {
-            for (i = 0; i < 2; i++) if (pl[i].active) hiscore_note(pl[i].score);
-            if (stage != 0) load_stage(0);
-            stage_reset(0); gstate = GS_TITLE; gstate_t = 0; menu_stage = 0;
-            scene_begin(9, 0);
-        }
-        break;
-    case GS_ENDING:
-        if (gstate_t > 1500 || (gstate_t > 180 && (pad[0].start || pad[1].start))) {
-            if (stage != 0) load_stage(0);
-            stage_reset(0); gstate = GS_TITLE; gstate_t = 0; menu_stage = 0;
-            scene_begin(9, 0);
-        }
-        break;
-    case GS_TITLE: {                                /* the menu: players, difficulty, stage, start */
-        int up = 0, down = 0, left = 0, right = 0, go = 0;
-        for (i = 0; i < 2; i++) {
-            up |= pad[i].mz < -0.5f && !(pad_prev[i].mz < -0.5f); down |= pad[i].mz > 0.5f && !(pad_prev[i].mz > 0.5f);
-            left |= pad[i].mx < -0.5f && !(pad_prev[i].mx < -0.5f); right |= pad[i].mx > 0.5f && !(pad_prev[i].mx > 0.5f);
-            go |= (pad[i].a && !pad_prev[i].a) || (pad[i].start && !pad_prev[i].start);
-            go |= (pad[i].b && !pad_prev[i].b) || (pad[i].r && !pad_prev[i].r);    /* any of the game's buttons */
-        }
-        if (gstate_t < 20) break;
-        if (up) menu_row = (menu_row + 3) % 4;
-        if (down) menu_row = (menu_row + 1) % 4;
-        if (up || down || left || right) se_play(0x1E);
-        if (menu_row == 0 && (left || right)) menu_players = 3 - menu_players;
-        if (menu_row == 1) difficulty = (difficulty + right + 3 * left) & 3;
-        if (menu_row == 2) menu_stage = (menu_stage + right + (menu_nstage - 1) * left) % menu_nstage;
-        if (go) {
-            sc_stage = menu_stage; sc_keep = 0; sc_two = menu_players == 2; sc_skip = 0;
-            if (!scene_begin(4, menu_stage)) scene_start_stage();
-        }
+        } else if (gstate_t > 630 || (gstate_t > 30 && ok)) menu_to_title();
         break;
     }
+    case GS_ENDING:
+        if (gstate_t > 1500 || (gstate_t > 180 && (pad[0].start || pad[1].start))) {
+            menu_to_title();
+        }
+        break;
+    case GS_TITLE:                                  /* the title and its menus (as_menu.h) */
+        menu_update();
+        break;
     }
 }
 
@@ -2625,7 +2608,7 @@ static void camera_update(float *cam, float *look_at)
 static void draw_player(int n)
 {
     Player *p = &pl[n];
-    Model *m = m_player[n], *w;
+    Model *m = m_player[n ^ p1_char], *w;       /* the menu's choice: player 1 as Ricky or as Marie */
     const Anim *legs, *body;
     char name[24];
     float root[12];
@@ -2717,7 +2700,10 @@ static void draw_lights(void)
             else { float r = 384.0f * (1.0f - s->timer / 20.0f * 0.6f); disc(s->head, 20, r, 0xFFA04080); spark(s->head, r * 0.5f, 0xFFE0A0C0); }
             break;
         case 3: beam(s->tail, s->head, s->radius * 1.6f, 0xFF602090); spark(s->head, s->radius * 1.3f, 0xFFA020FF); spark(s->head, s->radius * 0.5f, 0xFFFFC0FF); break;
-        case 4: spark(s->head, 30 + s->radius * 0.2f, 0xFF803000 | (uint32_t)(s->age < 32 ? 110 - s->age * 3 : 0)); break;
+        case 4:                                     /* (on the MiSTer every third puff: big see-through layers are slow there) */
+            if (fx_tex) { if (!vfx_light_blast || (i % 3) == 0) vfx_flame_puff(s->head, (float)s->age); }
+            else spark(s->head, 30 + s->radius * 0.2f, 0xFF803000 | (uint32_t)(s->age < 32 ? 110 - s->age * 3 : 0));
+            break;
         case 5: spark(s->head, 60, 0xFF8040C0); spark(s->head, 26, 0xFFFFFFFF); break;
         }
     }
@@ -2921,6 +2907,8 @@ static void draw_game_hud(void)
     }
 }
 
+#include "as_menu.h"
+
 /* The result screen, laid out after a video of the game: a block of six lines for each player (player 1 at the
  * upper left, player 2 at the lower right), the score and the rank letter beside it, the title line between. */
 static void draw_result(void)
@@ -3044,11 +3032,9 @@ static void draw_hud(void)
     if (gstate == GS_CLEAR) draw_result();
     else if (gstate == GS_TIMEOVER) text(320, 210, 5, 1, 0xFF5040, "TIME OVER");
     else if (gstate == GS_GAMEOVER) {
-        if (uib_tex) blit(uib_tex, 512, 64, 304, 24, 152, 24, 320 - 152, 176, 304, 48, 0xFFFFFFFF);
-        else text(320, 190, 5, 1, 0xFF5040, "GAME OVER");
-        snprintf(s, sizeof s, "CONTINUE?  %d", gstate_t < 630 ? (int)((630 - gstate_t) / 60) : 0);
-        text(320, 256, 3, 1, 0xFFFFFF, s);
-        text(320, 300, 2, 1, 0xC0C0C0, "PRESS START");
+        if (uib_tex) blit(uib_tex, 512, 64, 304, 24, 152, 24, 320 - 152, 110, 304, 48, 0xFFFFFFFF);
+        else text(320, 120, 5, 1, 0xFF5040, "GAME OVER");
+        continue_draw(gstate_t);
     } else if (gstate == GS_ENDING) {
         rect(0, 0, 640, 480, 0x000000C0);
         text(320, 120, 4, 1, 0x60FF60, "CONGRATULATIONS");
@@ -3060,27 +3046,8 @@ static void draw_hud(void)
         snprintf(s, sizeof s, "HI-SCORE %d", hiscore);
         text(320, 330, 3, 1, 0xFFFFFF, s);
     }
-    if (gstate == GS_TITLE) {
-        static const char *const dname[4] = { "EASY", "NORMAL", "HARD", "ORIGINAL" };
-        char row[4][48];
-        rect(0, 0, 640, 480, 0x000000A0);
-        if (logo_tex) {
-            float w = 470, h = w * (float)logo_h / (float)logo_w;
-            glBindTexture(GL_TEXTURE_2D, logo_tex);
-            glColor4ub(255, 255, 255, 255);
-            glBegin(GL_QUADS);
-            glTexCoord2f(0, 0); glVertex2f(320 - w / 2, 60); glTexCoord2f(1, 0); glVertex2f(320 + w / 2, 60);
-            glTexCoord2f(1, 1); glVertex2f(320 + w / 2, 60 + h); glTexCoord2f(0, 1); glVertex2f(320 - w / 2, 60 + h);
-            glEnd();
-        } else text(320, 90, 5, 1, 0x60FF60, "ALIEN SYNDROME");
-        snprintf(row[0], sizeof row[0], "PLAYERS     %d", menu_players);
-        snprintf(row[1], sizeof row[1], "DIFFICULTY  %s", dname[difficulty]);
-        snprintf(row[2], sizeof row[2], "STAGE       %d", menu_stage + 1);
-        snprintf(row[3], sizeof row[3], "START");
-        for (i = 0; i < 4; i++) text(320, 250 + (float)i * 36, 3, 1, i == menu_row ? 0xFFE040 : 0xC0C0C0, row[i]);
-        text(320, 430, 2, 1, 0x909090, "UP DOWN  LEFT RIGHT  A B R OR START");
-        if (hiscore > 0) { snprintf(row[0], sizeof row[0], "HI-SCORE %d", hiscore); text(320, 400, 2, 1, 0xFFE040, row[0]); }
-    }
+    if (gstate == GS_TITLE) menu_draw();
+    if (paused) pause_draw();
     if (white_a > 0) rect(0, 0, 640, 480, 0xFFFFFF00 | (uint32_t)(255.0f * white_a));
     if (fade > 0) rect(0, 0, 640, 480, (uint32_t)(255.0f * (fade > 1 ? 1 : fade)));
     glDisable(GL_BLEND);
@@ -3094,6 +3061,7 @@ static void draw_world(void)
     int i;
     double t_in = seconds();
     if (demo >= 4) { scene_draw(); return; }
+    if (gstate == GS_TITLE) { if (msub == M_PSEL) psel_draw3d(); return; }      /* the title's pattern covers the screen */
     draw_scene();
     t_scene += seconds() - t_in;
     for (i = 0; i < ndoor; i++) door_pose(i, on_screen(door[i].pos, 0.6f));
@@ -3147,6 +3115,7 @@ static void logic_step(void)
     if (rumble_t > 0) rumble_t -= 1;
     if (demo == 9) { demo_t += 1; rules_update(); return; }     /* the title over the opening scene */
     if (demo) { demo_step(); return; }
+    if (pause_update()) return;                     /* Start: the pause menu */
     doors_update();
     doors_collision();
     for (i = 0; i < 2; i++) { player_update(i); options_update(i); }
@@ -3264,7 +3233,8 @@ int main(int argc, char **argv)
     }
     {
         FILE *hf = data_open("hiscore.txt", 0);
-        if (hf) { if (fscanf(hf, "%d", &hiscore) != 1) hiscore = 0; fclose(hf); }
+        if (hf) { int k; for (k = 0; k < 5; k++) if (fscanf(hf, "%d", &rank_score[k]) != 1) rank_score[k] = 0; hiscore = rank_score[0]; fclose(hf); }
+        titlebg_tex = load_image("title_bg.bin", NULL, NULL);
     }
     sound_init();
     printf("as_view: %u scene textures, %u meshes, %u wall and %u floor triangles; all loaded in %.2f s, GL error %04x\n",
@@ -3285,7 +3255,7 @@ int main(int argc, char **argv)
     menu_stage = stage;
     if (!script && !shot_prefix && !getenv("AS_NOTITLE") && !getenv("AS_BOSS")) { gstate = GS_TITLE; gstate_t = 0; }
     if (getenv("AS_TITLE")) { gstate = GS_TITLE; gstate_t = 0; }
-    if (gstate == GS_TITLE) scene_begin(9, 0);
+    if (gstate == GS_TITLE) menu_enter();
     if (getenv("AS_LOADTEST")) {                    /* a test: every stage and its boss room in turn, twice; memory printed */
         int round, st;
         mem_log = 1;

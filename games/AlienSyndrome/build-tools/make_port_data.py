@@ -196,7 +196,8 @@ def main():
                             (os.path.join(disc, "UI", "UI.TXD"), "UI_001A", "ui.bin"),
                             (os.path.join(disc, "UI", "UI.TXD"), "UI_001B", "ui_b.bin"),
                             (os.path.join(disc, "UI", "UI.TXD"), "UI_002", "ui_c.bin"),
-                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:6 if st < 6 else 5]:
+                            (os.path.join(U, "TITLEDAT.FBC", "Title.txd"), "title_patternBG_1", "title_bg.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:7 if st < 6 else 6]:
         if os.path.exists(src):
             for t in rwps2.textures(open(src, "rb").read()):
                 if t.name == tname:

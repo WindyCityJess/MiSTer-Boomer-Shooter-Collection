@@ -29,6 +29,7 @@ static int decal_at;
 static const float vt_rect[10][4] = { { 256, 128, 64, 64 }, { 320, 128, 64, 64 }, { 384, 128, 32, 32 }, { 416, 128, 32, 32 }, { 0, 128, 64, 64 },
     { 128, 128, 64, 64 }, { 192, 128, 64, 128 }, { 448, 128, 32, 64 }, { 0, 0, 64, 64 }, { 64, 128, 64, 64 } };
 
+static void vfx_quad(const float *c0, const float *c1, const float *c2, const float *c3, const float *r);
 static float rnd11(void) { return frand() * 2.0f - 1.0f; }
 static float rr(float a, float b) { return a + (b - a) * frand(); }
 
@@ -209,6 +210,48 @@ static void vfx_missile_launch(const float *at)    /* 8 puffs of gray smoke */
 static void vfx_missile_end(const float *at)       /* 16 balls that shrink fast */
 {
     vp_scatter(VT_BALL, 1, 16, at, vfx_any, 1.0f, 32, 256, 320, -10, -10, 2, 4, 0, 0, 0, 0, -10000, 26, 32, 0xFFC080, 255, 0);
+}
+
+/* a prisoner is rescued: a blue beam for about a second - two tall glows and 32 streaks that rise
+ * (the game's "Forward" effect; its exact motion was not read, these numbers are the port's) */
+static void vfx_rescue(const float *at)
+{
+    int i;
+    for (i = 0; i < 2; i++) {
+        VP *p = vp_new();
+        if (!p) return;
+        p->tex = VT_GLOW; p->blend = 1; p->kind = VK_STREAK;
+        p->pos[0] = at[0]; p->pos[1] = 0; p->pos[2] = at[2]; p->d[1] = 1;
+        p->len = 420; p->hw = i ? 34 : 70; p->alpha = i ? 255 : 150; p->astep = p->alpha / 60.0f; p->rgb = i ? 0xC0E0FF : 0x4080FF;
+    }
+    for (i = 0; i < 32; i++) {
+        VP *p = vp_new();
+        float a = frand() * 2 * PI, r = frand() * 70;
+        if (!p) return;
+        p->tex = VT_SHOT; p->blend = 1; p->kind = VK_STREAK;
+        p->pos[0] = at[0] + cosf(a) * r; p->pos[1] = frand() * 200; p->pos[2] = at[2] + sinf(a) * r; p->d[1] = 1;
+        p->len = rr(40, 70); p->hw = rr(5, 9); p->speed = rr(6, 14); p->alpha = 255; p->astep = 255.0f / rr(40, 60); p->rgb = 0x4080FF;
+    }
+}
+
+/* a flame puff, drawn where the shot is (the game: the explosion's third frame, 64 across and 16 more each
+ * frame, color (255, 160, 96), gone after 32 frames); called with the lights' additive blending on */
+static void vfx_flame_puff(const float *at, float age)
+{
+    float h = (64 + 16 * age) * 0.5f, a = 255.0f - age * 8.0f, c[4][3];
+    static const float r[4] = { 128, 0, 64, 64 };
+    int k;
+    if (a <= 0) return;
+    for (k = 0; k < 3; k++) {
+        c[0][k] = at[k] - (rgt[k] + up[k]) * h; c[1][k] = at[k] + (rgt[k] - up[k]) * h;
+        c[2][k] = at[k] + (rgt[k] + up[k]) * h; c[3][k] = at[k] - (rgt[k] - up[k]) * h;
+    }
+    glBindTexture(GL_TEXTURE_2D, fx_tex);
+    glColor4ub(255, 160, 96, (uint8_t)a);
+    glBegin(GL_QUADS);
+    vfx_quad(c[0], c[1], c[2], c[3], r);
+    glEnd();
+    glBindTexture(GL_TEXTURE_2D, glow_tex);
 }
 
 static void vfx_reset(void) { memset(vp, 0, sizeof vp); memset(decal, 0, sizeof decal); }
