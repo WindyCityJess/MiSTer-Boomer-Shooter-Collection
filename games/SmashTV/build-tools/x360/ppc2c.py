@@ -495,8 +495,19 @@ class Translator:
 
     # ---- the vector instructions: calls of rt/ppc_vmx.c
     def vx(self, name, *args):
+        # a register is passed as a pointer to it; what is not a register: the address of a load or store, and the
+        # trailing immediates (shift counts, element numbers, splat values, the compares' record flag)
         self.vx_used.add((name, len(args)))
-        return ["vx_%s(s, %s);" % (name, ", ".join(str(a) for a in args))]
+        if name in ("lvx", "stvx", "lvlx", "lvrx", "stvlx", "stvrx", "stvewx", "stvehx", "stvebx", "lvsl", "lvsr"):
+            plain = 1
+        elif name == "rlimi":
+            plain = 2
+        elif name in ("sldoi", "cfsx", "cfux", "ctsxs", "ctuxs", "spltw", "splth", "spltb", "spltisw", "spltish", "spltisb") or name.startswith("cmp"):
+            plain = 1
+        else:
+            plain = 0
+        text = [("&s->v[%d]" % a) if i < len(args) - plain else str(a) for i, a in enumerate(args)]
+        return ["vx_%s(s, %s);" % (name, ", ".join(text))]
 
     def soft(self, pc, w, what):
         self.unknown["(soft) " + what] += 1
@@ -680,17 +691,25 @@ class Translator:
         fields = sorted({int(n) for n in re.findall(r"s->cr\[(\d+)\]", text)})
         text = re.sub(r"s->r\[(\d+)\]", r"r\1", text)
         text = re.sub(r"s->cr\[(\d+)\]", r"cr\1", text)
+        # the vector registers likewise (all the function uses are written back at calls and exits and reloaded
+        # after calls: few functions with vector code call anything inside their loops)
+        vectors = sorted({int(n) for n in re.findall(r"&s->v\[(\d+)\]", text)})
+        text = re.sub(r"&s->v\[(\d+)\]", r"&v\1", text)
         head = [out[0]]
         if used:
             head.append("    uint64_t " + ", ".join("r%d = s->r[%d]" % (n, n) for n in used) + ";")
+        if vectors:
+            head.append("    PPCVector " + ", ".join("v%d = s->v[%d]" % (n, n) for n in vectors) + ";")
         if fields:
             head.append("    uint8_t " + ", ".join("cr%d = s->cr[%d]" % (n, n) for n in fields) + ";")
         flush_cr = " ".join("s->cr[%d] = cr%d;" % (n, n) for n in fields)
         reload_cr = " ".join("cr%d = s->cr[%d];" % (n, n) for n in fields)
         head.append("#define FC " + flush_cr)
         head.append("#define RC " + reload_cr)
-        head.append("#define FA " + " ".join("s->r[%d] = r%d;" % (n, n) for n in used) + " " + flush_cr)
-        head.append("#define RV " + " ".join("r%d = s->r[%d];" % (n, n) for n in used if n <= 13) + " " + reload_cr)
+        flush_v = " ".join("s->v[%d] = v%d;" % (n, n) for n in vectors)
+        reload_v = " ".join("v%d = s->v[%d];" % (n, n) for n in vectors)
+        head.append("#define FA " + " ".join("s->r[%d] = r%d;" % (n, n) for n in used) + " " + flush_cr + " " + flush_v)
+        head.append("#define RV " + " ".join("r%d = s->r[%d];" % (n, n) for n in used if n <= 13) + " " + reload_cr + " " + reload_v)
         return "\n".join(head) + "\n" + text + "#undef FA\n#undef RV\n#undef FC\n#undef RC\n"
 
 
@@ -728,12 +747,8 @@ def main():
         if size >= per:
             flush()
     flush()
-    memory_ops = {"lvx", "stvx", "lvlx", "lvrx", "stvlx", "stvrx", "stvewx", "stvehx", "stvebx", "lvsl", "lvsr"}
-    protos = ["void vx_soft(PPC* s, uint32_t at, uint32_t word, const char* what);\n"]
-    for name, n in sorted(tr.vx_used):
-        args = "int d, uint32_t ea" if name in memory_ops else ", ".join("int a%d" % i for i in range(n))
-        protos.append("void vx_%s(PPC* s, %s);\n" % (name, args))
-    (out / "ppc_gen.h").write_text("".join(protos) + "".join("void f_%08x(PPC* s);\n" % a for a, _ in functions))
+    # the vector helpers are inline functions in a header made from rt/ppc_vmx.c (make_vmx_inline.py)
+    (out / "ppc_gen.h").write_text('#include "ppc_vmx_inline.h"\n' + "".join("void f_%08x(PPC* s);\n" % a for a, _ in functions))
     table = ['#include "ppc.h"\n#include "ppc_gen.h"\n', "const PPCEntry ppc_functions[] = {"]
     table += ["    {0x%08x, f_%08x}," % (a, a) for a, _ in functions]
     table += ["};", "const unsigned ppc_function_count = %d;" % len(functions), "const uint32_t ppc_text_start = 0x%08x, ppc_text_end = 0x%08x;\n" % (im.text_start, im.text_end)]

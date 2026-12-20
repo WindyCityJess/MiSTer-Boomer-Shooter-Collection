@@ -9,6 +9,8 @@ GAME=$(cd "$HERE/../.." && pwd)
 W=~/x360recomp
 mkdir -p $W/gen $W/obj $W/out
 python3 "$HERE/ppc2c.py" "$GAME/data/x360/xex/image.bin" $W/gen.new --files ${FILES:-48} | head -4
+# the vector helpers as inline functions for the translated code, from the tested rt/ppc_vmx.c
+python3 "$HERE/make_vmx_inline.py" "$HERE/rt/ppc_vmx.c" $W/gen.new/ppc_vmx_inline.h
 # only changed files are replaced, so only they compile again
 for f in $W/gen.new/*; do
     b=$(basename $f)
@@ -23,13 +25,13 @@ CC=${CC:-gcc}
 FLAGS="-O1 -fno-strict-aliasing -fwrapv -w -I$W/gen"
 compile() {
     src=$1; obj=$W/obj/$(basename ${src%.c}).o
-    if [ ! -f $obj ] || [ $src -nt $obj ] || [ $W/gen/ppc.h -nt $obj ]; then
+    if [ ! -f $obj ] || [ $src -nt $obj ] || [ $W/gen/ppc.h -nt $obj ] || [ $W/gen/ppc_vmx_inline.h -nt $obj ]; then
         $CC $FLAGS -c $src -o $obj || exit 1
     fi
 }
 export -f compile; export W CC FLAGS
 ls $W/gen/ppc_*.c | xargs -P 8 -I{} bash -c 'compile {}'
-for f in "$HERE"/rt/rt_*.c "$HERE"/rt/ppc_vmx.c; do   # (rt_*.c: main, kernel, video, xam, texture)
+for f in "$HERE"/rt/rt_*.c; do   # (main, kernel, video, xam, texture, audio)
     $CC -O1 -g -fno-strict-aliasing -Wall -Wno-unused-function -I"$HERE/rt" -c "$f" -o $W/obj/$(basename ${f%.c}).o
 done
 $CC -o $W/out/rt $W/obj/*.o -lm -lpthread

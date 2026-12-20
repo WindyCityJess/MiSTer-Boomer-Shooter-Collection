@@ -12,14 +12,14 @@ mkdir -p $W/obj-arm $W/out
 FLAGS="${OPT:--O2} -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-strict-aliasing -fwrapv -w -I$W/gen"
 compile() {
     src=$1; obj=$W/obj-arm/$(basename ${src%.c}).o
-    if [ ! -f $obj ] || [ $src -nt $obj ] || [ $W/gen/ppc.h -nt $obj ]; then
+    if [ ! -f $obj ] || [ $src -nt $obj ] || [ $W/gen/ppc.h -nt $obj ] || [ $W/gen/ppc_vmx_inline.h -nt $obj ]; then
         $CC $FLAGS -c $src -o $obj || exit 1
     fi
 }
 export -f compile; export W CC FLAGS
 for f in $W/obj-arm/ppc_*.o; do [ -f $W/gen/$(basename ${f%.o}).c ] || rm -f $f; done
 ls $W/gen/ppc_*.c | xargs -P 8 -I{} bash -c 'compile {}'
-for f in "$HERE"/rt/rt_*.c "$HERE"/rt/ppc_vmx.c; do
+for f in "$HERE"/rt/rt_*.c; do
     $CC -O2 -D_FILE_OFFSET_BITS=64 -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-strict-aliasing -Wall -Wno-unused-function -I"$HERE/rt" -I$W/gen -c "$f" -o $W/obj-arm/$(basename ${f%.c}).o
 done
 # static: the profile then names the C library's functions too
