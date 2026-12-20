@@ -3,7 +3,7 @@
 //
 // The arcade machine's memory. The emulator inside the program keeps a table (at 82361978) of where each 64 KB of
 // the machine's byte addresses is in the program's memory; the machine's addresses count bits, so the byte address
-// is the address >> 3. 16-bit words are kept in the program's (big-endian) order.
+// is the address >> 3. 16-bit words are kept in the arcade machine's order, the low byte first.
 //
 // Saved games. The program is a console program with several threads, not an emulator with a tidy state. What is
 // saved is the memory of the emulator inside it: the program's variables and its heap, in 64 KB pieces, but not
@@ -31,8 +31,8 @@ uint8_t* rt_arcade_ptr(uint32_t bit_address) {
     uint32_t base = M32(ARCADE_MAP + (byte >> 16) * 4);
     return base ? HOSTP(base + (byte & 0xFFFFu)) : NULL;
 }
-uint32_t rt_arcade_r16(uint32_t a) { uint8_t* p = rt_arcade_ptr(a); return p ? (uint32_t)p[0] << 8 | p[1] : 0; }
-void rt_arcade_w16(uint32_t a, uint32_t v) { uint8_t* p = rt_arcade_ptr(a); if (p) { p[0] = (uint8_t)(v >> 8); p[1] = (uint8_t)v; } }
+uint32_t rt_arcade_r16(uint32_t a) { uint8_t* p = rt_arcade_ptr(a); return p ? (uint32_t)p[1] << 8 | p[0] : 0; }
+void rt_arcade_w16(uint32_t a, uint32_t v) { uint8_t* p = rt_arcade_ptr(a); if (p) { p[1] = (uint8_t)(v >> 8); p[0] = (uint8_t)v; } }
 // a 32-bit value: two words, the low one first
 uint32_t rt_arcade_r32(uint32_t a) { return rt_arcade_r16(a) | rt_arcade_r16(a + 16) << 16; }
 
@@ -69,8 +69,8 @@ static unsigned pieces_now(uint32_t* out) {
     unsigned n = 0;
     rt_kernel_heaps(&v, &ph);
     (void)ph;                               // (the graphics memory is not part of a saved game)
-    // the program's variables (its code and constants, below 82300000, never change), then its heap
-    for (uint32_t a = 0x82300000u; a < 0x82800000u && n < MAX_PIECES; a += PIECE) out[n++] = a;
+    // the program's variables (the image's writable sections: .data and .idata, 822B0000..823C0376), then its heap
+    for (uint32_t a = 0x822B0000u; a < 0x823D0000u && n < MAX_PIECES; a += PIECE) out[n++] = a;
     for (uint32_t a = 0x83000000u; a < v && n < MAX_PIECES; a += PIECE) {
         if (rt_kernel_is_stack(a)) continue;
         if (rt_d3d_device && a + PIECE > rt_d3d_device && a < rt_d3d_device + 0x10000u) continue;
@@ -243,10 +243,24 @@ void rt_state_test(void) {
     if (!script) return;
     char path[600];
     snprintf(path, sizeof path, "%s/state.sav", rt_save_root);
-    if (base_at && rt_frames == base_at) rt_state_baseline();
+    if (base_at && rt_frames >= base_at && !rt_state_has_baseline() && rt_main_spin_site) rt_state_baseline();
     if (save_at && rt_frames == save_at) pending_save = 1;
     if (load_at && rt_frames == load_at) pending_load = 1;
     if ((pending_save || pending_load) && !rt_main_spin_site) { fprintf(stderr, "state: swap %u: the first thread is not in its wait; next frame\n", rt_frames); return; }
     if (pending_save) { pending_save = 0; fprintf(stderr, "state: save at swap %u, wait site %08x\n", rt_frames, rt_main_spin_site); rt_state_save(path); }
     if (pending_load) { pending_load = 0; fprintf(stderr, "state: load at swap %u, wait site %08x: %d\n", rt_frames, rt_main_spin_site, rt_state_load(path)); }
+}
+
+// everything back to the baseline: the arcade machine as it stood in its attract mode (the front end's "back to
+// the title"). Under the same conditions as a load.
+int rt_state_reset(void) {
+    static uint32_t list[MAX_PIECES];
+    if (!baseline_count) return 0;
+    unsigned n = pieces_now(list), back = 0;
+    for (unsigned i = 0; i < n && i < baseline_count; i++) {
+        uint8_t* p = HOSTP(list[i]);
+        if (baseline[i].copy && check_of(p) != baseline[i].check) { memcpy(p, baseline[i].copy, PIECE); back++; }
+    }
+    fprintf(stderr, "state: %u pieces back to the baseline at swap %u\n", back, rt_frames);
+    return 1;
 }

@@ -63,20 +63,33 @@ static void XamEnumerate(PPC* s) { if (A(3)) W32(A(3), 0); RET(finish(A(4), ERRO
 // swap on, these buttons (the console's bits: 0001 up, 0002 down, 0004 left, 0008 right, 0010 Start, 0020 Back,
 // 1000 A, 2000 B, 4000 X, 8000 Y).
 extern unsigned rt_frames;
+// A front end gives the controllers through rt_pad_hook(user, buttons, sticks[4]: left x, left y, right x, right y,
+// up and right positive): 1 = filled in, 0 = use the script (the first controller only), -1 = no such controller.
+int (*rt_pad_hook)(unsigned user, uint16_t* buttons, int16_t* sticks);
 static void XamInputGetState(PPC* s) {
-    if (A(0) != 0) { RET(ERROR_DEVICE_NOT_CONNECTED); return; }
-    static unsigned last, packet;
-    unsigned buttons = 0;
-    const char* script = getenv("RT_PAD");
-    for (const char* q = script; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : "") {
-        unsigned frame = 0, value = 0;
-        if (sscanf(q, "%u:%x", &frame, &value) == 2 && rt_frames >= frame) buttons = value;
+    static unsigned packet[4];
+    static uint16_t last_buttons[4];
+    static int16_t last_sticks[4][4];
+    unsigned user = A(0);
+    uint16_t buttons = 0;
+    int16_t sticks[4] = {0, 0, 0, 0};
+    int have = user < 4 && rt_pad_hook ? rt_pad_hook(user, &buttons, sticks) : 0;
+    if (user > 3 || have < 0 || (!have && user != 0)) { RET(ERROR_DEVICE_NOT_CONNECTED); return; }
+    if (!have) {
+        const char* script = getenv("RT_PAD");
+        for (const char* q = script; q && *q; q = strchr(q, ',') ? strchr(q, ',') + 1 : "") {
+            unsigned frame = 0, value = 0;
+            if (sscanf(q, "%u:%x", &frame, &value) == 2 && rt_frames >= frame) buttons = (uint16_t)value;
+        }
     }
-    if (buttons != last) { last = buttons; ++packet; }
+    if (buttons != last_buttons[user] || memcmp(sticks, last_sticks[user], sizeof sticks)) {
+        last_buttons[user] = buttons; memcpy(last_sticks[user], sticks, sizeof sticks); ++packet[user];
+    }
     uint32_t p = A(2);
     memset(HOSTP(p), 0, 16);
-    W32(p, packet);
+    W32(p, packet[user]);
     W16(p + 4, buttons);
+    for (int i = 0; i < 4; i++) W16(p + 8 + (uint32_t)i * 2, (uint16_t)sticks[i]);
     RET(ERROR_SUCCESS);
 }
 static void XamShowUI(PPC* s) { RET(ERROR_FUNCTION_FAILED); }

@@ -38,5 +38,9 @@ ls $W/gen/ppc_*.c | xargs -P 8 -I{} bash -c 'compile {}'
 for f in "$HERE"/rt/rt_*.c; do   # (main, kernel, video, xam, texture, audio)
     $CC -O1 -g -fno-strict-aliasing -Wall -Wno-unused-function -I"$HERE/rt" -c "$f" -o $W/obj/$(basename ${f%.c}).o
 done
+# X360_FRONT=1: with the MiSTer front end's logic (games/SmashTV/x360core/mister_x360.c built without the library
+# and the core): its start script, pause, cheats and saved games can then be tested on the PC (X360_TEST)
+rm -f $W/obj/mister_x360.o
+[ -n "$X360_FRONT" ] && $CC -O1 -g -DX360_PC -fno-strict-aliasing -Wall -Wno-unused-function -I"$HERE/rt" -I$W/gen     -I"$GAME/../../shared/Hybrid_MiSTer/hps" -c "$GAME/x360core/mister_x360.c" -o $W/obj/mister_x360.o
 $CC -o $W/out/rt $W/obj/*.o -lm -lpthread
 ls -la $W/out/rt

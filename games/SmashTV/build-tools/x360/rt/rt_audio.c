@@ -22,6 +22,7 @@ static unsigned blocks;
 // the front end's sound output, when there is one: stereo frames of 16 bits at the given rate
 void (*rt_audio_sink)(const int16_t* stereo, unsigned frames, unsigned rate);
 static unsigned out_rate = 48000;
+int rt_audio_sink_paces;                // the sink waits for the sound device itself: no sleep here
 int rt_rec_init(void);
 void rt_rec_mix(int16_t* out16, unsigned count);
 extern int rt_rec_on;
@@ -50,7 +51,8 @@ static void* recorded_host_thread(void* arg) {
         int16_t mono[441], stereo[882];
         next += 10000000;
         uint64_t now = rt_now_ns();
-        if (next < now) next = now;
+        if (rt_audio_sink && rt_audio_sink_paces) next = now;
+        else if (next < now) next = now;
         else { struct timespec ts = {0, (long)(next - now)}; nanosleep(&ts, NULL); }
         rt_rec_mix(mono, 441);
         for (int i = 0; i < 441; i++) stereo[i * 2] = stereo[i * 2 + 1] = mono[i];

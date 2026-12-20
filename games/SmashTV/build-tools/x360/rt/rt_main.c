@@ -337,6 +337,10 @@ int main(int argc, char** argv) {
         pthread_create(&w, NULL, watchdog, (void*)(uintptr_t)atoi(getenv("RT_SECONDS")));
     }
 
+    {   // a front end (the MiSTer's: games/SmashTV/x360core) sets its hooks before the program starts
+        extern void rt_frontend_start(void) __attribute__((weak));
+        if (rt_frontend_start) rt_frontend_start();
+    }
     static GuestThread first;
     first.id = 1;
     first.start = 0x82062370u;      // the image's entry point

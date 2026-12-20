@@ -32,8 +32,10 @@ void rt_texture_dump(const char* path, uint32_t base, uint32_t width, uint32_t h
 unsigned rt_frames;                     // swaps so far, for the others (the scripted pad)
 void (*rt_frame_hook)(void);            // called at every swap, in the GPU stand-in's thread, rt_gil held
 void rt_state_test(void);
-static uint64_t frame_ns = 16666667;    // the recent frames' length, smoothed
+static uint64_t frame_ns = 16666667ull;    // the recent frames' length, smoothed
 unsigned rt_skipped;                    // screen conversions left out so far
+uint64_t rt_video_field_ns = 16666667ull;   // a field's length: a front end shortens it to run the console's start fast
+int rt_frameskip_allowed = -1;          // -1: as RT_FRAMESKIP says (1 without it); a front end sets 0 or 1
 
 // The emulator converts the arcade machine's screen to the texture it shows once a frame (the translated
 // function 820b7d58; natives.py asks here first). When the machine is behind (the recent frames took longer
@@ -44,7 +46,8 @@ int rt_skip_screen(void) {
     static unsigned decided_at = ~0u;
     static int decision;
     if (allowed < 0) { const char* e = getenv("RT_FRAMESKIP"); allowed = e && *e ? atoi(e) : 1; }     // 2: every other frame, always (a test)
-    if (!allowed) return 0;
+    if (rt_frameskip_allowed >= 0 && allowed != 2) allowed = rt_frameskip_allowed;
+    if (!allowed) { allowed = -1; return 0; }
     if (decided_at != rt_frames) {              // one decision for all of a frame's calls
         decided_at = rt_frames;
         decision = !skipped_last && (allowed == 2 || frame_ns > 17500000);
@@ -141,8 +144,8 @@ static void vertical_blank_if_due(void) {
     uint64_t now = rt_now_ns();
     if (now < next_vblank) return;
     last_blank = now;
-    next_vblank += 16666667;
-    if (next_vblank < now) next_vblank = now + 16666667;
+    next_vblank += rt_video_field_ns;
+    if (next_vblank < now) next_vblank = now + rt_video_field_ns;
     guest_interrupt(0);
 }
 
@@ -392,7 +395,7 @@ static void* gpu_host_thread(void* arg) {
     gpu_thread.id = 1000;
     rt_prepare_thread(&gpu_thread);
     W8(gpu_thread.pcr + 0x10C, 2);          // interrupts arrive on processor 2, and the program's handler looks
-    next_vblank = rt_now_ns() + 16666667;
+    next_vblank = rt_now_ns() + rt_video_field_ns;
     for (;;) {
         if (ring_ptr) {
             uint32_t write_index = M32(MMIO(REG_CP_RB_WPTR)) % ring_dwords;
