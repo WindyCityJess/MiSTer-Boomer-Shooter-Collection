@@ -103,7 +103,7 @@ rt_conv_bank((uint32_t)s->r[5], (uint32_t)s->r[6], (uint32_t)s->r[10], (uint32_t
     # The function's copy of whole rows into the texture (the call at 820b809c: r3 is the row): in front of it,
     # word to rt_native.c that its memory of that row no longer holds.
     0x820b809c: (0x820b809c, """
-rt_conv_row_written((uint32_t)s->r[3]);
+rt_conv_row_written((uint32_t)s->r[3], (uint32_t)s->r[4]);
 """),
 
     # The emulator's main loop: the whole function at 820a5b90. The emulator keeps the arcade machine's program

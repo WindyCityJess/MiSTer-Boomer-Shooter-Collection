@@ -917,7 +917,7 @@ def main():
                                    'void rt_conv_row(uint32_t source, uint32_t dst, uint32_t n, uint32_t mask, uint32_t table);\n'
                                    'void rt_conv_bank(uint32_t count, uint32_t list, uint32_t source, uint32_t table, uint32_t palette);'
                                    'void rt_blit(uint32_t w, uint32_t h, uint32_t source, uint32_t dst, uint32_t palette, uint32_t pitch, int mirrored);'
-                                   'void rt_conv_invalidate(void);\nvoid rt_conv_row_written(uint32_t dst);\n'
+                                   'void rt_conv_invalidate(void);\nvoid rt_conv_row_written(uint32_t dst, uint32_t source);\n'
                                    '#define PPC_TEXT_START 0x%08xu\n' % im.text_start +
                                    '// an indirect call: the function from the table of all code addresses, read in line\n'
                                    '#define PPC_CALLI(s, a) do { uint32_t a_ = (a), n_ = (a_ - PPC_TEXT_START) >> 2; '

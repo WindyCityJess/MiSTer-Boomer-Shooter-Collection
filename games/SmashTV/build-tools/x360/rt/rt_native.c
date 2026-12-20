@@ -71,13 +71,51 @@ static int palette_changed(const uint8_t* pp) {
     return memcmp(pp + at, seen_palette + at, part) != 0;
 }
 
-static inline void entries(const uint8_t* sp, uint8_t* dp, const uint8_t* pp, uint32_t first, uint32_t end) {
+// A front end's picture, made right here (rt_conv_direct): the screen rows as 32-bit pixels into its own buffer,
+// instead of the program's 16-bit texture that the front end would convert a second time. For that the colour
+// table has a twin with the front end's 32-bit colours (argb_table, the same index), kept up wherever the table
+// is made; the front end gives the two byte tables that turn a 16-bit colour into its 32 bits.
+static uint32_t* direct_picture;        // width x height pixels, or null: the texture as the program makes it
+static int direct_width, direct_height;
+static uint32_t direct_texture;         // the texture's address (row 0), 1024 bytes a row
+static const uint32_t* direct_high;     // 256 entries each: the colour's first byte, its second byte
+static const uint32_t* direct_low;
+static int direct_plain;                // the two tables' green parts cannot pass 255 together: a plain sum
+int rt_conv_direct_both;                // a check: the texture is written as well
+unsigned rt_conv_direct_why[5];         // misses: a row copied by other code, another colour table, another place; the last place and length
+static uint32_t* argb_table;            // 65536 + 64 entries
+static uint32_t argb_table_base;        // the colour table's address the twin belongs to
+unsigned rt_conv_direct_missed;         // rows that went to the texture only (another path wrote them): the front end
+                                        // then takes that frame from the texture
+
+static inline uint32_t argb_of(const uint8_t* c) {
+    uint32_t high = direct_high[c[0]], low = direct_low[c[1]];
+    if (direct_plain) return high + low;
+    uint32_t green = (high & 0xFF00u) + (low & 0xFF00u);
+    return (high & 0xFFFF0000u) | (green > 0xFF00u ? 0xFF00u : green) | (low & 0xFFu);
+}
+void rt_conv_invalidate(void);
+// the front end's buffer and colour tables (null picture: off). Every call makes everything again.
+void rt_conv_direct(uint32_t* picture, int width, int height, uint32_t texture, const uint32_t* high, const uint32_t* low, int plain) {
+    if (picture && !argb_table) argb_table = calloc(65536 + 64, sizeof *argb_table);
+    direct_picture = argb_table ? picture : NULL;
+    direct_width = width; direct_height = height; direct_texture = texture & PPC_ARENA_MASK;
+    direct_high = high; direct_low = low; direct_plain = plain;
+    rt_conv_invalidate();
+}
+
+// table entries first..end-1 at dp (its place in the colour table: `index` entries from the table's start)
+static inline void entries_at(const uint8_t* sp, uint8_t* dp, const uint8_t* pp, uint32_t first, uint32_t end, uint32_t index) {
     for (uint32_t i = first; i < end; i++) {
         uint16_t v, c;
         __builtin_memcpy(&v, sp + i * 2, 2);
         __builtin_memcpy(&c, pp + __builtin_bswap16(v) * 2u, 2);
         __builtin_memcpy(dp + i * 2, &c, 2);
+        if (direct_picture && index + i < 65536 + 64) argb_table[index + i] = argb_of((const uint8_t*)&c);
     }
+}
+static inline void entries(const uint8_t* sp, uint8_t* dp, const uint8_t* pp, uint32_t first, uint32_t end) {
+    entries_at(sp, dp, pp, first, end, 0);
 }
 
 // somebody else wrote into the table: the next call makes all of it, and every row is converted again
@@ -92,6 +130,7 @@ void rt_conv_table(uint32_t n, uint32_t source, uint32_t table, uint32_t palette
     uint8_t* dp = HOSTP(table);
     const uint8_t* pp = HOSTP(palette);
     frame_begins();
+    argb_table_base = table;
     if (!on() || n * 2 > TABLE_BYTES || !n) { entries(sp, dp, pp, 0, n); generation++; return; }
     int all = table_key[0] != source || table_key[1] != table || table_key[2] != palette || table_key[3] != n
         || (++table_calls & 63) == 0 || palette_changed(pp);
@@ -127,6 +166,7 @@ void rt_conv_bank(uint32_t count, uint32_t list, uint32_t source, uint32_t table
     frame_begins();
     const uint32_t marker = 0xB0000000u | count;
     int usable = on() && count && count <= 512 && count * 128 <= TABLE_BYTES;
+    argb_table_base = table;
     int all = !usable || table_key[0] != source || table_key[1] != table || table_key[2] != palette || table_key[3] != marker
         || (++table_calls & 63) == 0 || memcmp(lp, seen_list, count * 2) != 0 || palette_changed(pp);
     if (all && usable) {
@@ -141,14 +181,32 @@ void rt_conv_bank(uint32_t count, uint32_t list, uint32_t source, uint32_t table
         if (usable) memcpy(seen_source + j * 128, src, 128);
         uint16_t at;
         __builtin_memcpy(&at, lp + j * 2, 2);
-        entries(src, dp + __builtin_bswap16(at) * 2u, pp, 0, 64);
+        entries_at(src, dp + __builtin_bswap16(at) * 2u, pp, 0, 64, __builtin_bswap16(at));
         changed = 1;
         rt_conv_table_pieces++;
     }
     if (changed) generation++;
 }
 
+// where a texture row's pixels are in the front end's picture, or null (not the game's texture, outside it, or
+// another colour table than the twin's)
+static uint32_t* direct_row;
+static inline void direct_row_of(uint32_t dst, uint32_t n, uint32_t table) {
+    direct_row = NULL;
+    if (!direct_picture || table != argb_table_base) return;
+    uint32_t offset = (dst & PPC_ARENA_MASK) - direct_texture;
+    uint32_t row = offset >> 10, column = (offset & 1023) >> 1;
+    if (row < (uint32_t)direct_height && column + n <= (uint32_t)direct_width) direct_row = direct_picture + row * (uint32_t)direct_width + column;
+}
 static inline void pixels(const uint8_t* sp, uint8_t* dp, const uint8_t* tp, uint32_t mask, uint32_t first, uint32_t end) {
+    if (direct_row) {                           // the front end's picture: one table read a pixel, the texture left alone
+        for (uint32_t i = first; i < end; i++) {
+            uint16_t v;
+            __builtin_memcpy(&v, sp + i * 2, 2);
+            direct_row[i] = argb_table[__builtin_bswap16(v) & mask];
+        }
+        if (!rt_conv_direct_both) return;
+    }
     for (uint32_t i = first; i < end; i++) {
         uint16_t v, c;
         __builtin_memcpy(&v, sp + i * 2, 2);
@@ -158,7 +216,18 @@ static inline void pixels(const uint8_t* sp, uint8_t* dp, const uint8_t* tp, uin
 }
 
 // somebody else wrote this texture row: its next conversion does all of it
-void rt_conv_row_written(uint32_t dst) {
+void rt_conv_row_written(uint32_t dst, uint32_t source) {
+    if (direct_picture) {
+        // the emulator copies a ready texture row (a blank one, for the lines the arcade machine does not show)
+        // over this one: the same for the front end's picture, when the row is in it
+        uint32_t offset = (dst & PPC_ARENA_MASK) - direct_texture;
+        uint32_t row = offset >> 10;
+        if (!(offset & 1023) && row < (uint32_t)direct_height) {
+            const uint8_t* sp = HOSTP(source);
+            uint32_t* out = direct_picture + row * (uint32_t)direct_width;
+            for (int x = 0; x < direct_width; x++) out[x] = argb_of(sp + x * 2);
+        } else if (row < (uint32_t)direct_height) { rt_conv_direct_missed++; rt_conv_direct_why[0]++; }
+    }
     unsigned slot = (dst >> 10) & (ROW_SLOTS - 1);
     if (row_tag[slot].dst == dst) row_tag[slot].generation = 0;
 }
@@ -168,6 +237,11 @@ void rt_conv_row(uint32_t source, uint32_t dst, uint32_t n, uint32_t mask, uint3
     const uint8_t* sp = HOSTP(source);
     uint8_t* dp = HOSTP(dst);
     const uint8_t* tp = HOSTP(table);
+    direct_row_of(dst, n, table);
+    if (direct_picture && !direct_row) {
+        rt_conv_direct_missed++; rt_conv_direct_why[table != argb_table_base ? 1 : 2]++;
+        rt_conv_direct_why[3] = dst; rt_conv_direct_why[4] = n;
+    }
     if (!on() || n > ROW_PIXELS || plain_frames) {
         pixels(sp, dp, tp, mask, 0, n);
         rt_conv_row_pieces += (n + 15) / 16; rt_conv_row_pieces_done += (n + 15) / 16;
