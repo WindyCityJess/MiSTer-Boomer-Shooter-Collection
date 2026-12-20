@@ -34,10 +34,17 @@ def main():
     o = lambda n: os.path.join(out, n)                                       # noqa: E731
     mapfile = os.path.join(M, "as_map%02d.rp2" % st)
 
-    run("rw2bench.py", o("stage%02d.bin" % st), mapfile)
-    run("rwcoll.py", o("coll%02d.bin" % st), os.path.join(M, "as_map%02dcoli.rp2" % st), os.path.join(M, "as_map%02dcoli2.rp2" % st))
-    paths = os.path.join(S, "Path.fbc")           # not every stage has patrol paths
-    run("stagetab.py", elf, st, o("stage%02d.txt" % st), *([paths] if os.path.isdir(paths) else []))
+    if os.path.isdir(S):
+        run("rw2bench.py", o("stage%02d.bin" % st), mapfile)
+        run("rwcoll.py", o("coll%02d.bin" % st), os.path.join(M, "as_map%02dcoli.rp2" % st), os.path.join(M, "as_map%02dcoli2.rp2" % st))
+        paths = os.path.join(S, "Path.fbc")           # not every stage has patrol paths
+        run("stagetab.py", elf, st, o("stage%02d.txt" % st), *([paths] if os.path.isdir(paths) else []))
+    else:
+        # the last stage is only its boss room: no map of its own; the shared items and prisoners come from stage 0
+        with open(o("stage%02d.txt" % st), "w", newline="\n") as f:
+            f.write("start 0 800\nbossstart -150 600\n")
+        S = os.path.join(U, "STAGE00.FBC")
+        mapfile = os.path.join(S, "MapModel.fbc", "as_map00.rp2")
     B = os.path.join(U, "BSTAGE%02d.FBC" % st, "MapModel.fbc")        # the boss room
     if os.path.isdir(B):                        # the names' case and extensions differ between stages
         names = {os.path.splitext(n)[0].lower(): os.path.join(B, n) for n in os.listdir(B)}
@@ -53,7 +60,7 @@ def main():
         run("rwchar.py", "pack", o("wep%d.bin" % n), w, w, w)
     for n in (1, 2):                                                         # door type 0 and 1
         d = os.path.join(S, "Door.fbc", "as_map%02d_d%d.rp2" % (st, n))
-        if os.path.exists(d):
+        if os.path.exists(d) and "STAGE%02d" % st in S:
             run("rwchar.py", "pack", o("door%02d_%d.bin" % (st, n - 1)), d, mapfile, d)
     it = os.path.join(S, "Item.fbc")
     for n in list(range(8)) + [50]:
@@ -87,7 +94,8 @@ def main():
             2: [("boss02" + c, "boss02" + c) for c in "ABCDEFGHI"],
             3: [("boss03A", "boss03A"), ("boss03B", "boss03B")],
             4: [("boss04A", "boss04A"), ("boss04B", "boss04B")],
-            5: [("boss05A", "boss05A"), ("boss05B", "boss05B"), ("boss05C", "boss05C")]}
+            5: [("boss05A", "boss05A"), ("boss05B", "boss05B"), ("boss05C", "boss05C")],
+            6: [("boss06A", "boss06A"), ("boss06C", "boss06C"), ("boss06B", "boss06B"), ("boss06D", "boss06D")]}
     for n, (cont, name) in enumerate(boss.get(st, [])):
         run("rwchar.py", "pack", o("boss%d_%d.bin" % (st, n)), os.path.join(bz, cont + ".fbc", "Model.fbc", name + ".dff"),
             os.path.join(bz, "boss%02dTex.rp2" % st), os.path.join(bz, cont + ".fbc", "Anm.fbc"))
@@ -102,7 +110,7 @@ def main():
     for src, tname, dst in ((os.path.join(disc, "FONT", "FONT.TXD"), "font_01", "font.bin"),
                             (os.path.join(U, "TITLEDAT.FBC", "Title.txd"), "title_logo_01", "logo.bin"),
                             (os.path.join(disc, "UI", "UI.TXD"), "UI_001A", "ui.bin"),
-                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st)):
+                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:4 if st < 6 else 3]:
         if os.path.exists(src):
             for t in rwps2.textures(open(src, "rb").read()):
                 if t.name == tname:

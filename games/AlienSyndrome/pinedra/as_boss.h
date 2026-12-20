@@ -26,6 +26,7 @@ static float boss_wait;
 #include "as_boss3.h"
 #include "as_boss4.h"
 #include "as_boss5.h"
+#include "as_boss6.h"
 
 static int boss_load(void)
 {
@@ -34,6 +35,7 @@ static int boss_load(void)
     if (stage == 3) return b3_load();
     if (stage == 4) return b4_load();
     if (stage == 5) return b5_load();
+    if (stage == 6) return b6_load();
     {
     static const int kinds[5] = { K_BOSS0, K_ASLIME, K_BSLIME, K_GSLIME, K_TSLIME };
     int k, ok = 1;
@@ -63,6 +65,7 @@ static void boss_enter(void)
     if (stage == 3) { b3_enter(); return; }
     if (stage == 4) { b4_enter(); return; }
     if (stage == 5) { b5_enter(); return; }
+    if (stage == 6) { b6_enter(); return; }
     if (!b_on || no_enemy) return;
     for (i = 0; i < BPARTS; i++) {
         int k = i == 0 ? K_BOSS0 : i < 9 ? K_ASLIME : i < 12 ? K_BSLIME : K_GSLIME;
@@ -89,6 +92,7 @@ static void boss_child_killed(Enemy *e)
     if (stage == 3) { b3_killed(e); return; }
     if (stage == 4) { b4_killed(e); return; }
     if (stage == 5) { b5_killed(e); return; }
+    if (stage == 6) { b6_killed(e); return; }
     if (e == bpart[0]) {                        /* the boss: everything goes at once */
         float c[3] = { e->pos[0], 200, e->pos[2] };
         burst(c, 60, 26, 60, 0xFF4020);
@@ -111,6 +115,7 @@ static int boss_done(void)
     if (stage == 3) return b3_done();
     if (stage == 4) return b4_done();
     if (stage == 5) return b5_done();
+    if (stage == 6) return b6_done();
     if (!b_on || no_enemy) return boss_wait > 600;
     return b_dead && b_dead_t > 150;
 }
@@ -122,6 +127,7 @@ static int boss_camera(float *pos)
     if (stage == 3) return b3_camera(pos);
     if (stage == 4) return b4_camera(pos);
     if (stage == 5) return b5_camera(pos);
+    if (stage == 6) return b6_camera(pos);
     if (!b_on || no_enemy || b_dead) return 0;
     pos[0] = bpart[0]->pos[0]; pos[1] = 266; pos[2] = bpart[0]->pos[2];
     return 1;
@@ -134,6 +140,7 @@ static float boss_gauge(void)
     if (stage == 3) return b3_gauge();
     if (stage == 4) return b4_gauge();
     if (stage == 5) return b5_gauge();
+    if (stage == 6) return b6_gauge();
     return (b_on && !no_enemy && !b_dead) ? bpart[0]->hp / 100.0f : -1.0f;
 }
 
@@ -158,6 +165,7 @@ static void boss_update(void)
     if (stage == 3) { b3_update(); return; }
     if (stage == 4) { b4_update(); return; }
     if (stage == 5) { b5_update(); return; }
+    if (stage == 6) { b6_update(); return; }
     if (!b_on) { if (gstate == GS_PLAY) boss_wait += 1; return; }
     if (b_dead) { b_dead_t += 1; return; }
     if (gstate != GS_PLAY || enemy_scale <= 0) return;
@@ -388,6 +396,7 @@ static void boss_draw(void)
     if (stage == 3) { b3_draw(); return; }
     if (stage == 4) { b4_draw(); return; }
     if (stage == 5) { b5_draw(); return; }
+    if (stage == 6) { b6_draw(); return; }
     if (!b_on || no_enemy || b_dead) return;
     for (i = 0; i < BPARTS; i++) {
         Enemy *e = bpart[i];
@@ -427,6 +436,7 @@ static void boss_lights(void)
     if (stage == 3) { b3_lights(); return; }
     if (stage == 4) { b4_lights(); return; }
     if (stage == 5) { b5_lights(); return; }
+    if (stage == 6) { b6_lights(); return; }
     if (!b_on || no_enemy || b_dead) return;
     for (i = 9; i < 12; i++)
         if (bpart[i]->mode == PS_BOOM) {

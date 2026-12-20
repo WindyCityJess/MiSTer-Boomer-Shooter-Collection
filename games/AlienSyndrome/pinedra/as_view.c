@@ -1183,6 +1183,17 @@ static Popup popup[MAXPOP];
 static Enemy enemy[MAXENEMY];
 static int ndoor, nitem, ntrig, npath, stage, difficulty = 1, god, no_enemy;
 static int room, have_boss_room, ndoor_s, nitem_s, ntrig_s;        /* room 1 = the stage's boss room */
+static int boss_only;                           /* the last stage: nothing but its boss room */
+
+static int data_exists(const char *fmt, int n)
+{
+    char name[64];
+    FILE *f;
+    snprintf(name, sizeof name, fmt, n);
+    if (!(f = data_open(name, 0))) return 0;
+    fclose(f);
+    return 1;
+}
 static float start_pos[2] = { 0, 225 }, boss_start[2] = { -150, 1000 };
 static Model *m_player[2], *m_weapon[7], *m_door[2], *m_item[9], *m_pris[6], *m_trap, *m_option;
 
@@ -2027,7 +2038,9 @@ static void load_stage(int n)
     for (i = 0; i < npath; i++) free(path[i].p);
     npath = nitem = ndoor = ntrig = nplace = 0;
     snprintf(name, sizeof name, "stage%02d.txt", stage); load_stage_table(name);
-    load_room(0);
+    boss_only = !data_exists("stage%02d.bin", stage);
+    if (boss_only) nitem_s = ndoor_s = ntrig_s = npath = nplace = 0;
+    load_room(boss_only ? 1 : 0);
     for (i = 0; i < 2; i++) {
         free_model(m_door[i]);
         snprintf(name, sizeof name, "door%02d_%d.bin", stage, i); m_door[i] = load_model(name, 0);
@@ -2077,8 +2090,9 @@ static void stage_reset(int keep_players)
     Player keep[2];
     const char *e;
     memcpy(keep, pl, sizeof keep);
-    if (room != 0) load_room(0);
-    sound_bank = 0; music_track(stage_track(0));
+    if (room != 0 && !boss_only) load_room(0);
+    sound_bank = boss_only; music_track(stage_track(boss_only));
+    if (boss_only) { p0[0] = boss_start[0]; p0[2] = boss_start[1]; p1[0] = p0[0] + 135; p1[2] = p0[2]; }
     fade = 0; white_a = 0;
     if ((e = getenv("AS_POS")) && sscanf(e, "%f,%f", &p0[0], &p0[2]) == 2) { p1[0] = p0[0] + 135; p1[2] = p0[2]; }
     for (i = 0; i < nitem; i++) { item[i].flags = 0; }
@@ -2103,6 +2117,7 @@ static void stage_reset(int keep_players)
     cam_dist = 1750; cam_pitch = 300; cam_timer = 0;
     cam_target[0] = p0[0]; cam_target[1] = PRADIUS; cam_target[2] = p0[2];
     enemy_scale = 1; bomb_owner = -1;
+    if (boss_only) { quota_met = 1; cam_dist = 1800; boss_enter(); }
 }
 
 static void rules_update(void)
@@ -2187,6 +2202,7 @@ static void rules_update(void)
             FILE *nf;
             snprintf(nm, sizeof nm, "stage%02d.bin", next);
             if ((nf = data_open(nm, 0))) fclose(nf);
+            else if (data_exists("bstage%02d.bin", next)) ;
             else {                                  /* that was the last stage: the ending, then the title */
                 gstate = GS_ENDING; gstate_t = 0;
                 for (i = 0; i < 2; i++) if (pl[i].active) hiscore_note(pl[i].score);
@@ -2515,7 +2531,7 @@ static void draw_hud(void)
     } else if (gstate == GS_ENDING) {
         rect(0, 0, 640, 480, 0x000000C0);
         text(320, 120, 4, 1, 0x60FF60, "CONGRATULATIONS");
-        text(320, 170, 2, 1, 0xFFFFFF, "THE LAST STAGE OF THIS PORT IS CLEARED");
+        text(320, 170, 2, 1, 0xFFFFFF, "ALL SEVEN STAGES CLEARED");
         for (i = 0; i < 2; i++) if (pl[i].active) {
             snprintf(s, sizeof s, "%dP  SCORE %d", i + 1, pl[i].score);
             text(320, 230 + (float)i * 34, 3, 1, 0xFFE040, s);
@@ -2699,11 +2715,8 @@ int main(int argc, char **argv)
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     projection();
     stage_reset(0);
-    for (menu_nstage = 1; menu_nstage < 7; menu_nstage++) {      /* the stages there is data for */
-        FILE *sf;
-        snprintf(name, sizeof name, "stage%02d.bin", menu_nstage);
-        if (!(sf = data_open(name, 0))) break;
-        fclose(sf);
+    for (menu_nstage = 1; menu_nstage < 8; menu_nstage++) {      /* the stages there is data for */
+        if (!data_exists("stage%02d.bin", menu_nstage) && !data_exists("bstage%02d.bin", menu_nstage)) break;
     }
     menu_stage = stage;
     if (!script && !shot_prefix && !getenv("AS_NOTITLE") && !getenv("AS_BOSS")) { gstate = GS_TITLE; gstate_t = 0; }

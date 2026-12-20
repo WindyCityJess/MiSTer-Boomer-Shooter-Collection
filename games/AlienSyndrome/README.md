@@ -3,8 +3,8 @@
 A native MiSTer (SuperStation one) port of the 3D remake of Alien Syndrome from *Sega Classics Collection*
 (PlayStation 2, SLUS-21009; in Japan *Sega Ages 2500 Series Vol. 14*).
 
-**Status: work in progress; six of the seven stages are playable, with their bosses.** On the
-MiSTer's Pinedra GPU core, at 640x480
+**Status: all seven stages and their bosses are playable from the title to an ending; untested against the
+original.** On the MiSTer's Pinedra GPU core, at 640x480
 from the game's camera: a title menu (players, difficulty, stage), both players with their guns, upper-body
 animations and options, all seven weapons, the option attack, doors, items, prisoners and their capsules, hit
 points, lives, the time limit, the prisoner quota, the exit, sound effects and music. Stage 1 has its slimes and
@@ -15,11 +15,13 @@ walker with its flying eyes, Maggots and eggs; stage 4 has its caterpillars and 
 machine guns, the wide laser, homing beams and the spark bomb; stage 5 has its spitters (the runners that
 come out of the floor and the hidden shell throwers) and its boss, which rises out of holes in the floor with
 its flame breath and fireballs among ten worms; stage 6 has its twists and crows, and its boss, which jumps
-about the room, vomits and drops helpers, with two weak points. A cleared stage leads to the next. The map terminals show the stage map with
-the prisoners still to rescue. The rules and numbers are the game's own, read from its program (`docs/`). Not
-there yet: the last boss (stage 7), the bosses' shape changes (morph targets), most of the
-game's own HUD graphics and its effects (the port uses the game's font, title logo, weapon icons and stage maps,
-and plain shapes otherwise), the demos between stages. Nothing has been compared with the original running, and
+about the room, vomits and drops helpers, with two weak points; stage 7 is the last boss alone, with its energy
+balls and its flame. A cleared stage leads to the next, the last to an ending; game over offers a continue, and
+the high score is kept. The map terminals show the stage map with the prisoners still to rescue. The rules and
+numbers are the game's own, read from its program (`docs/`). Not there: the bosses' shape changes (morph
+targets), the game's HUD frames and most of its effects (the port uses the game's font, title logo, weapon
+icons, stage maps, shot, explosion and smoke pictures, and plain shapes otherwise), the demos between stages and
+the game's own ending. Nothing has been compared with the original running, and
 the sound was not listened to.
 
 You need your own copy of the game disc. No game data is in this repository.
@@ -61,7 +63,7 @@ You need your own copy of the game disc. No game data is in this repository.
 Needs the Pinedra GPU core and Pinedra Collection on the MiSTer.
 
 1. `python build-tools/make_port_data.py data/unpacked data/AS/AS.ELF data/port 0`, and the same with `1` to
-   `5`, make every data file of the port for the six stages (about 240 MB, most of it music: the stages and boss rooms
+   `6`, make every data file of the port for the seven stages (about 270 MB, most of it music: the stages and boss rooms
    with their collision and tables, players, weapons, options, doors, items, prisoners, enemies, bosses, font,
    logo, sound effects).
 2. Copy `games/dnk/AlienSyndrome_PND/as_view`, `pinedra/run.sh`, `pinedra/install_on_ss1.sh`, everything in
