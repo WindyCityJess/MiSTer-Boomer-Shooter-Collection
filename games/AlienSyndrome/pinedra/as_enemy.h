@@ -1038,7 +1038,10 @@ static void eshots_draw(void)
 {
     int i;
     for (i = 0; i < MAXESHOT; i++)
-        if (eshot[i].on) { spark(eshot[i].pos, 60, 0xC040FFC0); spark(eshot[i].pos, 26, 0xFFE0FFFF); }
+        if (eshot[i].on) {
+            if (fx_tex) vfx_enemy_shot(eshot[i].pos, eshot[i].dir, eshot[i].speed, 0xC040FF);
+            else { spark(eshot[i].pos, 60, 0xC040FFC0); spark(eshot[i].pos, 26, 0xFFE0FFFF); }
+        }
     for (i = 0; i < MAXPSHELL; i++)
         if (pshell[i].on) {
             float g[3] = { pshell[i].target[0], 0, pshell[i].target[2] };

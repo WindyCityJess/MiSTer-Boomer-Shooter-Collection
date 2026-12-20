@@ -188,7 +188,8 @@ static void scene_step(void)
     if (demo != 7) fade = t < 10 ? 1.0f - t / 10.0f : 0;
     if (demo == 5) {                            /* the stage's ship blows up: a white flash that goes slowly */
         white_a = t < 120 ? 0 : t < 150 ? (t - 120) / 30.0f * 0.86f : t < 240 ? 0.86f : t < 480 ? 0.86f * (1.0f - (t - 240) / 240.0f) : 0;
-        if (t == 120) { se_play(0x2C); shake = 120; rumble(255, 120); }
+        if (t == 120) { se_play(0x2C); shake = 120; rumble(255, 120); if (fx_tex) vfx_explode_rays(sc_blast, 17.0f); }
+        vfx_update();
         if (t > 240 && t < 480 && ((int)t % 24) == 0) rumble(200 - (int)(t - 240) / 2, 6);     /* pulses that die away */
     }
     if (demo == 4 || demo == 5) { if (t > sc_end_t - 10) fade = 1.0f - (sc_end_t - t) / 10.0f; if (t >= sc_end_t) scene_finish(); }
@@ -255,6 +256,7 @@ static void scene_draw(void)
             float g = (demo_t - 120) / 80.0f;
             spark(sc_blast, 400 + 3000 * g, 0xFFE0A000 | (uint32_t)(255.0f * (1.0f - g)));
         }
+        if (demo == 5) vfx_draw();
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
         glColor4ub(255, 255, 255, 255);

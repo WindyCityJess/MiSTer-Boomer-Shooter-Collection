@@ -160,7 +160,7 @@ static void demo_step(void)
         case 1: dissolve((float)e->a / 255.0f, (float)e->b); break;
         case 2: shake = (float)e->a * 0.01f * (float)e->b * 0.5f; rumble(e->a * 2, (float)e->b); break;
         case 3: se_play(e->a); break;
-        case 4: burst(mid, e->b, 22, 50, 0x802020); break;
+        case 4: if (fx_tex) vfx_demo_burst(mid); else burst(mid, e->b, 22, 50, 0x802020); break;
         case 5: demo_blink = 2.0f * (float)e->a; demo_blink_n = (float)e->a; break;
         default: demo_rate = 0.5f; break;
         }
@@ -170,7 +170,13 @@ static void demo_step(void)
         float last = demo_cut[3] + (dc_boss.n > 7 ? dc_boss.c[7].dur * 48 : 0);
         if (demo_t >= last) {                   /* the 420 frames after the shots */
             if (stage == 0 || stage == 1 || stage == 4) demo_sink += demo_rate;
-            if (AT(last)) { se_play(0x3F); burst(mid, 40, 20, 50, 0xFF2020); shake = 30; }
+            if (AT(last)) {
+                /* stages 1, 2 and 5: the blood fountain on the sinking boss and its sound; the others: the rays
+                 * of the game's boss death and a short white flash */
+                shake = 30;
+                if (stage == 0 || stage == 1 || stage == 4) { se_play(0x3F); if (fx_tex) vfx_fountain(mid, 420, 2.0f); else burst(mid, 40, 20, 50, 0xFF2020); }
+                else { if (fx_tex) vfx_boss_death(mid, 2.0f); else burst(mid, 40, 20, 50, 0xFF2020); flash_white(1.0f, 4); }
+            }
         }
         if (stage == 0) every = demo_t >= 140 && demo_t <= 480;
         else if (stage == 1) every = demo_t <= 400;
@@ -178,7 +184,9 @@ static void demo_step(void)
         else every = demo_t >= last && demo_t < last + 200;
         if (every && (int)(demo_t / 20) != (int)(prev / 20)) {
             float p[3] = { mid[0] + (frand() - 0.5f) * 300, mid[1] + (frand() - 0.5f) * 200 - demo_sink, mid[2] + (frand() - 0.5f) * 300 };
-            burst(p, 24, 14, 30, 0x800000);
+            if (!fx_tex) burst(p, 24, 14, 30, 0x800000);
+            else if (stage == 0 || stage == 1 || stage == 4) vfx_demo_burst(p);
+            else vfx_boss_death_more(mid, 2.0f);
             shake = 12; rumble(140, 10);
             se_play(0x2C);
         }
@@ -189,6 +197,8 @@ static void demo_step(void)
             fx[i].pos[0] += fx[i].vel[0]; fx[i].pos[1] += fx[i].vel[1]; fx[i].pos[2] += fx[i].vel[2];
             if (fx[i].kind == 0) fx[i].vel[1] -= 0.4f;
         }
+    vfx_update();
+    if (white_a > 0 && (white_a -= white_step) < 0) white_a = 0;     /* a flash fades here too: the game stands still */
     if (AT(demo_end_t - 1)) grab_request = 1;   /* the way out is a dissolve too */
     if (demo_t >= demo_end_t) { demo_end(); dissolve(1.0f, 30); }
 #undef AT

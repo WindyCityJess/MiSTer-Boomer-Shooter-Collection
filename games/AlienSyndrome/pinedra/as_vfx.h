@@ -338,6 +338,66 @@ static void vfx_fire_wave(const float *tail, const float *head, float radius)
     glBindTexture(GL_TEXTURE_2D, glow_tex);
 }
 
+/* The bosses' effect kinds (docs/logic_effects.md 3), as far as their fields were read. */
+
+/* Flash3D: n rays of the shot picture from a point in all directions, for `life` frames */
+static void vfx_rays(const float *at, int n, float len0, float len1, float hw, float life, uint32_t rgb)
+{
+    int i, k;
+    for (i = 0; i < n; i++) {
+        VP *p = vp_new();
+        if (!p) return;
+        p->tex = VT_SHOT; p->blend = 1; p->kind = VK_STREAK;
+        for (k = 0; k < 3; k++) { p->d[k] = rnd11(); p->pos[k] = at[k]; }
+        norm(p->d);
+        p->len = rr(len0, len1); p->hw = hw; p->alpha = 255; p->astep = 255.0f / life; p->rgb = rgb;
+    }
+}
+
+/* the demos' "burst": a cloud of dark red smoke sprites at the boss (the game: 64 sprites; fewer on the MiSTer) */
+static void vfx_demo_burst(const float *at)
+{
+    vp_scatter(VT_SMOKE, 0, vfx_light_blast ? 16 : 64, at, vfx_any, 1.0f, 120, 200, 360, 2, 4, 6, 16, 0.2f, 1, 2, 0, -10000, 30, 44, 0x800000, 255, 0);
+}
+
+/* Boss06Death: rays, then smoke at random places around the boss and blood (the white flash is the caller's) */
+static void vfx_boss_death(const float *at, float s)
+{
+    vfx_rays(at, vfx_light_blast ? 16 : 32, 256 * s, 512 * s, 10 * s, 30, 0xFFE0C0);
+}
+
+static void vfx_boss_death_more(const float *at, float s)
+{
+    float p[3] = { at[0] + 128 * s * rnd11(), at[1] + 128 * s * rnd11(), at[2] + 128 * s * rnd11() };
+    vp_scatter(VT_SMOKE, 1, vfx_light_blast ? 6 : 16, p, vfx_any, 1.0f, 60, 200, 320, 2, 4, 4, 10, 0.2f, 1, 2, 0, -10000, 30, 40, 0xFF8040, 200, 0);
+    vp_scatter(VT_BLOOD0, 0, 4, p, vfx_up, 1.0f, 0, 200, 300, 2, 4, 12, 24, 0, 0, 1, 0.075f, 0, 16, 24, 0xFF0000, 192, 1);
+}
+
+/* Death00 on a boss: the blood fountain for `frames` frames */
+static void vfx_fountain(const float *at, float frames, float s)
+{
+    VP *p = vp_new();
+    if (!p) return;
+    p->kind = VK_FOUNTAIN; memcpy(p->pos, at, 12); p->T = frames; p->scale = s; p->alpha = 1;
+}
+
+/* Explode: 48 long rays (the rest of it - smoke, glow, rings, debris - is left to the caller's flash) */
+static void vfx_explode_rays(const float *at, float s)
+{
+    vfx_rays(at, vfx_light_blast ? 24 : 48, 1600 * s, 2400 * s, 32 * s, 30, 0xFFE0C0);
+}
+
+/* an enemy's straight shot: the head and the 15 sprites it left behind, one a frame: each 80 across and shrinking,
+ * drifting upward, from (192, 64, 255) to nothing in 15 frames; drawn with the lights (additive, the game's glow) */
+static void vfx_enemy_shot(const float *at, const float *dir, float speed, uint32_t rgb)
+{
+    int j;
+    for (j = 0; j < 15; j += vfx_light_blast ? 2 : 1) {
+        float p[3] = { at[0] - dir[0] * speed * (float)j, at[1] - dir[1] * speed * (float)j + 6.0f * (float)j, at[2] - dir[2] * speed * (float)j };
+        spark(p, 40 - 0.3f * (float)j, rgb << 8 | (uint32_t)(255 - 17 * j));
+    }
+}
+
 static void vfx_reset(void) { memset(vp, 0, sizeof vp); memset(decal, 0, sizeof decal); }
 
 static void vfx_update(void)
