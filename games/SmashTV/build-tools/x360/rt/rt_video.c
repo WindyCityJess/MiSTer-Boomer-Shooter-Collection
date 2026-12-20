@@ -30,6 +30,8 @@ static int video_log;
 typedef struct { uint32_t base, width, height, format, tiled, endian, uses, last_frame, pitch; } Texture;
 void rt_texture_dump(const char* path, uint32_t base, uint32_t width, uint32_t height, uint32_t format, int tiled, uint32_t endian, uint32_t pitch);
 unsigned rt_frames;                     // swaps so far, for the others (the scripted pad)
+void (*rt_frame_hook)(void);            // called at every swap, in the GPU stand-in's thread, rt_gil held
+void rt_state_test(void);
 static uint64_t frame_ns = 16666667;    // the recent frames' length, smoothed
 unsigned rt_skipped;                    // screen conversions left out so far
 
@@ -291,6 +293,8 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
         }
         draws_this_frame = 0;
         rt_frames = frames;
+        rt_state_test();                        // (RT_STATE: the saved games' test)
+        if (rt_frame_hook) rt_frame_hook();     // the front end: the picture, the pad, pause, saved games
         {   // how long the last frames took, for the frame skip (rt_skip_screen)
             static uint64_t last;
             uint64_t now = rt_now_ns();
@@ -510,3 +514,24 @@ const ImportEntry rt_video_imports[] = {
     {"VdInitializeScalerCommandBuffer", VdInitializeScalerCommandBuffer}, {"VdPersistDisplay", VdPersistDisplay},
     {"VdSwap", VdSwap},
     {NULL, NULL}};
+
+// ---------------------------------------------------------------- for saved games (rt_state.c)
+// The stand-in's registers and its place in the command stream. A save and a load both happen inside the swap
+// packet, so the place is the same point of the stream both times.
+size_t rt_video_state(uint8_t* buf, int load) {
+    uint32_t small[6];
+    if (!load) {
+        small[0] = ring_ptr; small[1] = ring_dwords; small[2] = read_index; small[3] = rptr_writeback;
+        small[4] = interrupt_callback; small[5] = interrupt_data;
+        memcpy(buf, small, sizeof small);
+        memcpy(buf + sizeof small, regs, sizeof regs);
+    } else {
+        memcpy(small, buf, sizeof small);
+        ring_ptr = small[0]; ring_dwords = small[1]; read_index = small[2]; rptr_writeback = small[3];
+        interrupt_callback = small[4]; interrupt_data = small[5];
+        memcpy(regs, buf + sizeof small, sizeof regs);
+    }
+    return sizeof small + sizeof regs;
+}
+// the game's picture: the texture the program shows it from (400 x 256, 16 bits a pixel, 512 pixels a row)
+const uint8_t* rt_video_picture(void) { return HOSTP(0x08B38000u); }

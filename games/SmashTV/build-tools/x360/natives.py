@@ -10,6 +10,12 @@ MiSTer_Tools, WindyCityJess 2026-12-19. Developed with the assistance of AI.
 """
 
 NATIVES = {
+    # Direct3D's wait for the GPU (r3 = the device): in front of it, the device's address is noted for the saved
+    # games (rt/rt_state.c), which leave the device's memory alone.
+    0x820ca540: (0x820ca540, """
+rt_d3d_device = (uint32_t)s->r[3];
+"""),
+
     # The emulator's write to one of the arcade machine's ports: f(r3 = the port's address, r4 = the value).
     # Put in front of the function (a stretch of no instructions, the function itself follows unchanged): the
     # writes to the sound board's port (01E00000..01E0001F) also go to the recorded sound's player

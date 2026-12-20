@@ -23,6 +23,13 @@
 // ---------------------------------------------------------------- memory
 static uint32_t virtual_next = 0x83000000u, physical_next = 0xA8000000u;
 
+static uint32_t stacks[64];             // the guest threads' stacks (0x40000 each), for rt_state.c
+static unsigned stack_count;
+int rt_kernel_is_stack(uint32_t address) {
+    for (unsigned i = 0; i < stack_count; i++) if (address >= stacks[i] && address < stacks[i] + 0x40000u) return 1;
+    return 0;
+}
+
 uint32_t rt_alloc_virtual(uint32_t size, uint32_t align) {
     if (align < 16) align = 16;
     uint32_t at = (virtual_next + align - 1) & ~(align - 1);
@@ -228,6 +235,7 @@ void rt_prepare_thread(GuestThread* t) {
     if (rt_thread_count < 64) rt_threads[rt_thread_count++] = t;
     PPC* s = &t->state;
     uint32_t stack = rt_alloc_virtual(0x40000, 0x10000);
+    if (stack_count < 64) stacks[stack_count++] = stack;
     t->pcr = rt_alloc_virtual(0x3000, 0x1000);
     W32(t->pcr, t->pcr + 0x2000);               // the static thread-local block
     W32(t->pcr + 0x100, t->pcr + 0x1000);       // the current thread's block
@@ -693,3 +701,32 @@ const ImportEntry rt_kernel_imports[] = {
     {"KeBugCheck", KeBugCheck}, {"KeBugCheckEx", KeBugCheck}, {"RtlRaiseException", RtlRaiseException},
     {"DbgBreakPoint", DbgBreakPoint},
     {NULL, NULL}};
+
+// ---------------------------------------------------------------- for saved games (rt_state.c)
+void rt_kernel_heaps(uint32_t* virtual_end, uint32_t* physical_end) { *virtual_end = virtual_next; *physical_end = physical_next; }
+// The heaps' ends and what the events and timers stand at (their times as "from now"). Threads and files stay as
+// they are: the threads sit in their waits at a save and at a load alike, the files are the same files.
+size_t rt_kernel_state(uint8_t* buf, int load) {
+    struct { uint32_t virtual_next, physical_next; struct { int32_t type, signaled; uint64_t due, period; } o[MAX_OBJECTS]; } st;
+    uint64_t now = rt_now_ns();
+    if (!load) {
+        st.virtual_next = virtual_next; st.physical_next = physical_next;
+        for (int i = 0; i < MAX_OBJECTS; i++) {
+            st.o[i].type = objects[i].type; st.o[i].signaled = objects[i].signaled;
+            st.o[i].due = objects[i].due_ns ? (objects[i].due_ns > now ? objects[i].due_ns - now : 1) : 0;
+            st.o[i].period = objects[i].period_ns;
+        }
+        memcpy(buf, &st, sizeof st);
+    } else {
+        memcpy(&st, buf, sizeof st);
+        virtual_next = st.virtual_next; physical_next = st.physical_next;
+        for (int i = 0; i < MAX_OBJECTS; i++) {
+            if (objects[i].type != st.o[i].type || (st.o[i].type != OBJ_EVENT && st.o[i].type != OBJ_TIMER)) continue;
+            objects[i].signaled = st.o[i].signaled;
+            objects[i].due_ns = st.o[i].due ? now + st.o[i].due : 0;
+            objects[i].period_ns = st.o[i].period;
+        }
+        pthread_cond_broadcast(&rt_wake);
+    }
+    return sizeof st;
+}

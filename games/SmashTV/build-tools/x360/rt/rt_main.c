@@ -147,6 +147,7 @@ void ppc_preempt(void) {
     if (what & 2) rt_yield();
 }
 int rt_video_spin(void);
+extern uint32_t rt_main_spin_site;
 void ppc_spin(void) {
     struct timespec ts;
     {   // nothing in the command stream: the wait is for the vertical blank, handled in this thread
@@ -158,7 +159,10 @@ void ppc_spin(void) {
     ts.tv_nsec += 5000000;                  // (the stand-in tells when it has got on: the time is a safety net)
     if (ts.tv_nsec >= 1000000000) { ts.tv_nsec -= 1000000000; ts.tv_sec++; }
     uint64_t before = rt_now_ns();
+    const int first = rt_thread && rt_thread->id == 1;
+    if (first) rt_main_spin_site = (uint32_t)(uintptr_t)__builtin_return_address(0) | 1;   // (rt_state.c)
     pthread_cond_timedwait(&rt_spin_wake, &rt_gil, &ts);
+    if (first) rt_main_spin_site = 0;
     rt_spin_ns += rt_now_ns() - before;
     ++rt_spin_count;
 }

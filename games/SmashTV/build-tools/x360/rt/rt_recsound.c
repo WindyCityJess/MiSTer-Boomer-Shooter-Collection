@@ -36,7 +36,8 @@ static char* stream_file[256];
 static Voice voices[VOICES];
 static Stream music = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER}, loop = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER};
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
-static uint8_t loop_code;
+static uint8_t loop_code, tune_code;
+int rt_rec_paused;                      // the front end's pause: silence, and nothing moves on
 static float tune_level = 1.0f;
 static int strobe_high = 1;
 static unsigned commands;
@@ -147,7 +148,7 @@ static void command(uint8_t code) {
                      code < 0x20 ? (stream_file[code] ? " (tune)" : " (tune, no file)") : sample[code].count || stream_file[code] ? "" : " (no file)");
     commands++;
     if (code == 0x00) { all_off(); return; }
-    if (code == 0x40) { stream_stop(&music); return; }
+    if (code == 0x40) { stream_stop(&music); tune_code = 0; return; }
     if (code == 0x7f) {                                         // the 80-BF effects off
         for (int i = 0; i < VOICES; i++) if (voices[i].code >= 0x80 && voices[i].code < 0xc0) voices[i].active = 0;
         stream_stop(&loop); loop_code = 0;
@@ -156,7 +157,7 @@ static void command(uint8_t code) {
     if (code >= 0x60 && code <= 0x6f) { tune_level = (float)(0x6f - code) / 15.0f; return; }
     if (code >= 0x20 && code <= 0x2f) return;                   // the volume command's first half
     if (code < 0x20) {                                          // a tune
-        if (stream_file[code]) { stream_play(&music, stream_file[code]); tune_level = 1.0f; }
+        if (stream_file[code]) { stream_play(&music, stream_file[code]); tune_level = 1.0f; tune_code = code; }
         return;
     }
     if (stream_file[code] && code != 0x8b) {                    // a looping effect kept as a stream (the bonus count)
@@ -197,6 +198,7 @@ void rt_rec_silence(void) {
 void rt_rec_mix(int16_t* out16, unsigned count) {
     float out[1024];
     if (count > 1024) count = 1024;
+    if (rt_rec_paused) { memset(out16, 0, count * 2); return; }
     memset(out, 0, count * sizeof(float));
     const float effects = (float)rt_rec_effects / 100.0f * 0.5f, voice = (float)rt_rec_voices / 100.0f * 0.6f;
     pthread_mutex_lock(&lock);
@@ -263,4 +265,22 @@ int rt_rec_init(void) {
     pthread_create(&t, NULL, stream_thread, &loop);
     rt_rec_on = 1;
     return 1;
+}
+
+// for saved games (rt_state.c): which tune plays and how loud; a load starts that tune again from its beginning
+size_t rt_rec_state(uint8_t* buf, int load) {
+    struct { uint8_t tune, strobe; float level; } st;
+    if (!load) {
+        st.tune = tune_code; st.strobe = (uint8_t)strobe_high; st.level = tune_level;
+        memcpy(buf, &st, sizeof st);
+    } else if (rt_rec_on) {
+        memcpy(&st, buf, sizeof st);
+        pthread_mutex_lock(&lock);
+        all_off();
+        tune_code = st.tune; strobe_high = st.strobe;
+        if (tune_code && stream_file[tune_code]) stream_play(&music, stream_file[tune_code]);
+        tune_level = st.level;
+        pthread_mutex_unlock(&lock);
+    }
+    return sizeof st;
 }

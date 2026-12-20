@@ -911,6 +911,7 @@ def main():
     # the vector helpers are inline functions in a header made from rt/ppc_vmx.c (make_vmx_inline.py)
     (out / "ppc_gen.h").write_text('#include "ppc_vmx_inline.h"\n'
                                    'void ppc_trace(uint32_t function, uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6);\n'
+                                   'extern uint32_t rt_d3d_device;\n'
                                    'void rt_rec_port(uint32_t value);\nint rt_skip_screen(void);\n'
                                    'void rt_conv_table(uint32_t n, uint32_t source, uint32_t table, uint32_t palette);\n'
                                    'void rt_conv_row(uint32_t source, uint32_t dst, uint32_t n, uint32_t mask, uint32_t table);\n'

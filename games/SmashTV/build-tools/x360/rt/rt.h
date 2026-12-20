@@ -28,6 +28,18 @@ extern const char* rt_game_root;              // the unpacked package's folder (
 extern const char* rt_save_root;              // where the program's own files go
 extern int rt_log;
 extern unsigned rt_frames;                    // swaps so far (rt_video.c)
+extern void (*rt_frame_hook)(void);           // the front end's part of every swap (rt_video.c)
+uint64_t rt_now_ns(void);
+// rt_state.c: the arcade machine's memory (addresses as the machine counts them, in bits) and saved games
+uint8_t* rt_arcade_ptr(uint32_t bit_address);
+uint32_t rt_arcade_r16(uint32_t bit_address);
+uint32_t rt_arcade_r32(uint32_t bit_address);
+void rt_arcade_w16(uint32_t bit_address, uint32_t value);
+int rt_state_has_baseline(void);
+size_t rt_state_baseline(void);
+size_t rt_state_save(const char* path);
+int rt_state_load(const char* path);
+extern uint32_t rt_main_spin_site;
 
 void rt_fatal(const char* why);               // report and end the program
 void rt_yield(void);                          // let another guest thread run
