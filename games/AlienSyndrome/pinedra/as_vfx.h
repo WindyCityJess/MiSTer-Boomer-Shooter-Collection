@@ -1,0 +1,365 @@
+/* Alien Syndrome on the Pinedra GPU core: the effects a player sees all the time, after the game's effect code
+ * (docs/logic_effects.md). Part of as_view.c.
+ *
+ * One kind of particle does most of it (the game's ScatterSprite, 0x13E280): a unit direction bent by gravity,
+ * a speed, a size that grows, a turn, an alpha that falls to nothing over the life; sizes are the sprite's full
+ * edge. Streaks are quads from a point along a direction with a half width. Blood leaves flat decals on the
+ * floor, 128 of them in a ring, each fading over 192 frames.
+ *   a shot on a wall: 8 streaks of the shot picture; a shot on an enemy: 6 blood sprites, up or in a jet, and a decal
+ *   an enemy dies: by chance (weapons 0, 1, 6) a fountain on the body for 60 frames, four blood trails, or the
+ *     burst into pieces (always for grenade and missile): a blood cloud, a big decal, 6 chunks that bounce four
+ *     times, each leaving a decal per bounce and a blood sprite every 4 frames; killed by fire: one explosion
+ *   the muzzle flash of weapon 0: five quads for three frames; a player hit: 16 red glows flying apart
+ *
+ * Not from the game: the fountain's and the trails' exact slot logic (rates are matched instead), the decals'
+ * turn, the other weapons' muzzle effects, pickups and rescue (those stay the port's own glows).
+ */
+enum { VT_BLOOD0, VT_BLOOD1, VT_MINCE0, VT_MINCE1, VT_GLOW, VT_SMOKE, VT_SHOT, VT_MUZZLE, VT_EXP, VT_BALL };
+enum { VK_SPRITE, VK_STREAK, VK_CHUNK, VK_EMITTER, VK_FOUNTAIN, VK_SQUIRT };
+typedef struct {
+    int on, tex, blend, kind, bounces, decal, tick;
+    float pos[3], d[3], speed, loss, low, grav, floor, size, grow, rot, turn, alpha, astep, len, hw, t, T, scale;
+    uint32_t rgb;
+} VP;
+#define MAXVP 400
+#define MAXDECAL 128
+static VP vp[MAXVP];
+static struct { float x, z, hs, rot, alpha; } decal[MAXDECAL];
+static int decal_at;
+static const float vt_rect[10][4] = { { 256, 128, 64, 64 }, { 320, 128, 64, 64 }, { 384, 128, 32, 32 }, { 416, 128, 32, 32 }, { 0, 128, 64, 64 },
+    { 128, 128, 64, 64 }, { 192, 128, 64, 128 }, { 448, 128, 32, 64 }, { 0, 0, 64, 64 }, { 64, 128, 64, 64 } };
+
+static float rnd11(void) { return frand() * 2.0f - 1.0f; }
+static float rr(float a, float b) { return a + (b - a) * frand(); }
+
+static VP *vp_new(void)
+{
+    int i;
+    for (i = 0; i < MAXVP; i++) if (!vp[i].on) { memset(&vp[i], 0, sizeof vp[i]); vp[i].on = 1; vp[i].floor = -10000; vp[i].scale = 1; return &vp[i]; }
+    return NULL;
+}
+
+static void decal_add(float x, float z, float hs)
+{
+    decal[decal_at].x = x; decal[decal_at].z = z; decal[decal_at].hs = hs; decal[decal_at].rot = frand() * 2 * PI; decal[decal_at].alpha = 192;
+    decal_at = (decal_at + 1) % MAXDECAL;
+}
+
+/* the game's ScatterSprite: n sprites from a center along a direction */
+static void vp_scatter(int tex, int blend, int n, const float *c, const float *dir, float spread, float pstart, float s0, float s1, float g0, float g1,
+    float v0, float v1, float loss, float low, float turn, float grav, float floor, float l0, float l1, uint32_t rgb, float alpha, int leave)
+{
+    int i, k;
+    for (i = 0; i < n; i++) {
+        VP *p = vp_new();
+        float life = rr(l0, l1);
+        if (!p) return;
+        p->tex = tex; p->blend = blend; p->kind = VK_SPRITE;
+        for (k = 0; k < 3; k++) p->d[k] = dir[k] + spread * rnd11();
+        norm(p->d);
+        for (k = 0; k < 3; k++) p->pos[k] = c[k] + p->d[k] * pstart * frand();
+        p->size = rr(s0, s1); p->grow = rr(g0, g1); p->speed = rr(v0, v1); p->loss = loss; p->low = low;
+        p->rot = frand() * 2 * PI; p->turn = RAD(turn) * rnd11(); p->grav = grav; p->floor = floor;
+        p->alpha = alpha; p->astep = alpha / (life > 1 ? life : 1); p->rgb = rgb; p->decal = leave;
+    }
+}
+
+/* a shot ends on a wall: 8 streaks of the shot picture thrown back from it */
+static void vfx_wall_hit(const float *at, const float *normal)
+{
+    int i, k;
+    for (i = 0; i < 8; i++) {
+        VP *p = vp_new();
+        if (!p) return;
+        p->tex = VT_SHOT; p->blend = 1; p->kind = VK_STREAK;
+        for (k = 0; k < 3; k++) p->d[k] = normal[k] + 0.5f * rnd11();
+        norm(p->d);
+        memcpy(p->pos, at, 12);
+        p->len = rr(32, 48); p->hw = rr(16, 24); p->speed = rr(8, 32); p->grav = 0.05f; p->floor = 0;
+        p->alpha = 255; p->astep = 25.5f; p->rgb = 0xFFC090;
+    }
+}
+
+/* a shot hits an enemy: blood, upward or in a jet, and a decal on the floor */
+static void vfx_enemy_hit(const float *at, float s)
+{
+    static const float upv[3] = { 0, 1, 0 };
+    if (frand() < 0.5f)
+        vp_scatter(VT_BLOOD0, 0, 6, at, upv, 1.0f, 0, 256 * s, 320 * s, 2 * s, 4 * s, 16 * s, 32 * s, 0, 0, 1, 0.075f, -10000, 10, 10, 0xFF0000, 192, 0);
+    else {
+        float dir[3] = { rnd11(), 0.5f - 0.75f * frand(), rnd11() };
+        int i;
+        norm(dir);
+        for (i = 0; i < 6; i++) {               /* six in a row, each faster than the last */
+            float v = 4 + 4 * (float)i;
+            vp_scatter(VT_BLOOD0, 0, 1, at, dir, rr(0.1f, 0.2f), 0, 128 * s, 128 * s, s, s, v * s, (v + 4) * s, 0, 0, 1, 0.05f, 0, 30, 30, 0xFF0000, 192, 1);
+        }
+    }
+    decal_add(at[0] + 128 * rnd11(), at[2] + 128 * rnd11(), rr(128, 256) * s);
+}
+
+/* the explosion picture: n sprites that all show frame t * 16 / T */
+static void vfx_explosion(const float *at, int n, float s0, float s1, float T, uint32_t rgb)
+{
+    int i, k;
+    for (i = 0; i < n; i++) {
+        VP *p = vp_new();
+        if (!p) return;
+        p->tex = VT_EXP; p->blend = 1; p->kind = VK_SPRITE;
+        for (k = 0; k < 3; k++) p->pos[k] = at[k] + 32 * rnd11();
+        p->d[1] = 1; p->speed = 4; p->size = rr(s0, s1); p->grow = rr(1, 2); p->rot = frand() * 2 * PI; p->turn = RAD(0.5f) * rnd11();
+        p->alpha = 255; p->astep = 0; p->T = T; p->rgb = rgb;
+    }
+}
+
+/* an enemy dies: by the weapon that killed it (docs/logic_effects.md 2.2) */
+static void vfx_death(const float *at, uint32_t color, int weapon, float s)
+{
+    static const float upv[3] = { 0, 1, 0 };
+    int choice = weapon == 2 || weapon == 5 ? 2 : weapon == 3 || weapon == 4 ? 3 : (int)(frand() * 2.999f), i, k;
+    if (choice == 3) { vfx_explosion(at, 1, 512, 800, 16, 0xFFE0C0); return; }       /* burnt */
+    if (choice == 2) {                          /* into pieces */
+        vp_scatter(VT_BLOOD0, 0, 16, at, upv, 0.5f, 320 * s, 320 * s, 480 * s, 2 * s, 4 * s, 4 * s, 8 * s, 0, 0, 1, 0.05f, 0, 30, 40, 0xFF0000, 192, 0);
+        decal_add(at[0], at[2], rr(320, 480) * s);
+        for (i = 0; i < 6; i++) {
+            VP *p = vp_new();
+            if (!p) return;
+            p->tex = frand() < 0.5f ? VT_MINCE0 : VT_MINCE1; p->blend = 0; p->kind = VK_CHUNK;
+            p->d[0] = rnd11(); p->d[1] = 0.5f + 0.5f * frand(); p->d[2] = rnd11();
+            norm(p->d);
+            for (k = 0; k < 3; k++) p->pos[k] = at[k] + p->d[k] * rr(128, 160);
+            p->speed = rr(8, 32) * s; p->size = rr(32, 80) * s; p->rot = frand() * 2 * PI; p->turn = RAD(16) * rnd11();
+            p->grav = 0.05f; p->floor = 0; p->alpha = 255; p->rgb = color; p->scale = s; p->T = 600;
+        }
+        return;
+    }
+    if (choice == 0) {                          /* a fountain on the body for 60 frames */
+        VP *p = vp_new();
+        if (!p) return;
+        p->kind = VK_FOUNTAIN; memcpy(p->pos, at, 12); p->T = 60; p->scale = s; p->alpha = 1;
+        return;
+    }
+    for (i = 0; i < 4; i++) {                   /* four trails thrown from the body */
+        VP *p = vp_new();
+        if (!p) return;
+        p->kind = VK_EMITTER; memcpy(p->pos, at, 12);
+        p->d[0] = rnd11(); p->d[1] = 0.6f + 0.4f * frand(); p->d[2] = rnd11();
+        norm(p->d);
+        p->speed = rr(24, 48) * s; p->grav = 0.05f; p->floor = 0; p->scale = s; p->alpha = 1; p->T = 90;
+    }
+}
+
+/* weapon 0's muzzle flash: four tongues fanned around the shot's axis and one straight ahead, three frames */
+static void vfx_muzzle(const float *at, const float *dir, int n, float alpha, float astep)
+{
+    int i, k;
+    for (i = 0; i < n; i++) {
+        VP *p = vp_new();
+        int ahead = i == n - 1;
+        float side[3] = { -dir[2], 0, dir[0] }, f = ahead ? 0 : (i & 1 ? 0.6f : -0.6f), u = ahead ? 0 : (i & 2 ? 0.5f : -0.2f);
+        if (!p) return;
+        p->tex = VT_MUZZLE; p->blend = 1; p->kind = VK_STREAK;
+        for (k = 0; k < 3; k++) { p->d[k] = dir[k] + side[k] * f; p->pos[k] = at[k] + dir[k] * 16; }
+        p->d[1] += u;
+        norm(p->d);
+        p->len = ahead ? rr(96, 112) : rr(64, 80); p->hw = ahead ? rr(20, 28) : rr(14, 18);
+        p->alpha = alpha; p->astep = astep; p->rgb = 0xFFE0C0;
+    }
+}
+
+/* a player is hit: 16 red glows flying apart and slowing */
+static void vfx_player_hit(const float *at)
+{
+    static const float upv[3] = { 0, 0.2f, 0 };
+    vp_scatter(VT_GLOW, 1, 16, at, upv, 1.0f, 0, 96, 128, -8, -4, 16, 24, 2, 4, 0, 0, -10000, 30, 40, 0xFF2020, 255, 0);
+}
+
+/* the weapons' own smoke, glow and blast effects (docs/logic_effects.md 2.3, 2.4, 2.6, 2.7) */
+static const float vfx_any[3] = { 0, 0, 0 }, vfx_up[3] = { 0, 1, 0 };
+static int vfx_light_blast;
+
+static void vfx_laser_muzzle(const float *at)      /* 16 blue glows that shrink */
+{
+    vp_scatter(VT_GLOW, 1, 16, at, vfx_any, 1.0f, 0, 96, 128, -4, -2, 8, 16, 1, 0, 0, 0, -10000, 30, 40, 0x40A0FF, 255, 0);
+}
+
+static void vfx_grenade_thrown(const float *at)    /* 8 puffs of blue-gray smoke */
+{
+    vp_scatter(VT_SMOKE, 1, 8, at, vfx_any, 1.0f, 64, 128, 160, 1, 2, 4, 8, 1, 0.5f, 2, 0, -10000, 60, 70, 0x406080, 255, 0);
+}
+
+static void vfx_grenade_blast(const float *at)     /* 8 blue explosion sprites of 60 frames and a column of smoke */
+{
+    float c[3] = { at[0], 10, at[2] };
+    int i;
+    /* The game: 8 sprites of 800..960 and 16 puffs of smoke, all additive, for 60 frames. Layers that fill the
+     * screen are what the Pinedra GPU is slow at (a stage fell from 59 to 52 frames a second under grenades), so
+     * vfx_light_blast (the default on the MiSTer build; AS_FULLBLAST=1 for the game's count) draws 3 and 6. */
+    int n_exp = vfx_light_blast ? 3 : 8, n_smoke = vfx_light_blast ? 6 : 16;
+    vfx_explosion(at, n_exp, 800, 960, 60, 0x2040FF);
+    for (i = 0; i < n_smoke; i++)
+        vp_scatter(VT_SMOKE, 1, 1, c, vfx_up, 0.05f, 0, 256, 256, 1, 1, 4 + 28 * (float)i / (float)(n_smoke - 1), 4 + 28 * (float)i / (float)(n_smoke - 1), 0, 0, 4, 0.025f, -10000, 60, 60, 0x4080FF, 255, 0);
+}
+
+static void vfx_missile_launch(const float *at)    /* 8 puffs of gray smoke */
+{
+    vp_scatter(VT_SMOKE, 0, 8, at, vfx_any, 1.0f, 24, 128, 160, 2, 4, 6, 12, 0.5f, 0.5f, 2, 0, -10000, 20, 30, 0x808080, 255, 0);
+}
+
+static void vfx_missile_end(const float *at)       /* 16 balls that shrink fast */
+{
+    vp_scatter(VT_BALL, 1, 16, at, vfx_any, 1.0f, 32, 256, 320, -10, -10, 2, 4, 0, 0, 0, 0, -10000, 26, 32, 0xFFC080, 255, 0);
+}
+
+static void vfx_reset(void) { memset(vp, 0, sizeof vp); memset(decal, 0, sizeof decal); }
+
+static void vfx_update(void)
+{
+    static const float upv[3] = { 0, 1, 0 };
+    int i, k;
+    for (i = 0; i < MAXDECAL; i++) if (decal[i].alpha > 0) decal[i].alpha -= 1;
+    for (i = 0; i < MAXVP; i++) {
+        VP *p = &vp[i];
+        if (!p->on) continue;
+        p->t += 1;
+        switch (p->kind) {
+        case VK_FOUNTAIN:
+            /* 16 drops of 20..30 frames and 8 squirts of 30..60: started at the rates that keep so many alive */
+            if (frand() < 0.6f) {
+                float dir[3] = { rnd11(), 1, rnd11() };
+                norm(dir);
+                vp_scatter(VT_BLOOD0, 0, 1, p->pos, dir, 0, 0, 128 * p->scale, 320 * p->scale, 0, 0, 16 * p->scale, 32 * p->scale, 0, 0, 0, 0.05f, 0, 20, 30, 0xFF0000, 192, 2);
+            }
+            if (frand() < 0.18f) {
+                VP *q = vp_new();
+                if (q) {
+                    q->tex = VT_BLOOD0; q->blend = 0; q->kind = VK_SQUIRT; memcpy(q->pos, p->pos, 12);
+                    q->d[0] = rnd11(); q->d[1] = frand(); q->d[2] = rnd11();
+                    norm(q->d);
+                    q->len = rr(320, 640) * p->scale; q->hw = rr(64, 128) * p->scale; q->T = rr(30, 60); q->alpha = 192; q->rgb = 0xFF0000;
+                }
+            }
+            if (p->t >= p->T) p->on = 0;
+            continue;
+        case VK_SQUIRT:
+            if (p->t >= p->T) p->on = 0;
+            continue;
+        case VK_EMITTER:
+            for (k = 0; k < 3; k++) p->pos[k] += p->d[k] * p->speed;
+            p->d[1] -= p->grav;
+            if (((int)p->t & 1) == 0) {
+                float sz = rr(64, 96) * p->scale + 64 * p->scale * frand();
+                vp_scatter(VT_BLOOD0, 0, 1, p->pos, upv, 0, 0, sz, sz, sz * 0.1f, sz * 0.2f, 0, 0, 0, 0, 1, 0, -10000, 14, 18, 0xFF0000, 192, 0);
+            }
+            if (p->pos[1] <= 0 || p->t >= p->T) { decal_add(p->pos[0], p->pos[2], 256); p->on = 0; }
+            continue;
+        case VK_CHUNK:
+            if (p->bounces < 4) {
+                for (k = 0; k < 3; k++) p->pos[k] += p->d[k] * p->speed;
+                p->d[1] -= p->grav;
+                p->rot += p->turn;
+                if (p->pos[1] <= p->floor + p->size * 0.5f) {
+                    p->pos[1] = p->floor + p->size * 0.5f;
+                    p->turn *= rr(0.5f, 0.75f);
+                    decal_add(p->pos[0], p->pos[2], p->size * 2);
+                    p->d[0] *= rr(0.5f, 0.75f); p->d[2] *= rr(0.5f, 0.75f); p->d[1] *= -rr(0.25f, 0.5f);
+                    p->bounces++;
+                }
+                if (((int)p->t & 3) == 0) {     /* its blood trail */
+                    float sz = rr(96, 128) * p->scale * 1.5f;
+                    VP *q = vp_new();
+                    if (q) {
+                        q->tex = VT_BLOOD0; q->kind = VK_SPRITE; memcpy(q->pos, p->pos, 12); q->d[1] = -1; q->speed = 0.5f;
+                        q->size = sz; q->rot = frand() * 2 * PI; q->alpha = 192; q->astep = 6; q->rgb = 0xFF0000;
+                    }
+                }
+            } else if (p->t > p->T || (p->alpha -= 2) <= 0) p->on = 0;     /* (the game keeps a stopped chunk until its effect ends) */
+            continue;
+        default:
+            break;
+        }
+        /* sprites and streaks: the game's order - grow, bounce, move, bend, slow, turn, fade */
+        p->size += p->grow;
+        if (p->size < 0) p->size = 0;
+        if (p->pos[1] <= p->floor) {
+            if (p->decal) {                     /* blood that reaches the floor stays there as a decal */
+                decal_add(p->pos[0], p->pos[2], p->decal == 2 ? p->size * 1.5f : p->size);
+                p->on = 0;
+                continue;
+            }
+            p->pos[1] = p->floor;
+            p->d[1] *= -(0.25f + 0.25f * frand()); p->d[0] *= 0.5f + 0.25f * frand(); p->d[2] *= 0.5f + 0.25f * frand();
+        }
+        for (k = 0; k < 3; k++) p->pos[k] += p->d[k] * p->speed;
+        p->d[1] -= p->grav;
+        p->speed -= p->loss;
+        if (p->speed < p->low) p->speed = p->low;
+        p->rot += p->turn;
+        p->alpha -= p->astep;
+        if (p->alpha <= 0 || (p->tex == VT_EXP && p->t >= p->T)) p->on = 0;
+    }
+}
+
+static void vfx_quad(const float *c0, const float *c1, const float *c2, const float *c3, const float *r)
+{
+    float u0 = r[0] / 512.0f, v0 = r[1] / 256.0f, u1 = (r[0] + r[2]) / 512.0f, v1 = (r[1] + r[3]) / 256.0f;
+    glTexCoord2f(u0, v1); glVertex3fv(c0); glTexCoord2f(u1, v1); glVertex3fv(c1);
+    glTexCoord2f(u1, v0); glVertex3fv(c2); glTexCoord2f(u0, v0); glVertex3fv(c3);
+}
+
+/* drawn with the other lights: depth test on, depth write off; first the decals, then pass 0 (normal blend) and
+ * pass 1 (additive) */
+static void vfx_draw(void)
+{
+    int i, k, pass, begun;
+    if (!fx_tex) return;
+    glBindTexture(GL_TEXTURE_2D, fx_tex);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glBegin(GL_QUADS);
+    for (i = 0; i < MAXDECAL; i++) {
+        float cs, sn, c[4][3];
+        if (decal[i].alpha <= 0) continue;
+        cs = cosf(decal[i].rot) * decal[i].hs; sn = sinf(decal[i].rot) * decal[i].hs;
+        for (k = 0; k < 4; k++) {
+            float ax = (k == 0 || k == 3) ? -1.0f : 1.0f, az = k < 2 ? -1.0f : 1.0f;
+            c[k][0] = decal[i].x + ax * cs - az * sn; c[k][1] = 3; c[k][2] = decal[i].z + ax * sn + az * cs;
+        }
+        glColor4ub(255, 0, 0, (uint8_t)decal[i].alpha);
+        vfx_quad(c[0], c[1], c[2], c[3], vt_rect[VT_BLOOD0]);
+    }
+    glEnd();
+    for (pass = 0; pass < 2; pass++) {
+        glBlendFunc(GL_SRC_ALPHA, pass ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+        begun = 0;
+        for (i = 0; i < MAXVP; i++) {
+            const VP *p = &vp[i];
+            float c[4][3], r[4], a = p->alpha > 255 ? 255 : p->alpha;
+            if (!p->on || p->blend != pass || p->kind == VK_EMITTER || p->kind == VK_FOUNTAIN) continue;
+            memcpy(r, vt_rect[p->tex], sizeof r);
+            if (p->tex == VT_EXP) { int fr = (int)(p->t * 16.0f / (p->T > 0 ? p->T : 1)); if (fr > 15) fr = 15; r[0] = (float)(fr % 8) * 64; r[1] = (float)(fr / 8) * 64; }
+            if (p->kind == VK_STREAK || p->kind == VK_SQUIRT) {
+                float len = p->kind == VK_SQUIRT ? p->len * rr(0.8f, 1.0f) : p->len, hw = p->kind == VK_SQUIRT ? p->hw * (1.0f - p->t / p->T) : p->hw;
+                float p1[3] = { p->pos[0] + p->d[0] * len, p->pos[1] + p->d[1] * len, p->pos[2] + p->d[2] * len };
+                float toeye[3] = { p->pos[0] - eye[0], p->pos[1] - eye[1], p->pos[2] - eye[2] }, along[3] = { p1[0] - p->pos[0], p1[1] - p->pos[1], p1[2] - p->pos[2] }, side[3];
+                cross(side, toeye, along);
+                norm(side);
+                for (k = 0; k < 3; k++) {
+                    c[0][k] = p->pos[k] - side[k] * hw; c[1][k] = p->pos[k] + side[k] * hw;
+                    c[2][k] = p1[k] + side[k] * hw; c[3][k] = p1[k] - side[k] * hw;
+                }
+            } else {
+                float h = p->size * 0.5f, cs = cosf(p->rot) * h, sn = sinf(p->rot) * h;
+                for (k = 0; k < 3; k++) {
+                    float ax = rgt[k] * cs + up[k] * sn, ay = -rgt[k] * sn + up[k] * cs;
+                    c[0][k] = p->pos[k] - ax - ay; c[1][k] = p->pos[k] + ax - ay; c[2][k] = p->pos[k] + ax + ay; c[3][k] = p->pos[k] - ax + ay;
+                }
+            }
+            if (!begun) { glBegin(GL_QUADS); begun = 1; }
+            glColor4ub((uint8_t)(p->rgb >> 16), (uint8_t)(p->rgb >> 8), (uint8_t)p->rgb, (uint8_t)(a < 0 ? 0 : a));
+            vfx_quad(c[0], c[1], c[2], c[3], r);
+        }
+        if (begun) glEnd();
+    }
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    glBindTexture(GL_TEXTURE_2D, glow_tex);
+}

@@ -264,11 +264,20 @@ static void en_die(Enemy *e)
 static void enemy_killed(Enemy *e, Player *p)
 {
     float c[3] = { e->pos[0], 110, e->pos[2] };
-    (void)p;
-    burst(c, 14, 11, 20, kind[e->type].color);
+    int was_vp = 0, i, bh = kind[e->type].behave;
+    for (i = 0; i < MAXVP; i++) was_vp += vp[i].kind == VK_CHUNK && vp[i].on && vp[i].t == 0;
+    /* the death effect by the killing player's weapon (docs/logic_effects.md 2.2); bosses' parts keep the burst */
+    if (fx_tex && bh != B_BOSS && e->onscreen) vfx_death(c, kind[e->type].color, p ? p->weapon : 0, kind[e->type].radius > 150 ? 1.3f : 1.0f);
+    else burst(c, 14, 11, 20, kind[e->type].color);
     se_play(kind[e->type].snd_kill);
-    if (kind[e->type].behave == B_BOSS) boss_child_killed(e);
-    else en_die(e);
+    if (bh == B_BOSS) boss_child_killed(e);
+    else {
+        int now_vp = 0;
+        for (i = 0; i < MAXVP; i++) now_vp += vp[i].kind == VK_CHUNK && vp[i].on && vp[i].t == 0;
+        en_die(e);
+        /* burst into pieces: the body is gone at once (where the kind has a death animation to skip) */
+        if (now_vp > was_vp && e->mode == EM_DYING) { e->mode = EM_FADE; e->alpha = 0; }
+    }
 }
 
 static float turn_toward(float yaw, float want, float part)

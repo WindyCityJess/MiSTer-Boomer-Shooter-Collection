@@ -28,6 +28,14 @@ static float boss_wait;
 #include "as_boss5.h"
 #include "as_boss6.h"
 
+/* every boss kind's models, and the stage 3 boss's own set */
+static void boss_models_free(void)
+{
+    int k;
+    for (k = K_STAGE_END; k < NKIND; k++) if (m_kind[k]) { free_model(m_kind[k]); m_kind[k] = NULL; }
+    for (k = 0; k < 9; k++) if (m_b2[k]) { free_model(m_b2[k]); m_b2[k] = NULL; }
+}
+
 static int boss_load(void)
 {
     if (stage == 1) return b1_load();

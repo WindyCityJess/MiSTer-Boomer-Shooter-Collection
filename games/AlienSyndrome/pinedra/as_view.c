@@ -20,7 +20,9 @@
  * AS_DMG=n (the players' damage times n), AS_SHOT=<prefix> and
  * AS_SHOTAT="f1,f2,..." (writes <prefix>NNNNN.ppm at those logic frames), AS_NOENEMY=1, AS_NOSOUND=1.
  * AS_NODEMO=1 (no demos; they are also off under AS_SCRIPT unless AS_DEMO=1), AS_SCENE=4..8 (starts with that scene:
- * approach, escape, ending 1, ending 2, staff roll), AS_NOMORPH=1, AS_MORPHLOG=1, AS_OLDHUD=1, AS_SELOG=1 (which
+ * approach, escape, ending 1, ending 2, staff roll), AS_NOMORPH=1, AS_MORPHLOG=1, AS_OLDHUD=1, AS_MEMLOG=1 (what is loaded and the
+ * memory held, at each stage or room change), AS_LOADTEST=1 (loads every stage and boss room twice and ends),
+ * AS_NOGC=1 (keeps everything loaded, as before), AS_FULLBLAST=1 (the game's count of blast layers), AS_SELOG=1 (which
  * sound effects were played), AS_SEVOL / AS_MUSVOL (of 256), AS_GRABTEST=1 (shows the screen copy the dissolves use).
  *
  * Built for the MiSTer with -DMISTER_PINEDRA (pad through the hybrid library's Pinedra bridge); without it,
@@ -46,7 +48,7 @@
 
 typedef struct { float x, y, z, u, v; uint8_t r, g, b, a; } Vert;
 typedef struct { uint16_t a, b, c; int16_t tex; } Tri;
-typedef struct { int tex; uint32_t first, count; } Batch;      /* a run of indices with one texture */
+typedef struct { int tex; uint32_t first, count; float bb[6]; int boxed; } Batch;   /* a run of indices with one texture (and, in a split scene, its box) */
 typedef struct { uint32_t nv, nt; float bb[6]; Vert *v; uint16_t *idx; Batch *batch; uint32_t nbatch; } Mesh;
 
 static GLuint *texid;
@@ -93,9 +95,22 @@ static FILE *data_open(const char *name, int must)
     return f;
 }
 
+/* In a split scene the triangles of one texture are also grouped by place (cells of 500 in x and z). */
+static int scene_split;
+static const Vert *split_v;
+static int tri_cell(const Tri *t)
+{
+    float cx, cz;
+    if (!split_v) return 0;
+    cx = (split_v[t->a].x + split_v[t->b].x + split_v[t->c].x) / 3.0f; cz = (split_v[t->a].z + split_v[t->b].z + split_v[t->c].z) / 3.0f;
+    return (int)floorf(cx / 500.0f) * 4096 + (int)floorf(cz / 500.0f);
+}
+
 static int tri_cmp(const void *a, const void *b)
 {
-    return ((const Tri *)a)->tex - ((const Tri *)b)->tex;
+    int d = ((const Tri *)a)->tex - ((const Tri *)b)->tex;
+    if (d || !split_v) return d;
+    return tri_cell((const Tri *)a) - tri_cell((const Tri *)b);
 }
 
 /* Uploads an RGBA picture to the bound texture, with mip levels made by 2x2 averaging (the disc's textures
@@ -154,7 +169,22 @@ typedef struct {
     uint32_t nmd;               /* targets */
     struct MTarget { uint32_t nd, nf; struct { uint32_t v; float d[3]; } *d; struct { float a, b, dur; uint32_t next; } *f; float w; } *mt;
     float *mbase;               /* every vertex's place at weight 0 */
+    long bytes;                 /* the size of its file: what it holds in memory, roughly */
 } Model;
+
+static int models_live, mem_log;
+static long model_bytes_live;
+
+/* AS_MEMLOG: what is loaded and how much memory the program holds, at each stage or room change */
+static void mem_report(const char *when)
+{
+    long pages = 0, rss = 0;
+    FILE *f;
+    if (!mem_log) return;
+    if ((f = fopen("/proc/self/statm", "r"))) { if (fscanf(f, "%ld %ld", &pages, &rss) != 2) rss = 0; fclose(f); }
+    printf("as_view: memory at %s: %d models loaded (%.1f MB of files), the program holds %.1f MB\n", when, models_live,
+        (double)model_bytes_live / 1048576.0, (double)rss * 4096.0 / 1048576.0);
+}
 
 static int no_morph;                            /* AS_NOMORPH: the shape changes off */
 static int n_morph, morph_log;                  /* shape changes applied (AS_MORPHLOG prints them at the end) */
@@ -244,6 +274,8 @@ static Model *load_model(const char *name, int must)
             for (i = 0; i < t->nd; i++) if (t->d[i].v >= c->nv) die("bad morph vertex");
         }
     }
+    c->bytes = ftell(f);
+    models_live++; model_bytes_live += c->bytes;
     fclose(f);
     printf("as_view: %s: %u vertices, %u triangles, %u bones, %u animations\n", name, c->nv, c->nt, c->nb, c->na);
     return c;
@@ -336,6 +368,7 @@ static void free_model(Model *c)
 {
     uint32_t i, k;
     if (!c) return;
+    models_live--; model_bytes_live -= c->bytes;
     glDeleteTextures((GLsizei)c->ntex, c->tex);
     for (i = 0; i < c->na; i++) {
         for (k = 0; k < c->anim[i].n; k++) free(c->anim[i].keys[k]);
@@ -564,19 +597,34 @@ static void load_scene(const char *name)
             v->b = (uint8_t)(v->b >= 128 ? 255 : v->b * 2);
             v->a = 255;
         }
+        split_v = scene_split ? m->v : NULL;            /* a demo's room: also by place, so that parts can be left out */
         qsort(t, m->nt, sizeof(Tri), tri_cmp);          /* one draw call per texture */
         m->idx = malloc(m->nt * 3 * sizeof(uint16_t));
         m->batch = malloc((m->nt ? m->nt : 1) * sizeof(Batch));
         for (k = 0; k < m->nt; k++) {
             int tex = (t[k].tex >= 0 && (uint32_t)t[k].tex < ntex) ? t[k].tex : -1;
             m->idx[k * 3] = t[k].a; m->idx[k * 3 + 1] = t[k].b; m->idx[k * 3 + 2] = t[k].c;
-            if (m->nbatch == 0 || m->batch[m->nbatch - 1].tex != tex) {
-                m->batch[m->nbatch].tex = tex;
-                m->batch[m->nbatch].first = k * 3;
-                m->batch[m->nbatch].count = 0;
+            if (m->nbatch == 0 || m->batch[m->nbatch - 1].tex != tex || (scene_split && tri_cell(&t[k]) != tri_cell(&t[k - 1]))) {
+                Batch *b = &m->batch[m->nbatch];
+                b->tex = tex;
+                b->first = k * 3;
+                b->count = 0;
+                b->boxed = scene_split;
+                b->bb[0] = b->bb[1] = b->bb[2] = 1e30f; b->bb[3] = b->bb[4] = b->bb[5] = -1e30f;
                 m->nbatch++;
             }
             m->batch[m->nbatch - 1].count += 3;
+            if (scene_split) {
+                Batch *b = &m->batch[m->nbatch - 1];
+                const uint16_t vi[3] = { t[k].a, t[k].b, t[k].c };
+                int j, c;
+                for (j = 0; j < 3; j++)
+                    for (c = 0; c < 3; c++) {
+                        float val = (&m->v[vi[j]].x)[c];
+                        if (val < b->bb[c]) b->bb[c] = val;
+                        if (val > b->bb[3 + c]) b->bb[3 + c] = val;
+                    }
+            }
         }
         free(t);
     }
@@ -689,6 +737,7 @@ static void draw_scene(void)
         glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vert), &m->v[0].r);
         for (k = 0; k < m->nbatch; k++) {
             const Batch *b = &m->batch[k];
+            if (b->boxed && box_outside(b->bb)) continue;
             if (b->tex != bound) {
                 if (b->tex < 0) glDisable(GL_TEXTURE_2D);
                 else {
@@ -1445,6 +1494,8 @@ static Player *nearest_player(const float *pos, int for_enemy)
     return best;
 }
 
+#include "as_vfx.h"
+
 /* ---------------------------------------------------------------- enemies: taking hits */
 static void enemy_killed(Enemy *e, Player *p);
 static int enemy_is_ball(const Enemy *e);
@@ -1466,6 +1517,7 @@ static void enemy_hit(Enemy *e, int owner, float dmg, float lockout)
     p->combo_t += 5; if (p->combo_t > 180) p->combo_t = 180;
     e->flash = 10;
     se_play(0x49);
+    if (fx_tex && e->onscreen) { float at[3] = { e->pos[0], e->pos[1] > 60 ? e->pos[1] : 100, e->pos[2] }; vfx_enemy_hit(at, e->radius > 200 ? 1.5f : 1.0f); }
     if (e->hp <= 0) {
         p->kills++;
         p->combo_t += 30; if (p->combo_t > 180) p->combo_t = 180;
@@ -1703,6 +1755,7 @@ static void player_fire(Player *p, int owner)
         }
         p->fire_delay = wtab[6].life;
         se_play(0x1F);
+        if (fx_tex) vfx_muzzle(p->muzzle, d, 3, 128, 32);
         return;
     }
     if (count_shots(owner, w) >= wtab[w].max || !(s = new_shot(owner, w))) return;
@@ -1718,11 +1771,13 @@ static void player_fire(Player *p, int owner)
         s->head[0] += s->dir[0] * 128; s->head[2] += s->dir[2] * 128;
         s->radius = 128;
         se_play(0x1F + (int)(frand() * 3.99f));
+        if (fx_tex) vfx_muzzle(p->muzzle, d, 5, 255, 85);
         break;
     }
     case 1:
         s->head[1] = s->tail[1] = 100;
         se_play(0x23);
+        if (fx_tex) vfx_laser_muzzle(p->muzzle);
         break;
     case 2: {
         float v[3] = { d[0], 0.75f, d[2] }, k = (p->fire_mag > 0 ? p->fire_mag : 1.0f) * 16.0f;
@@ -1730,6 +1785,7 @@ static void player_fire(Player *p, int owner)
         s->vel[0] = v[0] * k; s->vel[1] = v[1] * k; s->vel[2] = v[2] * k;
         s->timer = wtab[2].life;
         se_play(0x27);
+        if (fx_tex) vfx_grenade_thrown(p->muzzle);
         break;
     }
     case 3:
@@ -1744,6 +1800,7 @@ static void player_fire(Player *p, int owner)
     case 5:
         s->dir[0] = 0; s->dir[1] = 1; s->dir[2] = 0;
         s->speed *= 0.9f + frand() * 0.1f;
+        if (fx_tex && count_shots(owner, 5) <= 1) vfx_missile_launch(p->muzzle);
         s->aim[0] = p->muzzle[0] + (frand() * 2 - 1) * 128; s->aim[1] = p->muzzle[1] + 1024 + frand() * 128;
         s->aim[2] = p->muzzle[2] + (frand() * 2 - 1) * 128;
         se_play(0x2B);
@@ -1848,7 +1905,7 @@ static void player_update(int n)
     if (p->pend && p->inv <= 0 && p->shield <= 0 && bomb_owner < 0 && !god) {
         p->hp -= p->pend_dmg;
         rumble(120 + (int)(p->pend_dmg * 3), 14);
-        burst(p->muzzle, 8, 9, 14, 0xFF6040);
+        if (fx_tex) vfx_player_hit(p->muzzle); else burst(p->muzzle, 8, 9, 14, 0xFF6040);
         if (p->hp <= 0) {
             p->hp = 0; p->flags |= PF_DEAD; p->legs = 30; p->anim_t = 0; p->body_t = 0; p->firing = 0;
             player_lose_life(p);
@@ -1906,7 +1963,11 @@ static void options_update(int n)
 /* ---------------------------------------------------------------- shots */
 static void shot_end(Shot *s, uint32_t rgb)
 {
-    burst(s->head, 5, 7, 10, rgb);
+    if (fx_tex && (s->kind == 0 || s->kind == 6 || s->kind == 7)) {     /* the game's streaks, thrown back along the shot */
+        float n[3] = { s->tail[0] - s->head[0], 0.3f, s->tail[2] - s->head[2] };
+        norm(n);
+        vfx_wall_hit(s->head, n);
+    } else burst(s->head, 5, 7, 10, rgb);
     s->state = 0;
 }
 
@@ -1961,7 +2022,7 @@ static void shots_update(void)
                 }
                 if ((s->timer -= 1) <= 0) {
                     s->state = 2; s->timer = 20; shake = 10;
-                    burst(s->head, 30, 22, 40, 0xFFA040);
+                    if (fx_tex) vfx_grenade_blast(s->head); else burst(s->head, 30, 22, 40, 0xFFA040);
                     se_play(0x29);
                 }
             } else {
@@ -2021,7 +2082,7 @@ static void shots_update(void)
             norm(s->dir);
             if (enemies_hit_line(0, s->head, s->tail, s->owner, dmg, 0) || seg_hits_walls(s->tail, s->head, NULL) >= 0
                 || s->head[1] < 0 || (s->life -= 1) <= 0) {
-                burst(s->head, 14, 12, 22, 0xFFC060);
+                if (fx_tex) vfx_missile_end(s->head); else burst(s->head, 14, 12, 22, 0xFFC060);
                 se_play(0x2C);
                 s->state = 0;
             } else if (s->age % 2 == 0) add_fx(1, s->head, NULL, 14, 14, 0xC0C0C0);
@@ -2224,13 +2285,18 @@ static void load_stage(int n)
     char name[64];
     int i;
     stage = n;
+    /* what the stage before left loaded and this one does not use: every boss's models (each boss room loads its
+     * own again) and the boss scenes' two models */
+    if (!getenv("AS_NOGC")) boss_models_free();
+    for (i = 0; i < 2 && !getenv("AS_NOGC"); i++) if (dm_boss[i]) { free_model(dm_boss[i]); dm_boss[i] = NULL; }
+    cams_free(&dc_boss);
     for (i = 0; i < npath; i++) free(path[i].p);
     npath = nitem = ndoor = ntrig = nplace = 0;
     snprintf(name, sizeof name, "stage%02d.txt", stage); load_stage_table(name);
     boss_only = !data_exists("stage%02d.bin", stage);
     demo_load_stage();
     if (boss_only) demo_load_boss();
-    if (boss_only) nitem_s = ndoor_s = ntrig_s = npath = nplace = 0;
+    if (boss_only) { for (i = 0; i < npath; i++) free(path[i].p); nitem_s = ndoor_s = ntrig_s = npath = nplace = 0; }
     load_room(boss_only ? 1 : 0);
     for (i = 0; i < 2; i++) {
         free_model(m_door[i]);
@@ -2245,9 +2311,10 @@ static void load_stage(int n)
     have_boss_room = 0;
     {
         FILE *bf = data_open(name, 0);
-        if (bf) { fclose(bf); have_boss_room = boss_load(); }
+        if (bf) { fclose(bf); have_boss_room = 1; if (boss_only || getenv("AS_NOGC")) boss_load(); }
     }
     if (getenv("AS_NOBOSS")) have_boss_room = 0;
+    mem_report("stage load");
 }
 
 /* all players have left through the exit and the picture is black: on to the boss room (0x144A90) */
@@ -2256,6 +2323,13 @@ static void enter_boss_room(void)
     static const float bonus[4] = { 60, 45, 30, 45 };
     int i;
     load_room(1);
+    vfx_reset();
+    /* only what a room needs is kept loaded: the stage's enemies go, the boss's models come */
+    if (!getenv("AS_NOGC")) {
+        int k;
+        for (k = 0; k < K_STAGE_END; k++) if (m_kind[k]) { free_model(m_kind[k]); m_kind[k] = NULL; }
+        boss_load();
+    }
     demo_load_boss();
     memset(shot, 0, sizeof shot); memset(fx, 0, sizeof fx); memset(popup, 0, sizeof popup);
     for (i = 0; i < 2; i++) {
@@ -2273,17 +2347,22 @@ static void enter_boss_room(void)
     boss_enter();
     sound_bank = 1; music_track(stage_track(1));
     gstate = GS_PLAY; gstate_t = 0;
+    mem_report("boss room");
     demo_start(2);
 }
 
 static void stage_reset(int keep_players)
 {
     int i;
+    vfx_reset();
     float p0[3] = { start_pos[0], 0, start_pos[1] }, p1[3] = { start_pos[0] + 135, 0, start_pos[1] };
     Player keep[2];
     const char *e;
     memcpy(keep, pl, sizeof keep);
-    if (room != 0 && !boss_only) load_room(0);
+    if (room != 0 && !boss_only) {              /* back from the boss room: the stage's own things again */
+        load_room(0);
+        if (!getenv("AS_NOGC")) { boss_models_free(); enemies_load(); }
+    }
     sound_bank = boss_only; music_track(stage_track(boss_only));
     if (boss_only) { p0[0] = boss_start[0]; p0[2] = boss_start[1]; p1[0] = p0[0] + 135; p1[2] = p0[2]; }
     fade = 0; white_a = 0;
@@ -2603,7 +2682,8 @@ static void draw_lights(void)
         }
     }
     if (demo == 2) demo_strands();
-    if (fx_tex && demo == 0) {                      /* the game's muzzle flash at a firing player's gun */
+    vfx_draw();
+    if (0) {                                        /* (the port's first muzzle flash; as_vfx.h has the game's) */
         glBindTexture(GL_TEXTURE_2D, fx_tex);
         for (i = 0; i < 2; i++) {
             const Player *p = &pl[i];
@@ -3000,6 +3080,7 @@ static void logic_step(void)
             fx[i].pos[0] += fx[i].vel[0]; fx[i].pos[1] += fx[i].vel[1]; fx[i].pos[2] += fx[i].vel[2];
             if (fx[i].kind == 0) fx[i].vel[1] -= 0.4f;
         }
+    vfx_update();
     for (i = 0; i < MAXPOP; i++) if (popup[i].t > 0) popup[i].t -= 1;
     if (white_a > 0 && (white_a -= white_step) < 0) white_a = 0;
     if (map_t > 0) map_t -= 1;
@@ -3076,6 +3157,12 @@ int main(int argc, char **argv)
     no_morph = getenv("AS_NOMORPH") != NULL;
     morph_log = getenv("AS_MORPHLOG") != NULL;
     grab_test = getenv("AS_GRABTEST") != NULL;
+    mem_log = getenv("AS_MEMLOG") != NULL;
+#ifdef MISTER_PINEDRA
+    vfx_light_blast = getenv("AS_FULLBLAST") == NULL;
+#else
+    vfx_light_blast = getenv("AS_LIGHTBLAST") != NULL;
+#endif
     se_log = getenv("AS_SELOG") != NULL;
     pad_log = getenv("AS_PADLOG") != NULL;
     if (getenv("AS_SEVOL")) se_vol = atoi(getenv("AS_SEVOL"));
@@ -3116,6 +3203,18 @@ int main(int argc, char **argv)
     if (!script && !shot_prefix && !getenv("AS_NOTITLE") && !getenv("AS_BOSS")) { gstate = GS_TITLE; gstate_t = 0; }
     if (getenv("AS_TITLE")) { gstate = GS_TITLE; gstate_t = 0; }
     if (gstate == GS_TITLE) scene_begin(9, 0);
+    if (getenv("AS_LOADTEST")) {                    /* a test: every stage and its boss room in turn, twice; memory printed */
+        int round, st;
+        mem_log = 1;
+        for (round = 0; round < 2; round++)
+            for (st = 0; st < 7; st++) {
+                load_stage(st);
+                stage_reset(0);
+                if (have_boss_room && !boss_only) enter_boss_room();
+                demo = 0;
+            }
+        return 0;
+    }
     if ((e = getenv("AS_SCENE"))) { sc_stage = stage; sc_keep = 0; sc_two = 0; scene_begin(atoi(e), stage); }   /* a test: scene 4 to 8 */
     else if (gstate == GS_PLAY && !getenv("AS_BOSS")) demo_start(boss_only ? 2 : 1);
     if (getenv("AS_BOSS") && have_boss_room) {     /* a test: straight into the boss room */
@@ -3169,8 +3268,11 @@ int main(int argc, char **argv)
 
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        /* under a demo's bars nothing needs drawing: the 3D view is cut to the band between them */
+        if (demo && demo != 8 && demo != 9 && !getenv("AS_NOSCISSOR")) { glEnable(GL_SCISSOR_TEST); glScissor(0, H * 56 / 480, W, H - 2 * (H * 56 / 480)); }
         look(cam, look_at);
         draw_world();
+        glDisable(GL_SCISSOR_TEST);
         if (grab_request) grab_frame();
         draw_hud();
         if (shot_prefix && frame_no == next_shot) {
