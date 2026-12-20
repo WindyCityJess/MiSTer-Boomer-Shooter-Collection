@@ -158,6 +158,31 @@ class Translator:
         self.starts = {a for a, _ in functions}
         self.unknown = Counter()
         self.vx_used = set()
+        # The program's jump tables, when a list of them is given (--tables <file>: the TOML that the XenonRecomp
+        # project's XenonAnalyse writes for the player's executable): the address of each table's jump -> its
+        # targets. Without the list every instruction of a function with such a jump is a possible target, which
+        # keeps the compiler from optimizing across them.
+        self.narrow, self.narrow_done = set(), {}
+        listed = Path(__file__).with_name("narrow_functions.txt")
+        if listed.exists() and "--no-narrow" not in sys.argv:
+            self.narrow = {int(line.split()[0], 16) for line in listed.read_text().splitlines() if line.strip() and not line.startswith("#")}
+        self.trace_values = []
+        if "--trace-args" in sys.argv:
+            self.trace_values = [int(v, 16) for v in sys.argv[sys.argv.index("--trace-args") + 1].split(",")]
+        self.tables = None
+        if "--tables" in sys.argv:
+            self.tables = {}
+            text = Path(sys.argv[sys.argv.index("--tables") + 1]).read_text()
+            for block in text.split("[[switch]]")[1:]:
+                base = int(re.search(r"base = (0x[0-9A-Fa-f]+)", block).group(1), 16)
+                labels = [int(x, 16) for x in re.findall(r"^\s+(0x[0-9A-Fa-f]+),", block, re.M)]
+                default = re.search(r"default = (0x[0-9A-Fa-f]+)", block)
+                if default:
+                    labels.append(int(default.group(1), 16))
+                for k in range(16):         # "base" is where the table's code begins; the jump follows within a few instructions
+                    if im.word(base + k * 4) == 0x4E800420:
+                        self.tables[base + k * 4] = labels
+                        break
         spin = Path(__file__).with_name("spin_functions.txt")
         self.spin = set()
         if spin.exists():
@@ -189,11 +214,59 @@ class Translator:
         if a <= target < end:
             # a branch backwards is where a loop comes round: there the thread lets the others run when asked
             if target <= pc:
-                return ("{ ppc_spin(); goto L_%08x; }" if a in self.spin else "{ PREEMPT(); goto L_%08x; }") % target
+                if a in self.spin:
+                    return "{ ppc_spin(); goto L_%08x; }" % target
+                # The check is for loops that wait for another thread (they only read and compare). A loop that
+                # stores to memory on its way round is doing work and ends on its own: no check there.
+                if self.loop_stores(target, pc):
+                    return "goto L_%08x;" % target
+                return "{ PREEMPT(); goto L_%08x; }" % target
             return "goto L_%08x;" % target
         if target in self.starts:
             return "{ FA f_%08x(s); return; }" % target
         return "{ ppc_bad_target(s, 0x%08x, 0x%08x); return; }" % (pc, target)
+
+    @staticmethod
+    def wide(w):
+        """whether the instruction reads or makes the upper half of a 64-bit register, or uses the carry of an
+        earlier one (what keeps a function from 32-bit locals)"""
+        op = w >> 26
+        if op in (2, 30, 58, 62):                       # tdi, the rld family, ld/ldu/lwa, std/stdu
+            return True
+        if op in (10, 11) and w & 0x00200000:           # a 64-bit compare with a number
+            return True
+        if op == 31:
+            xo = (w >> 1) & 0x3FF
+            if xo in (0, 32) and w & 0x00200000:        # a 64-bit compare
+                return True
+            if xo in (9, 73, 233, 457, 489, 27, 539, 794, 826, 827, 58, 986, 21, 53, 149, 181, 84, 214, 341, 373, 68,
+                      9 + 512, 73 + 512, 233 + 512, 457 + 512, 489 + 512,          # (the same with overflow)
+                      136, 138, 200, 202, 232, 234, 136 + 512, 138 + 512, 200 + 512, 202 + 512, 232 + 512, 234 + 512,
+                      339):                             # the carry's users; mfspr (the carry can be read through it)
+                return True
+        return False
+
+    def loop_stores(self, first, last):
+        """whether the instructions first..last are a loop that walks through memory storing: no call in it, and a
+        store (not to the stack) through a register that the loop itself moves on"""
+        moved, stores = set(), []
+        for pc in range(first, last + 4, 4):
+            w = self.im.word(pc)
+            op, d, a, b = w >> 26, (w >> 21) & 31, (w >> 16) & 31, (w >> 11) & 31
+            xo = (w >> 1) & 0x3FF
+            if (op == 18 and w & 1) or (op == 16 and w & 1) or (op == 19 and w & 1):
+                return False                            # a call: what it does is not known here
+            if op in (14, 15) and a:                    # addi, addis
+                moved.add(d)
+            elif op == 31 and xo in (266, 40):          # add, subf
+                moved.add(d)
+            elif op in (33, 35, 41, 43, 49, 51, 37, 39, 45, 53, 55):       # loads and stores with update
+                moved.add(a)
+            if op in (36, 37, 38, 39, 44, 45, 52, 53, 54, 55):
+                stores.append((a,))
+            elif op == 31 and xo in (151, 215, 407, 663, 727, 662, 918):
+                stores.append((a, b))
+        return any(r != 1 and r in moved for regs in stores for r in regs)
 
     @staticmethod
     def cond(w):
@@ -332,7 +405,14 @@ class Translator:
                 if w & 1:
                     go = "{ s->lr = 0x%08x; FA ppc_call(s, (uint32_t)s->ctr); RV }" % (pc + 4)
                 else:
-                    cases = "".join(" case 0x%08x: goto L_%08x;" % (x, x) for x in leaders)
+                    if self.tables is None:
+                        targets = leaders                   # no list of jump tables: any block of the function
+                    else:
+                        # with the list (XenonAnalyse's): this jump's own table, or none: then it is a call
+                        # through a pointer that does not come back (a tail call)
+                        a, end = self.cur
+                        targets = [x for x in self.tables.get(pc, []) if a <= x < end]
+                    cases = "".join(" case 0x%08x: goto L_%08x;" % (x, x) for x in sorted(set(targets)))
                     go = "{ switch ((uint32_t)s->ctr) {%s default: FA ppc_call(s, (uint32_t)s->ctr); return; } }" % cases
                 return ["if (%s) %s" % (c, go)] if c else [go]
             return self.unimpl(pc, w, "op19 xo %d" % xo)
@@ -660,15 +740,27 @@ class Translator:
                 leaders.add(pc + 4)
         # a jump through the count register inside the function is a jump table, whose targets no branch names:
         # there every instruction of the function is a possible target
-        if any(im.word(pc) & 0xFC0007FF == 0x4C000420 for pc in range(start, end, 4)):
+        jumps = [pc for pc in range(start, end, 4) if im.word(pc) & 0xFC0007FF == 0x4C000420]
+        if jumps and self.tables is None:
             leaders = set(range(start, end, 4))
+        for pc in jumps:
+            if self.tables is not None:
+                leaders |= {x for x in self.tables.get(pc, []) if start <= x < end}
         ordered = sorted(leaders)
         out = ["void f_%08x(PPC* s) {" % start]
+        if self.trace_values:
+            # --trace-args v1,v2: a study build: every function reports when one of its first three arguments is
+            # one of these values (to find the function that gets, say, a certain address of the emulated machine)
+            test = " || ".join("(uint32_t)s->r[%d] == 0x%08xu" % (n, v) for v in self.trace_values for n in (3, 4, 5))
+            out.append("    if (%s) ppc_trace(0x%08x, (uint32_t)s->r[3], (uint32_t)s->r[4], (uint32_t)s->r[5], (uint32_t)s->r[6]);" % (test, start))
         pc = start
         while pc < end:
             if pc in leaders:
                 out.append("L_%08x:;" % pc)
-            if pc in NATIVES:
+            if pc in NATIVES and NATIVES[pc][0] == pc:
+                # (a stretch of no instructions: C put in front of the instruction at pc, which then follows)
+                out.extend("    " + line for line in NATIVES[pc][1].strip().split("\n"))
+            elif pc in NATIVES:
                 # a stretch of the program written by hand (natives.py): its C in place of the instructions up to
                 # the stretch's end (the end of the function when none is given)
                 until, code = NATIVES[pc]
@@ -708,7 +800,18 @@ class Translator:
         vectors = sorted({int(n) for n in re.findall(r"&s->v\[(\d+)\]", text)})
         text = re.sub(r"&s->v\[(\d+)\]", r"&v\1", text)
         head = [out[0]]
-        if used:
+        # A function on the list narrow_functions.txt (the profile's hottest) that has no instruction that reads or
+        # makes the upper half of a register keeps its registers in 32-bit locals: half the work on the MiSTer's
+        # 32-bit processor. Only the registers it writes go back to the state, with the upper half 0.
+        narrow = start in self.narrow and not any(self.wide(im.word(pc)) for pc in range(start, end, 4))             and not re.search(r"&r\d", text)
+        if start in self.narrow:
+            self.narrow_done[start] = narrow
+        written = set(used)
+        if narrow:
+            written = {int(n) for n in re.findall(r"(?<![\w\]>.])r(\d+)\s*(?:[-+|&^]|<<|>>)?=(?!=)", text)}
+        if used and narrow:
+            head.append("    uint32_t " + ", ".join("r%d = (uint32_t)s->r[%d]" % (n, n) for n in used) + ";")
+        elif used:
             head.append("    uint64_t " + ", ".join("r%d = s->r[%d]" % (n, n) for n in used) + ";")
         if vectors:
             head.append("    PPCVector " + ", ".join("v%d = s->v[%d]" % (n, n) for n in vectors) + ";")
@@ -720,7 +823,7 @@ class Translator:
         head.append("#define RC " + reload_cr)
         flush_v = " ".join("s->v[%d] = v%d;" % (n, n) for n in vectors)
         reload_v = " ".join("v%d = s->v[%d];" % (n, n) for n in vectors)
-        head.append("#define FA " + " ".join("s->r[%d] = r%d;" % (n, n) for n in used) + " " + flush_cr + " " + flush_v)
+        head.append("#define FA " + " ".join("s->r[%d] = r%d;" % (n, n) for n in used if n in written) + " " + flush_cr + " " + flush_v)
         head.append("#define RV " + " ".join("r%d = s->r[%d];" % (n, n) for n in used if n <= 13) + " " + reload_cr + " " + reload_v)
         return "\n".join(head) + "\n" + text + "#undef FA\n#undef RV\n#undef FC\n#undef RC\n"
 
@@ -760,7 +863,10 @@ def main():
             flush()
     flush()
     # the vector helpers are inline functions in a header made from rt/ppc_vmx.c (make_vmx_inline.py)
-    (out / "ppc_gen.h").write_text('#include "ppc_vmx_inline.h"\n' + "".join("void f_%08x(PPC* s);\n" % a for a, _ in functions))
+    (out / "ppc_gen.h").write_text('#include "ppc_vmx_inline.h"\n'
+                                   'void ppc_trace(uint32_t function, uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6);\n'
+                                   'void rt_rec_port(uint32_t value);\nint rt_skip_screen(void);\n'
+                                   + "".join("void f_%08x(PPC* s);\n" % a for a, _ in functions))
     table = ['#include "ppc.h"\n#include "ppc_gen.h"\n', "const PPCEntry ppc_functions[] = {"]
     table += ["    {0x%08x, f_%08x}," % (a, a) for a, _ in functions]
     table += ["};", "const unsigned ppc_function_count = %d;" % len(functions), "const uint32_t ppc_text_start = 0x%08x, ppc_text_end = 0x%08x;\n" % (im.text_start, im.text_end)]
@@ -771,6 +877,10 @@ def main():
                 sum(1 for a, _ in functions if a not in pdata and a not in thunks), instructions, index),
              "not translated yet: %d instructions of %d kinds" % (sum(tr.unknown.values()), len(tr.unknown))]
     lines += ["  %6d  %s" % (n, what) for what, n in tr.unknown.most_common()]
+    if tr.narrow:
+        no = sorted(a for a, ok in tr.narrow_done.items() if not ok)
+        lines.append("32-bit registers: %d of the %d listed functions%s" % (sum(tr.narrow_done.values()), len(tr.narrow),
+                     "; not (64-bit or carry instructions): " + " ".join("%08x" % a for a in no) if no else ""))
     (out / "summary.txt").write_text("\n".join(lines) + "\n")
     print("\n".join(lines[:40]))
 

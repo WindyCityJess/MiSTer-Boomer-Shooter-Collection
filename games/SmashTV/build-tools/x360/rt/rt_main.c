@@ -126,10 +126,16 @@ void rt_yield(void) {
     pthread_mutex_lock(&rt_gil);
 }
 
+// What the ticker asks of the running thread at its next loop end: 1 = a vertical blank is due (the interrupt
+// then runs right here, rt_video_tick), 2 = let the other threads run for a moment.
 volatile int ppc_preempt_flag;
+void rt_video_tick(void);
+extern uint64_t rt_next_vblank;
 void ppc_preempt(void) {
+    int what = ppc_preempt_flag;
     ppc_preempt_flag = 0;
-    rt_yield();
+    if (what & 1) rt_video_tick();
+    if (what & 2) rt_yield();
 }
 void ppc_spin(void) {
     struct timespec ts;
@@ -144,10 +150,20 @@ void ppc_spin(void) {
 }
 static void* ticker(void* arg) {
     (void)arg;
+    // the others get their turn every RT_TICK_MS (4 ms unless said otherwise); a vertical blank is looked at when due
+    const char* e = getenv("RT_TICK_MS");
+    const uint64_t turn = (uint64_t)(e && atoi(e) > 0 ? atoi(e) : 4) * 1000000;
+    uint64_t next_turn = rt_now_ns() + turn;
     for (;;) {
-        struct timespec ts = {0, 2000000};
-        nanosleep(&ts, NULL);
-        ppc_preempt_flag = 1;
+        uint64_t now = rt_now_ns(), blank = rt_next_vblank, until = next_turn;
+        if (blank > now && blank < until) until = blank;
+        if (until > now) { struct timespec ts = {0, (long)(until - now)}; nanosleep(&ts, NULL); }
+        now = rt_now_ns();
+        int what = 0;
+        if (blank && now >= blank) what |= 1;
+        if (now >= next_turn) { what |= 2; next_turn = now + turn; }
+        if (what) ppc_preempt_flag |= what;
+        else { struct timespec ts = {0, 200000}; nanosleep(&ts, NULL); }    // (woken a little early)
     }
     return NULL;
 }
@@ -201,6 +217,20 @@ void ppc_unimpl(PPC* s, uint32_t at, uint32_t word, const char* what) {
     (void)s;
     snprintf(text, sizeof text, "instruction not translated at %08x: %08x (%s)", at, word, what);
     rt_fatal(text);
+}
+
+// a study build's report (ppc2c.py --trace-args): which functions get one of the watched values as an argument;
+// each function's first calls are shown, then its count every thousand calls
+void ppc_trace(uint32_t function, uint32_t r3, uint32_t r4, uint32_t r5, uint32_t r6) {
+    static struct { uint32_t function; unsigned calls; } seen[256];
+    static unsigned count;
+    unsigned i = 0;
+    for (; i < count; i++) if (seen[i].function == function) break;
+    if (i == count) { if (count == 256) return; seen[count++].function = function; }
+    unsigned n = ++seen[i].calls;
+    if (n <= 6 || n % 1000 == 0)
+        fprintf(stderr, "trace: f_%08x(%08x, %08x, %08x, %08x), call %u, from %08x, swap %u\n", function, r3, r4, r5, r6, n,
+                rt_thread ? (uint32_t)rt_thread->state.lr : 0, rt_frames);
 }
 
 uint64_t ppc_mfspr(PPC* s, int spr) {

@@ -10,6 +10,21 @@ MiSTer_Tools, WindyCityJess 2026-12-19. Developed with the assistance of AI.
 """
 
 NATIVES = {
+    # The emulator's write to one of the arcade machine's ports: f(r3 = the port's address, r4 = the value).
+    # Put in front of the function (a stretch of no instructions, the function itself follows unchanged): the
+    # writes to the sound board's port (01E00000..01E0001F) also go to the recorded sound's player
+    # (rt/rt_recsound.c), which ignores them unless RT_REC is set.
+    0x820a4988: (0x820a4988, """
+if (((uint32_t)s->r[3] & 0xFFFFFFE0u) == 0x01E00000u) rt_rec_port((uint32_t)s->r[4]);
+"""),
+
+    # The emulator's screen conversion (arcade video memory -> the texture shown), asked for once a frame: in
+    # front of the function, the runtime's frame skip (rt_video.c: rt_skip_screen). A frame left out returns at
+    # once, before the function has touched the stack or a register.
+    0x820b7d58: (0x820b7d58, """
+if (rt_skip_screen()) { FA return; }
+"""),
+
     # The emulator's sprite row copy: the whole function at 820b3268 (31 instructions).
     #   r3 width in pixels, r4 rows, r5 source (one byte a pixel), r6 destination (two bytes a pixel, 1024 bytes a
     #   row), r7 the palette number that becomes the high byte, r8 the source's row length.
@@ -52,11 +67,35 @@ NATIVES = {
     uint8_t* dp = HOSTP(dst);
     const uint8_t* tp = HOSTP((uint32_t)s->r[3]);
     for (uint32_t i = 0; i < n; i++) {
-        uint32_t v = ((((uint32_t)sp[i * 2] << 8) | sp[i * 2 + 1]) & mask) * 2;
-        dp[i * 2] = tp[v];
-        dp[i * 2 + 1] = tp[v + 1];
+        uint16_t v, c;
+        __builtin_memcpy(&v, sp + i * 2, 2);
+        __builtin_memcpy(&c, tp + (__builtin_bswap16(v) & mask) * 2u, 2);
+        __builtin_memcpy(dp + i * 2, &c, 2);
     }
     s->r[10] = src + n * 2; s->r[11] = dst + n * 2; s->r[29] = mask; s->cr[6] = 2;
+}
+"""),
+
+    # The same function's table of colours, made again at each frame's first line: the loop at 820b7f34..820b7f54.
+    #   r11 entries (the pixel mask + 1: up to 65536), r10 the source (16-bit palette numbers), r8 the palette (16-bit
+    #   colours), r9 the table. For every entry: table[i] = palette[source[i]], the two bytes copied as they are.
+    # On the MiSTer this loop was most of the function's time. Left different: r4, r5, r6 (the last entry's
+    # values; all three are set again before they are read). r9, r10, r11 and the condition field end as the
+    # instructions leave them.
+    0x820b7f34: (0x820b7f58, """
+{
+    uint32_t n = (uint32_t)s->r[11], src = (uint32_t)s->r[10], dst = (uint32_t)s->r[9];
+    const uint8_t* sp = HOSTP(src);
+    uint8_t* dp = HOSTP(dst);
+    const uint8_t* pp = HOSTP((uint32_t)s->r[8]);
+    uint32_t i = 0;
+    do {
+        uint16_t v, c;
+        __builtin_memcpy(&v, sp + i * 2, 2);
+        __builtin_memcpy(&c, pp + __builtin_bswap16(v) * 2u, 2);
+        __builtin_memcpy(dp + i * 2, &c, 2);
+    } while (++i != n);
+    s->r[11] = 0; s->r[10] = src + n * 2; s->r[9] = dst + n * 2; s->cr[6] = 2;
 }
 """),
 }

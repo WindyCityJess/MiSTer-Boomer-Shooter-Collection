@@ -27,6 +27,7 @@ extern pthread_cond_t rt_cs_wake, rt_gpu_wake, rt_spin_wake;   // see rt_main.c:
 extern const char* rt_game_root;              // the unpacked package's folder ("game:\")
 extern const char* rt_save_root;              // where the program's own files go
 extern int rt_log;
+extern unsigned rt_frames;                    // swaps so far (rt_video.c)
 
 void rt_fatal(const char* why);               // report and end the program
 void rt_yield(void);                          // let another guest thread run

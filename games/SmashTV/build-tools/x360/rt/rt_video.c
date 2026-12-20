@@ -30,6 +30,27 @@ static int video_log;
 typedef struct { uint32_t base, width, height, format, tiled, endian, uses, last_frame, pitch; } Texture;
 void rt_texture_dump(const char* path, uint32_t base, uint32_t width, uint32_t height, uint32_t format, int tiled, uint32_t endian, uint32_t pitch);
 unsigned rt_frames;                     // swaps so far, for the others (the scripted pad)
+static uint64_t frame_ns = 16666667;    // the recent frames' length, smoothed
+unsigned rt_skipped;                    // screen conversions left out so far
+
+// The emulator converts the arcade machine's screen to the texture it shows once a frame (the translated
+// function 820b7d58; natives.py asks here first). When the machine is behind (the recent frames took longer
+// than a 60 Hz field) every other frame's conversion is left out: that frame shows the picture before it, and
+// the time goes to the game, which otherwise runs slow. Never two frames in a row. RT_FRAMESKIP=0: never.
+int rt_skip_screen(void) {
+    static int allowed = -1, skipped_last;
+    static unsigned decided_at = ~0u;
+    static int decision;
+    if (allowed < 0) { const char* e = getenv("RT_FRAMESKIP"); allowed = e && *e ? atoi(e) : 1; }     // 2: every other frame, always (a test)
+    if (!allowed) return 0;
+    if (decided_at != rt_frames) {              // one decision for all of a frame's calls
+        decided_at = rt_frames;
+        decision = !skipped_last && (allowed == 2 || frame_ns > 17500000);
+        skipped_last = decision;
+        if (decision) rt_skipped++;
+    }
+    return decision;
+}
 static Texture textures[64];
 static unsigned texture_count;
 
@@ -111,13 +132,29 @@ static int compare(unsigned how, uint32_t value, uint32_t ref) {
     }
 }
 
-static uint64_t next_vblank;
+uint64_t rt_next_vblank;                // (read without the lock by rt_main.c's ticker: a stale value costs one early look)
+#define next_vblank rt_next_vblank
 static void vertical_blank_if_due(void) {
     uint64_t now = rt_now_ns();
     if (now < next_vblank) return;
     next_vblank += 16666667;
     if (next_vblank < now) next_vblank = now + 16666667;
     guest_interrupt(0);
+}
+
+// The vertical blank interrupt from the thread that is running the program (ppc_preempt in rt_main.c, when the
+// ticker says one is due): the interrupt routine runs on the GPU stand-in's guest state, but no host thread is
+// switched for it. On the MiSTer the switch to the stand-in's own thread and back, 60 times a second on top of
+// the hand-overs, was a visible part of the profile.
+void rt_video_tick(void) {
+    static int inside;
+    if (inside || !gpu_thread.id || !interrupt_callback) return;
+    inside = 1;
+    GuestThread* me = rt_thread;
+    rt_thread = &gpu_thread;
+    vertical_blank_if_due();
+    rt_thread = me;
+    inside = 0;
 }
 
 // The GPU stand-in sleeps (rt_gil given up: the program's threads run) until it is told there is something to
@@ -211,6 +248,12 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
         }
         draws_this_frame = 0;
         rt_frames = frames;
+        {   // how long the last frames took, for the frame skip (rt_skip_screen)
+            static uint64_t last;
+            uint64_t now = rt_now_ns();
+            if (last) frame_ns = (frame_ns * 7 + (now - last)) / 8;
+            last = now;
+        }
         break;
     }
     case 0x3F: case 0x37:                       // INDIRECT_BUFFER
@@ -317,10 +360,10 @@ static void* gpu_host_thread(void* arg) {
         }
         vertical_blank_if_due();
         pthread_cond_broadcast(&rt_spin_wake);      // a thread that waits for the GPU (ppc_spin) looks again
-        // until the next vertical blank at most, and 2 ms at most: commands written without a wait after them
-        // (the program then sleeps on an event that an interrupt in the stream sets) are not left lying
+        // until the next vertical blank at most. A thread that goes to sleep or waits for the stand-in wakes it
+        // (rt_gpu_wake), so commands written without a wait after them are not left lying.
         uint64_t now = rt_now_ns(), sleep = next_vblank > now ? next_vblank - now : 0;
-        gpu_sleep(sleep > 2000000 ? 2000000 : sleep + 1000);
+        gpu_sleep(sleep + 200000);
     }
     return NULL;
 }

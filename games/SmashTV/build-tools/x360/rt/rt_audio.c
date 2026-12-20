@@ -19,9 +19,16 @@ static GuestThread audio_thread;
 static FILE* wav;
 static uint32_t wav_frames;
 static unsigned blocks;
+// the front end's sound output, when there is one: stereo frames of 16 bits at the given rate
+void (*rt_audio_sink)(const int16_t* stereo, unsigned frames, unsigned rate);
+static unsigned out_rate = 48000;
+int rt_rec_init(void);
+void rt_rec_mix(int16_t* out16, unsigned count);
+extern int rt_rec_on;
 
 // the host's output: 256 stereo frames of 16 bits at 48 kHz. On the PC: RT_AUDIO_WAV=<file>.
 static void rt_audio_out(const int16_t* stereo, unsigned frames) {
+    if (rt_audio_sink) rt_audio_sink(stereo, frames, out_rate);
     if (!wav) return;
     fwrite(stereo, 4, frames, wav);
     wav_frames += frames;
@@ -33,6 +40,23 @@ static void rt_audio_out(const int16_t* stereo, unsigned frames) {
         fseek(wav, at, SEEK_SET);
         fflush(wav);
     }
+}
+
+// the recordings in place of the program's mixer (rt_recsound.c): 441 frames every 10 ms, no guest code at all
+static void* recorded_host_thread(void* arg) {
+    (void)arg;
+    uint64_t next = rt_now_ns();
+    for (;;) {
+        int16_t mono[441], stereo[882];
+        next += 10000000;
+        uint64_t now = rt_now_ns();
+        if (next < now) next = now;
+        else { struct timespec ts = {0, (long)(next - now)}; nanosleep(&ts, NULL); }
+        rt_rec_mix(mono, 441);
+        for (int i = 0; i < 441; i++) stereo[i * 2] = stereo[i * 2 + 1] = mono[i];
+        rt_audio_out(stereo, 441);
+    }
+    return NULL;
 }
 
 static void* audio_host_thread(void* arg) {
@@ -76,7 +100,13 @@ static void XAudioRegisterRenderDriverClient(PPC* s) {     // (callback block*: 
             fwrite(header, 1, 44, wav);
         }
         pthread_t host;
-        pthread_create(&host, NULL, audio_host_thread, NULL);
+        if (rt_rec_init()) {
+            // the recordings: the program's mixer is never asked for a block, so it mixes nothing
+            out_rate = 44100;
+            if (wav) { uint32_t rate = 44100, bytes = 44100 * 4; fseek(wav, 24, SEEK_SET); fwrite(&rate, 4, 1, wav); fwrite(&bytes, 4, 1, wav); fseek(wav, 44, SEEK_SET); }
+            pthread_create(&host, NULL, recorded_host_thread, NULL);
+        } else
+            pthread_create(&host, NULL, audio_host_thread, NULL);
     }
     RET(0);
 }

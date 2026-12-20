@@ -6,9 +6,13 @@
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 GAME=$(cd "$HERE/../.." && pwd)
-W=~/x360recomp
+W=${X360_W:-~/x360recomp}       # X360_W: another work folder (a study build beside the main one)
 mkdir -p $W/gen $W/obj $W/out
-python3 "$HERE/ppc2c.py" "$GAME/data/x360/xex/image.bin" $W/gen.new --files ${FILES:-48} | head -4
+# The list of the program's jump tables, when there is one beside the image: the TOML written by XenonAnalyse (of the
+# XenonRecomp project) for the player's own executable:  XenonAnalyse default.xex data/x360/xex/switch_tables.toml
+TABLES=
+[ -f "$GAME/data/x360/xex/switch_tables.toml" ] && TABLES="--tables $GAME/data/x360/xex/switch_tables.toml"
+python3 "$HERE/ppc2c.py" "$GAME/data/x360/xex/image.bin" $W/gen.new --files ${FILES:-96} $TABLES $PPC2C_ARGS | head -4
 # the vector helpers as inline functions for the translated code, from the tested rt/ppc_vmx.c
 python3 "$HERE/make_vmx_inline.py" "$HERE/rt/ppc_vmx.c" $W/gen.new/ppc_vmx_inline.h
 # only changed files are replaced, so only they compile again
