@@ -58,5 +58,19 @@ off, and the autopilot does not move in a boss room.
 After the staff roll the run went on by itself through the title and the menus and had reached stage 4 of a
 second game when its time was up (frame 148,078).
 
+## Under the real rules
+
+The same autopilot with none of the test switches (damage on, the time limit running, the starting gun, normal
+damage, NORMAL difficulty; `data/autoplay_real.sh`, 60,896 frames):
+
+- Stage 1: quota met (11 rescued), exit reached, the boss beaten by frame 10,799 with one life left of three;
+  result screen; on to stage 2 with 1,121,500 points.
+- Stage 2: quota met and the boss room reached every time, but the boss killed it every time: it went through
+  GAME OVER and CONTINUE? YES five times (the score's last digit counted 1 to 5), each time starting the stage
+  again, and was in the boss room for the sixth time when the run's time was up.
+
+So under the real rules a player that never dodges gets through the first stage and its boss and no further.
+That is what one would expect of the game; it is not evidence either way about whether a person can finish it.
+
 Part of the [MiSTer Boomer Shooter Collection](../../../README.md).
 This project was developed with the assistance of AI.
