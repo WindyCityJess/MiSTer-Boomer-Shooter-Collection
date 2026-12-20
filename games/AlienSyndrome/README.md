@@ -3,7 +3,7 @@
 A native MiSTer (SuperStation one) port of the 3D remake of Alien Syndrome from *Sega Classics Collection*
 (PlayStation 2, SLUS-21009; in Japan *Sega Ages 2500 Series Vol. 14*).
 
-**Status: work in progress; six of the seven stages are playable, five of them with their bosses.** On the
+**Status: work in progress; six of the seven stages are playable, with their bosses.** On the
 MiSTer's Pinedra GPU core, at 640x480
 from the game's camera: a title menu (players, difficulty, stage), both players with their guns, upper-body
 animations and options, all seven weapons, the option attack, doors, items, prisoners and their capsules, hit
@@ -14,10 +14,10 @@ its frogs (the hoppers, the spitters and the ones that leap out of the pits) and
 walker with its flying eyes, Maggots and eggs; stage 4 has its caterpillars and their nests, and its boss with
 machine guns, the wide laser, homing beams and the spark bomb; stage 5 has its spitters (the runners that
 come out of the floor and the hidden shell throwers) and its boss, which rises out of holes in the floor with
-its flame breath and fireballs among ten worms; stage 6 has its twists and crows, and a boss room without a
-boss yet (it clears after a wait). A cleared stage leads to the next. The map terminals show the stage map with
+its flame breath and fireballs among ten worms; stage 6 has its twists and crows, and its boss, which jumps
+about the room, vomits and drops helpers, with two weak points. A cleared stage leads to the next. The map terminals show the stage map with
 the prisoners still to rescue. The rules and numbers are the game's own, read from its program (`docs/`). Not
-there yet: the stage 6 boss and the last boss (stage 7), the bosses' shape changes (morph targets), most of the
+there yet: the last boss (stage 7), the bosses' shape changes (morph targets), most of the
 game's own HUD graphics and its effects (the port uses the game's font, title logo, weapon icons and stage maps,
 and plain shapes otherwise), the demos between stages. Nothing has been compared with the original running, and
 the sound was not listened to.
