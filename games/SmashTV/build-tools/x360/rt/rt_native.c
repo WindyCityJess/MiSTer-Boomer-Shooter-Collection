@@ -31,6 +31,24 @@ unsigned rt_conv_table_pieces, rt_conv_row_pieces, rt_conv_row_pieces_done;     
 static struct { uint32_t dst, generation, pixels; } row_tag[ROW_SLOTS];
 static uint8_t (*row_seen)[ROW_PIXELS * 2];
 static uint32_t row_key[2];             // mask, table
+// When nearly all of the picture changes from frame to frame (a scrolling or zooming scene) the compares only
+// cost: after three such frames the rows are converted without them for the next 12 frames, then it is tried again.
+static unsigned frame_pieces, frame_pieces_done, plain_frames;
+
+// a new frame's conversion begins (the table is made first)
+static void frame_begins(void) {
+    static unsigned settling;                           // frames after a restart that do not count (the first redoes all)
+    if (plain_frames) {
+        if (--plain_frames == 0) { generation++; settling = 2; }       // the rows' memory is stale: all of them once
+    } else if (settling) {
+        settling--;
+    } else if (frame_pieces > 1000) {
+        static unsigned busy;                           // frames in a row with more than 9 pieces of 10 changed
+        busy = frame_pieces_done * 10 > frame_pieces * 9 ? busy + 1 : 0;
+        if (busy >= 3) { plain_frames = 12; busy = 0; }
+    }
+    frame_pieces = frame_pieces_done = 0;
+}
 
 static int on(void) {
     if (cache_on < 0) {
@@ -42,6 +60,15 @@ static int on(void) {
         if (!seen_source || !seen_palette || !row_seen) cache_on = 0;
     }
     return cache_on;
+}
+
+// The palette's colours (a fixed table of the emulator's: arcade colour -> the texture's colour) against the copy:
+// a sixteenth of it on each call, in turn, so a change is seen within 16 frames at the latest (comparing all
+// 128 KB every frame showed in the MiSTer's profile; the table changes only when the emulator's picture settings do).
+static int palette_changed(const uint8_t* pp) {
+    static unsigned turn;
+    const unsigned part = TABLE_BYTES / 16, at = (turn++ & 15) * part;
+    return memcmp(pp + at, seen_palette + at, part) != 0;
 }
 
 static inline void entries(const uint8_t* sp, uint8_t* dp, const uint8_t* pp, uint32_t first, uint32_t end) {
@@ -64,9 +91,10 @@ void rt_conv_table(uint32_t n, uint32_t source, uint32_t table, uint32_t palette
     const uint8_t* sp = HOSTP(source);
     uint8_t* dp = HOSTP(table);
     const uint8_t* pp = HOSTP(palette);
+    frame_begins();
     if (!on() || n * 2 > TABLE_BYTES || !n) { entries(sp, dp, pp, 0, n); generation++; return; }
     int all = table_key[0] != source || table_key[1] != table || table_key[2] != palette || table_key[3] != n
-        || (++table_calls & 63) == 0 || memcmp(pp, seen_palette, TABLE_BYTES) != 0;
+        || (++table_calls & 63) == 0 || palette_changed(pp);
     if (all) {
         table_key[0] = source; table_key[1] = table; table_key[2] = palette; table_key[3] = n;
         memcpy(seen_palette, pp, TABLE_BYTES);
@@ -96,10 +124,11 @@ void rt_conv_bank(uint32_t count, uint32_t list, uint32_t source, uint32_t table
     uint8_t* dp = HOSTP(table);
     const uint8_t* pp = HOSTP(palette);
     static uint8_t seen_list[1024];
+    frame_begins();
     const uint32_t marker = 0xB0000000u | count;
     int usable = on() && count && count <= 512 && count * 128 <= TABLE_BYTES;
     int all = !usable || table_key[0] != source || table_key[1] != table || table_key[2] != palette || table_key[3] != marker
-        || (++table_calls & 63) == 0 || memcmp(lp, seen_list, count * 2) != 0 || memcmp(pp, seen_palette, TABLE_BYTES) != 0;
+        || (++table_calls & 63) == 0 || memcmp(lp, seen_list, count * 2) != 0 || palette_changed(pp);
     if (all && usable) {
         table_key[0] = source; table_key[1] = table; table_key[2] = palette; table_key[3] = marker;
         memcpy(seen_list, lp, count * 2);
@@ -139,7 +168,13 @@ void rt_conv_row(uint32_t source, uint32_t dst, uint32_t n, uint32_t mask, uint3
     const uint8_t* sp = HOSTP(source);
     uint8_t* dp = HOSTP(dst);
     const uint8_t* tp = HOSTP(table);
-    if (!on() || n > ROW_PIXELS) { pixels(sp, dp, tp, mask, 0, n); return; }
+    if (!on() || n > ROW_PIXELS || plain_frames) {
+        pixels(sp, dp, tp, mask, 0, n);
+        rt_conv_row_pieces += (n + 15) / 16; rt_conv_row_pieces_done += (n + 15) / 16;
+        return;
+    }
+    const unsigned done_before = rt_conv_row_pieces_done;
+    frame_pieces += (n + 15) / 16;
     if (row_key[0] != mask || row_key[1] != table) { row_key[0] = mask; row_key[1] = table; generation++; }
     unsigned slot = (dst >> 10) & (ROW_SLOTS - 1);
     uint8_t* seen = row_seen[slot];
@@ -149,12 +184,18 @@ void rt_conv_row(uint32_t source, uint32_t dst, uint32_t n, uint32_t mask, uint3
         memcpy(seen, sp, n * 2);
         pixels(sp, dp, tp, mask, 0, n);
         rt_conv_row_pieces_done += (n + 15) / 16;
+        frame_pieces_done += (n + 15) / 16;
         return;
     }
     uint32_t i = 0;
-    for (; i + 16 <= n; i += 16) {              // whole pieces: the compare and the copy are a few words in line
-        if (!__builtin_memcmp(sp + i * 2, seen + i * 2, 32)) continue;
-        __builtin_memcpy(seen + i * 2, sp + i * 2, 32);
+    for (; i + 16 <= n; i += 16) {              // whole pieces: the compare and the copy in line
+        {   // (eight words compared in the ordinary registers: no library call, no move out of the vector unit)
+            uint32_t a[8], o[8];
+            __builtin_memcpy(a, sp + i * 2, 32);
+            __builtin_memcpy(o, seen + i * 2, 32);
+            if (!((a[0] ^ o[0]) | (a[1] ^ o[1]) | (a[2] ^ o[2]) | (a[3] ^ o[3]) | (a[4] ^ o[4]) | (a[5] ^ o[5]) | (a[6] ^ o[6]) | (a[7] ^ o[7]))) continue;
+            __builtin_memcpy(seen + i * 2, a, 32);
+        }
         pixels(sp, dp, tp, mask, i, i + 16);
         rt_conv_row_pieces_done++;
     }
@@ -163,6 +204,7 @@ void rt_conv_row(uint32_t source, uint32_t dst, uint32_t n, uint32_t mask, uint3
         pixels(sp, dp, tp, mask, i, n);
         rt_conv_row_pieces_done++;
     }
+    frame_pieces_done += rt_conv_row_pieces_done - done_before;
 }
 
 // The emulator's sprite copy (the translated functions 820b3268 and, for a mirrored sprite, 820b32c8): h rows of
@@ -180,8 +222,8 @@ void rt_blit(uint32_t w, uint32_t h, uint32_t source, uint32_t dst, uint32_t pal
         const uint8x8_t highs = vdup_n_u8(high);
         for (; x + 8 <= w; x += 8) {
             uint8x8_t p = mirrored ? vrev64_u8(vld1_u8(sp - x - 7)) : vld1_u8(sp + x);
-            uint8x8_t zero = vceq_u8(p, vdup_n_u8(0));
-            if (vget_lane_u64(vreinterpret_u64_u8(zero), 0) == ~0ull) continue;
+            uint8x8_t zero = vceq_u8(p, vdup_n_u8(0));     // (no early way out for eight see-through pixels: moving the
+                                                           // answer from the vector unit to a branch costs more than the blend)
             uint8x8x2_t pairs = vzip_u8(highs, p), keep = vzip_u8(zero, zero);
             uint8x16_t old = vld1q_u8(dp + x * 2);
             vst1q_u8(dp + x * 2, vbslq_u8(vcombine_u8(keep.val[0], keep.val[1]), old, vcombine_u8(pairs.val[0], pairs.val[1])));

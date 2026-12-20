@@ -109,8 +109,14 @@ static int wait_until(int (*ready)(void*), void* arg, uint64_t deadline) {
         if (first) pthread_cond_signal(&rt_gpu_wake);      // what this thread waits for may come out of the command stream
         uint64_t now = rt_now_ns();
         if (deadline && now >= deadline) return 0;
-        uint64_t until = now + 4000000;                    // timers are looked at every 4 ms at least; a change wakes at once
+        // until the wait's own end or the next timer that is due, whichever is first (a change of an object wakes
+        // at once); with neither, a second. Looking every 4 ms regardless, as before, woke every waiting thread
+        // 250 times a second, each time through the one lock: on the MiSTer a visible part of the profile.
+        uint64_t until = now + 1000000000ull;
         if (deadline && deadline < until) until = deadline;
+        for (int i = 0; i < MAX_OBJECTS; i++)
+            if (objects[i].type == OBJ_TIMER && objects[i].due_ns > now && objects[i].due_ns < until) until = objects[i].due_ns;
+        // (a timer already due is this wait's own business only if it waits for it, and then ready() has said so)
         struct timespec ts;
         clock_gettime(CLOCK_REALTIME, &ts);
         uint64_t real = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec + (until - now);
