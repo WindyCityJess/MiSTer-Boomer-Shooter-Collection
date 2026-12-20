@@ -70,7 +70,8 @@ void rt_fatal(const char* why) {
     fflush(stderr);
     {   // a counting build (build_arm_pgo.sh gen) writes its counts now: _exit would lose them
         extern void __gcov_dump(void) __attribute__((weak));
-        if (__gcov_dump) __gcov_dump();
+        extern void __gcov_exit(void) __attribute__((weak));      // (what this compiler's static library has)
+        if (__gcov_dump) __gcov_dump(); else if (__gcov_exit) __gcov_exit();
     }
     _exit(3);
 }
