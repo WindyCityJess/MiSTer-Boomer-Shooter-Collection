@@ -459,7 +459,12 @@ static void b1_draw(void)
             const Anim *a;
             float r[12], t = 0;
             if (!m || (i == A_PARA && a_dying)) continue;
-            if (i == A_LID && lid_state != 0) continue;             /* the open lid: the eye shows */
+            if (i == A_LID && lid_state != 0 && !(m->nmd && !no_morph)) continue;   /* the open lid: the eye shows */
+            /* the shape changes: the base pulses, the head swells for a mortar shot (120 frames), the lid is its
+             * morph target when shut and its base shape when open (15 frames each way) */
+            if (i == A_BASE) model_morph(m, morph_at(m, fmodf((float)frame_no / 48.0f, morph_len(m) > 0 ? morph_len(m) : 1), 1));
+            else if (i == A_HEAD) model_morph(m, head_t >= 0 ? morph_at(m, head_t / 48.0f, 0) : 0.0f);
+            else if (i == A_LID) model_morph(m, lid_state == 0 ? 1.0f : lid_step == 0 ? lid_timer / 15.0f : lid_step == 1 ? 0.0f : 1.0f - lid_timer / 15.0f);
             if (b1p[i]->flash > 0 && ((int)b1p[i]->flash & 2) && i != A_BASE) continue;
             a = m->na ? &m->anim[i == A_PARA && para_state == 1 && m->na > 1 ? 1 : 0] : NULL;
             if (a) t = i == A_PARA && para_state == 1 ? para_t / 24.0f : i == A_CANNON ? cannon_t / 24.0f : fmodf((float)frame_no * 0.5f / 24.0f, a->dur > 0 ? a->dur : 1);

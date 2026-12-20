@@ -408,6 +408,7 @@ static void boss_draw(void)
         if (i == 0) {
             a = &m->anim[b_anim];
             t = b_anim == 6 || b_anim == 0 ? fmodf(b_anim_t, a->dur) : (b_anim_t < a->dur ? b_anim_t : a->dur);
+            model_morph(m, morph_at(m, fmodf((float)frame_no / 48.0f, morph_len(m) > 0 ? morph_len(m) : 1), 1));          /* its pulse */
             en_draw_one(e, m, a, t, 10, one);
             if (m->nb > 26) { memcpy(b_node8, &m->world[8][9], 12); memcpy(b_node26, &m->world[26][9], 12); }
             if (e->flash > 0 && ((int)e->flash & 2)) continue;      /* posed for the node places, not drawn: the flash */
@@ -417,6 +418,8 @@ static void boss_draw(void)
         sc[0] = e->wob[0] * (0.4f + 0.6f * fade); sc[1] = e->wob[1] * fade; sc[2] = e->wob[2] * (0.4f + 0.6f * fade);
         if (i < 9 && (e->mode == PS_FLY || e->mode == PS_HATCH)) {   /* the flying blob that hatches into a walker */
             Model *tm = m_kind[K_TSLIME];
+            /* the blob rises into the walker's shape while it hatches (29 frames, 90 % of the morph) */
+            model_morph(tm, e->mode == PS_HATCH ? morph_at(tm, (29.0f - e->gen) / 48.0f, 0) : 0.0f);
             if (tm) en_draw_one(e, tm, tm->na ? &tm->anim[0] : NULL, 0, e->pos[1], sc);
             continue;
         }

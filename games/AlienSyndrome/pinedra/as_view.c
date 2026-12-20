@@ -143,8 +143,15 @@ typedef struct {
     const void *pa0, *pa1;
     float pt0, pt1;
     int posed;
+    /* the delta-morph target (RenderWare's RpDMorph): vertex numbers, their moves at weight 1, their places at
+     * weight 0, and the weight's animation: frames of (start weight, end weight, seconds, next frame) */
+    uint32_t nmd, nmf;
+    struct { uint32_t v; float d[3]; } *md;
+    float *mbase, morph_w;
+    struct { float a, b, dur; uint32_t next; } *mf;
 } Model;
 
+static int no_morph;                            /* AS_NOMORPH: the shape changes off */
 #define RD(p, n, f) do { if (fread(p, 1, n, f) != (size_t)(n)) die("short model file"); } while (0)
 
 static Model *load_model(const char *name, int must)
@@ -217,9 +224,55 @@ static Model *load_model(const char *name, int must)
             RD(a->keys[k], a->nkeys[k] * sizeof(Key), f);
         }
     }
+    if (fread(magic, 1, 4, f) == 4 && !memcmp(magic, "MRPH", 4)) {
+        RD(&c->nmd, 4, f); RD(&c->nmf, 4, f);
+        c->md = malloc(c->nmd * sizeof *c->md); c->mf = malloc((c->nmf ? c->nmf : 1) * sizeof *c->mf);
+        c->mbase = malloc(c->nmd * 12);
+        RD(c->md, c->nmd * sizeof *c->md, f); RD(c->mf, c->nmf * sizeof *c->mf, f);
+        for (i = 0; i < c->nmd; i++) {
+            if (c->md[i].v >= c->nv) die("bad morph vertex");
+            memcpy(&c->mbase[i * 3], &c->v[c->md[i].v].x, 12);
+        }
+    }
     fclose(f);
     printf("as_view: %s: %u vertices, %u triangles, %u bones, %u animations\n", name, c->nv, c->nt, c->nb, c->na);
     return c;
+}
+
+/* The delta-morph weight at time t (seconds of morph animation). Once: stays at the end of the last frame. */
+static float morph_at(const Model *c, float t, int loop)
+{
+    uint32_t f = 0, guard = 0;
+    if (!c || !c->nmf) return 0;
+    if (t < 0) t = 0;
+    while (t >= c->mf[f].dur && guard++ < 4096) {
+        uint32_t nx = c->mf[f].next < c->nmf ? c->mf[f].next : 0;
+        if (!loop && nx <= f) return c->mf[f].b;
+        t -= c->mf[f].dur; f = nx;
+    }
+    return c->mf[f].a + (c->mf[f].b - c->mf[f].a) * (c->mf[f].dur > 0 ? t / c->mf[f].dur : 1.0f);
+}
+
+/* the length of one pass through the morph animation, in seconds */
+static float morph_len(const Model *c)
+{
+    float s = 0;
+    uint32_t f = 0, n = 0;
+    if (!c || !c->nmf) return 0;
+    do { s += c->mf[f].dur; f = c->mf[f].next < c->nmf ? c->mf[f].next : 0; } while (f != 0 && ++n < c->nmf);
+    return s;
+}
+
+/* Sets the model's shape to the morph target times w; the next pose_model() skins it again. */
+static void model_morph(Model *c, float w)
+{
+    uint32_t i;
+    if (!c || !c->nmd || w == c->morph_w || no_morph) return;
+    for (i = 0; i < c->nmd; i++) {
+        CVert *v = &c->v[c->md[i].v];
+        v->x = c->mbase[i * 3] + w * c->md[i].d[0]; v->y = c->mbase[i * 3 + 1] + w * c->md[i].d[1]; v->z = c->mbase[i * 3 + 2] + w * c->md[i].d[2];
+    }
+    c->morph_w = w; c->posed = 0;
 }
 
 static void free_model(Model *c)
@@ -231,6 +284,7 @@ static void free_model(Model *c)
         for (k = 0; k < c->anim[i].n; k++) free(c->anim[i].keys[k]);
         free(c->anim[i].keys); free(c->anim[i].nkeys);
     }
+    free(c->md); free(c->mf); free(c->mbase);
     free(c->tex); free(c->alpha); free(c->v); free(c->out); free(c->idx); free(c->batch); free(c->bone);
     free(c->anim); free(c->world); free(c->local); free(c->skin); free(c);
 }
@@ -2445,6 +2499,105 @@ static void draw_lights(void)
     glColor4ub(255, 255, 255, 255);
 }
 
+/* ---------------------------------------------------------------- the game's HUD, from its sheet UI_001A
+ * The places were measured on screenshots of the PlayStation 2 game (see ATTRIBUTION.md); the pieces are drawn
+ * one texel to one pixel of the 640 x 480 screen. Player 2's panel is player 1's, mirrored. */
+static int old_hud;
+
+/* a piece of the sheet at (x, y); mirrored about the screen's middle for player 2 */
+static void ui_piece(int mirror, float px, float py, float pw, float ph, float x, float y, uint32_t rgba)
+{
+    if (mirror) blit(ui_tex, ui_w, ui_h, px + pw, py, -pw, ph, 640 - x - pw, y, pw, ph, rgba);
+    else blit(ui_tex, ui_w, ui_h, px, py, pw, ph, x, y, pw, ph, rgba);
+}
+
+/* a piece stretched to width w: its two ends (cap texels wide) as they are, the middle stretched */
+static void ui_bar(float px, float py, float pw, float ph, float cap, float x, float y, float w)
+{
+    blit(ui_tex, ui_w, ui_h, px, py, cap, ph, x, y, cap, ph, 0xFFFFFFFF);
+    blit(ui_tex, ui_w, ui_h, px + cap, py, pw - 2 * cap, ph, x + cap, y, w - 2 * cap, ph, 0xFFFFFFFF);
+    blit(ui_tex, ui_w, ui_h, px + pw - cap, py, cap, ph, x + w - cap, y, cap, ph, 0xFFFFFFFF);
+}
+
+static void draw_game_hud(void)
+{
+    static const float icon[7][2] = { { 161, 11 }, { 161, 107 }, { 209, 11 }, { 161, 155 }, { 161, 59 }, { 209, 59 }, { 209, 107 } };
+    char s[64];
+    int i, k, top = hiscore;
+    /* the score line: 1UP, TOP, 2UP */
+    for (i = 0; i < 2; i++) if (pl[i].active && pl[i].score > top) top = pl[i].score;
+    blit(ui_tex, ui_w, ui_h, 33, 113, 30, 15, 57, 27, 30, 15, 0xFFFFFFFF);
+    blit(ui_tex, ui_w, ui_h, 96, 113, 31, 15, 262, 27, 31, 15, 0xFFFFFFFF);
+    blit(ui_tex, ui_w, ui_h, 64, 113, 31, 15, 465, 27, 31, 15, 0xFFFFFFFF);
+    snprintf(s, sizeof s, "%08d", pl[0].score); text(97, 28, 2, 0, 0xFFFFFF, pl[0].active ? s : "PRESS START");
+    snprintf(s, sizeof s, "%08d", top); text(300, 28, 2, 0, 0xFFFFFF, s);
+    snprintf(s, sizeof s, "%08d", pl[1].score); text(503, 28, 2, 0, pl[1].active ? 0xFFFFFF : 0x909090, pl[1].active ? s : "PRESS START");
+    for (i = 0; i < 2; i++) {
+        const Player *p = &pl[i];
+        float frac = p->hp / max_hp[difficulty], bw;
+        if (!p->active) continue;
+        if (frac < 0) frac = 0;
+        if (frac > 1) frac = 1;
+        ui_piece(i, 328, 72, 70, 54, -16, 81, 0xFFFFFFFF);      /* the bracket: lower, upper and inner parts */
+        ui_piece(i, 348, 228, 58, 36, 36, 45, 0xFFFFFFFF);
+        ui_piece(i, 435, 132, 75, 42, 43, 87, 0xFFFFFFFF);
+        ui_piece(i, 412, 228, 98, 34, 100, 45, 0xFFFFFFFF);     /* the life bar's frame */
+        ui_piece(i, 280, 276, 62, 26, 123, 87, 0xFFFFFFFF);     /* the lives' box */
+        bw = 81 * frac;
+        rect(i ? 640 - 107 - bw : 107, 61, bw, 9, frac > 0.3f ? 0x20F040FF : 0xFF4030FF);
+        blit(ui_tex, ui_w, ui_h, icon[p->weapon][0], icon[p->weapon][1], 46, 26, i ? 640 - 57 - 46 : 57, 73, 46, 26, 0xFFFFFFFF);
+        for (k = 0; k < p->lives && k < 3; k++)
+            blit(ui_tex, ui_w, ui_h, 129, 97, 14, 14, i ? 640 - 128 - 14 - (float)k * 16 : 128 + (float)k * 16, 93, 14, 14, 0xFFFFFFFF);
+        if (p->lives > 3) { snprintf(s, sizeof s, "+%d", p->lives - 3); text(i ? 640 - 190 : 190, 92, 2, i ? 2 : 0, 0x60F0C0, s); }
+        if (p->combo >= 2) {                        /* the combo counter: the sheet's blue digits and COMBO */
+            float x = i ? 640 - 95 - 110 : 95;
+            int n = p->combo > 999 ? 999 : p->combo, nd = n >= 100 ? 3 : n >= 10 ? 2 : 1, dv = n >= 100 ? 100 : n >= 10 ? 10 : 1;
+            for (k = 0; k < nd; k++, dv /= 10) blit(ui_tex, ui_w, ui_h, (float)(n / dv % 10) * 24, 448, 24, 24, x + (float)k * 20, 137, 24, 24, 0xFFFFFFFF);
+            blit(ui_tex, ui_w, ui_h, 179, 474, 50, 13, x + (float)nd * 20 + 6, 146, 50, 13, 0xFFFFFFFF);
+        }
+        {                                           /* not on the game's panel: option stock and the timed pickups */
+            float x = i ? 640 - 8 : 8;
+            s[0] = 0;
+            if (p->option_stock > 0) snprintf(s, sizeof s, "OPT %d", p->option_stock);
+            if (p->w6_time > 0) snprintf(s + strlen(s), sizeof s - strlen(s), "  W %d", (int)(p->w6_time / 60) + 1);
+            if (p->shield > 0) snprintf(s + strlen(s), sizeof s - strlen(s), "  SHIELD %d", (int)(p->shield / 60) + 1);
+            if (s[0]) text(x, 168, 2, i ? 2 : 0, 0x60F0C0, s);
+        }
+    }
+    {   /* the timer: minutes ' seconds " hundredths, in the sheet's slanted digits, green (red in the last 30 s) */
+        uint32_t col = time_left < 30 * 60 ? 0xFF5040FF : 0x30FF50FF;
+        int t = time_left > 0 ? (int)time_left : 0, m = t / 3600, sec = t / 60 % 60, cc = t % 60 * 100 / 60;
+        int d[4] = { m / 10 % 10, m % 10, sec / 10, sec % 10 };
+        float x = 264;
+        ui_bar(364, 4, 50, 34, 18, 253, 51, 135);
+        for (k = 0; k < 4; k++) {
+            blit(ui_tex, ui_w, ui_h, (float)d[k] * 24, 488, 24, 24, x, 57, 24, 24, col); x += 19;
+            if (k == 1) { blit(ui_tex, ui_w, ui_h, 240, 488, 16, 24, x + 2, 57, 16, 24, col); x += 9; }
+        }
+        blit(ui_tex, ui_w, ui_h, 160, 472, 12, 16, x + 4, 60, 12, 16, col); x += 12;
+        blit(ui_tex, ui_w, ui_h, (float)(cc / 10) * 16, 472, 16, 16, x, 66, 16, 16, col);
+        blit(ui_tex, ui_w, ui_h, (float)(cc % 10) * 16, 472, 16, 16, x + 11, 66, 16, 16, col);
+    }
+    if (room == 1 || boss_only) {                   /* the boss's gauge */
+        float g = boss_gauge();
+        if (g >= 0) {
+            ui_bar(364, 44, 50, 26, 14, 80, 424, 480);
+            rect(98, 430, 444 * (g > 1 ? 1 : g), 15, 0x00FF20FF);
+        }
+    } else {                                        /* the prisoners to rescue: orange behind those still missing */
+        int n = quota > 15 ? 15 : quota, got = pl[0].prisoners + pl[1].prisoners;
+        if (got > n) got = n;
+        ui_bar(364, 44, 50, 26, 14, 180, 424, 280);
+        if (got < n) {
+            float x0 = 199 + (float)got * 16 - 3;
+            rect(x0, 429, 445 - x0, 16, 0xE86020FF);
+            blit(ui_tex, ui_w, ui_h, 149, 112, 10, 16, 445, 429, 10, 16, 0xFFFFFFFF);
+        }
+        for (k = 0; k < n; k++) blit(ui_tex, ui_w, ui_h, 145, 97, 14, 14, 199 + (float)k * 16, 430, 14, 14, 0xFFFFFFFF);
+        if (quota_met && gstate == GS_PLAY && (frame_no & 32)) text(320, 402, 2, 1, 0x60FF60, "GO TO THE EXIT");
+    }
+}
+
 static void draw_hud(void)
 {
     char s[64];
@@ -2460,6 +2613,8 @@ static void draw_hud(void)
         snprintf(s, sizeof s, "%d", popup[i].value);
         text(320 + sx * 320, 240 - sy * 240 - (60 - popup[i].t) * 0.6f, 2, 1, 0xFFFF60, s);
     }
+    if (ui_tex && !old_hud && gstate != GS_TITLE) draw_game_hud();
+    else {
     for (i = 0; i < 2 && gstate != GS_TITLE; i++) {
         const Player *p = &pl[i];
         float x = i ? 456.0f : 24.0f;
@@ -2497,6 +2652,7 @@ static void draw_hud(void)
         rect(170, 452, 300, 12, 0x000000A0);
         rect(172, 454, 296 * boss_gauge(), 8, 0xFF4030FF);
         text(160, 452, 2, 2, 0xFFFFFF, "BOSS");
+    }
     }
     if (map_t > 0 && map_tex && room == 0 && gstate == GS_PLAY && stage < 6) {
         /* the stage map (0x1AB330): the players and the prisoners not yet rescued, by the game's table 0x2DDE40:
@@ -2697,6 +2853,8 @@ int main(int argc, char **argv)
     gfont_tex = getenv("AS_OWNFONT") ? 0 : load_image("font.bin", NULL, NULL);
     logo_tex = load_image("logo.bin", &logo_w, &logo_h);
     ui_tex = load_image("ui.bin", &ui_w, &ui_h);
+    no_morph = getenv("AS_NOMORPH") != NULL;
+    old_hud = getenv("AS_OLDHUD") != NULL;
     fx_tex = getenv("AS_NOFX") ? 0 : load_image("fx.bin", NULL, NULL);
     {
         FILE *hf = data_open("hiscore.txt", 0);

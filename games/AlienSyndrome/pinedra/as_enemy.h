@@ -1014,7 +1014,9 @@ static void enemies_draw(void)
         sc[0] = e->scale[0] * e->wob[0] * (0.4f + 0.6f * fade);
         sc[1] = e->scale[1] * e->wob[1] * fade;
         sc[2] = e->scale[2] * e->wob[2] * (0.4f + 0.6f * fade);
-        if (kd->behave == B_NEST) {                                /* the nest pulses (its morph animation: 2.5 s) */
+        if (m->nmd && !no_morph) {                                 /* the nest pulses: its morph animation, 2.5 s */
+            model_morph(m, morph_at(m, fmodf((float)frame_no / 48.0f, morph_len(m) > 0 ? morph_len(m) : 1), 1));
+        } else if (kd->behave == B_NEST) {
             float pulse = 1.0f + 0.06f * sinf((float)frame_no * (2 * PI / 150.0f) + (float)i);
             sc[0] *= pulse; sc[2] *= pulse; sc[1] *= 2.0f - pulse;
         }

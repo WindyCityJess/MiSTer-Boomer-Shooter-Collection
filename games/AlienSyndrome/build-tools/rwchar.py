@@ -74,6 +74,68 @@ def read_skin(d, gs, ge, nverts):
     return idx, wts, inv
 
 
+DMORPH, DMORPHANIM = 0x122, 0x1E
+
+
+def read_dmorph(d, gs, ge, nverts):
+    """The delta-morph targets of a geometry (its DMorphPLG chunk): a list of [(vertex, dx, dy, dz)].
+
+    u32 targets; per target: u32 name length, name, u32 flags (2 positions, 0x10 normals), u32 lock flags,
+    u32 code bytes, u32 changed vertices, the code bytes (run-length: low 7 bits = a run of vertices, top bit =
+    these vertices have deltas), f32[3] position deltas, f32[3] normal deltas (flag 0x10), f32[4] sphere.
+    """
+    ext = find(d, gs, ge, EXTENSION)
+    c = find(d, *ext, DMORPH) if ext else None
+    if not c:
+        return []
+    o = c[0]
+    (n,) = struct.unpack_from("<I", d, o)
+    o += 4
+    out = []
+    for _ in range(n):
+        (ln,) = struct.unpack_from("<I", d, o)
+        o += 4 + ln
+        flags, _lock, ncode, nch = struct.unpack_from("<4I", d, o)
+        o += 16
+        codes = d[o:o + ncode]
+        o += ncode
+        verts = []
+        v = 0
+        for b in codes:
+            if b & 0x80:
+                verts += range(v, v + (b & 0x7F))
+            v += b & 0x7F
+        if v != nverts or len(verts) != nch:
+            raise SystemExit("delta-morph codes: %d vertices (%d), %d changed (%d)" % (v, nverts, len(verts), nch))
+        t = []
+        if flags & 2:
+            f = struct.unpack_from("<%df" % (nch * 3), d, o)
+            o += nch * 12
+            t = [(verts[i], f[i * 3], f[i * 3 + 1], f[i * 3 + 2]) for i in range(nch)]
+        for bit in (0x10, 0x08):                 # normals, prelight colors
+            if flags & bit:
+                o += nch * (12 if bit == 0x10 else 4)
+        o += 16
+        out.append(t)
+    return out
+
+
+def read_dma(path):
+    """A delta-morph animation: the frames of target 0 as (start weight, end weight, seconds, next frame)."""
+    with open(path, "rb") as f:
+        d = f.read()
+    for cid, s, e, _ in chunks(d, 0, len(d)):
+        if cid == DMORPHANIM:
+            st = find(d, s, e, STRUCT)[0]
+            _ver, _fl, _nt, _nf, cnt = struct.unpack_from("<5I", d, st)
+            out = []
+            for i in range(cnt):
+                a, b, dur, _inv, nxt = struct.unpack_from("<4fI", d, st + 20 + i * 20)
+                out.append((a, b, dur, nxt))
+            return out
+    return []
+
+
 def read_model(path):
     """The first skinned geometry of the first clump: (mesh, skin, bones)."""
     with open(path, "rb") as f:
@@ -117,6 +179,7 @@ def read_clump(path):
         atomics = [struct.unpack_from("<4I", d, find(d, s, e, STRUCT)[0]) for c2, s, e, _ in chunks(d, cs, ce) if c2 == ATOMIC]
         out = rwps2.Mesh(os.path.basename(path))
         idx, wts = [], []
+        out.morph = []
         ident = (1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0)
         for frame, geom, _, _ in atomics:
             m = rwps2.read_geometry(d, *geoms[geom], out.name)
@@ -124,6 +187,8 @@ def read_clump(path):
                 continue
             skin = read_skin(d, *geoms[geom], len(m.verts))
             base, mbase = len(out.verts), len(out.mats)
+            for t in read_dmorph(d, *geoms[geom], len(m.verts))[:1]:
+                out.morph += [(v + base, x, y, z) for v, x, y, z in t]
             out.verts += m.verts
             out.uvs += m.uvs or [(0.0, 0.0)] * len(m.verts)
             out.colors += m.colors or [(255, 255, 255, 255)] * len(m.verts)
@@ -319,6 +384,21 @@ def pack(out, model, texfiles, anms):
             for keys in anim:
                 for t, q, pos in keys:
                     f.write(struct.pack("<8f", t, *q, *pos))
+        # the delta-morph target and its animation (Dma.fbc beside Model.fbc), when the model has one
+        dma = os.path.join(os.path.dirname(os.path.dirname(model)), "Dma.fbc")
+        frames = []
+        if m.morph and os.path.isdir(dma):
+            for n in sorted(os.listdir(dma)):
+                if n.lower().endswith(".dma"):
+                    frames = read_dma(os.path.join(dma, n))
+                    break
+        if m.morph:
+            f.write(b"MRPH" + struct.pack("<2I", len(m.morph), len(frames)))
+            for v, x, y, z in m.morph:
+                f.write(struct.pack("<I3f", v, x, y, z))
+            for a, b, dur, nxt in frames:
+                f.write(struct.pack("<3fI", a, b, dur, nxt))
+            print("   delta-morph: %d vertices, frames %s" % (len(m.morph), frames))
     print("wrote %s: %d textures, %d vertices, %d triangles, %d bones, %d animations, %d bytes"
           % (out, len(texs), len(m.verts), len(tris), len(bones), len(anims), os.path.getsize(out)))
 

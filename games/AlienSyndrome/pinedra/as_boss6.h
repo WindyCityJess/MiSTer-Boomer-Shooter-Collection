@@ -6,8 +6,6 @@
  * After 256 frames it repeats a round of 2560: three swipes (each sends three energy balls down one side and,
  * 40 frames later, three down the other, on fixed paths; a ball is 100 damage, which kills), then the flame
  * (one puff a frame for 178 frames, swung from side to side; 50 damage).
- *
- * Not from the game: the face's shape change.
  */
 enum { F_IDLE, F_SWIPE, F_BACK, F_RISE, F_FLAME, F_DOWN };
 static Enemy *b6, *b6head;
@@ -202,6 +200,7 @@ static void b6_draw(void)
         }
         if (b6head->flash > 0 && ((int)b6head->flash & 2)) return;
         draw_model(m);
+        if (face) model_morph(face, morph_at(face, fmodf((float)frame_no / 48.0f, morph_len(face) > 0 ? morph_len(face) : 1), 1));      /* the face's expression */
         if (face && b6_nodes_ok) { pose_model(face, b6_n3, face->na ? &face->anim[0] : NULL, 0, NULL, 0); draw_model(face); }
     }
     (void)one;

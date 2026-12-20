@@ -18,11 +18,13 @@ its flame breath and fireballs among ten worms; stage 6 has its twists and crows
 about the room, vomits and drops helpers, with two weak points; stage 7 is the last boss alone, with its energy
 balls and its flame. A cleared stage leads to the next, the last to an ending; game over offers a continue, and
 the high score is kept. The map terminals show the stage map with the prisoners still to rescue. The rules and
-numbers are the game's own, read from its program (`docs/`). Not there: the bosses' shape changes (morph
-targets), the game's HUD frames and most of its effects (the port uses the game's font, title logo, weapon
-icons, stage maps, shot, explosion and smoke pictures, and plain shapes otherwise), the demos between stages and
-the game's own ending. Nothing has been compared with the original running, and
-the sound was not listened to.
+numbers are the game's own, read from its program (`docs/`). The HUD is built from the game's own sheet (frames,
+life bar, timer digits, prisoner gauge, boss gauge), laid out after screenshots of the PlayStation 2 game. The
+shape changes of the models that have them (the first boss's pulse and its hatching blobs, the second boss's
+eyelid, mortar head and base, the stage 2 nests, the back of the stage 6 boss, the last boss's face) are played
+from the game's delta-morph data (`docs/format_dmorph.md`). Not there: most of the game's effects (the port uses
+the game's shot, explosion and smoke pictures, and plain shapes otherwise), the demos between stages and the
+game's own ending. Nothing has been compared with the original running, and the sound was not listened to.
 
 You need your own copy of the game disc. No game data is in this repository.
 

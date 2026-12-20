@@ -8,8 +8,8 @@
  * bounce, chase and burst on touch, 25), walk at the nearest player. 20 damage by touch. At 50 hit points or less
  * it runs faster, up to 1.5 times.
  *
- * Not from the game: the eight leg spheres (only the body stops shots here), the blobs' exact flight (they are
- * lobbed 300 to 900 ahead here), and the back cover's pulse.
+ * Not from the game: the eight leg spheres (only the body stops shots here) and the blobs' exact flight (they are
+ * lobbed 300 to 900 ahead here).
  */
 enum { J_CHOOSE, J_CROUCH, J_AIR, J_LAND, J_VOMIT, J_DROP, J_TURN, J_WALK };
 static Enemy *b5, *b5back, *b5mouth;
@@ -271,6 +271,7 @@ static void b5_draw(void)
         }
         if (!(b5->flash > 0 && ((int)b5->flash & 2)) && !(b5back->flash > 0 && ((int)b5back->flash & 2)) && !(b5mouth->flash > 0 && ((int)b5mouth->flash & 2))) {
             draw_model(m);
+            if (cv) model_morph(cv, morph_at(cv, fmodf((float)frame_no / 48.0f, morph_len(cv) > 0 ? morph_len(cv) : 1), 1));          /* the back cover's heartbeat */
             if (cv && b5_nodes_ok) { pose_model(cv, b5_n1, cv->na ? &cv->anim[0] : NULL, 0, NULL, 0); draw_model(cv); }
         }
     }
