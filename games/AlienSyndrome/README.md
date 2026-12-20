@@ -50,7 +50,10 @@ level through a whole game (measured: about 113 MB on the PC build through two r
 rise to 139 MB before). Not there: the
 memory card screens (the port keeps only the high score, in a file).
 
-Checked by machine, not by a person: every boss beaten in scripted runs; the HUD against published screenshots
+Checked by machine, not by a person: a test autopilot (`AS_AUTOPILOT=1`, `pinedra/as_auto.h`) has played every
+stage from its start to its exit and beaten every boss through the game's own rules, on to the ending, the staff
+roll and back to the title (with damage and the time limit switched off and its shots made stronger, so this
+shows the game can be finished, not that it is fair); every boss beaten in scripted runs; the HUD against published screenshots
 of the PlayStation 2 game; the mixed sound measured (it plays, with next to no clipping); on the MiSTer a
 scripted virtual pad started the game from the title, walked, fired with the right stick and scored. Nobody has yet played it by hand or
 listened to it, and nothing has been compared with the original running.

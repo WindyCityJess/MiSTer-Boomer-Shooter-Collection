@@ -1,0 +1,142 @@
+/* Alien Syndrome on the Pinedra GPU core: an autopilot for tests (AS_AUTOPILOT=1). Part of as_view.c.
+ *
+ * It plays player 1 through the game's own rules with the pad it fills in: in the menus and scenes it presses
+ * OK or Start; in a stage it walks to the nearest prisoner still held until the quota is met and then to the
+ * exit, by a breadth-first search over the floor in cells of 100 (walls block, doors do not: they open); it
+ * fires at the nearest enemy; in a boss room it stays where it starts and fires at the nearest part.
+ * It is a test tool, not part of the game: with AS_GOD=1 it shows that every stage can be walked from its start
+ * to its exit and every boss room cleared, from the title to the staff roll, in one run.
+ */
+#define AG 256                                  /* the grid: AG x AG cells of ACELL, the world's middle at its middle */
+#define ACELL 50.0f
+static int auto_stage = -1, auto_room = -1, auto_stuck, auto_wander;
+static uint8_t auto_floor[AG * AG], auto_edge[AG * AG][2];     /* 0 not known, 1 yes, 2 no; edges: to +x, to +z */
+static int32_t auto_from[AG * AG];
+static float auto_last[3];
+static int auto_skip[MAXITEM], auto_goal_item, auto_mark_t;     /* prisoners given up on for a while; the one headed for */
+static int auto_log_t;
+
+static void auto_center(int c, float *p) { p[0] = ((float)(c % AG) - AG / 2 + 0.5f) * ACELL; p[1] = 100; p[2] = ((float)(c / AG) - AG / 2 + 0.5f) * ACELL; }
+static int auto_cell(const float *p)
+{
+    int x = (int)floorf(p[0] / ACELL) + AG / 2, z = (int)floorf(p[2] / ACELL) + AG / 2;
+    if (x < 0) x = 0; if (x >= AG) x = AG - 1;
+    if (z < 0) z = 0; if (z >= AG) z = AG - 1;
+    return z * AG + x;
+}
+
+static int auto_is_floor(int c)
+{
+    if (!auto_floor[c]) { float p[3]; auto_center(c, p); auto_floor[c] = over_floor(p) ? 1 : 2; }
+    return auto_floor[c] == 1;
+}
+
+/* can one walk from cell a to its neighbor b (b = a + 1 or a + AG)? Doors are left out: they open. */
+static int auto_open(int a, int dir)
+{
+    if (!auto_edge[a][dir]) {
+        float p[3], q[3];
+        uint32_t keep = ndyn;
+        auto_center(a, p); auto_center(a + (dir ? AG : 1), q);
+        ndyn = 0;
+        auto_edge[a][dir] = seg_hits_walls(p, q, NULL) < 0 ? 1 : 2;
+        ndyn = keep;
+    }
+    return auto_edge[a][dir] == 1;
+}
+
+/* the next cell on the shortest way from `from` to `to` (or -1), a few cells ahead */
+static int auto_path(int from, int to)
+{
+    static int32_t queue[AG * AG];
+    int head = 0, tail = 0, c, k;
+    if (!auto_is_floor(to)) return -1;
+    for (c = 0; c < AG * AG; c++) auto_from[c] = -1;
+    auto_from[to] = to;                         /* searched backward: every cell learns its next step toward the goal */
+    queue[tail++] = to;
+    while (head < tail) {
+        int x, z;
+        c = queue[head++];
+        if (c == from) break;
+        x = c % AG; z = c / AG;
+        for (k = 0; k < 4; k++) {
+            int n = k == 0 ? c + 1 : k == 1 ? c - 1 : k == 2 ? c + AG : c - AG, ok;
+            if ((k == 0 && x == AG - 1) || (k == 1 && x == 0) || (k == 2 && z == AG - 1) || (k == 3 && z == 0)) continue;
+            if (auto_from[n] >= 0 || !auto_is_floor(n)) continue;
+            ok = k == 0 ? auto_open(c, 0) : k == 1 ? auto_open(n, 0) : k == 2 ? auto_open(c, 1) : auto_open(n, 1);
+            if (!ok) continue;
+            auto_from[n] = c;
+            queue[tail++] = n;
+        }
+    }
+    if (auto_from[from] < 0) return -1;
+    c = from;
+    for (k = 0; k < 4 && auto_from[c] != c; k++) c = auto_from[c];
+    return c;
+}
+
+static void autopilot(void)
+{
+    Pad *in = &pad[0];
+    const Player *p = &pl[0];
+    float goal[3] = { 0, 0, 0 }, best = 1e30f, d[3];
+    int have = 0, i, next;
+    memset(in, 0, sizeof *in);
+    if (stage != auto_stage || room != auto_room) { memset(auto_skip, 0, sizeof auto_skip); memset(auto_floor, 0, sizeof auto_floor); memset(auto_edge, 0, sizeof auto_edge); auto_stage = stage; auto_room = room; }
+    if (++auto_log_t % 600 == 0)
+        printf("as_view: autopilot: frame %d stage %d room %d state %d demo %d, at %.0f %.0f, rescued %d of %d, score %d, lives %d\n", frame_no, stage + 1, room,
+            gstate, demo, p->pos[0], p->pos[2], pl[0].prisoners, quota, p->score, p->lives);
+    /* menus, scenes, result and continue screens: a press every half second */
+    if (gstate != GS_PLAY || demo || paused) { if ((frame_no % 30) < 3) in->a = 1; if ((frame_no % 60) >= 30 && (frame_no % 60) < 33 && (demo == 4 || demo == 5 || demo == 8)) in->start = 1; return; }
+    if (!p->active || (p->flags & (PF_EXITED | PF_OUT | PF_DEAD | PF_FALL))) return;
+    /* fire at the nearest enemy */
+    for (i = 0; i < MAXENEMY; i++) {
+        const Enemy *e = &enemy[i];
+        float dx, dz, dd;
+        if (e->state != EN_ALIVE || !e->active || e->hp <= 0) continue;
+        dx = e->pos[0] - p->pos[0]; dz = e->pos[2] - p->pos[2]; dd = dx * dx + dz * dz;
+        if (dd < best) { best = dd; d[0] = dx; d[2] = dz; }
+    }
+    if (best < 1400.0f * 1400.0f) { float l = sqrtf(best); if (l > 1) { in->fx = d[0] / l; in->fz = d[2] / l; } }
+    if (room == 1 || boss_only) {               /* a boss room: no walking, but never fire at nothing for long */
+        if (best >= 1400.0f * 1400.0f) { in->fx = 0; in->fz = -1; }
+        return;
+    }
+    /* where to: the nearest prisoner still held, or the exit once the quota is met */
+    if (quota_met) {
+        for (i = 0; i < ntrig; i++)
+            if (trig[i].id == 4) { goal[0] = (trig[i].mx[0] + trig[i].mn[0]) * 0.5f; goal[2] = (trig[i].mx[2] + trig[i].mn[2]) * 0.5f; have = 1; break; }
+    } else {
+        float bd = 1e30f;
+        for (i = 0; i < nitem; i++) {
+            float dx, dz;
+            if (item[i].type < 9 || item[i].type > 14 || item[i].flags != 0) continue;
+            if (auto_skip[i] > 0) { auto_skip[i]--; continue; }
+            dx = item[i].pos[0] - p->pos[0]; dz = item[i].pos[2] - p->pos[2];
+            if (dx * dx + dz * dz < bd && auto_path(auto_cell(p->pos), auto_cell(item[i].pos)) >= 0) { bd = dx * dx + dz * dz; memcpy(goal, item[i].pos, 12); have = 1; auto_goal_item = i; }
+        }
+    }
+    if (!have) {                                /* none the search can reach: head for the nearest one anyway */
+        float bd = 1e30f;
+        for (i = 0; i < nitem; i++) {
+            float dx = item[i].pos[0] - p->pos[0], dz = item[i].pos[2] - p->pos[2];
+            if (item[i].type < 9 || item[i].type > 14 || item[i].flags != 0) continue;
+            if (dx * dx + dz * dz < bd) { bd = dx * dx + dz * dz; memcpy(goal, item[i].pos, 12); have = 1; }
+        }
+        if (!have) return;
+    }
+    /* stuck (a closed door, a corner): wander for a moment */
+    /* no real progress in three seconds: give that prisoner up for a while and wander a moment */
+    if (++auto_mark_t >= 180) {
+        auto_mark_t = 0;
+        if (fabsf(p->pos[0] - auto_last[0]) + fabsf(p->pos[2] - auto_last[2]) < 60.0f) auto_stuck = 1;
+        memcpy(auto_last, p->pos, 12);
+    }
+    if (auto_stuck) { auto_wander = 70; auto_stuck = 0; if (!quota_met && auto_goal_item >= 0 && auto_goal_item < MAXITEM) auto_skip[auto_goal_item] = 1800; }
+    if (auto_wander > 0) { float a = (float)(frame_no / 45) * 2.4f; auto_wander--; in->mx = cosf(a); in->mz = sinf(a); return; }
+    next = auto_path(auto_cell(p->pos), auto_cell(goal));
+    if (next < 0 || next == auto_cell(goal)) { d[0] = goal[0] - p->pos[0]; d[2] = goal[2] - p->pos[2]; }
+    else { float c[3]; auto_center(next, c); d[0] = c[0] - p->pos[0]; d[2] = c[2] - p->pos[2]; }
+    { float l = sqrtf(d[0] * d[0] + d[2] * d[2]); if (l > 1) { in->mx = d[0] / l; in->mz = d[2] / l; } }
+    if (best >= 1400.0f * 1400.0f) { in->fx = in->mx; in->fz = in->mz; }
+}

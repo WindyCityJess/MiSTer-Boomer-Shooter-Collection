@@ -20,7 +20,8 @@
  * AS_DMG=n (the players' damage times n), AS_SHOT=<prefix> and
  * AS_SHOTAT="f1,f2,..." (writes <prefix>NNNNN.ppm at those logic frames), AS_NOENEMY=1, AS_NOSOUND=1.
  * AS_NODEMO=1 (no demos; they are also off under AS_SCRIPT unless AS_DEMO=1), AS_SCENE=4..8 (starts with that scene:
- * approach, escape, ending 1, ending 2, staff roll), AS_NOMORPH=1, AS_MORPHLOG=1, AS_OLDHUD=1, AS_MEMLOG=1 (what is loaded and the
+ * approach, escape, ending 1, ending 2, staff roll), AS_NOMORPH=1, AS_MORPHLOG=1, AS_OLDHUD=1, AS_AUTOPILOT=1 (a test player, as_auto.h), AS_NOTIMER=1,
+ * AS_CHAR=1 (player 1 as Marie), AS_SHIELD=1, AS_W6=1, AS_DECALS=n, AS_MEMLOG=1 (what is loaded and the
  * memory held, at each stage or room change), AS_LOADTEST=1 (loads every stage and boss room twice and ends),
  * AS_NOGC=1 (keeps everything loaded, as before), AS_FULLBLAST=1 (the game's count of blast layers), AS_SELOG=1 (which
  * sound effects were played), AS_SEVOL / AS_MUSVOL (of 256), AS_GRABTEST=1 (shows the screen copy the dissolves use).
@@ -1641,6 +1642,9 @@ static const char *script;
 static int script_left;
 static float script_v[5], dmg_scale = 1.0f;
 
+static int auto_on;
+static void autopilot(void);
+
 static void read_pads(int mh)
 {
     int i;
@@ -1695,6 +1699,7 @@ static void read_pads(int mh)
             }
         } else script = NULL;
     }
+    if (auto_on) autopilot();                       /* AS_AUTOPILOT: the test player (as_auto.h) */
     (void)i;
 }
 
@@ -2364,7 +2369,7 @@ static void enter_boss_room(void)
 typedef struct { int time, rescue, kill, combo, rank_bonus, total, rank, secs_left; float clear_frames; } Result;
 static Result result[2];
 static float stage_frames;
-static int no_continue[2] = { 1, 1 };
+static int no_continue[2] = { 1, 1 }, no_timer;      /* AS_NOTIMER: the time limit stands still (tests) */
 
 static void result_compute(int n)
 {
@@ -2482,7 +2487,7 @@ static void rules_update(void)
     }
     switch (gstate) {
     case GS_PLAY:
-        if (bomb_owner < 0) { time_left -= 1; stage_frames += 1; }
+        if (bomb_owner < 0) { if (!no_timer) time_left -= 1; stage_frames += 1; }
         if (time_left <= 0) {                       /* time over: every player loses a life, the stage starts again */
             time_left = 0; gstate = GS_TIMEOVER; gstate_t = 0;
             for (i = 0; i < 2; i++) if (pl[i].active && !(pl[i].flags & PF_OUT)) player_lose_life(&pl[i]);
@@ -2919,6 +2924,8 @@ static void draw_game_hud(void)
 
 #include "as_menu.h"
 
+#include "as_auto.h"
+
 /* The result screen, laid out after a video of the game: a block of six lines for each player (player 1 at the
  * upper left, player 2 at the lower right), the score and the rank letter beside it, the title line between. */
 static void draw_result(void)
@@ -3220,6 +3227,8 @@ int main(int argc, char **argv)
     morph_log = getenv("AS_MORPHLOG") != NULL;
     grab_test = getenv("AS_GRABTEST") != NULL;
     mem_log = getenv("AS_MEMLOG") != NULL;
+    auto_on = getenv("AS_AUTOPILOT") != NULL;
+    no_timer = getenv("AS_NOTIMER") != NULL;
     if (getenv("AS_DECALS")) { decal_max = atoi(getenv("AS_DECALS")); if (decal_max > MAXDECAL) decal_max = MAXDECAL; }
     if (getenv("AS_CHAR")) p1_char = atoi(getenv("AS_CHAR")) & 1;
 #ifdef MISTER_PINEDRA
