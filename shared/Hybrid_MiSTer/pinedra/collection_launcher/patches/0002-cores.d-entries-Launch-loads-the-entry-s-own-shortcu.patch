@@ -1,4 +1,4 @@
-From 0efbad0dc9f9f305925c792aa5dd9597ef7a2b7e Mon Sep 17 00:00:00 2001
+From d0765f1bd461bb1d156c6869c30690aa2a09c031 Mon Sep 17 00:00:00 2001
 From: WindyCityJess <4925666+WindyCityJess@users.noreply.github.com>
 Date: Mon, 14 Dec 2026 18:09:31 -0600
 Subject: [PATCH 2/6] cores.d entries: Launch loads the entry's own shortcut as
@@ -13,10 +13,10 @@ same_dir, as other projects' shortcuts do.
  1 file changed, 28 insertions(+), 6 deletions(-)
 
 diff --git a/ports/config/config.c b/ports/config/config.c
-index 269706c..492ea21 100644
+index 3cb8c56..b6d18d8 100644
 --- a/ports/config/config.c
 +++ b/ports/config/config.c
-@@ -4182,19 +4182,41 @@ static void x_load(void)
+@@ -4198,19 +4198,41 @@ static void x_load(void)
  
  static int x_save(int x) { return save_file(xg[x].slug, xg[x].name, XSETTINGS, NXSET, xg[x].v); }
  

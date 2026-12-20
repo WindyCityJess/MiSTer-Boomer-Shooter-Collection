@@ -1,4 +1,4 @@
-From c596c3b9c76aa5804e5a0a4dd65efcb8ceba2368 Mon Sep 17 00:00:00 2001
+From e7460d7f008005c3fe13d5cc10fe1e76359c21ed Mon Sep 17 00:00:00 2001
 From: WindyCityJess <4925666+WindyCityJess@users.noreply.github.com>
 Date: Mon, 14 Dec 2026 21:53:28 -0600
 Subject: [PATCH 3/6] cores.d entries: only the rows the player changed are
@@ -13,10 +13,10 @@ or 31, no line for As in Settings) and 240p (crt_240p=1, no line for Off).
  1 file changed, 51 insertions(+), 17 deletions(-)
 
 diff --git a/ports/config/config.c b/ports/config/config.c
-index 492ea21..7b5354b 100644
+index b6d18d8..dbf5fc2 100644
 --- a/ports/config/config.c
 +++ b/ports/config/config.c
-@@ -4065,12 +4065,20 @@ static void grid_layout(grid_geo *G);
+@@ -4081,12 +4081,20 @@ static void grid_layout(grid_geo *G);
   * page: a few settings and Launch. The settings go into settings/SLUG.cfg as plain KEY=VALUE lines,
   * for the program's own start script or library to read (Collection's settings.sh is not involved):
   *   res=WxH (one of RES), vsync=game|0|1  (the same keys and values as Collection's games)
@@ -43,7 +43,7 @@ index 492ea21..7b5354b 100644
  #define XROW_LAUNCH NXSET               /* the page's last row: Launch */
  typedef struct {
      char menu[96];                      /* the menu name: its shortcut's setname, the core name the daemon starts it by */
-@@ -4078,21 +4086,33 @@ typedef struct {
+@@ -4094,21 +4102,33 @@ typedef struct {
      char slug[96];                      /* settings/SLUG.cfg */
      char prog[512];                     /* its program, a full path */
      int v[NXSET];                       /* XSETTINGS' values */
@@ -86,7 +86,7 @@ index 492ea21..7b5354b 100644
  
  static const char *x_name(int g) { return IS_X(g) ? xg[g - NGAMES].name : GAMES[g].name; }
  
-@@ -4180,7 +4200,20 @@ static void x_load(void)
+@@ -4196,7 +4216,20 @@ static void x_load(void)
          free(list);
  }
  
@@ -108,7 +108,7 @@ index 492ea21..7b5354b 100644
  
  /* whether the file MGL is a shortcut that names the core NAME (its <setname>, with or without same_dir) */
  static int x_mgl_names(const char *mgl, const char *name)
-@@ -6777,6 +6810,7 @@ static void x_action(int x, int a)
+@@ -6795,6 +6828,7 @@ static void x_action(int x, int a)
              v = v < 0 ? 0 : v > n - 1 ? n - 1 : v;
          if (v != was) {
              xg[x].v[row] = v;
@@ -116,7 +116,7 @@ index 492ea21..7b5354b 100644
              t_value = now;
              if (!x_save(x))
                  say("Couldn't save the setting");
-@@ -8375,7 +8409,7 @@ static void x_page(int x, float px, float y, float iw, float bottom, float a, fl
+@@ -8414,7 +8448,7 @@ static void x_page(int x, float px, float y, float iw, float bottom, float a, fl
          int foc = row == s;
          float pop = foc ? 1 + 0.12f * expf(-(now - t_value) * 10) : 1;
          const char *vt = XSETTINGS[s].opt[g->v[s]];

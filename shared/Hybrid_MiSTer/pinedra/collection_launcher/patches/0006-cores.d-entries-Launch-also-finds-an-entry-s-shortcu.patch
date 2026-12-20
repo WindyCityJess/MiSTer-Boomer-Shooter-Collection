@@ -1,4 +1,4 @@
-From e9ed806b359619bf2ee6c30d7ce92a2800cbc7a1 Mon Sep 17 00:00:00 2001
+From 376182aa43bebd8b27fad97321a7c692702d8451 Mon Sep 17 00:00:00 2001
 From: WindyCityJess <4925666+WindyCityJess@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 12:44:54 -0600
 Subject: [PATCH 6/6] cores.d entries: Launch also finds an entry's shortcut in
@@ -9,10 +9,10 @@ Subject: [PATCH 6/6] cores.d entries: Launch also finds an entry's shortcut in
  1 file changed, 5 insertions(+)
 
 diff --git a/ports/config/config.c b/ports/config/config.c
-index 09d5f8b..520c16d 100644
+index 3a6a191..14ca96b 100644
 --- a/ports/config/config.c
 +++ b/ports/config/config.c
-@@ -4235,12 +4235,17 @@ static int x_mgl_names(const char *mgl, const char *name)
+@@ -4251,12 +4251,17 @@ static int x_mgl_names(const char *mgl, const char *name)
   * Pinedra Collection.rbf, as other projects' shortcuts do, never the games' 125 MHz one: the daemon
   * starts a program of others only where /tmp/RBFNAME is "Pinedra Collection" (pinedrad.sh). Hence not
   * mgl_write and mgl_names_f, which are for the games' shortcuts (game_core, no same_dir) */
