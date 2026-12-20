@@ -9,7 +9,8 @@
  *
  * Pad (MISTER_HYBRID_JN="R,B,A,L,Y,X,Select,Start"): left stick or d-pad moves (the d-pad always runs), right
  * stick fires in its direction, A fires the way the player faces, B fires and keeps the facing, R starts the
- * option attack, Start on the second pad joins player 2; Start + Select held for 2 s ends the program.
+ * option attack, Start on the second pad joins player 2; Start + Select held for 2 s ends the program. In the
+ * title menu any of A, B, R or Start confirms. AS_PADLOG=1 prints what the game reads from pad 1 twice a second.
  * PC build: arrows move, W A S D fire, Space = A, left Shift = B, E = R, Enter = Start, Escape ends.
  *
  * Environment: AS_W, AS_H (640x480), AS_SECS (time limit of the run), AS_VSYNC (0/1), AS_NOMIPS=1, AS_NOMH=1,
@@ -1350,6 +1351,15 @@ static float time_left, gstate_t, enemy_scale = 1.0f, bomb_t, bomb_pos[3];
 static int bomb_owner = -1;
 static float cam_dist = 1750, cam_pitch = 300, cam_target[3], cam_timer, shake;
 
+/* the pad's motors: strength 0..255 for so many frames (the main loop passes it to the library) */
+static float rumble_t;
+static int rumble_s;
+static void rumble(int s, float frames)
+{
+    if (s > 255) s = 255;
+    if (rumble_t <= 0 || s >= rumble_s) { rumble_s = s; rumble_t = frames; }
+}
+
 static const float time_limit[4] = { 240, 180, 150, 180 }, max_hp[4] = { 100, 85, 70, 1 }, dmg_mult[4] = { 1.2f, 1.0f, 0.8f, 1.0f };
 static const int quota_tab[4] = { 10, 10, 12, 16 };
 static const int bonus_tab[16] = { 10000, 5000, 5000, 3000, 3000, 3000, 3000, 1000, 1000, 500, 500, 500, 500, 100, 100, 100 };
@@ -1837,6 +1847,7 @@ static void player_update(int n)
     /* damage: the first pending hit of the frame, unless blinking or shielded */
     if (p->pend && p->inv <= 0 && p->shield <= 0 && bomb_owner < 0 && !god) {
         p->hp -= p->pend_dmg;
+        rumble(120 + (int)(p->pend_dmg * 3), 14);
         burst(p->muzzle, 8, 9, 14, 0xFF6040);
         if (p->hp <= 0) {
             p->hp = 0; p->flags |= PF_DEAD; p->legs = 30; p->anim_t = 0; p->body_t = 0; p->firing = 0;
@@ -2427,6 +2438,7 @@ static void rules_update(void)
             up |= pad[i].mz < -0.5f && !(pad_prev[i].mz < -0.5f); down |= pad[i].mz > 0.5f && !(pad_prev[i].mz > 0.5f);
             left |= pad[i].mx < -0.5f && !(pad_prev[i].mx < -0.5f); right |= pad[i].mx > 0.5f && !(pad_prev[i].mx > 0.5f);
             go |= (pad[i].a && !pad_prev[i].a) || (pad[i].start && !pad_prev[i].start);
+            go |= (pad[i].b && !pad_prev[i].b) || (pad[i].r && !pad_prev[i].r);    /* any of the game's buttons */
         }
         if (gstate_t < 20) break;
         if (up) menu_row = (menu_row + 3) % 4;
@@ -2547,7 +2559,11 @@ static void draw_lights(void)
     glDepthMask(GL_FALSE);
     /* blob shadows */
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    for (i = 0; i < 2; i++)
+    if (demo == 2 || demo == 3) {                   /* the boss's scene: its shadow (size 512) at the room's middle */
+        static const float mid0[3] = { 0, 0, 0 };
+        disc(mid0, 2, 256, 0x00000060);
+    }
+    for (i = 0; i < 2 && demo < 2; i++)
         if (pl[i].active && !(pl[i].flags & (PF_HIDDEN | PF_EXITED | PF_OUT | PF_FALL))) disc(pl[i].pos, 2, PRADIUS * 0.5f, 0x00000070);
     for (i = 0; i < MAXENEMY; i++)
         if (enemy[i].state == EN_ALIVE && enemy[i].active && enemy[i].hp > 0 && enemy[i].pos[1] > 0 && !enemy_is_part(&enemy[i])
@@ -2860,7 +2876,7 @@ static void draw_hud(void)
         snprintf(row[2], sizeof row[2], "STAGE       %d", menu_stage + 1);
         snprintf(row[3], sizeof row[3], "START");
         for (i = 0; i < 4; i++) text(320, 250 + (float)i * 36, 3, 1, i == menu_row ? 0xFFE040 : 0xC0C0C0, row[i]);
-        text(320, 430, 2, 1, 0x909090, "UP DOWN  LEFT RIGHT  A OR START");
+        text(320, 430, 2, 1, 0x909090, "UP DOWN  LEFT RIGHT  A B R OR START");
         if (hiscore > 0) { snprintf(row[0], sizeof row[0], "HI-SCORE %d", hiscore); text(320, 400, 2, 1, 0xFFE040, row[0]); }
     }
     if (white_a > 0) rect(0, 0, 640, 480, 0xFFFFFF00 | (uint32_t)(255.0f * white_a));
@@ -2913,11 +2929,20 @@ static void draw_world(void)
     draw_lights();
 }
 
+static int pad_log;
+static int shots_alive(void)
+{
+    int i, n = 0;
+    for (i = 0; i < MAXSHOT; i++) n += shot[i].state != 0;
+    return n;
+}
+
 static void logic_step(void)
 {
     int i;
     frame_no++;
     if (dissolve_a > 0) dissolve_a -= dissolve_step;
+    if (rumble_t > 0) rumble_t -= 1;
     if (demo == 9) { demo_t += 1; rules_update(); return; }     /* the title over the opening scene */
     if (demo) { demo_step(); return; }
     doors_update();
@@ -3011,6 +3036,7 @@ int main(int argc, char **argv)
     morph_log = getenv("AS_MORPHLOG") != NULL;
     grab_test = getenv("AS_GRABTEST") != NULL;
     se_log = getenv("AS_SELOG") != NULL;
+    pad_log = getenv("AS_PADLOG") != NULL;
     if (getenv("AS_SEVOL")) se_vol = atoi(getenv("AS_SEVOL"));
     if (getenv("AS_MUSVOL")) music_vol = atoi(getenv("AS_MUSVOL"));
     old_hud = getenv("AS_OLDHUD") != NULL;
@@ -3072,10 +3098,20 @@ int main(int argc, char **argv)
                 else if (seconds() - quit_hold > 2) running = 0;
             } else quit_hold = 0;
             logic_step();
+            if (pad_log && frame_no % 30 == 0)      /* AS_PADLOG: the pad as the game sees it, twice a second */
+                printf("as_view: pad 1: move %.2f %.2f fire %.2f %.2f a%d b%d r%d start%d; state %d demo %d, facing %.0f, hp %.0f score %d, %d shots\n",
+                    pad[0].mx, pad[0].mz, pad[0].fx, pad[0].fz, pad[0].a, pad[0].b, pad[0].r, pad[0].start, gstate, demo, pl[0].yaw, pl[0].hp,
+                    pl[0].score, shots_alive());
         }
         t_logic += seconds();
 #ifdef MISTER_PINEDRA
         if (mh && !MH_CheckAlive()) running = 0;
+        if (mh) {                                   /* the pad's motors, while something asked for them */
+            static int was;
+            int rs = rumble_t > 0 ? rumble_s : 0;
+            if (rs || was) MH_Rumble(rs, rs / 2);
+            was = rs;
+        }
 #endif
         camera_update(cam, look_at);
         if (demo) demo_view(cam, look_at);

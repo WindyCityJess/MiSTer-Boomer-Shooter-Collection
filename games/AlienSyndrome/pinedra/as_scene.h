@@ -9,7 +9,7 @@
  *   9  behind the title: the game's opening scene (space and a ship, its camera, played round and round)
  * Start skips an approach, an escape (with the approach after it) and the staff roll, as in the game.
  *
- * Not from the game: the engines' glow and the blast are plain lights here; no dissolves, shadows or vibration;
+ * Not from the game: the engines' glow and the blast are plain lights here; no shadows;
  * the staff roll's exact layout and timing (the lines scroll at the game's speed, one line in 70 frames; A
  * makes it five times as fast); the score lines at its end.
  */
@@ -184,7 +184,8 @@ static void scene_step(void)
     if (demo != 7) fade = t < 10 ? 1.0f - t / 10.0f : 0;
     if (demo == 5) {                            /* the stage's ship blows up: a white flash that goes slowly */
         white_a = t < 120 ? 0 : t < 150 ? (t - 120) / 30.0f * 0.86f : t < 240 ? 0.86f : t < 480 ? 0.86f * (1.0f - (t - 240) / 240.0f) : 0;
-        if (t == 120) { se_play(0x2C); shake = 120; }
+        if (t == 120) { se_play(0x2C); shake = 120; rumble(255, 120); }
+        if (t > 240 && t < 480 && ((int)t % 24) == 0) rumble(200 - (int)(t - 240) / 2, 6);     /* pulses that die away */
     }
     if (demo == 4 || demo == 5) { if (t > sc_end_t - 10) fade = 1.0f - (sc_end_t - t) / 10.0f; if (t >= sc_end_t) scene_finish(); }
     else if (demo == 6) { if (t > sc_end_t) fade = (t - sc_end_t) / 60.0f; if (t >= sc_end_t + 60) scene_finish(); }
@@ -214,7 +215,7 @@ static void scene_draw(void)
         if (!m || (demo == 5 && k == 1 && demo_t >= 120)) continue;
         a = m->na ? &m->anim[0] : NULL;
         model_morph_time(m, t, 0);
-        if (demo == 9 && a && a->dur > 0) t = fmodf(t, a->dur);
+        /* (behind the title the ship's animation plays once and holds, the camera goes round: 0x1BB200) */
         pose_model(m, ident, a, a ? (t < a->dur ? t : a->dur) : 0, NULL, 0);
         draw_model(m);
         if (demo == 5 && k == 1 && (b = bone_by_id(m, 1000)) >= 0) memcpy(sc_blast, &m->world[b][9], 12);

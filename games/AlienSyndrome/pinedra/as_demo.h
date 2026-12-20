@@ -9,8 +9,8 @@
  * dissolves: the last picture is kept as a texture and laid over the new ones while it fades (when the GL
  * library can copy the screen; hard cuts otherwise). The scripts' extra records are in devent[].
  *
- * Not from the game: the look of the bursts, the players' own start animation, the bars' height; no shadows,
- * effect strands or pad vibration.
+ * Not from the game: the look of the bursts, the players' own start animation, the bars' height; the boss's
+ * shadow is a plain disc; no effect strands.
  */
 typedef struct { float base[12], dur; uint32_t nk; Key *k; } DCam;
 typedef struct { uint32_t n; DCam *c; } DCams;
@@ -158,7 +158,7 @@ static void demo_step(void)
         if (!AT(e->t)) continue;
         switch (e->kind) {
         case 1: dissolve((float)e->a / 255.0f, (float)e->b); break;
-        case 2: shake = (float)e->a * 0.01f * (float)e->b * 0.5f; break;
+        case 2: shake = (float)e->a * 0.01f * (float)e->b * 0.5f; rumble(e->a * 2, (float)e->b); break;
         case 3: se_play(e->a); break;
         case 4: burst(mid, e->b, 22, 50, 0x802020); break;
         case 5: demo_blink = 2.0f * (float)e->a; demo_blink_n = (float)e->a; break;
@@ -179,7 +179,7 @@ static void demo_step(void)
         if (every && (int)(demo_t / 20) != (int)(prev / 20)) {
             float p[3] = { mid[0] + (frand() - 0.5f) * 300, mid[1] + (frand() - 0.5f) * 200 - demo_sink, mid[2] + (frand() - 0.5f) * 300 };
             burst(p, 24, 14, 30, 0x800000);
-            shake = 12;
+            shake = 12; rumble(140, 10);
             se_play(0x2C);
         }
     }

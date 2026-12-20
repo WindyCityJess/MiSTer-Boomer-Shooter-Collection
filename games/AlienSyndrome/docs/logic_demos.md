@@ -754,6 +754,23 @@ shadows, UV animation of the backdrops, the exact staff roll picture moves, fast
 A port that is short of time can replace the approach and escape by the two text sprites over black: all
 story text is in `terop.txd`.
 
+## 6a. The opening scene behind the title (`OP\OP.FBC`) [H, read after the rest of this document]
+
+Two tasks, `hdAsOpCamProc` 0x1BB570 and `hdAsOpMdlProc` 0x1BB200, with the files `OP_camera.dff/.anm`,
+`ship01.rp2` and `op_space.rp2` (a world).
+
+- `hdAsOpCamProc` only sets up a camera work area (distance 1000, angle 90, target from `0x39FD10`) and keeps
+  the game camera object alive each frame; it has no timeline of its own.
+- `hdAsOpMdlProc` builds two model instances from the container (ship and space) and runs a small state value
+  that the title code sets: 1 = attach camera animation 0 at time 0 with its end flag cleared (so it goes
+  round instead of holding), show both models, add the two engine exhaust effects to the ship (`0x29FE40`, the
+  same as in the stage approach), then state 2; 2 = every frame step both models and the camera by
+  `0.5 * dt` (1/48 s of animation per frame); 3 = hide both models and detach the camera, then state 4 (idle).
+- The ship's animation is set to mode `0x10` ("once", blend 0.02) by `0x14C8F0`: it plays once and holds.
+
+So the attract picture is: space, the ship flying its one animation, the opening camera going round, with the
+title logo and menu drawn over it by the title's own UI code (not read here).
+
 ## 7. Not determined
 
 - Whether model animations loop or hold when shorter than their scene (ending scene 1: players 288 frames in
@@ -767,7 +784,7 @@ story text is in `terop.txd`.
 - The actors' paths in the ending scenes beyond the root tracks listed; which node is which bone.
 - The staff roll widget's internals (layer order, the two pictures' rectangles, who sets the fast / pause
   bits), and the save dialogs after it.
-- The attract sequence (`OP.FBC`, `hdAsOpCamProc` / `hdAsOpMdlProc`).
+- The title's own UI over the opening scene (logo and menu timing); the scene itself is in 6a.
 - Sound for the escape demo: no music call was found; the explosion effect may play its own sound.
 
 ## 8. Symbols
