@@ -1105,7 +1105,7 @@ static void sound_init(void)
 }
 
 /* ================================================================ text and flat shapes */
-static GLuint font_tex, glow_tex, gfont_tex, logo_tex, ui_tex, map_tex;
+static GLuint font_tex, glow_tex, gfont_tex, logo_tex, ui_tex, map_tex, uib_tex, uic_tex;
 static int logo_w, logo_h, ui_w, ui_h;
 static float map_t;                             /* frames the stage map stays up (a player stands at a map terminal) */
 /* fx.bin (make_port_data.py), 512 x 256: the 16 explosion frames in two rows of 64 x 64, then at y 128 the soft
@@ -1308,6 +1308,7 @@ enum { PF_HIDDEN = 1, PF_DEAD = 2, PF_FALL = 4, PF_EXITED = 8, PF_OUT = 16 };
 
 typedef struct {
     int active, flags, lives, weapon, prev_weapon, legs, strafe, firing, cross, option_stock;
+    int opt_uses, deaths, no_damage, no_death;      /* this stage, for the clear rank */
     float pos[3], good[3], yaw, move_ang, fire_ang, fire_mag, speed, vy;
     float hp, inv, lock_input, w6_time, shield, anim_t, body_t, fire_delay, pend_dmg;
     int pend, hurt_flash;
@@ -1709,7 +1710,7 @@ static void set_weapon(Player *p, int w)
 static void player_spawn(Player *p, const float *pos)
 {
     memset(p, 0, sizeof *p);
-    p->active = 1; p->lives = 3;
+    p->active = 1; p->lives = 3; p->no_damage = p->no_death = 1;
     p->pos[0] = pos[0]; p->pos[2] = pos[2];
     memcpy(p->good, p->pos, 12);
     p->hp = max_hp[difficulty];
@@ -1810,7 +1811,7 @@ static void player_fire(Player *p, int owner)
 
 static void player_lose_life(Player *p)
 {
-    p->lives--;
+    p->lives--; p->deaths++; p->no_death = 0;
     p->chain = 0;
     if (p->combo > p->best_combo) p->best_combo = p->combo;
     p->combo = 0; p->combo_t = 0;
@@ -1903,7 +1904,7 @@ static void player_update(int n)
 
     /* damage: the first pending hit of the frame, unless blinking or shielded */
     if (p->pend && p->inv <= 0 && p->shield <= 0 && bomb_owner < 0 && !god) {
-        p->hp -= p->pend_dmg;
+        p->hp -= p->pend_dmg; p->no_damage = 0;
         rumble(120 + (int)(p->pend_dmg * 3), 14);
         if (fx_tex) vfx_player_hit(p->muzzle); else burst(p->muzzle, 8, 9, 14, 0xFF6040);
         if (p->hp <= 0) {
@@ -1923,7 +1924,7 @@ static void player_update(int n)
     if (firing) player_fire(p, n);
     /* R: the option attack, when an option is in stock */
     if (in->r && !pad_prev[n].r && p->option_stock > 0 && bomb_owner < 0 && difficulty != 3) {
-        p->option_stock--;
+        p->option_stock--; p->opt_uses++;
         bomb_owner = n; bomb_t = 0; memcpy(bomb_pos, p->pos, 12);
         enemy_scale = 0;
         se_play(0x2E);
@@ -2351,10 +2352,51 @@ static void enter_boss_room(void)
     demo_start(2);
 }
 
+/* The result screen's numbers (0x1AF1D0) and the clear rank (0x1AF9F0):
+ *   time: 300 for every whole second of the stage's time limit not used (the boss room's extra time does not
+ *     count), and 60,000 more for none left over or more than 100
+ *   rescue: 200 each, and 30,000 more for all 16; kills 100 each; highest combo 100 each
+ *   rank bonus: S 300,000, A 200,000, B 100,000, C 60,000, D 30,000 */
+typedef struct { int time, rescue, kill, combo, rank_bonus, total, rank, secs_left; float clear_frames; } Result;
+static Result result[2];
+static float stage_frames;
+static int no_continue[2] = { 1, 1 };
+
+static void result_compute(int n)
+{
+    static const int bonus[6] = { 0, 300000, 200000, 100000, 60000, 30000 };
+    const Player *p = &pl[n];
+    Result *r = &result[n];
+    float left = time_limit[difficulty] * 60 - stage_frames, T = time_left;
+    int neg = left < 0, secs, pris = pl[0].prisoners + pl[1].prisoners, clean = p->no_damage && p->no_death;
+    int s, a, b, c;
+    if (neg) left = 0;
+    secs = (int)(left / 60.0f);
+    r->clear_frames = stage_frames; r->secs_left = secs;
+    r->time = secs * 300 + (((!neg && secs == 0) || secs > 100) ? 60000 : 0);
+    r->rescue = p->prisoners * 200 + (p->prisoners > 15 ? 30000 : 0);
+    r->kill = p->kills * 100;
+    r->combo = p->best_combo * 100;
+    s = clean + (p->opt_uses == 0) + (pris == 16);
+    a = clean + (p->opt_uses == 0) + (T >= 1800) + (pris == 16);
+    b = (p->no_death == 1) + (p->opt_uses < 2) + (T >= 1200) + (pris == 13) + (p->kills > 100);
+    c = (p->deaths < 2) + (p->opt_uses < 2) + (T >= 900) + (pris == 12) + (p->kills > 80);
+    if (s >= 3 && no_continue[n] == 1) r->rank = 1;
+    else if (a >= 2 && b >= 3 && p->deaths <= 1 && no_continue[n] == 1) r->rank = 2;
+    else if (clean) r->rank = 3;
+    else if (b >= 3 && p->deaths <= 1 && no_continue[n] != 0) r->rank = 3;
+    else if (c >= 2 && p->deaths <= 3) r->rank = 4;
+    else r->rank = 5;
+    r->rank_bonus = bonus[r->rank];
+    r->total = r->time + r->rescue + r->kill + r->combo + r->rank_bonus;
+}
+
 static void stage_reset(int keep_players)
 {
     int i;
     vfx_reset();
+    stage_frames = 0;
+    if (!keep_players) no_continue[0] = no_continue[1] = 1;
     float p0[3] = { start_pos[0], 0, start_pos[1] }, p1[3] = { start_pos[0] + 135, 0, start_pos[1] };
     Player keep[2];
     const char *e;
@@ -2434,7 +2476,7 @@ static void rules_update(void)
     }
     switch (gstate) {
     case GS_PLAY:
-        if (bomb_owner < 0) time_left -= 1;
+        if (bomb_owner < 0) { time_left -= 1; stage_frames += 1; }
         if (time_left <= 0) {                       /* time over: every player loses a life, the stage starts again */
             time_left = 0; gstate = GS_TIMEOVER; gstate_t = 0;
             for (i = 0; i < 2; i++) if (pl[i].active && !(pl[i].flags & PF_OUT)) player_lose_life(&pl[i]);
@@ -2466,10 +2508,8 @@ static void rules_update(void)
     case GS_CLEAR:
         if (gstate_t == 1)
             for (i = 0; i < 2; i++) if (pl[i].active) {
-                /* the result screen's bonuses: kills, best combo, prisoners, time */
-                int b = pl[i].kills * 100 + pl[i].best_combo * 100 + pl[i].prisoners * 200 + (pl[i].prisoners >= 16 ? 30000 : 0)
-                    + (int)(time_left / 60.0f) * 300;
-                add_score(&pl[i], b);
+                result_compute(i);
+                add_score(&pl[i], result[i].total);
             }
         if (gstate_t > 600 || (gstate_t > 120 && (pad[0].start || pad[1].start))) {
             /* on to the next stage that has data; after the last one, the first again */
@@ -2494,7 +2534,7 @@ static void rules_update(void)
          * (its last digit, one more each time, 9 at most) */
         if (gstate_t > 30 && gstate_t <= 630 && ((pad[0].start && !pad_prev[0].start) || (pad[1].start && !pad_prev[1].start))) {
             int sc[2] = { pl[0].score % 10 + 1, pl[1].score % 10 + 1 }, act[2] = { pl[0].active, pl[1].active };
-            for (i = 0; i < 2; i++) if (act[i]) { hiscore_note(pl[i].score); pl[i].lives = 3; }
+            for (i = 0; i < 2; i++) if (act[i]) { hiscore_note(pl[i].score); pl[i].lives = 3; no_continue[i] = 0; }
             stage_reset(1);
             for (i = 0; i < 2; i++) if (act[i]) pl[i].score = sc[i] > 9 ? 9 : sc[i];
         } else if (gstate_t > 630) {
@@ -2828,10 +2868,10 @@ static void draw_game_hud(void)
             blit(ui_tex, ui_w, ui_h, 129, 97, 14, 14, i ? 640 - 128 - 14 - (float)k * 16 : 128 + (float)k * 16, 93, 14, 14, 0xFFFFFFFF);
         if (p->lives > 3) { snprintf(s, sizeof s, "+%d", p->lives - 3); text(i ? 640 - 190 : 190, 92, 2, i ? 2 : 0, 0x60F0C0, s); }
         if (p->combo >= 2) {                        /* the combo counter: the sheet's blue digits and COMBO */
-            float x = i ? 640 - 95 - 110 : 95;
+            float cx = i ? 507 : 146;                   /* COMBO stands still; the digits end just before it */
             int n = p->combo > 999 ? 999 : p->combo, nd = n >= 100 ? 3 : n >= 10 ? 2 : 1, dv = n >= 100 ? 100 : n >= 10 ? 10 : 1;
-            for (k = 0; k < nd; k++, dv /= 10) blit(ui_tex, ui_w, ui_h, (float)(n / dv % 10) * 18 + 1, 448, 18, 24, x + (float)k * 17, 137, 18, 24, 0xFFFFFFFF);
-            blit(ui_tex, ui_w, ui_h, 179, 474, 50, 13, x + (float)nd * 17 + 6, 146, 50, 13, 0xFFFFFFFF);
+            for (k = 0; k < nd; k++, dv /= 10) blit(ui_tex, ui_w, ui_h, (float)(n / dv % 10) * 18 + 1, 448, 18, 24, cx - 4 - 17 * (float)(nd - k), 137, 18, 24, 0xFFFFFFFF);
+            blit(ui_tex, ui_w, ui_h, 179, 474, 50, 13, cx, 146, 50, 13, 0xFFFFFFFF);
         }
         {                                           /* not on the game's panel: option stock and the timed pickups */
             float x = i ? 640 - 8 : 8;
@@ -2860,7 +2900,8 @@ static void draw_game_hud(void)
         float g = boss_gauge();
         if (g >= 0) {
             ui_bar(364, 44, 50, 26, 14, 80, 424, 480);
-            rect(98, 430, 444 * (g > 1 ? 1 : g), 15, 0x00FF20FF);
+            /* green, yellow from about a third down, red when nearly empty (seen in a video of the game) */
+            rect(98, 430, 444 * (g > 1 ? 1 : g), 15, g > 0.34f ? 0x00FF20FF : g > 0.12f ? 0xF0E020FF : 0xFF3020FF);
         }
     } else {
         /* the prisoners: 16 places; a rescue takes the last icon away; the orange part is as many places as the
@@ -2868,10 +2909,57 @@ static void draw_game_hud(void)
         int q = quota > 16 ? 16 : quota, left = 16 - (pl[0].prisoners + pl[1].prisoners);
         float x0 = 199 + (float)(16 - q) * 16 - 4;
         ui_bar(364, 44, 50, 26, 14, 180, 424, 280);
-        rect(x0, 429, 446 - x0, 16, quota_met ? 0x80401880 : 0xE86020FF);
-        blit(ui_tex, ui_w, ui_h, 149, 112, 10, 16, 446, 429, 10, 16, quota_met ? 0xFFFFFF80 : 0xFFFFFFFF);
+        if (!quota_met) {                           /* with the exit open the orange part is gone */
+            rect(x0, 429, 446 - x0, 16, 0xE86020FF);
+            blit(ui_tex, ui_w, ui_h, 149, 112, 10, 16, 446, 429, 10, 16, 0xFFFFFFFF);
+        }
         for (k = 0; k < left; k++) blit(ui_tex, ui_w, ui_h, 145, 97, 14, 14, 199 + (float)k * 16, 430, 14, 14, 0xFFFFFFFF);
-        if (quota_met && gstate == GS_PLAY && (frame_no & 32)) text(320, 402, 2, 1, 0x60FF60, "GO TO THE EXIT");
+        if (quota_met && gstate == GS_PLAY) {       /* the game's large see-through "GO TO THE EXIT" over the gauge */
+            if (uib_tex) blit(uib_tex, 512, 64, 304, 0, 208, 24, 166, 375, 305, 36, 0xFFFFFF00 | (uint32_t)(70 + 40 * sinf((float)frame_no * 0.08f)));
+            else if (frame_no & 32) text(320, 402, 2, 1, 0x60FF60, "GO TO THE EXIT");
+        }
+    }
+}
+
+/* The result screen, laid out after a video of the game: a block of six lines for each player (player 1 at the
+ * upper left, player 2 at the lower right), the score and the rank letter beside it, the title line between. */
+static void draw_result(void)
+{
+    static const char *const dname[4] = { "EASY", "NORMAL", "HARD", "RETRO" };
+    static const float letter[6][2] = { { 0, 0 }, { 192, 64 }, { 0, 0 }, { 64, 0 }, { 128, 0 }, { 192, 0 } };   /* -, S, A, B, C, D on UI_002 */
+    char s[64];
+    int i, k;
+    rect(0, 0, 640, 480, 0x00000070);
+    snprintf(s, sizeof s, "STAGE %d CLEAR !  %s", stage + 1, dname[difficulty]);
+    text(320, 228, 3, 1, 0x30E050, s);
+    for (i = 0; i < 2; i++) {
+        const Result *r = &result[i];
+        float x0 = i ? 244 : 83, y0 = i ? 262 : 38, sx = i ? 66 : 414, sy = i ? 264 : 44, lx = i ? 100 : 404, ly = i ? 316 : 96;
+        int cf = (int)r->clear_frames, vals[6] = { r->time, r->rescue, r->kill, r->combo, r->rank_bonus, r->total };
+        const char *const lab[6] = { "CLEAR TIME", "RESCUE", "KILL SCORE", "MAX COMBO", "CLEAR RANK BONUS", "TOTAL BONUS" };
+        if (!pl[i].active) continue;
+        for (k = 0; k < 6; k++) {
+            float y = y0 + (float)k * 29;
+            rect(x0, y, 312, 25, k == 5 ? 0x209040E0 : 0x103820D0);
+            rect(x0, y, 312, 1, 0x60C070FF); rect(x0, y + 24, 312, 1, 0x60C070FF);
+            text(x0 + 10, y + 6, 2, 0, 0xFFFFFF, lab[k]);
+            if (k == 0) snprintf(s, sizeof s, "%02d'%02d\"%02d", cf / 3600, cf / 60 % 60, cf % 60 * 100 / 60);
+            else if (k == 1) snprintf(s, sizeof s, "%d", pl[i].prisoners);
+            else if (k == 2) snprintf(s, sizeof s, "%d", pl[i].kills);
+            else if (k == 3) snprintf(s, sizeof s, "%d", pl[i].best_combo);
+            else s[0] = 0;
+            if (s[0]) text(x0 + 222, y + 6, 2, 2, 0xFFFFFF, s);
+            snprintf(s, sizeof s, "%d", vals[k]);
+            text(x0 + 302, y + 6, 2, 2, 0xFFFFFF, s);
+        }
+        blit(ui_tex, ui_w, ui_h, i ? 64 : 33, 113, i ? 31 : 30, 15, sx, sy, i ? 31 : 30, 15, 0xFFFFFFFF);
+        snprintf(s, sizeof s, "%8d", pl[i].score);
+        text(sx + 40, sy + 1, 2, 0, 0xFFFFFF, s);
+        if (pl[i].score >= hiscore && pl[i].score > 0) text(sx, sy + 20, 2, 0, 0xFFE040, "HI-SCORE!");
+        rect(lx, ly, 130, 106, 0x103820D0);
+        if (uic_tex && r->rank >= 1 && r->rank <= 5)
+            blit(uic_tex, 256, 256, letter[r->rank][0], letter[r->rank][1], 64, 64, lx + 23, ly + 11, 84, 84, 0xFFFFFFFF);
+        else { static const char *const rk[6] = { "-", "S", "A", "B", "C", "D" }; text(lx + 65, ly + 30, 6, 1, 0xFFA040, rk[r->rank]); }
     }
 }
 
@@ -2888,7 +2976,7 @@ static void draw_hud(void)
         float sx, sy;
         if (popup[i].t <= 0 || !to_screen(popup[i].pos, &sx, &sy)) continue;
         snprintf(s, sizeof s, "%d", popup[i].value);
-        text(320 + sx * 320, 240 - sy * 240 - (60 - popup[i].t) * 0.6f, 2, 1, 0xFFFF60, s);
+        text(320 + sx * 320, 240 - sy * 240 - (60 - popup[i].t) * 0.6f, 2, 1, 0xFFFFFF, s);
     }
     dissolve_draw();
     if (grab_test) {                                /* AS_GRABTEST: the screen copied at frame 120, shown small */
@@ -2897,6 +2985,7 @@ static void draw_hud(void)
     }
     if (demo == 9) ;
     else if (demo) demo_bars();
+    else if (gstate == GS_CLEAR) ;                  /* the result screen stands alone */
     else if (ui_tex && !old_hud && gstate != GS_TITLE) draw_game_hud();
     else {
     for (i = 0; i < 2 && gstate != GS_TITLE; i++) {
@@ -2943,28 +3032,20 @@ static void draw_hud(void)
          * origin x, z; world width, depth; offset x, y; map width, height (for a map drawn 96 wide; here twice that) */
         static const float mt[6][8] = { { 0, -500, 3600, 3600, 0, 1, 39, 38 }, { 0, 0, 3600, 3700, 0, 0, 39, 39 }, { 0, 50, 4500, 4500, 0, 0, 38, 38 },
             { 0, 0, 3500, 3400, 0, 1, 39, 37 }, { 0, 0, 3600, 3700, 0, 1, 38, 37 }, { 100, 0, 3600, 3700, 0, 0, 39, 38 } };
-        const float *t = mt[stage], mx0 = 424, my0 = 264;
-        rect(mx0 - 6, my0 - 6, 204, 204, 0x000000B0);
-        blit(map_tex, 64, 64, 0, 0, 64, 64, mx0, my0, 192, 192, 0xFFFFFFE0);
+        const float *t = mt[stage], mx0 = 36, my0 = 156;
+        blit(map_tex, 64, 64, 0, 0, 64, 64, mx0, my0, 120, 128, 0xFFFFFFB0);
         for (i = 0; i < nitem; i++)
             if (item[i].type >= 9 && item[i].type <= 14 && item[i].flags == 0)
-                rect(mx0 + 96 + 2 * (t[6] * (item[i].pos[0] - t[0]) / t[2] + t[4]) - 3, my0 + 96 + 2 * (t[7] * (item[i].pos[2] - t[1]) / t[3] + t[5]) - 3, 6, 6, 0x40FF40FF);
+                rect(mx0 + 60 + 1.25f * (t[6] * (item[i].pos[0] - t[0]) / t[2] + t[4]) - 2, my0 + 64 + 1.34f * (t[7] * (item[i].pos[2] - t[1]) / t[3] + t[5]) - 2, 4, 4, 0xFFFFFFFF);
         for (i = 0; i < 2; i++)
             if (pl[i].active && !(pl[i].flags & PF_OUT) && (frame_no & 8))
-                rect(mx0 + 96 + 2 * (t[6] * (pl[i].pos[0] - t[0]) / t[2] + t[4]) - 4, my0 + 96 + 2 * (t[7] * (pl[i].pos[2] - t[1]) / t[3] + t[5]) - 4, 8, 8, i ? 0xFF80C0FF : 0x80C0FFFF);
+                rect(mx0 + 60 + 1.25f * (t[6] * (pl[i].pos[0] - t[0]) / t[2] + t[4]) - 2, my0 + 64 + 1.34f * (t[7] * (pl[i].pos[2] - t[1]) / t[3] + t[5]) - 2, 5, 5, 0xFF2020FF);
     }
-    if (gstate == GS_CLEAR) {
-        rect(120, 150, 400, 190, 0x000000B0);
-        text(320, 170, 4, 1, 0x60FF60, "STAGE CLEAR");
-        for (i = 0; i < 2; i++) if (pl[i].active) {
-            snprintf(s, sizeof s, "%dP KILLS %d  COMBO %d  RESCUED %d", i + 1, pl[i].kills, pl[i].best_combo, pl[i].prisoners);
-            text(320, 230 + (float)i * 40, 2, 1, 0xFFFFFF, s);
-            snprintf(s, sizeof s, "SCORE %d", pl[i].score);
-            text(320, 248 + (float)i * 40, 2, 1, 0xFFE040, s);
-        }
-    } else if (gstate == GS_TIMEOVER) text(320, 210, 5, 1, 0xFF5040, "TIME OVER");
+    if (gstate == GS_CLEAR) draw_result();
+    else if (gstate == GS_TIMEOVER) text(320, 210, 5, 1, 0xFF5040, "TIME OVER");
     else if (gstate == GS_GAMEOVER) {
-        text(320, 190, 5, 1, 0xFF5040, "GAME OVER");
+        if (uib_tex) blit(uib_tex, 512, 64, 304, 24, 152, 24, 320 - 152, 176, 304, 48, 0xFFFFFFFF);
+        else text(320, 190, 5, 1, 0xFF5040, "GAME OVER");
         snprintf(s, sizeof s, "CONTINUE?  %d", gstate_t < 630 ? (int)((630 - gstate_t) / 60) : 0);
         text(320, 256, 3, 1, 0xFFFFFF, s);
         text(320, 300, 2, 1, 0xC0C0C0, "PRESS START");
@@ -3154,6 +3235,8 @@ int main(int argc, char **argv)
     gfont_tex = getenv("AS_OWNFONT") ? 0 : load_image("font.bin", NULL, NULL);
     logo_tex = load_image("logo.bin", &logo_w, &logo_h);
     ui_tex = load_image("ui.bin", &ui_w, &ui_h);
+    uib_tex = load_image("ui_b.bin", NULL, NULL);    /* UI_001B: the large messages */
+    uic_tex = load_image("ui_c.bin", NULL, NULL);    /* UI_002: the rank letters */
     no_morph = getenv("AS_NOMORPH") != NULL;
     morph_log = getenv("AS_MORPHLOG") != NULL;
     grab_test = getenv("AS_GRABTEST") != NULL;

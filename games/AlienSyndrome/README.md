@@ -19,7 +19,9 @@ about the room, vomits and drops helpers, with two weak points; stage 7 is the l
 balls and its flame. A cleared stage leads to the next, the last to an ending; game over offers a continue, and
 the high score is kept. The map terminals show the stage map with the prisoners still to rescue. The rules and
 numbers are the game's own, read from its program (`docs/`). The HUD is built from the game's own sheet (frames,
-life bar, timer digits, prisoner gauge, boss gauge), laid out after screenshots of the PlayStation 2 game. The
+life bar, timer digits, prisoner gauge, boss gauge), laid out after screenshots and a two-player video of the
+PlayStation 2 game; so are the map overlay, the "GO TO THE EXIT" message and the result screen, whose bonuses
+and clear rank (S to D) are the game's own rules. The
 shape changes of the models that have them (the first boss's pulse and its hatching blobs, the second boss's
 eyelid, mortar head and base, the stage 2 nests, the back of the stage 6 boss, the last boss's face) are played
 from the game's delta-morph data (`docs/format_dmorph.md`). The game's demos are played from its own cameras and

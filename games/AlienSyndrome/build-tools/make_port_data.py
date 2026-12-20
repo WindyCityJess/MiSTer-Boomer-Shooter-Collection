@@ -194,7 +194,9 @@ def main():
     for src, tname, dst in ((os.path.join(disc, "FONT", "FONT.TXD"), "font_01", "font.bin"),
                             (os.path.join(U, "TITLEDAT.FBC", "Title.txd"), "title_logo_01", "logo.bin"),
                             (os.path.join(disc, "UI", "UI.TXD"), "UI_001A", "ui.bin"),
-                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:4 if st < 6 else 3]:
+                            (os.path.join(disc, "UI", "UI.TXD"), "UI_001B", "ui_b.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "UI_002", "ui_c.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:6 if st < 6 else 5]:
         if os.path.exists(src):
             for t in rwps2.textures(open(src, "rb").read()):
                 if t.name == tname:
