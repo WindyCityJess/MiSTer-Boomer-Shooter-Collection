@@ -87,3 +87,23 @@ the hybrid build, which are one program. "seen" = seen on the SS1; "PC" = checke
 Part of the [MiSTer Boomer Shooter Collection](../../../README.md).
 
 This project was developed with the assistance of AI.
+
+## The Xbox 360 release's entry ("Smash TV X360 (Pinedra)", 2026-12-19)
+
+The items of QOL.txt that fit a twin-stick arcade shooter, and how this entry has them (tested on the SS1 by
+script and with a pretend 8BitDo pad pressing the real buttons; not yet played by hand):
+
+| Item | In this entry |
+|---|---|
+| C8 Rumble | a lost life (strong) and explosions (short); the console program has none of its own. Menu: Rumble on/off |
+| C13 Stick sensitivity | the collection core's OSD lines, through the library (as every Pinedra entry) |
+| S1 Quick save / load | L4 saves, R4 loads; also in the pause menu; one slot on the card |
+| D1 Defaults | full screen, the picture smooth (the menu's Picture: sharp or smooth) |
+| D4 Widescreen | the release's picture is the arcade's 400 x 256, shown over the whole screen |
+| D8 Brightness | the pause menu's Brightness, 50 to 150 % |
+| P1 Skippable logos | the console's logos and menus are stepped through fast by themselves |
+| P2 Pause anywhere | Start in a game; both stick clicks anywhere; the MiSTer menu pauses too |
+| A1 Cheat menu | the pause menu's Cheats page: God mode, Infinite lives, Unlimited ammo, Give next weapon, Next room |
+| U2 Persistent settings | sound levels, picture, brightness, frame skip, rumble and the cheats are kept (save/x360.cfg) |
+
+Not applicable to this game: C7 (run toggle), D7 (motion comfort), I1 / I2 (doors, pickups: walking over is the game).

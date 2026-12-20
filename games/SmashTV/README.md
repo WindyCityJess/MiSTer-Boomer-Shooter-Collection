@@ -58,6 +58,12 @@ Playing on the SS1, both playfields, measured with a scripted game (a frame has 
 
 How it works and what was measured: [NOTES.md](NOTES.md).
 
+### The Xbox 360 release as an entry of its own (2026-12-19)
+
+"Smash TV X360 (Pinedra)" runs the player's Xbox Live Arcade package itself, translated to C, beside the
+arcade-based entry: [docs/X360.md](docs/X360.md), last section. Pause menu, quick save on L4 and quick load on R4,
+cheats, the package's recordings for sound; 40 to 55 frames a second in play on the SS1.
+
 ## Building
 
 In WSL, with the cross toolchain of the other ports (`~/ionfury/bin`) and `qemu-arm-static`:
