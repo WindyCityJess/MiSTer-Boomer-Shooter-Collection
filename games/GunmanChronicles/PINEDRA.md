@@ -106,6 +106,36 @@ mixing and conversion), and **Gunman's own game code 2.7 %**: the reconstruction
 thread: 8 s of CPU a minute. Not yet measured: a fight with monsters on screen (the player stood at the start; none
 came into view): it needs the pad scripted into the level.
 
+### Memory management during play, and the real hitches (2026-12-20)
+
+Asked: does the engine's "garbage collection" cost time while a level is played? Xash3D has no collector; its
+counterparts are the zone allocator (`Mem_Alloc`/`Mem_Free` over `malloc`), texture uploads and frees, the sound and
+model caches. Measured in `rust6a` (God mode, rustbits and beaks fighting each other: the busiest start found by
+counting monsters near each map's start) and `rebar0a`, at 640x480 on the SS1:
+
+- **Allocations**: an `LD_PRELOAD` counter of `malloc`/`calloc`/`realloc`/`free` by caller (test tool, not in the
+  repo): during play the whole process makes about **1 `malloc` + 1 `free` per frame** (a `dlsym`'s buffer) and
+  **0.4 zone allocations per frame**; the game libraries next to none. In the profile (`PND_PROF`) libc's allocator
+  is under 0.1 % of the game thread. Nothing to gain there.
+- **Textures**: the runtime's count stays the same the whole level (`PND_STATS`: 1036 textures in rust6a, 1241 in
+  rust4a): no uploads, frees or purges while playing. No periodic cache purge either (`Mem_EmptyPool`, `S_FreeSounds`,
+  `GL_DeleteTexture` 0.0 %).
+- **The hitches are the monsters' cover search.** A stall catcher (frames over 45 ms; the drawing thread's state
+  and stack read while it overran) found 9-19 stalls of **70-190 ms** in the first ~25 s of rust6a, each one
+  `CBaseMonster::FindCover` -> `MoveToLocation` -> `BuildRoute` -> `FTriangulate` -> `CheckLocalMove` -> `WALK_MOVE`
+  (the engine's `SV_MoveStep`, `SV_CheckBottom`, `SV_PointContents`, hull traces). With `developer 2` the SDK's own
+  messages show why: a rustbit, fighting a beak, searched for cover 32 times in 22 s and never found any, trying
+  12-16 nodes every time (`[cover3] ... keine Deckung (nodes=90 inRange=34 losBlocked=16 pathOk=16)`), ~150 ms
+  each. Seconds with such a search average 18-22 ms a frame instead of 16.1. Valve's SDK does the same; on the
+  Cortex-A9 it is a visible hitch. None once the rustbits stop searching (after ~30 s).
+- **Tried, not kept**: remembering a failed search (its end state put back while monster, threat and distances
+  stayed within 16/32 units, for 2 s). 8 of 22 searches were answered from it, but the beaks fly, so most searches
+  still ran, and two runs (with and without) differed more by chance (9 against 12 stalls; the AI's timing varies
+  from run to run) than by the change. Not committed.
+- **What would remove the hitch** (changes the monsters' behavior slightly, so for Jess to decide): a limit on the
+  routes one search may build (e.g. the first 4 candidate nodes, the rest at the next think), or a pause of a second
+  or two before a monster that found no cover searches again.
+
 ### Suggested improvements, by what the measurements show
 
 1. **Frame pacing on the screen's refresh** (done in `userconfig.cfg`: `fps_max 62`, `sleeptime 5`): a third less
