@@ -102,6 +102,32 @@ static int auto_step_ok(const float *p, float mx, float mz)
     return 1;
 }
 
+/* how many cells it is to walk from `from` to every cell (-1: no way) */
+static int32_t auto_dist[AG * AG];
+static void auto_flood(int from)
+{
+    static int32_t queue[AG * AG];
+    int head = 0, tail = 0, c, k;
+    for (c = 0; c < AG * AG; c++) auto_dist[c] = -1;
+    if (!auto_is_floor(from)) return;
+    auto_dist[from] = 0;
+    queue[tail++] = from;
+    while (head < tail) {
+        int x, z;
+        c = queue[head++];
+        x = c % AG; z = c / AG;
+        for (k = 0; k < 4; k++) {
+            int n = k == 0 ? c + 1 : k == 1 ? c - 1 : k == 2 ? c + AG : c - AG, ok;
+            if ((k == 0 && x == AG - 1) || (k == 1 && x == 0) || (k == 2 && z == AG - 1) || (k == 3 && z == 0)) continue;
+            if (auto_dist[n] >= 0 || !auto_is_floor(n)) continue;
+            ok = k == 0 ? auto_open(c, 0) : k == 1 ? auto_open(n, 0) : k == 2 ? auto_open(c, 1) : auto_open(n, 1);
+            if (!ok) continue;
+            auto_dist[n] = auto_dist[c] + 1;
+            queue[tail++] = n;
+        }
+    }
+}
+
 static void autopilot(void)
 {
     Pad *in = &pad[0];
@@ -134,7 +160,7 @@ static void autopilot(void)
         if (best < 1e29f) { float l = sqrtf(best); aim[0] = d[0] / (l > 1 ? l : 1); aim[2] = d[2] / (l > 1 ? l : 1); in->fx = aim[0]; in->fz = aim[2]; }
         else { in->fx = 0; in->fz = -1; }
         if (auto_dodge) {
-            float l = best < 1e29f ? sqrtf(best) : 0, keep = 650, radial = l > keep + 150 ? 0.6f : l < keep - 150 ? -0.8f : 0;
+            float l = best < 1e29f ? sqrtf(best) : 0, keep = getenv("AS_AUTODIST") ? (float)atof(getenv("AS_AUTODIST")) : 650, radial = l > keep + 150 ? 0.6f : l < keep - 150 ? -0.8f : 0;
             if (fabsf(p->pos[0] - was[0]) + fabsf(p->pos[2] - was[2]) < 2.0f) still++; else still = 0;
             memcpy(was, p->pos, 12);
             if (still > 20 || frame_no % 400 == 0) { turn = -turn; still = 0; }
@@ -149,13 +175,15 @@ static void autopilot(void)
         for (i = 0; i < ntrig; i++)
             if (trig[i].id == 4) { goal[0] = (trig[i].mx[0] + trig[i].mn[0]) * 0.5f; goal[2] = (trig[i].mx[2] + trig[i].mn[2]) * 0.5f; have = 1; break; }
     } else {
-        float bd = 1e30f;
+        /* the prisoner with the shortest walk (not the nearest as the crow flies: that one may be behind a wall) */
+        int bd = 0x7FFFFFFF;
+        auto_flood(auto_cell(p->pos));
         for (i = 0; i < nitem; i++) {
-            float dx, dz;
+            int dd;
             if (item[i].type < 9 || item[i].type > 14 || item[i].flags != 0) continue;
             if (auto_skip[i] > 0) { auto_skip[i]--; continue; }
-            dx = item[i].pos[0] - p->pos[0]; dz = item[i].pos[2] - p->pos[2];
-            if (dx * dx + dz * dz < bd && auto_path(auto_cell(p->pos), auto_cell(item[i].pos)) >= 0) { bd = dx * dx + dz * dz; memcpy(goal, item[i].pos, 12); have = 1; auto_goal_item = i; }
+            dd = auto_dist[auto_cell(item[i].pos)];
+            if (dd >= 0 && dd < bd) { bd = dd; memcpy(goal, item[i].pos, 12); have = 1; auto_goal_item = i; }
         }
     }
     if (!have) {                                /* none the search can reach: head for the nearest one anyway */

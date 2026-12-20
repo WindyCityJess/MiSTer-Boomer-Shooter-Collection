@@ -85,9 +85,17 @@ With one more ability, circling the nearest part of the boss at a distance (`AS_
   a life lost, the stage begun again). It needs about 16,000 frames for this stage (measured in the run without a
   time limit); the limit is 10,800.
 
-So under the real rules this autopilot finishes two stages and their bosses, with continues, and is too slow for
-the third stage's time limit. It is a simple test player that walks to the nearest prisoner and loses time in
-dead ends; this is not evidence either way about whether a person can finish the game.
+- Stage 3, choosing the prisoner with the shortest walk (not the nearest in a straight line): the stage done
+  in about 5,400 frames, half its time limit; its boss beaten at the first attempt with all three lives; result
+  screen; stage 4 reached with 2,399,000 points.
+- Stage 4: the quota met and the boss room reached on every attempt, usually with one life left, and the boss
+  (machine guns, the wide laser, homing beams, the spark bomb) killed it within about ten seconds every time, in
+  more than twenty attempts, whether it circled at 650 or at 1,000 (`AS_AUTODIST`).
+
+So under the real rules this autopilot finishes three stages and their bosses, with continues, and stops at the
+fourth boss. It is a simple test player: it does not look at shots or beams at all. This is not evidence either
+way about whether a person can finish the game; it does show the first three stages and bosses, the game over,
+continue, time over and restart paths working under the real rules, over several hundred thousand frames.
 
 Part of the [MiSTer Boomer Shooter Collection](../../../README.md).
 This project was developed with the assistance of AI.
