@@ -9,7 +9,7 @@
  * the weaker it is. The gauge shows both forms' hit points together.
  *
  * Not from the game: the lid's and the head's shape changes (morph targets) are left out; the open eye is shown
- * by not drawing the lid. The dash's white screen flash is left out.
+ * by not drawing the lid.
  */
 enum { A_BASE, A_HEAD, A_PARA, A_CANNON, A_LID, A_EYE, A_PARTS };
 static Enemy *b1p[A_PARTS], *b1fb, *b1fp;
@@ -341,6 +341,7 @@ static void b1_form_b(void)
         if (fb_anim_t >= dur) { fb_state = 0; fb_anim = 1; fb_anim_t = 0; }
         break;
     case 0xD:                                   /* the dash: 5 % of the way to the aim point per frame */
+        if (fr >= 19.5f && !fb_once) { fb_once = 1; flash_white(0.75f, 180); }
         if (fr >= 19.5f) {
             float sx = (fb_aim[0] - fb_pos[0]) * 0.05f * sp, sz = (fb_aim[2] - fb_pos[2]) * 0.05f * sp;
             fb_pos[0] += sx; fb_pos[2] += sz;

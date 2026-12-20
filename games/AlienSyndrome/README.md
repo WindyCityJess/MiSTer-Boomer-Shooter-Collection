@@ -3,7 +3,8 @@
 A native MiSTer (SuperStation one) port of the 3D remake of Alien Syndrome from *Sega Classics Collection*
 (PlayStation 2, SLUS-21009; in Japan *Sega Ages 2500 Series Vol. 14*).
 
-**Status: work in progress; the first two stages are playable.** On the MiSTer's Pinedra GPU core, at 640x480
+**Status: work in progress; six of the seven stages are playable, five of them with their bosses.** On the
+MiSTer's Pinedra GPU core, at 640x480
 from the game's camera: a title menu (players, difficulty, stage), both players with their guns, upper-body
 animations and options, all seven weapons, the option attack, doors, items, prisoners and their capsules, hit
 points, lives, the time limit, the prisoner quota, the exit, sound effects and music. Stage 1 has its slimes and
@@ -13,10 +14,13 @@ its frogs (the hoppers, the spitters and the ones that leap out of the pits) and
 walker with its flying eyes, Maggots and eggs; stage 4 has its caterpillars and their nests, and its boss with
 machine guns, the wide laser, homing beams and the spark bomb; stage 5 has its spitters (the runners that
 come out of the floor and the hidden shell throwers) and its boss, which rises out of holes in the floor with
-its flame breath and fireballs among ten worms. A cleared stage leads to the next. The rules and numbers are the game's own, read from its program (`docs/`). Not there
-yet: stages 6 and 7, the bosses' shape changes (morph targets), the game's own HUD
-graphics and effects (the port uses the game's font and title logo, and plain shapes otherwise), the stage map
-terminals, the demos. Nothing has been compared with the original running, and the sound was not listened to.
+its flame breath and fireballs among ten worms; stage 6 has its twists and crows, and a boss room without a
+boss yet (it clears after a wait). A cleared stage leads to the next. The map terminals show the stage map with
+the prisoners still to rescue. The rules and numbers are the game's own, read from its program (`docs/`). Not
+there yet: the stage 6 boss and the last boss (stage 7), the bosses' shape changes (morph targets), most of the
+game's own HUD graphics and its effects (the port uses the game's font, title logo, weapon icons and stage maps,
+and plain shapes otherwise), the demos between stages. Nothing has been compared with the original running, and
+the sound was not listened to.
 
 You need your own copy of the game disc. No game data is in this repository.
 
@@ -56,8 +60,8 @@ You need your own copy of the game disc. No game data is in this repository.
 
 Needs the Pinedra GPU core and Pinedra Collection on the MiSTer.
 
-1. `python build-tools/make_port_data.py data/unpacked data/AS/AS.ELF data/port 0`, and the same with `1` and
-   `2`, make every data file of the port for the three stages (about 150 MB, most of it music: the stages and boss rooms
+1. `python build-tools/make_port_data.py data/unpacked data/AS/AS.ELF data/port 0`, and the same with `1` to
+   `5`, make every data file of the port for the six stages (about 240 MB, most of it music: the stages and boss rooms
    with their collision and tables, players, weapons, options, doors, items, prisoners, enemies, bosses, font,
    logo, sound effects).
 2. Copy `games/dnk/AlienSyndrome_PND/as_view`, `pinedra/run.sh`, `pinedra/install_on_ss1.sh`, everything in

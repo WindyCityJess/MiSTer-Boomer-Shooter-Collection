@@ -74,7 +74,9 @@ def main():
             1: [("zako01.fbc", "enm01A"), ("zako01.fbc", "enm01B"), ("zako01.fbc", "enm01C"), ("zako01gen.fbc", "enm01Gen")],
             2: [("zako02.fbc", "enm02"), ("zako02.fbc", "enm02.slot001"), ("zako02.fbc", "enm02.slot002"), ("zako02eye.fbc", "enm02_eye")],
             3: [("zako03.fbc", "enm03"), ("zako03gen.fbc", "enm03Gen")],
-            4: [("zako04A.fbc", "enm04AA"), ("zako04A.fbc", "enm04AB"), ("zako04B.fbc", "enm04B")]}
+            4: [("zako04A.fbc", "enm04AA"), ("zako04A.fbc", "enm04AB"), ("zako04B.fbc", "enm04B")],
+            5: [("zako05A.fbc", "enm05A"), ("zako05A.fbc", "enm05A.slot001"), ("zako05A.fbc", "enm05B"), ("zako05C.fbc", "enm05C"),
+                ("zako05D.fbc", "enm05D")]}
     for n, (cont, name) in enumerate(zako.get(st, [])):
         run("rwchar.py", "pack", o("enm%d_%d.bin" % (st, n)), os.path.join(z, cont, "Model.fbc", name + ".dff"), tex,
             os.path.join(z, cont, "Anm.fbc"))
@@ -97,7 +99,9 @@ def main():
     import rwps2
     disc = os.path.join(os.path.dirname(os.path.abspath(elf)), "DATA", "AS")
     for src, tname, dst in ((os.path.join(disc, "FONT", "FONT.TXD"), "font_01", "font.bin"),
-                            (os.path.join(U, "TITLEDAT.FBC", "Title.txd"), "title_logo_01", "logo.bin")):
+                            (os.path.join(U, "TITLEDAT.FBC", "Title.txd"), "title_logo_01", "logo.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "UI_001A", "ui.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st)):
         if os.path.exists(src):
             for t in rwps2.textures(open(src, "rb").read()):
                 if t.name == tname:

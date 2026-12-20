@@ -403,7 +403,8 @@ static void boss_draw(void)
             continue;
         }
         a = m->na ? &m->anim[(uint32_t)e->anim < m->na ? e->anim : 0] : NULL;
-        t = a ? (e->mode == PS_DIE || e->mode == PS_FADE ? (e->anim_t < a->dur ? e->anim_t : a->dur) : fmodf(e->anim_t, a->dur > 0 ? a->dur : 1)) : 0;
+        /* the walkers and the ring slimes step in time (one clock): each kind is skinned once */
+        t = a ? (e->mode == PS_DIE || e->mode == PS_FADE ? (e->anim_t < a->dur ? e->anim_t : a->dur) : fmodf((float)frame_no * 0.5f / 24.0f, a->dur > 0 ? a->dur : 1)) : 0;
         en_draw_one(e, m, a, t, i >= 9 && i < 12 ? e->pos[1] - 100 : 0, sc);
     }
 }

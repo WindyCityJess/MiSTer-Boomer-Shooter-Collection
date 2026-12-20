@@ -15,7 +15,8 @@
  * Environment: AS_W, AS_H (640x480), AS_SECS (time limit of the run), AS_VSYNC (0/1), AS_NOMIPS=1, AS_NOMH=1,
  * AS_DIFF (difficulty 0-3, default 1), AS_GOD=1 (no damage), AS_POS=x,z (start point), AS_WEAPON=n, AS_STAGE=n,
  * AS_BOSS=1 (start in the boss room), AS_BOSSHP=n, AS_NOBOSS=1, AS_QUOTA=n, AS_OPTIONS=1,
- * AS_SCRIPT="frames:mx,mz,fx,fz;..." (scripted sticks for tests, -1..1 each), AS_SHOT=<prefix> and
+ * AS_SCRIPT="frames:mx,mz,fx,fz[,buttons];..." (scripted pad for tests: sticks -1..1, buttons 1 A + 2 B + 4 R + 8 Start),
+ * AS_DMG=n (the players' damage times n), AS_SHOT=<prefix> and
  * AS_SHOTAT="f1,f2,..." (writes <prefix>NNNNN.ppm at those logic frames), AS_NOENEMY=1, AS_NOSOUND=1.
  *
  * Built for the MiSTer with -DMISTER_PINEDRA (pad through the hybrid library's Pinedra bridge); without it,
@@ -764,8 +765,13 @@ typedef struct { const Sample *s; uint32_t pos; int vol, loop; } Voice;
 static Sample sample[2][NSOUND];
 static int sound_bank;                                     /* 0 = the stages' bank, 1 = the boss rooms' */
 static Voice voice[NVOICE];
-static int16_t *music;                                     /* 48 kHz stereo */
-static uint32_t music_n, music_pos;
+/* music: a 48 kHz stereo WAV, read from its file a little ahead of what is played */
+#define MUSRING 32768                                      /* frames, a power of two */
+static int16_t mus_ring[MUSRING * 2];
+static volatile uint32_t mus_r, mus_w;
+static FILE *mus_f;
+static long mus_start;
+static uint32_t mus_frames, mus_at;
 static int sound_on, music_vol = 150;
 static SDL_AudioDeviceID audio_dev;
 
@@ -800,9 +806,10 @@ static void audio_cb(void *user, Uint8 *stream, int len)
     (void)user;
     for (i = 0; i < n; i++) {
         int l = 0, r = 0;
-        if (music && music_n) {
-            l = music[music_pos * 2] * music_vol >> 8; r = music[music_pos * 2 + 1] * music_vol >> 8;
-            if (++music_pos >= music_n) music_pos = 0;
+        if (mus_r != mus_w) {
+            uint32_t at = mus_r & (MUSRING - 1);
+            l = mus_ring[at * 2] * music_vol >> 8; r = mus_ring[at * 2 + 1] * music_vol >> 8;
+            mus_r++;
         }
         for (k = 0; k < NVOICE; k++) {
             Voice *v = &voice[k];
@@ -846,18 +853,38 @@ static void music_track(int track)
 
 void music_play(const char *name)
 {
-    FILE *f;
-    int16_t *m = NULL, *old;
-    uint32_t n = 0;
-    int ch = 2;
+    FILE *f, *old;
+    uint8_t h[12], c[8];
+    long start = 0;
+    uint32_t frames = 0;
+    int ch = 0;
     if (!sound_on) return;
     f = data_open(name, 0);
-    if (f) { m = read_wav(f, &n, &ch); fclose(f); }
-    if (m && ch != 2) { free(m); m = NULL; }
+    if (f && fread(h, 1, 12, f) == 12 && !memcmp(h, "RIFF", 4) && !memcmp(h + 8, "WAVE", 4))
+        while (fread(c, 1, 8, f) == 8) {
+            uint32_t n = c[4] | c[5] << 8 | c[6] << 16 | (uint32_t)c[7] << 24;
+            if (!memcmp(c, "fmt ", 4)) { uint8_t fm[16]; if (n < 16 || fread(fm, 1, 16, f) != 16) break; ch = fm[2]; fseek(f, (long)(n - 16 + (n & 1)), SEEK_CUR); }
+            else if (!memcmp(c, "data", 4)) { start = ftell(f); frames = n / 4; break; }
+            else fseek(f, (long)(n + (n & 1)), SEEK_CUR);
+        }
+    if (f && (ch != 2 || !frames)) { fclose(f); f = NULL; }
     SDL_LockAudioDevice(audio_dev);
-    old = music; music = m; music_n = m ? n : 0; music_pos = 0;
+    old = mus_f; mus_f = f; mus_start = start; mus_frames = frames; mus_at = 0; mus_r = mus_w = 0;
     SDL_UnlockAudioDevice(audio_dev);
-    free(old);
+    if (old) fclose(old);
+}
+
+/* keeps the music's buffer filled; called once a frame */
+static void music_pump(void)
+{
+    while (mus_f && MUSRING - (mus_w - mus_r) > 4096) {
+        uint32_t at = mus_w & (MUSRING - 1), n = 2048;
+        if (n > MUSRING - at) n = MUSRING - at;
+        if (n > mus_frames - mus_at) n = mus_frames - mus_at;
+        if (n == 0) { fseek(mus_f, mus_start, SEEK_SET); mus_at = 0; continue; }      /* the track starts over */
+        if (fread(mus_ring + at * 2, 4, n, mus_f) != n) { fseek(mus_f, mus_start, SEEK_SET); mus_at = 0; continue; }
+        mus_at += n; mus_w += n;
+    }
 }
 
 static int stage_track(int boss)
@@ -896,8 +923,22 @@ static void sound_init(void)
 }
 
 /* ================================================================ text and flat shapes */
-static GLuint font_tex, glow_tex, gfont_tex, logo_tex;
-static int logo_w, logo_h;
+static GLuint font_tex, glow_tex, gfont_tex, logo_tex, ui_tex, map_tex;
+static int logo_w, logo_h, ui_w, ui_h;
+static float map_t;                             /* frames the stage map stays up (a player stands at a map terminal) */
+
+/* a piece of a picture: px, py, pw, ph in the texture's pixels, drawn at x, y in the size w, h */
+static void blit(GLuint tex, int tw, int th, float px, float py, float pw, float ph, float x, float y, float w, float h, uint32_t rgba)
+{
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glColor4ub((uint8_t)(rgba >> 24), (uint8_t)(rgba >> 16), (uint8_t)(rgba >> 8), (uint8_t)rgba);
+    glBegin(GL_QUADS);
+    glTexCoord2f(px / (float)tw, py / (float)th); glVertex2f(x, y);
+    glTexCoord2f((px + pw) / (float)tw, py / (float)th); glVertex2f(x + w, y);
+    glTexCoord2f((px + pw) / (float)tw, (py + ph) / (float)th); glVertex2f(x + w, y + h);
+    glTexCoord2f(px / (float)tw, (py + ph) / (float)th); glVertex2f(x, y + h);
+    glEnd();
+}
 
 /* a picture file of build-tools/make_port_data.py: "ASI1", width, height, RGBA */
 static GLuint load_image(const char *name, int *w, int *h)
@@ -1098,7 +1139,7 @@ typedef struct { int type, flags; float pos[3], yaw, t; } Item;
 typedef struct { int id, mode; float mx[3], mn[3], extra[4]; } Trig;
 typedef struct { int n; float *p; } Path;
 typedef struct { int id; float pos[3]; } Place;        /* an enemy placement record of the stage (the nests) */
-#define MAXPLACE 64
+#define MAXPLACE 96
 static Place place[MAXPLACE];
 static int nplace;
 
@@ -1145,6 +1186,8 @@ static Model *m_player[2], *m_weapon[7], *m_door[2], *m_item[9], *m_pris[6], *m_
 enum { GS_PLAY = 0, GS_CLEAR, GS_TIMEOVER, GS_GAMEOVER, GS_TOBOSS, GS_TITLE };
 static int menu_row, menu_players = 1, menu_stage, menu_nstage = 1;
 static float fade;                              /* 0 = clear picture, 1 = black */
+static float white_a, white_step;               /* a white flash over the picture, fading by white_step a frame */
+static void flash_white(float a, float frames) { white_a = a; white_step = a / frames; }
 static int gstate, quota_met, quota, frame_no, exits_open;
 static float time_left, gstate_t, enemy_scale = 1.0f, bomb_t, bomb_pos[3];
 static int bomb_owner = -1;
@@ -1237,6 +1280,7 @@ static Player *nearest_player(const float *pos, int for_enemy)
 /* ---------------------------------------------------------------- enemies: taking hits */
 static void enemy_killed(Enemy *e, Player *p);
 static int enemy_is_ball(const Enemy *e);
+static int enemy_is_part(const Enemy *e);
 
 /* a player's shot touches enemy e: the game adds a hit record; the enemy applies it unless that player's
  * lockout still runs (0x18DEC0) */
@@ -1375,7 +1419,7 @@ typedef struct { float mx, mz, fx, fz; int a, b, r, start, select; } Pad;
 static Pad pad[2], pad_prev[2];
 static const char *script;
 static int script_left;
-static float script_v[4];
+static float script_v[5], dmg_scale = 1.0f;
 
 static void read_pads(int mh)
 {
@@ -1419,12 +1463,16 @@ static void read_pads(int mh)
             char *end;
             int k;
             script_left = (int)strtol(script, &end, 10);
-            for (k = 0; k < 4; k++) script_v[k] = (*end == ':' || *end == ',') ? strtof(end + 1, &end) : 0;
+            for (k = 0; k < 5; k++) script_v[k] = (*end == ':' || *end == ',') ? strtof(end + 1, &end) : 0;
             script = *end == ';' ? end + 1 : end;
         }
         if (script_left > 0) {
             script_left--;
             pad[0].mx = script_v[0]; pad[0].mz = script_v[1]; pad[0].fx = script_v[2]; pad[0].fz = script_v[3];
+            {
+                int bt = (int)script_v[4];              /* buttons: 1 A, 2 B, 4 R, 8 Start */
+                pad[0].a = bt & 1; pad[0].b = (bt >> 1) & 1; pad[0].r = (bt >> 2) & 1; pad[0].start = (bt >> 3) & 1;
+            }
         } else script = NULL;
     }
     (void)i;
@@ -1700,7 +1748,7 @@ static void shots_update(void)
         Shot *s = &shot[i];
         float prev[3], dmg;
         if (!s->state) continue;
-        dmg = wtab[s->kind].dmg * dmg_mult[difficulty];
+        dmg = wtab[s->kind].dmg * dmg_mult[difficulty] * dmg_scale;
         memcpy(prev, s->head, 12);
         s->age++;
         switch (s->kind) {
@@ -1861,7 +1909,14 @@ static void items_update(void)
             if (!a || it->t >= a->dur) it->flags |= 2;
             continue;
         }
-        if (it->type == 100 || gstate != GS_PLAY || !on_screen(it->pos, 0.2f)) continue;
+        if (it->type == 100) {                      /* a map terminal: the stage map shows while a player stands at it */
+            if (gstate == GS_PLAY && (p = nearest_player(it->pos, 0))) {
+                dx = p->pos[0] - it->pos[0]; dz = p->pos[2] - it->pos[2];
+                if (sqrtf(dx * dx + dz * dz) <= PRADIUS + 64.0f) map_t = 240;
+            }
+            continue;
+        }
+        if (gstate != GS_PLAY || !on_screen(it->pos, 0.2f)) continue;
         if (!(p = nearest_player(it->pos, 0)) || (p->flags & (PF_DEAD | PF_FALL))) continue;
         dx = p->pos[0] - it->pos[0]; dz = p->pos[2] - it->pos[2];
         if (sqrtf(dx * dx + dz * dz) > PRADIUS + 64.0f) continue;
@@ -1963,6 +2018,10 @@ static void load_stage(int n)
         snprintf(name, sizeof name, "door%02d_%d.bin", stage, i); m_door[i] = load_model(name, 0);
     }
     enemies_load();
+    if (map_tex) glDeleteTextures(1, &map_tex);
+    snprintf(name, sizeof name, "map%d.bin", stage);
+    map_tex = load_image(name, NULL, NULL);
+    map_t = 0;
     snprintf(name, sizeof name, "bstage%02d.bin", stage);
     have_boss_room = 0;
     {
@@ -2005,7 +2064,7 @@ static void stage_reset(int keep_players)
     memcpy(keep, pl, sizeof keep);
     if (room != 0) load_room(0);
     sound_bank = 0; music_track(stage_track(0));
-    fade = 0;
+    fade = 0; white_a = 0;
     if ((e = getenv("AS_POS")) && sscanf(e, "%f,%f", &p0[0], &p0[2]) == 2) { p1[0] = p0[0] + 135; p1[2] = p0[2]; }
     for (i = 0; i < nitem; i++) { item[i].flags = 0; }
     for (i = 0; i < ndoor; i++) { door[i].state = 0; door[i].t = 0; }
@@ -2253,7 +2312,8 @@ static void draw_lights(void)
     for (i = 0; i < 2; i++)
         if (pl[i].active && !(pl[i].flags & (PF_HIDDEN | PF_EXITED | PF_OUT | PF_FALL))) disc(pl[i].pos, 2, PRADIUS * 0.5f, 0x00000070);
     for (i = 0; i < MAXENEMY; i++)
-        if (enemy[i].state == EN_ALIVE && enemy[i].active && enemy[i].hp > 0 && enemy[i].pos[1] > 0 && on_screen(enemy[i].pos, 0.2f)) {
+        if (enemy[i].state == EN_ALIVE && enemy[i].active && enemy[i].hp > 0 && enemy[i].pos[1] > 0 && !enemy_is_part(&enemy[i])
+            && on_screen(enemy[i].pos, 0.2f)) {
             float g[3] = { enemy[i].pos[0], 0, enemy[i].pos[2] };
             disc(g, 2, enemy[i].radius * 0.6f, 0x00000070);
         }
@@ -2321,8 +2381,19 @@ static void draw_hud(void)
         text(x, 12, 2, 0, col, s);
         rect(x, 30, 136, 10, 0x000000A0);
         rect(x + 2, 32, 132 * (p->hp / max_hp[difficulty]), 6, p->hp > max_hp[difficulty] * 0.3f ? 0x40E060FF : 0xFF4030FF);
-        snprintf(s, sizeof s, "*%d  %s  OPT %d", p->lives, wname[p->weapon], p->option_stock);
-        text(x, 44, 2, 0, 0xFFFFFF, s);
+        if (ui_tex) {
+            /* the weapons' icons on the game's HUD sheet (UI_001A): G shot, L laser, B grenade, F fireball, FF flame,
+             * H homing missile, S fan; 46 x 26 each */
+            static const float icon[7][2] = { { 161, 11 }, { 161, 107 }, { 209, 11 }, { 161, 155 }, { 161, 59 }, { 209, 59 }, { 209, 107 } };
+            blit(ui_tex, ui_w, ui_h, icon[p->weapon][0], icon[p->weapon][1], 46, 26, x + 44, 41, 46, 26, 0xFFFFFFFF);
+            snprintf(s, sizeof s, "*%d", p->lives);
+            text(x, 44, 2, 0, 0xFFFFFF, s);
+            snprintf(s, sizeof s, "OPT %d", p->option_stock);
+            text(x + 98, 44, 2, 0, 0xFFFFFF, s);
+        } else {
+            snprintf(s, sizeof s, "*%d  %s  OPT %d", p->lives, wname[p->weapon], p->option_stock);
+            text(x, 44, 2, 0, 0xFFFFFF, s);
+        }
         if (p->combo >= 2) { snprintf(s, sizeof s, "%d HIT", p->combo); text(x, 62, 2, 0, 0xFFE040, s); }
         if (p->w6_time > 0) { snprintf(s, sizeof s, "%d", (int)(p->w6_time / 60) + 1); text(x + 150, 28, 2, 0, 0xFFA040, s); }
         if (p->shield > 0) { snprintf(s, sizeof s, "SHIELD %d", (int)(p->shield / 60) + 1); text(x + 96, 62, 2, 0, 0x60FFA0, s); }
@@ -2338,6 +2409,21 @@ static void draw_hud(void)
         rect(170, 452, 300, 12, 0x000000A0);
         rect(172, 454, 296 * boss_gauge(), 8, 0xFF4030FF);
         text(160, 452, 2, 2, 0xFFFFFF, "BOSS");
+    }
+    if (map_t > 0 && map_tex && room == 0 && gstate == GS_PLAY && stage < 6) {
+        /* the stage map (0x1AB330): the players and the prisoners not yet rescued, by the game's table 0x2DDE40:
+         * origin x, z; world width, depth; offset x, y; map width, height (for a map drawn 96 wide; here twice that) */
+        static const float mt[6][8] = { { 0, -500, 3600, 3600, 0, 1, 39, 38 }, { 0, 0, 3600, 3700, 0, 0, 39, 39 }, { 0, 50, 4500, 4500, 0, 0, 38, 38 },
+            { 0, 0, 3500, 3400, 0, 1, 39, 37 }, { 0, 0, 3600, 3700, 0, 1, 38, 37 }, { 100, 0, 3600, 3700, 0, 0, 39, 38 } };
+        const float *t = mt[stage], mx0 = 424, my0 = 264;
+        rect(mx0 - 6, my0 - 6, 204, 204, 0x000000B0);
+        blit(map_tex, 64, 64, 0, 0, 64, 64, mx0, my0, 192, 192, 0xFFFFFFE0);
+        for (i = 0; i < nitem; i++)
+            if (item[i].type >= 9 && item[i].type <= 14 && item[i].flags == 0)
+                rect(mx0 + 96 + 2 * (t[6] * (item[i].pos[0] - t[0]) / t[2] + t[4]) - 3, my0 + 96 + 2 * (t[7] * (item[i].pos[2] - t[1]) / t[3] + t[5]) - 3, 6, 6, 0x40FF40FF);
+        for (i = 0; i < 2; i++)
+            if (pl[i].active && !(pl[i].flags & PF_OUT) && (frame_no & 8))
+                rect(mx0 + 96 + 2 * (t[6] * (pl[i].pos[0] - t[0]) / t[2] + t[4]) - 4, my0 + 96 + 2 * (t[7] * (pl[i].pos[2] - t[1]) / t[3] + t[5]) - 4, 8, 8, i ? 0xFF80C0FF : 0x80C0FFFF);
     }
     if (gstate == GS_CLEAR) {
         rect(120, 150, 400, 190, 0x000000B0);
@@ -2370,6 +2456,7 @@ static void draw_hud(void)
         for (i = 0; i < 4; i++) text(320, 250 + (float)i * 36, 3, 1, i == menu_row ? 0xFFE040 : 0xC0C0C0, row[i]);
         text(320, 430, 2, 1, 0x909090, "UP DOWN  LEFT RIGHT  A OR START");
     }
+    if (white_a > 0) rect(0, 0, 640, 480, 0xFFFFFF00 | (uint32_t)(255.0f * white_a));
     if (fade > 0) rect(0, 0, 640, 480, (uint32_t)(255.0f * (fade > 1 ? 1 : fade)));
     glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST);
@@ -2434,6 +2521,8 @@ static void logic_step(void)
             if (fx[i].kind == 0) fx[i].vel[1] -= 0.4f;
         }
     for (i = 0; i < MAXPOP; i++) if (popup[i].t > 0) popup[i].t -= 1;
+    if (white_a > 0 && (white_a -= white_step) < 0) white_a = 0;
+    if (map_t > 0) map_t -= 1;
 }
 
 int main(int argc, char **argv)
@@ -2458,6 +2547,7 @@ int main(int argc, char **argv)
     no_enemy = getenv("AS_NOENEMY") != NULL;
     script = getenv("AS_SCRIPT");
     if ((e = getenv("AS_CULL"))) cull_models = atoi(e);
+    if ((e = getenv("AS_DMG"))) dmg_scale = (float)atof(e);
     setvbuf(stdout, NULL, _IOLBF, 0);
 #if defined(__arm__) && defined(__VFP_FP__)
     {   /* tiny (denormal) numbers in the models' weights and matrices make the ARM's floating point trap into the
@@ -2502,6 +2592,7 @@ int main(int argc, char **argv)
     font_init();
     gfont_tex = getenv("AS_OWNFONT") ? 0 : load_image("font.bin", NULL, NULL);
     logo_tex = load_image("logo.bin", &logo_w, &logo_h);
+    ui_tex = load_image("ui.bin", &ui_w, &ui_h);
     sound_init();
     printf("as_view: %u scene textures, %u meshes, %u wall and %u floor triangles; all loaded in %.2f s, GL error %04x\n",
         ntex, nmesh, nwall, nfloor, seconds() - t0, (unsigned)glGetError());
@@ -2560,6 +2651,7 @@ int main(int argc, char **argv)
         if (mh && !MH_CheckAlive()) running = 0;
 #endif
         camera_update(cam, look_at);
+        music_pump();
 
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);

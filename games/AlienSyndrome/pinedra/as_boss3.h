@@ -8,8 +8,7 @@
  * Under 60 hit points the shell bursts off. Phase 2, a 1360-frame cycle: three volleys of two homing beams
  * (50 damage), a spark bomb that follows a player and blasts for 120 frames (50 damage), the wide laser again.
  *
- * Not from the game: the seven small touch spheres on its limbs (only the body hurts by touch here), and the
- * laser's white screen flash.
+ * Not from the game: the seven small touch spheres on its limbs (only the body hurts by touch here).
  */
 enum { B3_IDLE, B3_SMG, B3_LASER, B3_CHANGE, B3_BEAMS, B3_BOMB };
 static Enemy *b3;
@@ -85,7 +84,7 @@ static void b3_laser(float charge)
     b3_muzzle[0] = b3->pos[0] + f[0] * 380; b3_muzzle[1] = 164; b3_muzzle[2] = b3->pos[2] + f[2] * 380;
     b3_end[0] = b3_muzzle[0] + f[0] * 3000; b3_end[1] = 164; b3_end[2] = b3_muzzle[2] + f[2] * 3000;
     b3_laser_t = b3_t - b3_laser_charge;                         /* < 0 charging, 0..120 firing, 120..180 fading */
-    if (b3_laser_t >= 0 && b3_laser_t < 1) { se_play(0x29); se_play(0x3C); shake = 10; }
+    if (b3_laser_t >= 0 && b3_laser_t < 1) { se_play(0x29); se_play(0x3C); shake = 10; flash_white(0.88f, 120); }
     if (b3_laser_t >= 0 && b3_laser_t < 180) {
         float w = b3_laser_t < 120 ? 1.0f : 1.0f - (b3_laser_t - 120) / 60.0f;
         for (k = 0; k < 2; k++) {

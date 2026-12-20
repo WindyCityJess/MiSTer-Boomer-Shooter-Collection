@@ -29,13 +29,21 @@
  *   SpitB         21 hidden in fixed places, 20 hit points; wakes when a player is within 640 and lobs shells that
  *                 land where the player stood (32 damage within 167.5); only the 5 nearest are active
  *
+ * Stage 5, the twists and the crows (docs/logic_enemies_stage5.md)
+ *   Twist A       34 path walkers (the 10 nearest active), 1 hit point; now and then one stops, turns and spits a ball
+ *   Twist B       32 at home points (the 8 nearest active): wanders on a circle of 128 around home, spits a ball
+ *   Twist C       walks out of one of 17 spots that is on screen, chases, lunges (30) within 270, spits a ball
+ *   Crow          comes with the waves, 17 hit points; chases and bites (40) within 202.5
+ *   Ball          flies straight at 8 per frame, 25 damage; any shot ends it
+ *
  * An enemy's yaw is atan2(dx, dz): 0 faces +z. Its position is the center of its sphere, 100 above the floor.
  */
 enum { EM_NORMAL = 0, EM_BITE = 1, EM_DYING = 3, EM_SPLIT = 6, EM_NEWBORN = 7, EM_SPIT = 8, EM_SHOOT = 9, EM_LEAP = 0xC, EM_FADE = 0x11 };
-enum { B_PATH, B_PURPLE, B_YELLOW, B_BALL, B_HUMAN, B_NEST, B_BOSS, B_FROG, B_FROG2, B_CTPL, B_CGEN, B_RUN, B_SPITB };
+enum { B_PATH, B_PURPLE, B_YELLOW, B_BALL, B_HUMAN, B_NEST, B_BOSS, B_FROG, B_FROG2, B_CTPL, B_CGEN, B_RUN, B_SPITB, B_TWB, B_TWC, B_CROW };
+#define EM_AIM 0x21
 #define EM_HIDDEN 0x20
 enum { K_PINK, K_PURPLE, K_YELLOW, K_BALL, K_HPINK, K_HGREEN, K_HBLUE, K_NEST, K_FROG0, K_FROG1, K_FROG2, K_EYE,
-       K_CTPL, K_CGEN, K_SPITA, K_SPITAB, K_SPITB, K_STAGE_END,
+       K_CTPL, K_CGEN, K_SPITA, K_SPITAB, K_SPITB, K_TWA, K_TWB, K_TWC, K_CROW, K_TBALL, K_STAGE_END,
        K_BOSS0 = K_STAGE_END, K_ASLIME, K_BSLIME, K_GSLIME, K_TSLIME,
        K_B1BASE, K_B1HEAD, K_B1PARA, K_B1CANNON, K_B1LID, K_B1EYE, K_B1ZAKO, K_B1FORMB,
        K_B2BODY, K_B2ARMOR, K_B2EYE, K_B2MAGGOT, K_B2EGG, K_B3BODY, K_B3SHELL,
@@ -67,6 +75,11 @@ static const Kind kind[NKIND] = {
     { 4, B_PATH,    5, 1, 2, 0x38,  64, 12, 2.0f, 0.5f / 24, { 20, 20, 20 }, 0x80C040 },
     { 4, B_RUN,     5, 1, 2, 0x38, 128, 12, 2.0f, 0.5f / 24, { 20, 20, 20 }, 0xC0A040 },
     { 4, B_SPITB,   5, 3, 1, 0x38, 128, 0, 20.0f, 0.5f / 24, { 1, 1, 1 },    0x60A0C0 },
+    { 5, B_PATH,   10, 0, 3, 0x38, 100, 5, 1.0f,  0.5f / 24, { 1, 1, 1 },    0xC06040 },
+    { 5, B_TWB,     8, 0, 3, 0x38, 100, 2, 3.0f,  0.5f / 24, { 1, 1, 1 },    0xC06040 },
+    { 5, B_TWC,     5, 0, 3, 0x38, 100, 5, 3.0f,  0.5f / 24, { 1, 1, 1 },    0xA04080 },
+    { 5, B_CROW,    3, 0, 2, 0x38, 128, 5, 17.0f, 0.5f / 24, { 1.55f, 1.55f, 1.55f }, 0x404040 },
+    { 5, B_BALL,    5, 0, 0, 0x38,  32, 8, 0.01f, 0.5f / 24, { 1, 1, 1 },    0xFF8040 },
     { 100, B_BOSS,  1, 0, 0, 0x37, 300, 3, 100.0f, 0.5f / 24, { 1, 1, 1 },   0xFF4020 },
     { 100, B_BOSS,  8, 0, 0, 0x37,  80, 4, 3.0f,  0.5f / 24, { 1, 1, 1 },    0xFF4060 },
     { 100, B_BOSS,  3, 0, 0, 0x37, 160, 0, 5.0f,  0.5f / 24, { 1, 1, 1 },    0xFFA020 },
@@ -98,6 +111,7 @@ static Model *m_kind[NKIND];
 static float wave_timer;
 
 static int enemy_is_ball(const Enemy *e) { return kind[e->type].behave == B_BALL; }
+static int enemy_is_part(const Enemy *e) { return kind[e->type].behave == B_BOSS && kind[e->type].pool > 1; }
 
 /* a caterpillar: four segments; the first one's track is kept, the others replay it 16 frames apart */
 typedef struct { int on, seg[4], head, clock, turn_dir; float hist[64][3], turn; } Cat;
@@ -106,7 +120,7 @@ static Cat cat[MAXCAT];
 
 /* stage 4: the unseen spots SpitABs come out of, and the SpitBs' lobbed shells */
 typedef struct { float pos[3], timer; } GenPoint;
-static GenPoint genp[16];
+static GenPoint genp[32];
 static int ngenp;
 typedef struct { int on, n, i; float pos[3], vel[3], target[3]; } PShell;
 #define MAXPSHELL 8
@@ -166,6 +180,7 @@ static Enemy *en_new(int type, const float *pos, float yaw)
             e->alpha = 255; e->anim = k->walk_anim;
             e->wob[0] = e->wob[1] = e->wob[2] = 1;
             if (k->behave == B_PATH || k->behave == B_BALL || k->behave == B_NEST || k->behave == B_CTPL || k->behave == B_CGEN || k->behave == B_SPITB) e->flags |= 1;
+            if (type == K_TWA || type == K_TWB) e->shot_t = 900 + frand() * 300;      /* the first ball after 900..1200 frames */
             return e;
         }
     return NULL;
@@ -206,6 +221,11 @@ static void enemies_reset(void)
         if (place[i].id == 0xF) {                       /* a nest: its first try after 300..600 frames */
             Enemy *e = en_new(K_NEST, place[i].pos, frand() * 360);
             if (e) e->shot_t = (float)((5 + (int)(frand() * 5.99f)) * 60);
+        } else if (place[i].id == 0x30) {               /* a Twist B at its home point */
+            Enemy *e = en_new(K_TWB, place[i].pos, frand() * 360);
+            if (e) { e->aim[0] = place[i].pos[0]; e->aim[1] = place[i].pos[2]; e->path_t = frand() * 360; }
+        } else if (place[i].id == 0x34 && ngenp < 32) { /* a spot Twist Cs walk out of: the first after 600..900 frames */
+            memcpy(genp[ngenp].pos, place[i].pos, 12); genp[ngenp].timer = 600 + frand() * 300; ngenp++;
         } else if (place[i].id == 0x2B) {               /* a SpitB, hidden until a player comes near */
             Enemy *e = en_new(K_SPITB, place[i].pos, frand() * 360);
             if (e) { e->mode = EM_HIDDEN; e->flags |= 4; }
@@ -281,6 +301,7 @@ static int en_wave(void)
     if (stage == 0) type = frand() < 0.5f ? K_PURPLE : K_YELLOW;
     else if (stage == 1) type = K_HBLUE;
     else if (stage == 2) type = frand() < 0.5f ? K_FROG0 : K_FROG1;
+    else if (stage == 5) type = K_CROW;
     else if (stage == 4) {
         if (en_count(K_SPITAB) < kind[K_SPITAB].pool) {
             Enemy *e = en_new(K_SPITAB, pt, 0);
@@ -353,6 +374,53 @@ static void eshots_update(void)
         }
         if (end || (s->life -= 1) <= 0) { burst(s->pos, 8, 7, 12, 0xC040FF); s->on = 0; }
     }
+}
+
+/* every living player within range and inside the cone ahead of the enemy (cosine above min_cos) is hit (0x18EC70) */
+static void en_hit_cone(const Enemy *e, float range, float min_cos, float dmg)
+{
+    float f[3] = { sinf(RAD(e->yaw)), 0, cosf(RAD(e->yaw)) };
+    int k;
+    for (k = 0; k < 2; k++) {
+        float c[3] = { pl[k].pos[0] - e->pos[0], 0, pl[k].pos[2] - e->pos[2] }, l = sqrtf(dot3(c, c));
+        if (en_player_ok(&pl[k]) && l <= range && l > 0 && (c[0] * f[0] + c[2] * f[2]) / l > min_cos) player_hit(&pl[k], dmg);
+    }
+}
+
+/* a Twist's ball: when its timer has run out (and, for B and C, it may: bit_done) it turns to where its player
+ * stands, and 30 frames after it faces that way the ball appears 200 ahead. Returns 1 while it is busy with that. */
+static int twist_spit(Enemy *e)
+{
+    float f[3], fr = e->anim_t * 24.0f;
+    if (e->mode == EM_AIM) {
+        float want = atan2f(e->vel[0] - e->pos[0], e->vel[2] - e->pos[2]) * 180.0f / PI, df;
+        e->yaw = turn_toward(e->yaw, want, 0.2f);
+        df = wrap360(want - e->yaw); if (df > 180) df -= 360;
+        if (fabsf(df) < 1) { e->mode = EM_SHOOT; e->anim = 1; e->anim_t = 0; e->gen = 30; }
+        return 1;
+    }
+    if (e->mode == EM_SHOOT) {
+        if (e->gen > 0 && (e->gen -= 1) <= 0 && en_count(K_TBALL) < kind[K_TBALL].pool) {
+            float c[3];
+            Enemy *ch;
+            en_forward(e, f);
+            c[0] = e->pos[0] + f[0] * 200; c[1] = 100; c[2] = e->pos[2] + f[2] * 200;
+            if ((ch = en_new(K_TBALL, c, e->yaw))) { ch->flags |= 2; se_play(0x31); }
+        }
+        if (fr >= 40) { e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; }
+        return 1;
+    }
+    if (e->mode != EM_NORMAL) return 0;
+    if ((e->shot_t -= 1) <= 0 && (e->type == K_TWA || e->bit_done)) {
+        Player *tp = nearest_player(e->pos, 1);
+        float a[3] = { e->pos[0], 100, e->pos[2] }, b[3];
+        e->shot_t = 180 + frand() * 120; e->bit_done = 0;
+        if (tp && e->onscreen) {
+            b[0] = tp->pos[0]; b[1] = 100; b[2] = tp->pos[2];
+            if (e->type != K_TWC || seg_hits_walls(a, b, NULL) < 0) { e->mode = EM_AIM; e->vel[0] = b[0]; e->vel[2] = b[2]; return 1; }
+        }
+    }
+    return 0;
 }
 
 /* the caterpillars: the leader's cycle is 390 frames: head for the nearest player at 0 and at 90, curve from 180
@@ -431,7 +499,15 @@ static void enemies_update(void)
     if (gstate == GS_PLAY) eshots_update();
     if (gstate == GS_PLAY && enemy_scale > 0) cats_update(avg);
     if (gstate == GS_PLAY && enemy_scale > 0 && room == 0) {
-        for (i = 0; i < ngenp; i++)                              /* a SpitAB comes out when a player is within 800 */
+        for (i = 0; i < ngenp && stage == 5; i++)                /* a Twist C walks out of a spot that is on screen */
+            if ((genp[i].timer -= 1) <= 0) {
+                genp[i].timer = 180 + frand() * 120;
+                if (on_screen(genp[i].pos, 0) && en_count(K_TWC) < kind[K_TWC].pool) {
+                    Enemy *e = en_new(K_TWC, genp[i].pos, 0);
+                    if (e) { e->mode = EM_NEWBORN; e->anim = 4; e->shot_t = 180 + frand() * 120; }
+                }
+            }
+        for (i = 0; i < ngenp && stage == 4; i++)                /* a SpitAB comes out when a player is within 800 */
             if ((genp[i].timer -= 1) <= 0) {
                 Player *np = nearest_player(genp[i].pos, 1);
                 float c[3];
@@ -463,14 +539,14 @@ static void enemies_update(void)
 
     /* the path walkers (and stage 4's SpitBs) nearest to the players are the active ones: as many as the game has
      * models for (10, or 5 in stage 4) */
-    for (n = 0; n < 2; n++) {
-        int cls = n ? B_SPITB : B_PATH;
+    for (n = 0; n < 3; n++) {
+        int cls = n == 0 ? B_PATH : n == 1 ? B_SPITB : B_TWB;
         npink = 0;
         for (i = 0; i < MAXENEMY; i++) {
             Enemy *e = &enemy[i];
             if (e->state == EN_FREE || kind[e->type].behave == B_BOSS) continue;
             if (n == 0) e->onscreen = on_screen(e->pos, 0.1f);
-            if (kind[e->type].behave != cls) { if (n == 0 && kind[e->type].behave != B_SPITB) e->active = 1; continue; }
+            if (kind[e->type].behave != cls) { if (n == 0 && kind[e->type].behave != B_SPITB && kind[e->type].behave != B_TWB) e->active = 1; continue; }
             e->active = 0;
             walker_pool = kind[e->type].pool;
             dist[npink] = (e->pos[0] - avg[0]) * (e->pos[0] - avg[0]) + (e->pos[2] - avg[2]) * (e->pos[2] - avg[2]);
@@ -516,7 +592,7 @@ static void enemies_update(void)
             float q[3] = { e->pos[0], 100 - 32, e->pos[2] };
             int hit = 0;
             en_forward(e, f);
-            e->pos[0] += f[0] * 10; e->pos[2] += f[2] * 10;
+            e->pos[0] += f[0] * e->speed; e->pos[2] += f[2] * e->speed;
             en_wobble(e, 0.5f, 0.5f);
             for (k = 0; k < 2; k++) {
                 float c[3] = { pl[k].pos[0] - e->pos[0], PRADIUS - e->pos[1], pl[k].pos[2] - e->pos[2] };
@@ -561,6 +637,66 @@ static void enemies_update(void)
         }
         case B_CTPL:                                             /* moved by cats_update */
             break;
+        case B_TWB:                                               /* legs on a circle of 128 around its home point */
+            if (twist_spit(e)) break;
+            dx = e->aim[0] + sinf(RAD(e->path_t)) * 128 - e->pos[0]; dz = e->aim[1] + cosf(RAD(e->path_t)) * 128 - e->pos[2];
+            d = sqrtf(dx * dx + dz * dz);
+            if (d < 4) { e->path_t = frand() * 360; e->bit_done = 1; }      /* the end of a leg: it may spit now */
+            else {
+                e->yaw = turn_toward(e->yaw, atan2f(dx, dz) * 180.0f / PI, 0.1f);
+                e->pos[0] += dx / d * 2; e->pos[2] += dz / d * 2;
+            }
+            en_wobble(e, 0.1f, 0.25f);
+            break;
+        case B_TWC:
+        case B_CROW: {
+            float l, c, range = kd->behave == B_CROW ? 202.5f : 270.0f, facing = kd->behave == B_CROW ? 0.99f : 0.95f;
+            dx = e->pos[0] - avg[0]; dz = e->pos[2] - avg[2];
+            if (sqrtf(dx * dx + dz * dz) > 2000) { e->state = EN_FREE; continue; }
+            en_forward(e, f);
+            if (e->mode == EM_NEWBORN) {                         /* a Twist C walks out along +z for 80 frames */
+                e->pos[2] += 1.25f;
+                if (fr >= 40) { e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; }
+                break;
+            }
+            if (kd->behave == B_TWC && twist_spit(e)) break;
+            if (e->mode == EM_BITE) {
+                if (kd->behave == B_CROW) {                      /* the bite lands at animation frame 14 */
+                    if (fr >= 14 && !e->bit_done) { e->bit_done = 1; en_hit_cone(e, 200, 0.25f, 40); se_play(0x3C); }
+                    if (fr >= 23) { e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; }
+                } else {                                         /* the lunge: 15 per frame in animation frames 20..25 */
+                    if (fr >= 20 && fr <= 25) { e->pos[0] += f[0] * 15; e->pos[2] += f[2] * 15; en_hit_cone(e, 180, 0.25f, 30); }
+                    if (fr >= 20 && !e->bit_done) { e->bit_done = 1; se_play(0x2F); }
+                    if (fr >= 40) { e->mode = EM_NORMAL; e->anim = 0; e->anim_t = 0; }
+                }
+            } else {
+                tp = e->target >= 0 ? &pl[e->target] : NULL;
+                if (tp && !en_player_ok(tp)) { tp = NULL; e->target = -1; }
+                if (!tp) { tp = nearest_player(e->pos, 1); e->target = tp ? (int)(tp - pl) : -1; }
+                else {
+                    dx = tp->pos[0] - e->pos[0]; dz = tp->pos[2] - e->pos[2];
+                    e->yaw = turn_toward(e->yaw, atan2f(dx, dz) * 180.0f / PI, 0.1f);
+                    en_forward(e, f);
+                    e->pos[0] += f[0] * 5; e->pos[2] += f[2] * 5;
+                    en_wobble(e, 0.1f, 0.25f);
+                    l = sqrtf(dx * dx + dz * dz);
+                    c = l > 0 ? (dx * f[0] + dz * f[2]) / l : 0;
+                    if (l <= range && c > facing) { e->mode = EM_BITE; e->anim = kd->behave == B_CROW ? 1 : 2; e->anim_t = 0; e->bit_done = 0; }
+                    else if (kd->behave == B_TWC) e->bit_done = 1;       /* may spit when its timer runs out */
+                }
+            }
+            for (k = 0; k < MAXENEMY; k++) {                     /* pushed out of the other chasers */
+                const Enemy *o = &enemy[k];
+                float want;
+                if (k == i || o->state != EN_ALIVE || o->hp <= 0 || (o->flags & 1) || o->mode == EM_DYING || o->mode == EM_FADE) continue;
+                dx = e->pos[0] - o->pos[0]; dz = e->pos[2] - o->pos[2];
+                d = sqrtf(dx * dx + dz * dz); want = 0.8f * (e->radius + o->radius);
+                if (d < want && d > 0.01f) { e->pos[0] += dx / d * (want - d); e->pos[2] += dz / d * (want - d); }
+            }
+            en_walls(e, 1.2f * e->radius);
+            if (!over_floor(e->pos)) memcpy(e->pos, old, 12);
+            break;
+        }
         case B_RUN: {
             /* a SpitAB: 60 frames coming out of the floor, then straight at where its player stood; a wall it runs
              * into head-on makes it aim again */
@@ -664,6 +800,7 @@ static void enemies_update(void)
         case B_PATH: {
             const Path *p = &path[e->path];
             float a[3], b[3], seg, pt[3];
+            if (e->type == K_TWA && twist_spit(e)) break;
             int last = (int)(e->path_t * (float)p->n) == p->n - 1;
             a[0] = p->p[last ? (p->n - 1) * 2 : 0]; a[2] = p->p[last ? (p->n - 1) * 2 + 1 : 1];
             b[0] = p->p[last ? 0 : 2]; b[2] = p->p[last ? 1 : 3];
@@ -868,7 +1005,7 @@ static void enemies_draw(void)
             float pulse = 1.0f + 0.06f * sinf((float)frame_no * (2 * PI / 150.0f) + (float)i);
             sc[0] *= pulse; sc[2] *= pulse; sc[1] *= 2.0f - pulse;
         }
-        en_draw_one(e, m, a, t, kd->behave == B_BALL ? 100.0f : kd->behave == B_FROG2 ? e->pos[1] : 0.0f, sc);
+        en_draw_one(e, m, a, t, kd->behave == B_BALL ? 100.0f : kd->behave == B_FROG2 ? e->pos[1] : kd->behave == B_CROW ? 136.0f * sc[1] : 0.0f, sc);
     }
 }
 

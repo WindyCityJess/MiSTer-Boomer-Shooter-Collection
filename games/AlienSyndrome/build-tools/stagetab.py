@@ -53,10 +53,16 @@ def main():
     o = table(ENEMIES)
     while struct.unpack_from("<i", d, o)[0] != 0x3C:
         r = struct.unpack_from("<2i3f", d, o)
-        out.append("enemy %d %g %g %g" % (r[0], r[2], r[3], r[4]))
+        if r[0] not in (0x2B, 0x2C, 0x30, 0x34):        # those records only start a task; the places are in tables below
+            out.append("enemy %d %g %g %g" % (r[0], r[2], r[3], r[4]))
         o += 60
     if stage == 4:              # stage 4 keeps two more position tables in the program: its 21 SpitBs and 13 spawn spots
         for addr, count, ident in ((0x2D5FE0, 21, 0x2B), (0x2D6090, 13, 0x2C)):
+            for i in range(count):
+                x, z = struct.unpack_from("<2f", d, addr - BASE + 8 * i)
+                out.append("enemy %d %g 0 %g" % (ident, x, z))
+    if stage == 5:              # stage 5: the 17 spots Twist Cs walk out of and the 32 home points of the Twist Bs
+        for addr, count, ident in ((0x2D6E30, 17, 0x34), (0x2D6EC0, 32, 0x30)):
             for i in range(count):
                 x, z = struct.unpack_from("<2f", d, addr - BASE + 8 * i)
                 out.append("enemy %d %g 0 %g" % (ident, x, z))

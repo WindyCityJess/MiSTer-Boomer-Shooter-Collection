@@ -7,8 +7,6 @@
  * that steer at the players (32 damage). Ten worms (30 hit points) come up out of the other holes: a head swipe
  * (45 damage) when a player is within 320, one slow bullet (30 damage) within 640. Players cannot walk into the
  * holes. At 50 hit points or less everything in the room runs faster, up to 1.5 times.
- *
- * Not from the game: the white screen tint of the rise and the flame.
  */
 enum { H_HIDDEN, H_RISE, H_FLAME, H_BALLS, H_SWIPE, H_SHOT, H_WAIT, H_SINK, H_DEAD };
 static const float b4_hole[12][2] = { { -400, -300 }, { 400, 300 }, { -700, -900 }, { 0, -900 }, { 800, -700 }, { 400, -400 },
@@ -117,7 +115,7 @@ static void b4_update(void)
         }
         break;
     case H_RISE:
-        if (b4_t >= 50 && !b4_fired) { b4_fired = 1; se_play(0x32); shake = 12; burst(b4->pos, 24, 16, 34, 0xC0A080); }
+        if (b4_t >= 50 && !b4_fired) { b4_fired = 1; se_play(0x32); shake = 12; burst(b4->pos, 24, 16, 34, 0xC0A080); flash_white(0.75f, 60); }
         if (b4_t >= 120) {
             b4_fired = 0; b4_t = 0; b4_anim_t = 0;
             if (frand() < 0.5f) { b4_state = H_FLAME; b4_anim = 2; b4_yaw0 = b4->yaw; b4_turn_dir = frand() < 0.5f ? -1 : 1; }
@@ -305,6 +303,7 @@ static void b4_lights(void)
         const Fire *p = &b4_fire[i];
         if (!p->on) continue;
         if (p->kind) { spark(p->pos, 110, 0xFF6020C0); spark(p->pos, 50, 0xFFFFC0FF); }
-        else spark(p->pos, p->size * (0.25f + 0.5f * p->age / p->life), 0xFF702000 | (uint32_t)(90.0f * (1.0f - p->age / p->life)));
+        else if ((i & 1) == 0)                   /* every second puff is drawn, a little brighter: half the blending */
+            spark(p->pos, p->size * (0.25f + 0.5f * p->age / p->life), 0xFF702000 | (uint32_t)(150.0f * (1.0f - p->age / p->life)));
     }
 }
