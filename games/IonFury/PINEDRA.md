@@ -228,6 +228,25 @@ each hit on one ("hit k (health a to b)") and its death ("killed k"). Ion Fury's
 reach of a blind player; the play test's profile (`pinedra/agent_ionfury.json`) uses
 `A_CULTIST,2,1100,12` in E1L2.
 
+## Where E1L1's opening view spends its time (2026-12-19)
+
+Measured on the SS1 (`fury` md5 ff0e16ca, E1L1 from the start, no input, 640 x 480; `PND_STATS=30`,
+`MISTER_GL1_STATS=30`, then `PND_PROF` and the driver's `profsym.py` over the last 37 s):
+
+- 220-273 ms a frame (about 4 frames a second); the core 31 ms a frame; the driver's own thread 32 ms of CPU a frame.
+- A frame: about 2,680 draws, 2,340 texture binds (nearly one a draw), 15,400 fog calls (half of them unchanged
+  values), at most about 2,000 state snapshots.
+- **The game's thread is the limit**: 28.7 s of CPU in 37.3 s (77 %). The CON scripts' interpreter (`VM_Execute`)
+  27 %, their variables (`Gv_GetVar`, `Gv_GetArrayOrStruct`) 11 %, collision (`getzrange` 10.6 %, `inside` 8.7 %,
+  `getzsofslopeptr` 2.9 %) 22 %, `G_MoveWorld`, `A_InsertSprite`, `hitscan` a few % each.
+- The view's thread (Polymost: `domost`, `drawpoly`, `drawalls`, the scan) 9.5 s in 37.3 s (25 %): the walls are not
+  what holds the frame rate. Merging walls of one texture into fewer draws would cut the GPU's work and the draw
+  budget's dropped far walls, but not make this view faster; it was not done.
+- Next, by the numbers: the scripts' tic (as the 2026-12-17 notes found for level 2). `inside()` walks every wall of
+  a sector; a per-sector bounding box would cut it, but Ion Fury moves walls (doors, lifts), so the box would need
+  keeping up to date; worth it only with a call graph showing who calls `inside` (the profile's callers are
+  unknown for 92 % of its samples).
+
 ## Open
 
 - Checked 2026-12-13 (Unreal Tournament's Pinedra build found that Main_MiSTer sends R as Tab and Start as Enter
