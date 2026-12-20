@@ -142,6 +142,12 @@ def main():
         if os.path.exists(txd):
             picture(txd, "evtit_%02d" % (st + 1), pre + "_t0.bin")
             picture(txd, "evtxt_%02d" % (st + 1), pre + "_t1.bin")
+    # the opening scene behind the title: its camera, space and the ship
+    opm = os.path.join(U, "OP.FBC", "Model.fbc")
+    if os.path.isdir(opm) and not os.path.exists(o("op_0.bin")):
+        run("demopack.py", "cams", o("op.bin"), opm)
+        run("rw2bench.py", o("op_w.bin"), os.path.join(opm, "op_space.rp2"))
+        run("rwchar.py", "pack", o("op_0.bin"), os.path.join(opm, "ship01.rp2"), os.path.join(opm, "ship01.rp2"), os.path.join(opm, "ship01.rp2"))
     # the ending (with the last stage): two scenes, then the staff roll's pictures and lines
     e1, e2 = os.path.join(U, "EDEMOS1.FBC"), os.path.join(U, "EDEMOS2.FBC")
     if st == 6 and os.path.isdir(e1) and os.path.isdir(e2):

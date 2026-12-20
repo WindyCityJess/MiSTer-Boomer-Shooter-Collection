@@ -23,12 +23,17 @@ life bar, timer digits, prisoner gauge, boss gauge), laid out after screenshots 
 shape changes of the models that have them (the first boss's pulse and its hatching blobs, the second boss's
 eyelid, mortar head and base, the stage 2 nests, the back of the stage 6 boss, the last boss's face) are played
 from the game's delta-morph data (`docs/format_dmorph.md`). The game's demos are played from its own cameras and
-models (`docs/logic_demos.md`): the approach to each stage in space with its title and message, the start of
-the stage, the boss coming, the boss beaten, the escape as the ship blows up, and after the last boss the two
-ending scenes and the staff roll. Start skips a demo. Not there: most of the game's effects (the port uses the
-game's shot, explosion and smoke pictures, and plain shapes otherwise), the dissolves between the demos' shots,
-the attract sequence and the memory card screens. Nothing has been compared with the original running (the HUD
-only with published screenshots), and the sound was not listened to.
+models (`docs/logic_demos.md`): the opening scene behind the title, the approach to each stage in space with its
+title and message, the start of the stage (its shots dissolve into each other), the boss coming, the boss beaten,
+the escape as the ship blows up, and after the last boss the two ending scenes and the staff roll. As in the
+game, Start skips the scenes in space and the staff roll, not the others. Not there: most of the game's effects
+(the port uses the game's shot, explosion and smoke pictures, and plain shapes otherwise) and the memory card
+screens (the port keeps only the high score, in a file).
+
+Checked by machine, not by a person: every boss beaten in scripted runs; the HUD against published screenshots
+of the PlayStation 2 game; the mixed sound measured (it plays, with next to no clipping); on the MiSTer a
+scripted virtual pad started the game from the title, walked and aimed. Nobody has yet played it by hand or
+listened to it, and nothing has been compared with the original running.
 
 You need your own copy of the game disc. No game data is in this repository.
 

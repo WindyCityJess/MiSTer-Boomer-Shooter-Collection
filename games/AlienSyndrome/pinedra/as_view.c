@@ -19,7 +19,8 @@
  * AS_DMG=n (the players' damage times n), AS_SHOT=<prefix> and
  * AS_SHOTAT="f1,f2,..." (writes <prefix>NNNNN.ppm at those logic frames), AS_NOENEMY=1, AS_NOSOUND=1.
  * AS_NODEMO=1 (no demos; they are also off under AS_SCRIPT unless AS_DEMO=1), AS_SCENE=4..8 (starts with that scene:
- * approach, escape, ending 1, ending 2, staff roll), AS_NOMORPH=1, AS_MORPHLOG=1, AS_OLDHUD=1.
+ * approach, escape, ending 1, ending 2, staff roll), AS_NOMORPH=1, AS_MORPHLOG=1, AS_OLDHUD=1, AS_SELOG=1 (which
+ * sound effects were played), AS_SEVOL / AS_MUSVOL (of 256), AS_GRABTEST=1 (shows the screen copy the dissolves use).
  *
  * Built for the MiSTer with -DMISTER_PINEDRA (pad through the hybrid library's Pinedra bridge); without it,
  * a PC build with plain SDL2 for checking the picture.
@@ -883,7 +884,7 @@ static volatile uint32_t mus_r, mus_w;
 static FILE *mus_f;
 static long mus_start;
 static uint32_t mus_frames, mus_at;
-static int sound_on, music_vol = 150;
+static int sound_on, music_vol = 110, se_vol = 90;      /* of 256; AS_SEVOL, AS_MUSVOL (measured: little clipping) */
 static SDL_AudioDeviceID audio_dev;
 
 static int16_t *read_wav(FILE *f, uint32_t *frames, int *channels)
@@ -934,20 +935,40 @@ static void audio_cb(void *user, Uint8 *stream, int len)
 }
 
 /* sound effect by the game's id (se_NNN.wav, 48 kHz mono, in the data folder) */
+static int se_log, se_count[2][NSOUND], se_miss[2][NSOUND];
+
+static void se_report(void)
+{
+    int b, i;
+    if (!se_log) return;
+    for (b = 0; b < 2; b++) {
+        printf("as_view: sound bank %d played:", b + 2);
+        for (i = 0; i < NSOUND; i++) if (se_count[b][i]) printf(" %02X x%d%s", i, se_count[b][i], se_miss[b][i] == 2 ? " (SILENT)" : se_miss[b][i] == 1 ? " (other bank)" : "");
+        printf("\n");
+    }
+}
+
 static void se_play(int id)
 {
     int k, best = 0;
     uint32_t most = 0;
     const Sample *sm;
-    if (!sound_on || id < 0 || id >= NSOUND) return;
-    sm = sample[sound_bank][id].pcm ? &sample[sound_bank][id] : &sample[0][id];
+    if (id < 0 || id >= NSOUND) return;
+    if (se_log) {                                   /* AS_SELOG: which effects were asked for, and which have no sound */
+        se_count[sound_bank][id]++;
+        if (!sample[sound_bank][id].pcm) se_miss[sound_bank][id] = sample[!sound_bank][id].pcm ? 1 : 2;
+    }
+    if (!sound_on) return;
+    /* an effect the room's bank does not have is taken from the other bank (the stages' shell landing 0x3D and
+     * crow bite 0x3C are only in the boss rooms' bank) */
+    sm = sample[sound_bank][id].pcm ? &sample[sound_bank][id] : &sample[!sound_bank][id];
     if (!sm->pcm) return;
     SDL_LockAudioDevice(audio_dev);
     for (k = 0; k < NVOICE; k++) {
         if (!voice[k].s) { best = k; break; }
         if (voice[k].pos > most && !voice[k].loop) { most = voice[k].pos; best = k; }
     }
-    voice[best].s = sm; voice[best].pos = 0; voice[best].vol = 200; voice[best].loop = 0;
+    voice[best].s = sm; voice[best].pos = 0; voice[best].vol = se_vol; voice[best].loop = 0;
     SDL_UnlockAudioDevice(audio_dev);
 }
 
@@ -2141,6 +2162,49 @@ static void load_room(int r)
     ndoor = r ? 0 : ndoor_s; nitem = r ? 0 : nitem_s; ntrig = r ? 0 : ntrig_s;
 }
 
+/* The last picture of the 3D view, kept as a texture and laid over the next ones while it fades: the demos'
+ * dissolves. Works only if the GL library can copy the screen into a texture; if not, nothing is laid over. */
+static GLuint grab_tex;
+static int grab_request, grab_ok = -1, grab_test;
+static float dissolve_a, dissolve_step;
+
+static void grab_frame(void)
+{
+    grab_request = 0;
+    if (grab_ok == 0 || W > 1024 || H > 512) return;
+    while (glGetError() != GL_NO_ERROR) ;
+    if (!grab_tex) {
+        glGenTextures(1, &grab_tex);
+        glBindTexture(GL_TEXTURE_2D, grab_tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1024, 512, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    }
+    glBindTexture(GL_TEXTURE_2D, grab_tex);
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, W, H);
+    grab_ok = glGetError() == GL_NO_ERROR;
+    if (!grab_ok) printf("as_view: the GL library cannot copy the screen: no dissolves\n");
+}
+
+static void dissolve(float alpha, float frames)
+{
+    if (grab_ok != 1 || frames <= 0) return;
+    dissolve_a = alpha; dissolve_step = alpha / frames;
+}
+
+static void dissolve_draw(void)
+{
+    float u = (float)W / 1024.0f, v = (float)H / 512.0f;
+    if (dissolve_a <= 0 || grab_ok != 1) return;
+    glBindTexture(GL_TEXTURE_2D, grab_tex);
+    glEnable(GL_TEXTURE_2D);
+    glColor4f(1, 1, 1, dissolve_a);
+    glBegin(GL_QUADS);
+    glTexCoord2f(0, v); glVertex2f(0, 0); glTexCoord2f(u, v); glVertex2f(640, 0);
+    glTexCoord2f(u, 0); glVertex2f(640, 480); glTexCoord2f(0, 0); glVertex2f(0, 480);
+    glEnd();
+}
+
 #include "as_demo.h"
 #include "as_scene.h"
 
@@ -2347,12 +2411,14 @@ static void rules_update(void)
             for (i = 0; i < 2; i++) if (pl[i].active) hiscore_note(pl[i].score);
             if (stage != 0) load_stage(0);
             stage_reset(0); gstate = GS_TITLE; gstate_t = 0; menu_stage = 0;
+            scene_begin(9, 0);
         }
         break;
     case GS_ENDING:
         if (gstate_t > 1500 || (gstate_t > 180 && (pad[0].start || pad[1].start))) {
             if (stage != 0) load_stage(0);
             stage_reset(0); gstate = GS_TITLE; gstate_t = 0; menu_stage = 0;
+            scene_begin(9, 0);
         }
         break;
     case GS_TITLE: {                                /* the menu: players, difficulty, stage, start */
@@ -2603,11 +2669,21 @@ static void draw_game_hud(void)
         if (!p->active) continue;
         if (frac < 0) frac = 0;
         if (frac > 1) frac = 1;
-        ui_piece(i, 328, 72, 70, 54, -16, 81, 0xFFFFFFFF);      /* the bracket: lower, upper and inner parts */
-        ui_piece(i, 348, 228, 58, 36, 36, 45, 0xFFFFFFFF);
-        ui_piece(i, 435, 132, 75, 42, 43, 87, 0xFFFFFFFF);
-        ui_piece(i, 412, 228, 98, 34, 100, 45, 0xFFFFFFFF);     /* the life bar's frame */
-        ui_piece(i, 280, 276, 62, 26, 123, 87, 0xFFFFFFFF);     /* the lives' box */
+        if (i == 0) {
+            ui_piece(0, 328, 72, 70, 54, -16, 81, 0xFFFFFFFF);  /* the bracket: lower, upper and inner parts */
+            ui_piece(0, 348, 228, 58, 36, 36, 45, 0xFFFFFFFF);
+            ui_piece(0, 435, 132, 75, 42, 43, 87, 0xFFFFFFFF);
+            ui_piece(0, 412, 228, 98, 34, 100, 45, 0xFFFFFFFF); /* the life bar's frame */
+            ui_piece(0, 280, 276, 62, 26, 123, 87, 0xFFFFFFFF); /* the lives' box */
+        } else {
+            /* player 2: the sheet has every one of these pieces a second time, mirrored (with the shadow still to
+             * the lower right), so the panel is the mirror image at the right edge */
+            blit(ui_tex, ui_w, ui_h, 404, 72, 68, 54, 640 + 16 - 68, 81, 68, 54, 0xFFFFFFFF);
+            blit(ui_tex, ui_w, ui_h, 452, 268, 58, 36, 640 - 36 - 58, 45, 58, 36, 0xFFFFFFFF);
+            blit(ui_tex, ui_w, ui_h, 436, 180, 75, 42, 640 - 43 - 75, 87, 75, 42, 0xFFFFFFFF);
+            blit(ui_tex, ui_w, ui_h, 348, 268, 98, 34, 640 - 100 - 98, 45, 98, 34, 0xFFFFFFFF);
+            blit(ui_tex, ui_w, ui_h, 280, 244, 62, 26, 640 - 123 - 62, 87, 62, 26, 0xFFFFFFFF);
+        }
         bw = 81 * frac;
         rect(i ? 640 - 107 - bw : 107, 61, bw, 9, frac > 0.3f ? 0x20F040FF : 0xFF4030FF);
         blit(ui_tex, ui_w, ui_h, icon[p->weapon][0], icon[p->weapon][1], 46, 26, i ? 640 - 57 - 46 : 57, 73, 46, 26, 0xFFFFFFFF);
@@ -2677,7 +2753,13 @@ static void draw_hud(void)
         snprintf(s, sizeof s, "%d", popup[i].value);
         text(320 + sx * 320, 240 - sy * 240 - (60 - popup[i].t) * 0.6f, 2, 1, 0xFFFF60, s);
     }
-    if (demo) demo_bars();
+    dissolve_draw();
+    if (grab_test) {                                /* AS_GRABTEST: the screen copied at frame 120, shown small */
+        if (frame_no == 120) grab_request = 1;
+        if (grab_ok == 1) blit(grab_tex, 1024, 512, 0, (float)H, (float)W, -(float)H, 20, 300, 200, 150, 0xFFFFFFFF);
+    }
+    if (demo == 9) ;
+    else if (demo) demo_bars();
     else if (ui_tex && !old_hud && gstate != GS_TITLE) draw_game_hud();
     else {
     for (i = 0; i < 2 && gstate != GS_TITLE; i++) {
@@ -2835,6 +2917,8 @@ static void logic_step(void)
 {
     int i;
     frame_no++;
+    if (dissolve_a > 0) dissolve_a -= dissolve_step;
+    if (demo == 9) { demo_t += 1; rules_update(); return; }     /* the title over the opening scene */
     if (demo) { demo_step(); return; }
     doors_update();
     doors_collision();
@@ -2925,6 +3009,10 @@ int main(int argc, char **argv)
     ui_tex = load_image("ui.bin", &ui_w, &ui_h);
     no_morph = getenv("AS_NOMORPH") != NULL;
     morph_log = getenv("AS_MORPHLOG") != NULL;
+    grab_test = getenv("AS_GRABTEST") != NULL;
+    se_log = getenv("AS_SELOG") != NULL;
+    if (getenv("AS_SEVOL")) se_vol = atoi(getenv("AS_SEVOL"));
+    if (getenv("AS_MUSVOL")) music_vol = atoi(getenv("AS_MUSVOL"));
     old_hud = getenv("AS_OLDHUD") != NULL;
     no_demo = getenv("AS_NODEMO") || (getenv("AS_SCRIPT") && !getenv("AS_DEMO"));    /* scripted tests count frames */
     fx_tex = getenv("AS_NOFX") ? 0 : load_image("fx.bin", NULL, NULL);
@@ -2951,6 +3039,7 @@ int main(int argc, char **argv)
     menu_stage = stage;
     if (!script && !shot_prefix && !getenv("AS_NOTITLE") && !getenv("AS_BOSS")) { gstate = GS_TITLE; gstate_t = 0; }
     if (getenv("AS_TITLE")) { gstate = GS_TITLE; gstate_t = 0; }
+    if (gstate == GS_TITLE) scene_begin(9, 0);
     if ((e = getenv("AS_SCENE"))) { sc_stage = stage; sc_keep = 0; sc_two = 0; scene_begin(atoi(e), stage); }   /* a test: scene 4 to 8 */
     else if (gstate == GS_PLAY && !getenv("AS_BOSS")) demo_start(boss_only ? 2 : 1);
     if (getenv("AS_BOSS") && have_boss_room) {     /* a test: straight into the boss room */
@@ -2996,6 +3085,7 @@ int main(int argc, char **argv)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         look(cam, look_at);
         draw_world();
+        if (grab_request) grab_frame();
         draw_hud();
         if (shot_prefix && frame_no == next_shot) {
             glFinish();
@@ -3031,6 +3121,7 @@ int main(int argc, char **argv)
     {
         double secs = seconds() - t0;
         morph_report();
+        se_report();
         printf("%dx%d  %d frames in %.2f s  = %.1f fps  (%.2f ms/frame)  avg %.0f triangles in %.0f draw calls per frame, GL error %04x\n",
             W, H, frame, secs, frame / secs, secs * 1000.0 / frame, (double)tris_drawn / frame,
             (double)batches_drawn / frame, (unsigned)glGetError());

@@ -6,6 +6,7 @@
  *   6  ending, scene 1: the players meet the freed crew; two shots, then a fade to black
  *   7  ending, scene 2: the two at the window, a wide view; then a fade to white
  *   8  the staff roll: the game's lines over its two pictures, then the title
+ *   9  behind the title: the game's opening scene (space and a ship, its camera, played round and round)
  * Start skips an approach, an escape (with the approach after it) and the staff roll, as in the game.
  *
  * Not from the game: the engines' glow and the blast are plain lights here; no dissolves, shadows or vibration;
@@ -89,6 +90,16 @@ static int scene_begin(int kind, int st)
         sc_end_t = sc_cams.c[0].dur * 48 + 120;
         music_track(15);
         break;
+    case 9:
+        cams_load(&sc_cams, "op.bin", 0);
+        if (sc_cams.n < 1 || !data_exists("op_w.bin", 0)) return 0;
+        scene_world("op_w.bin");
+        sc_m[0] = load_model("op_0.bin", 0);
+        sc_cam1_t = 1e9f; sc_end_t = 1e9f;
+        zfar = 2000000.0f;
+        demo = 9; demo_t = 0;
+        fov_half_deg = 20.56f;
+        return 1;
     default:
         if (!(f = data_open("staff.txt", 0))) return 0;
         staff = calloc(160, sizeof *staff);
@@ -148,6 +159,7 @@ static void scene_finish(void)
         scene_free();
         load_stage(0); scene_dirty = 0;
         stage_reset(0); gstate = GS_TITLE; gstate_t = 0; menu_stage = 0;
+        scene_begin(9, 0);
         break;
     }
 }
@@ -184,6 +196,7 @@ static void scene_view(float *cam, float *look_at)
     int n = (sc_cams.n > 1 && demo != 5 && demo_t >= sc_cam1_t) ? 1 : 0;
     float t = n ? (demo_t - sc_cam1_t) / 48.0f : (demo <= 5 ? 0.5f : 0.0f) + demo_t / 48.0f;
     if (demo == 8 || sc_cams.n < 1) return;
+    if (demo == 9) t = fmodf(t, sc_cams.c[0].dur > 0 ? sc_cams.c[0].dur : 1);
     cam_eval(&sc_cams.c[n], t, cam, look_at);
     if (shake > 0) { cam[0] += sinf(demo_t * 1.7f) * 0.02f * shake; cam[1] += sinf(demo_t * 2.3f) * 0.02f * shake; shake -= 1; }
 }
@@ -201,11 +214,12 @@ static void scene_draw(void)
         if (!m || (demo == 5 && k == 1 && demo_t >= 120)) continue;
         a = m->na ? &m->anim[0] : NULL;
         model_morph_time(m, t, 0);
+        if (demo == 9 && a && a->dur > 0) t = fmodf(t, a->dur);
         pose_model(m, ident, a, a ? (t < a->dur ? t : a->dur) : 0, NULL, 0);
         draw_model(m);
         if (demo == 5 && k == 1 && (b = bone_by_id(m, 1000)) >= 0) memcpy(sc_blast, &m->world[b][9], 12);
     }
-    if (demo == 4 || demo == 5) {               /* the engines' glow; the blast */
+    if (demo == 4 || demo == 5 || demo == 9) {  /* the engines' glow; the blast */
         Model *m = sc_m[0];
         glBindTexture(GL_TEXTURE_2D, glow_tex);
         glEnable(GL_BLEND);
@@ -228,6 +242,7 @@ static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 static void scene_hud(void)
 {
     int i;
+    if (demo == 9) return;
     if (demo == 8) {
         rect(0, 0, 640, 480, 0x000000FF);
         if (sc_pic[0]) {                        /* the first picture, later the second over it */

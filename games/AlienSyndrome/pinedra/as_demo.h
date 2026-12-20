@@ -5,10 +5,12 @@
  *   1  stage start: two of the four fixed shots by chance, then shots 4 and 5; cuts at 90, 180, 270
  *   2  the boss comes: shots 0-3 one after another, model 0
  *   3  the boss is beaten: shots 4-7, model 1, then 420 frames more (the model sinks in stages 1, 2 and 5)
- * Start skips a demo here (the game lets only the scenes between the stages be skipped).
+ * As in the game these three cannot be skipped. The cuts of the stage start and the way back to the game are
+ * dissolves: the last picture is kept as a texture and laid over the new ones while it fades (when the GL
+ * library can copy the screen; hard cuts otherwise). The scripts' extra records are in devent[].
  *
- * Not from the game: the dissolves between shots (hard cuts here), most of the scripts' effects (only bursts
- * while the boss dies), the players' own start animation, the bars' height.
+ * Not from the game: the look of the bursts, the players' own start animation, the bars' height; no shadows,
+ * effect strands or pad vibration.
  */
 typedef struct { float base[12], dur; uint32_t nk; Key *k; } DCam;
 typedef struct { uint32_t n; DCam *c; } DCams;
@@ -17,6 +19,7 @@ static Model *dm_boss[2];
 static int demo, demo_shot, demo_nshot, demo_list[4], demo3_played, no_demo, demo_dead_wait;
 static float demo_t, demo_shot_t0, demo_cut[4], demo_end_t, demo_sink, demo_eye[3], demo_look[3];
 static float view_up[3] = { 0, 1, 0 };
+static float demo_rate = 1, demo_blink, demo_blink_n = 1;
 static void scene_step(void);
 static void scene_view(float *cam, float *look_at);
 static void scene_draw(void);
@@ -107,32 +110,73 @@ static int demo_start(int kind)
         if (kind == 2) music_track(107);
     }
     demo = kind; demo_t = 0; demo_shot = 0; demo_nshot = 4; demo_shot_t0 = 0; demo_sink = 0;
+    demo_rate = 1; demo_blink = 0;
     fov_half_deg = 20.56f;                      /* the game's view window 0.5 at 4:3 */
     memset(shot, 0, sizeof shot);
     return 1;
 }
 
+/* The scripts' extra records (docs/logic_demos.md 4.6), as far as the port plays them: at frame t of demo d of a
+ * stage: 1 the last picture laid over the new ones, from a/255 to nothing over b frames; 2 the camera shakes,
+ * strength a/100, for b frames; 3 sound a; 4 a burst at the model, b sparks; 5 the screen goes black over a
+ * frames and comes back; 6 half speed from here on. */
+typedef struct { int stage, d; float t; int kind, a, b; } DEvent;
+static const DEvent devent[] = {
+    { 0, 2, 158, 1, 220, 100 }, { 0, 2, 158, 3, 0x32, 0 }, { 0, 2, 158, 2, 50, 120 },
+    { 0, 3, 120, 4, 0, 48 }, { 0, 3, 120, 2, 70, 180 },
+    { 1, 3, 1, 3, 0x24, 0 },
+    { 2, 2, 88, 4, 0, 48 }, { 2, 2, 88, 1, 220, 120 }, { 2, 2, 88, 2, 70, 120 },
+    { 2, 3, 70, 4, 0, 48 }, { 2, 3, 70, 2, 50, 120 },
+    { 3, 2, 212, 5, 10, 0 },
+    { 4, 2, 90, 4, 0, 32 }, { 4, 2, 90, 3, 0x29, 0 }, { 4, 2, 90, 3, 0x31, 0 },
+    { 4, 2, 255, 1, 210, 100 }, { 4, 2, 255, 3, 0x32, 0 }, { 4, 2, 255, 2, 50, 120 },
+    { 4, 2, 420, 4, 0, 32 }, { 4, 2, 420, 3, 0x29, 0 }, { 4, 2, 420, 3, 0x31, 0 },
+    { 4, 3, 90, 3, 0x32, 0 }, { 4, 3, 480, 4, 0, 32 }, { 4, 3, 480, 3, 0x29, 0 }, { 4, 3, 480, 6, 0, 0 },
+    { 5, 2, 87, 2, 200, 30 }, { 5, 2, 87, 3, 0x1F, 0 },
+};
+
 static void demo_step(void)
 {
     static const float mid[3] = { 0, 200, 0 };
+    float prev = demo_t;
     int i;
     if (demo >= 4) { scene_step(); return; }
-    demo_t += 1;
-    if (demo_t > 30 && ((pad[0].start && !pad_prev[0].start) || (pad[1].start && !pad_prev[1].start))) { demo_end(); return; }
+    demo_t += demo_rate;
+#define AT(x) (prev < (x) && demo_t >= (x))
     while (demo_shot + 1 < demo_nshot && demo_t >= demo_cut[demo_shot + 1]) demo_shot++;
-    if (fade > 0 && (fade -= 0.05f) < 0) fade = 0;
+    if (fade > 0 && demo_blink <= 0 && (fade -= 0.05f) < 0) fade = 0;
+    if (demo_blink > 0) {                       /* black over n frames, then back */
+        demo_blink -= 1;
+        fade = demo_blink > demo_blink_n ? 1.0f - (demo_blink - demo_blink_n) / demo_blink_n : demo_blink / demo_blink_n;
+    }
+    if (demo == 1)                              /* each cut of the stage start is a dissolve of 40 frames */
+        for (i = 1; i < 4; i++) { if (AT(demo_cut[i] - 1)) grab_request = 1; if (AT(demo_cut[i])) dissolve(1.0f, 40); }
+    for (i = 0; i < (int)(sizeof devent / sizeof devent[0]); i++) {
+        const DEvent *e = &devent[i];
+        if (e->stage != stage || e->d != demo) continue;
+        if (e->kind == 1 && AT(e->t - 1)) grab_request = 1;
+        if (!AT(e->t)) continue;
+        switch (e->kind) {
+        case 1: dissolve((float)e->a / 255.0f, (float)e->b); break;
+        case 2: shake = (float)e->a * 0.01f * (float)e->b * 0.5f; break;
+        case 3: se_play(e->a); break;
+        case 4: burst(mid, e->b, 22, 50, 0x802020); break;
+        case 5: demo_blink = 2.0f * (float)e->a; demo_blink_n = (float)e->a; break;
+        default: demo_rate = 0.5f; break;
+        }
+    }
     if (demo == 3) {
         int every = 0;
         float last = demo_cut[3] + (dc_boss.n > 7 ? dc_boss.c[7].dur * 48 : 0);
         if (demo_t >= last) {                   /* the 420 frames after the shots */
-            if (stage == 0 || stage == 1 || stage == 4) demo_sink += 1;
-            if (demo_t == last) { se_play(0x3F); burst(mid, 40, 20, 50, 0xFF2020); shake = 30; }
+            if (stage == 0 || stage == 1 || stage == 4) demo_sink += demo_rate;
+            if (AT(last)) { se_play(0x3F); burst(mid, 40, 20, 50, 0xFF2020); shake = 30; }
         }
         if (stage == 0) every = demo_t >= 140 && demo_t <= 480;
         else if (stage == 1) every = demo_t <= 400;
         else if (stage == 4) every = demo_t >= 110 && demo_t <= 390;
         else every = demo_t >= last && demo_t < last + 200;
-        if (every && ((int)demo_t % 20) == 0) {
+        if (every && (int)(demo_t / 20) != (int)(prev / 20)) {
             float p[3] = { mid[0] + (frand() - 0.5f) * 300, mid[1] + (frand() - 0.5f) * 200 - demo_sink, mid[2] + (frand() - 0.5f) * 300 };
             burst(p, 24, 14, 30, 0x800000);
             shake = 12;
@@ -145,7 +189,9 @@ static void demo_step(void)
             fx[i].pos[0] += fx[i].vel[0]; fx[i].pos[1] += fx[i].vel[1]; fx[i].pos[2] += fx[i].vel[2];
             if (fx[i].kind == 0) fx[i].vel[1] -= 0.4f;
         }
-    if (demo_t >= demo_end_t) demo_end();
+    if (AT(demo_end_t - 1)) grab_request = 1;   /* the way out is a dissolve too */
+    if (demo_t >= demo_end_t) { demo_end(); dissolve(1.0f, 30); }
+#undef AT
 }
 
 /* a camera at time t (seconds): where it is and a point it looks at; sets the up direction for look() */
