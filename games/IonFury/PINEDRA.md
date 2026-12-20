@@ -310,6 +310,18 @@ first 512 tics (the level's start) 8-11 ms. On the PC the same switch shows 4-14
 thread) and `getzrange`'s loops over the sprites near each falling actor. The rain (`EVENT_WORLD`) is the largest
 single script in this view; Ion Fury has no setting for it.
 
+**Memory while the game runs (garbage collection's counterparts, 2026-12-20):** nothing to gain.
+- The art cache (`cache1d`, 224 MB; `MISTER_HYBRID_CACHELOG=1`): after the level's start (91 tiles read) no block
+  allocated, evicted or read again in 140 s of E1L1; 57 MB locked, 158-165 MB free. `ageBlocks` is 0.01 %.
+- `malloc` / `free`: none among the SS1 profile's hot spots (the game's thread's libc time is `memcpy`); on the PC
+  nearly all calls come from Mesa, which the SS1 does not have.
+- The GL state cache's hash (`inthash_add` / `delete` on each texture bind) allocates nothing (open addressing) and
+  runs on the view's thread, which has time to spare.
+- The view's copy of the world (`mister_port.cpp` `RenderWorldCopy`, the game's thread, every frame): 7.7 ms -
+  sectors and walls 3.5 ms (2,878 and 16,369, 640 KB), the sector lists 0.5 ms, the sprites in sectors 3.7 ms
+  (~5,800). Copying the sprites in one `memcpy` up to the highest in use was no quicker: the rain's sprites take
+  ever higher numbers (11,400 to 14,500 of 16,384 within two minutes), so the copy grows to nearly the whole array.
+
 **Test switches** (off by default): `MISTER_PND_ABTEST=1`, `MISTER_PND_CHECKFAST=1` (above). The PC test bed needs
 `SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/dev/null` for E1L1: its intro screen waits for the intro sound to end,
 which SDL's dummy driver never plays.
