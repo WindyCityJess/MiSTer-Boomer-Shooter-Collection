@@ -42,7 +42,9 @@ trail, a rescue's blue beam, the weapon change, the healing and the two timed pi
 counts and colors too; where the game draws line strands whose motion was not read (the last four), the paths are
 the port's. Of the bosses' effect kinds the port has the rays, the blood
 fountain and the smoke bursts of their last scenes, the escaping ship's rays and the enemies' shot with its
-trail; their attacks' own lights (beams, charges, rings) are still the port's, drawn with the game's glow. Only what a
+trail; their attacks are drawn with the pictures and colors the boss write-ups name (splats for flames,
+fireballs, vomit and puddles; the ball for the spark bomb; the smoke for the last boss's balls), but as single
+sprites where the game uses ribbons, rings and many-sprite trails. Only what a
 room needs stays loaded: a boss's models come with its room and go with the stage, so the program's memory stays
 level through a whole game (measured: about 113 MB on the PC build through two rounds of all stages, against a
 rise to 139 MB before). Not there: the

@@ -280,16 +280,19 @@ static void b3_lights(void)
     int i;
     if (!b3_on || no_enemy || b3_dead) return;
     if (b3_state == B3_LASER) {
-        if (b3_laser_t < 0) spark(b3_muzzle, 60 + (b3_laser_charge + b3_laser_t) * 2.5f, 0xFF40FFA0);
+        if (b3_laser_t < 0) spark(b3_muzzle, 60 + (b3_laser_charge + b3_laser_t) * 2.5f, 0xFF20FFA0);
         else if (b3_laser_t < 180) {
             float w = b3_laser_t < 120 ? 1.0f : 1.0f - (b3_laser_t - 120) / 60.0f;
-            beam(b3_muzzle, b3_end, 700 * w, 0xFF40FF90);
+            beam(b3_muzzle, b3_end, 700 * w, 0x8020FFB0);
             beam(b3_muzzle, b3_end, 300 * w, 0xFFFFFFE0);
             spark(b3_muzzle, 320 * w, 0xFFC0FFFF);
         }
     }
-    for (i = 0; i < 6; i++) if (b3_beam[i].on) { spark(b3_beam[i].pos, 80, 0xFF60C0C0); spark(b3_beam[i].pos, 34, 0xFFFFFFFF); }
-    if (b3_bomb.state == 1) { spark(b3_bomb.pos, 180 + 30 * sinf((float)frame_no * 0.5f), 0x60A0FFA0); spark(b3_bomb.pos, 80, 0xFFFFFFFF); }
+    for (i = 0; i < 6; i++) if (b3_beam[i].on) { spark(b3_beam[i].pos, 80, 0x40FFA0C0); spark(b3_beam[i].pos, 34, 0xC0FFC0FF); }
+    if (b3_bomb.state == 1) {                   /* the ball: sprites of the ball picture, 256 across and flickering by 64 */
+        int k;
+        for (k = 0; k < (vfx_light_blast ? 4 : 16); k++) spark_t(b3_bomb.pos, 128 + 32 * (frand() * 2 - 1), 0x2080FF80, VT_BALL, 1);
+    }
     else if (b3_bomb.state == 2) {
         float reach = 67.5f + (477.0f - 67.5f) * b3_bomb.timer / 120.0f;
         disc(b3_bomb.pos, 30, reach, 0x60A0FF70);

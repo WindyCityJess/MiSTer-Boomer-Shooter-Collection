@@ -358,5 +358,5 @@ static void b2_lights(void)
     int i;
     if (!b2_on || no_enemy || b2_dead) return;
     for (i = 0; i < 2; i++)
-        if (eye_state[i] == 8) { spark(b2eye[i]->pos, 150, 0x60FFC070); spark(b2eye[i]->pos, 60, 0xC0FFFFC0); }
+        if (eye_state[i] == 8) { spark_t(b2eye[i]->pos, 200, 0x60FFC090, VT_BLOOD0, 1); spark(b2eye[i]->pos, 60, 0xC0FFFFC0); }
 }

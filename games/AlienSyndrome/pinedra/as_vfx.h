@@ -340,6 +340,43 @@ static void vfx_fire_wave(const float *tail, const float *head, float radius)
 
 /* The bosses' effect kinds (docs/logic_effects.md 3), as far as their fields were read. */
 
+/* A light drawn with one of the sheet's pictures in place of the glow (the boss write-ups name the picture of
+ * each effect: the splat for flames and fireballs, the smoke for the last boss's glows, the ball for the spark
+ * bomb); with the lights' additive blending, or normal blending for blend 0. */
+static void spark_t(const float *p, float r, uint32_t rgba, int vt, int blend)
+{
+    float c[4][3];
+    int k;
+    if (!fx_tex) { spark(p, r, rgba); return; }
+    for (k = 0; k < 3; k++) {
+        c[0][k] = p[k] - (rgt[k] + up[k]) * r; c[1][k] = p[k] + (rgt[k] - up[k]) * r;
+        c[2][k] = p[k] + (rgt[k] + up[k]) * r; c[3][k] = p[k] - (rgt[k] - up[k]) * r;
+    }
+    glBindTexture(GL_TEXTURE_2D, fx_tex);
+    if (!blend) glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4ub((uint8_t)(rgba >> 24), (uint8_t)(rgba >> 16), (uint8_t)(rgba >> 8), (uint8_t)rgba);
+    glBegin(GL_QUADS);
+    vfx_quad(c[0], c[1], c[2], c[3], vt_rect[vt]);
+    glEnd();
+    if (!blend) glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    glBindTexture(GL_TEXTURE_2D, glow_tex);
+}
+
+/* the same, flat on the floor (the stage 6 boss's puddles are flat splats) */
+static void flat_t(const float *p, float y, float r, uint32_t rgba, int vt)
+{
+    float c[4][3] = { { p[0] - r, y, p[2] - r }, { p[0] + r, y, p[2] - r }, { p[0] + r, y, p[2] + r }, { p[0] - r, y, p[2] + r } };
+    if (!fx_tex) { disc(p, y, r, rgba); return; }
+    glBindTexture(GL_TEXTURE_2D, fx_tex);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4ub((uint8_t)(rgba >> 24), (uint8_t)(rgba >> 16), (uint8_t)(rgba >> 8), (uint8_t)rgba);
+    glBegin(GL_QUADS);
+    vfx_quad(c[0], c[1], c[2], c[3], vt_rect[vt]);
+    glEnd();
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    glBindTexture(GL_TEXTURE_2D, glow_tex);
+}
+
 /* Flash3D: n rays of the shot picture from a point in all directions, for `life` frames */
 static void vfx_rays(const float *at, int n, float len0, float len1, float hw, float life, uint32_t rgb)
 {

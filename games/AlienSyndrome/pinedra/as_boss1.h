@@ -504,7 +504,7 @@ static void b1_lights(void)
     if (!b1_on || no_enemy || b1_dead) return;
     if (shell.on) {
         float g[3] = { shell.target[0], 0, shell.target[2] };
-        spark(shell.pos, 70, 0xC0FF40C0); spark(shell.pos, 30, 0xFFFFFFFF);
+        spark_t(shell.pos, 150, 0xC0FF40C0, VT_BLOOD0, 1); spark(shell.pos, 30, 0xFFFFFFFF);    /* (the game: splat sprites 256..320 across) */
         disc(g, 4, 256, (frame_no & 4) ? 0xFF303040 : 0xFF303020);      /* where it will land */
     }
     if (b1fp && fp_fuse <= 0) spark(b1fp->pos, 90, 0xFF20FF90);

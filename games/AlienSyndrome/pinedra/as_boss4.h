@@ -302,8 +302,8 @@ static void b4_lights(void)
     for (i = 0; i < MAXFIRE; i++) {
         const Fire *p = &b4_fire[i];
         if (!p->on) continue;
-        if (p->kind) { spark(p->pos, 110, 0xFF6020C0); spark(p->pos, 50, 0xFFFFC0FF); }
+        if (p->kind) { spark_t(p->pos, 110, 0xFF6020E0, VT_BLOOD0, 1); spark(p->pos, 50, 0xFFFFC0FF); }
         else if (i % 3 == 0)                     /* every third puff is drawn, brighter: a third of the blending */
-            spark(p->pos, p->size * (0.25f + 0.45f * p->age / p->life), 0xFF702000 | (uint32_t)(200.0f * (1.0f - p->age / p->life)));
+            spark_t(p->pos, p->size * (0.25f + 0.45f * p->age / p->life), 0xFF702000 | (uint32_t)(200.0f * (1.0f - p->age / p->life)), VT_BLOOD0, 1);
     }
 }

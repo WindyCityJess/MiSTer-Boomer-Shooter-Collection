@@ -213,10 +213,10 @@ static void b6_lights(void)
     if (!b6_on || no_enemy || b6_dead) return;
     for (g = 0; g < 2; g++)
         for (i = 0; i < 3; i++)
-            if (b6_ball(g, i, p)) { spark(p, 230, 0x60A0FFB0); spark(p, 110, 0xFFFFFFFF); }
+            if (b6_ball(g, i, p)) { spark_t(p, 230, 0x60A0FFC0, VT_SMOKE, 1); spark(p, 110, 0xFFFFFFFF); }
     for (i = 0; i < MAXFIRE; i++) {
         const Fire *q = &b6_fire[i];
-        if (q->on && i % 3 == 0) spark(q->pos, q->size * (0.25f + 0.45f * q->age / q->life), 0xFF702000 | (uint32_t)(200.0f * (1.0f - q->age / q->life)));
+        if (q->on && i % 3 == 0) spark_t(q->pos, q->size * (0.25f + 0.45f * q->age / q->life), 0xFF702000 | (uint32_t)(200.0f * (1.0f - q->age / q->life)), VT_BLOOD0, 1);
     }
     spark(b6head->pos, 70, 0xFF404050);         /* the weak point */
 }

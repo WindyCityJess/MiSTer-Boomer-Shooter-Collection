@@ -291,8 +291,8 @@ static void b5_lights(void)
     for (i = 0; i < MAXBLOB; i++) {
         const Blob *b = &b5_blob[i];
         if (!b->on) continue;
-        if (!b->landed) spark(b->pos, 50, 0xA0E040C0);
-        else disc(b->pos, 5, 0.5f * b->size, 0x80C02000 | (uint32_t)(b->life > 40 ? 110 : b->life * 2.7f));
+        if (!b->landed) spark_t(b->pos, 60, 0xA0E040E0, VT_BLOOD1, 0);
+        else flat_t(b->pos, 5, 0.6f * b->size, 0x80C02000 | (uint32_t)(b->life > 40 ? 200 : b->life * 5.0f), VT_BLOOD0);
     }
     if (b5_state == J_CROUCH || b5_state == J_DROP) spark(b5back->pos, 120, 0xFF404060);      /* the open weak point */
     if (b5_state == J_VOMIT) spark(b5mouth->pos, 80, 0xFF404060);
