@@ -5,8 +5,10 @@
 // machine's palette, up to 65536 entries, and (2) converts every pixel of the arcade screen through it into the
 // texture that is shown. Most of both is the same from one frame to the next: the palette rarely changes, and
 // most of the picture stands still. So each loop keeps a copy of its input and redoes only the parts whose input
-// changed: the table in pieces of 64 entries, a screen row in pieces of 16 pixels. When the table changes at
-// all, every row is converted again. Other code that writes the same table or texture rows tells
+// changed: the table in pieces of 64 entries, a screen row in pieces of 16 pixels. When a few of the table's pieces
+// change (the game cycles some colours every frame while it is played), the row pieces that use one of them are
+// converted again: each row piece remembers which table pieces its pixels use (32 bits: the table piece's number
+// modulo 32). When all of the table is made again, so is every row. Other code that writes the same table or texture rows tells
 // (rt_conv_invalidate, rt_conv_row_written), and once a second everything is redone regardless.
 // RT_CONV_CACHE=0 switches the memory off (every call converts everything, as the program's own loops do).
 // MiSTer_Tools, WindyCityJess 2026-12-19. Developed with the assistance of AI.
@@ -28,8 +30,13 @@ static uint32_t table_key[4];           // source, table, palette, entries
 static unsigned table_calls;
 unsigned rt_conv_table_pieces, rt_conv_row_pieces, rt_conv_row_pieces_done;     // for the report
 
-static struct { uint32_t dst, generation, pixels; } row_tag[ROW_SLOTS];
+static struct { uint32_t dst, generation, pixels, frame; } row_tag[ROW_SLOTS];
 static uint8_t (*row_seen)[ROW_PIXELS * 2];
+static uint32_t (*row_uses)[ROW_PIXELS / 16 + 1];      // for each piece of a row: the table pieces its pixels use
+static uint32_t conv_frame;             // counts the conversions (frame_begins)
+static uint32_t frame_changed;          // the table pieces that changed in this conversion (the same 32 bits)
+static int uses_on = -1;                // RT_CONV_USES=0: as before (any change of the table: every row again)
+#define USES_BIT(index) (1u << (((index) >> 6) & 31))
 static uint32_t row_key[2];             // mask, table
 // When nearly all of the picture changes from frame to frame (a scrolling or zooming scene) the compares only
 // cost: after three such frames the rows are converted without them for the next 12 frames, then it is tried again.
@@ -48,6 +55,13 @@ static void frame_begins(void) {
         if (busy >= 3) { plain_frames = 12; busy = 0; }
     }
     frame_pieces = frame_pieces_done = 0;
+    conv_frame++;
+    frame_changed = 0;
+}
+// table entries first..first+63 changed (their place in the colour table)
+static inline void table_piece_changed(uint32_t first) {
+    if (uses_on) frame_changed |= USES_BIT(first) | USES_BIT(first + 63);
+    else generation++;
 }
 
 static int on(void) {
@@ -57,7 +71,10 @@ static int on(void) {
         seen_source = malloc(TABLE_BYTES);
         seen_palette = malloc(TABLE_BYTES);
         row_seen = malloc(sizeof *row_seen * ROW_SLOTS);
-        if (!seen_source || !seen_palette || !row_seen) cache_on = 0;
+        row_uses = malloc(sizeof *row_uses * ROW_SLOTS);
+        if (!seen_source || !seen_palette || !row_seen || !row_uses) cache_on = 0;
+        e = getenv("RT_CONV_USES");
+        uses_on = !(e && *e == '0');
     }
     return cache_on;
 }
@@ -143,16 +160,14 @@ void rt_conv_table(uint32_t n, uint32_t source, uint32_t table, uint32_t palette
         rt_conv_table_pieces += (n + 63) / 64;
         return;
     }
-    int changed = 0;
     for (uint32_t i = 0; i < n; i += 64) {
         uint32_t end = i + 64 < n ? i + 64 : n;
         if (!memcmp(sp + i * 2, seen_source + i * 2, (end - i) * 2)) continue;
         memcpy(seen_source + i * 2, sp + i * 2, (end - i) * 2);
         entries(sp, dp, pp, i, end);
-        changed = 1;
+        table_piece_changed(i);
         rt_conv_table_pieces++;
     }
-    if (changed) generation++;
 }
 
 // The table's other form (another screen mode of the emulator): `count` banks of 64 colours; bank j goes to the
@@ -174,7 +189,7 @@ void rt_conv_bank(uint32_t count, uint32_t list, uint32_t source, uint32_t table
         memcpy(seen_list, lp, count * 2);
         memcpy(seen_palette, pp, TABLE_BYTES);
     }
-    int changed = all;
+    if (all) generation++;
     for (uint32_t j = 0; j < count; j++) {
         const uint8_t* src = sp + j * 128;
         if (!all && !memcmp(src, seen_source + j * 128, 128)) continue;
@@ -182,10 +197,9 @@ void rt_conv_bank(uint32_t count, uint32_t list, uint32_t source, uint32_t table
         uint16_t at;
         __builtin_memcpy(&at, lp + j * 2, 2);
         entries_at(src, dp + __builtin_bswap16(at) * 2u, pp, 0, 64, __builtin_bswap16(at));
-        changed = 1;
+        if (!all) table_piece_changed(__builtin_bswap16(at));
         rt_conv_table_pieces++;
     }
-    if (changed) generation++;
 }
 
 // where a texture row's pixels are in the front end's picture, or null (not the game's texture, outside it, or
@@ -198,21 +212,28 @@ static inline void direct_row_of(uint32_t dst, uint32_t n, uint32_t table) {
     uint32_t row = offset >> 10, column = (offset & 1023) >> 1;
     if (row < (uint32_t)direct_height && column + n <= (uint32_t)direct_width) direct_row = direct_picture + row * (uint32_t)direct_width + column;
 }
-static inline void pixels(const uint8_t* sp, uint8_t* dp, const uint8_t* tp, uint32_t mask, uint32_t first, uint32_t end) {
+// (returns the table pieces the pixels use: USES_BIT of each)
+static inline uint32_t pixels(const uint8_t* sp, uint8_t* dp, const uint8_t* tp, uint32_t mask, uint32_t first, uint32_t end) {
+    uint32_t uses = 0;
     if (direct_row) {                           // the front end's picture: one table read a pixel, the texture left alone
         for (uint32_t i = first; i < end; i++) {
             uint16_t v;
             __builtin_memcpy(&v, sp + i * 2, 2);
-            direct_row[i] = argb_table[__builtin_bswap16(v) & mask];
+            uint32_t index = __builtin_bswap16(v) & mask;
+            uses |= USES_BIT(index);
+            direct_row[i] = argb_table[index];
         }
-        if (!rt_conv_direct_both) return;
+        if (!rt_conv_direct_both) return uses;
     }
     for (uint32_t i = first; i < end; i++) {
         uint16_t v, c;
         __builtin_memcpy(&v, sp + i * 2, 2);
-        __builtin_memcpy(&c, tp + (__builtin_bswap16(v) & mask) * 2u, 2);
+        uint32_t index = __builtin_bswap16(v) & mask;
+        uses |= USES_BIT(index);
+        __builtin_memcpy(&c, tp + index * 2u, 2);
         __builtin_memcpy(dp + i * 2, &c, 2);
     }
+    return uses;
 }
 
 // somebody else wrote this texture row: its next conversion does all of it
@@ -252,31 +273,44 @@ void rt_conv_row(uint32_t source, uint32_t dst, uint32_t n, uint32_t mask, uint3
     if (row_key[0] != mask || row_key[1] != table) { row_key[0] = mask; row_key[1] = table; generation++; }
     unsigned slot = (dst >> 10) & (ROW_SLOTS - 1);
     uint8_t* seen = row_seen[slot];
+    uint32_t* uses = row_uses[slot];
     rt_conv_row_pieces += (n + 15) / 16;
+    // the table pieces that changed since this row was converted: this conversion's when the row was there in the
+    // one before (or already in this one); all of them otherwise
+    const uint32_t stale = row_tag[slot].frame == conv_frame || row_tag[slot].frame + 1 == conv_frame ? frame_changed : 0xFFFFFFFFu;
     if (row_tag[slot].dst != dst || row_tag[slot].generation != generation || row_tag[slot].pixels != n) {
-        row_tag[slot].dst = dst; row_tag[slot].generation = generation; row_tag[slot].pixels = n;
+        row_tag[slot].dst = dst; row_tag[slot].generation = generation; row_tag[slot].pixels = n; row_tag[slot].frame = conv_frame;
         memcpy(seen, sp, n * 2);
-        pixels(sp, dp, tp, mask, 0, n);
+        for (uint32_t i = 0; i < n; i += 16) uses[i >> 4] = pixels(sp, dp, tp, mask, i, i + 16 < n ? i + 16 : n);
         rt_conv_row_pieces_done += (n + 15) / 16;
         frame_pieces_done += (n + 15) / 16;
         return;
     }
+    row_tag[slot].frame = conv_frame;
     uint32_t i = 0;
     for (; i + 16 <= n; i += 16) {              // whole pieces: the compare and the copy in line
         {   // (eight words compared in the ordinary registers: no library call, no move out of the vector unit)
             uint32_t a[8], o[8];
+            // (the SS1's profile of 2026-12-20: a seventh of this function's time was the wait for the first word of
+            // the row's memory: asked for three pieces ahead, with the pixels)
+            __builtin_prefetch(seen + i * 2 + 96);
+            __builtin_prefetch(sp + i * 2 + 96);
             __builtin_memcpy(a, sp + i * 2, 32);
             __builtin_memcpy(o, seen + i * 2, 32);
-            if (!((a[0] ^ o[0]) | (a[1] ^ o[1]) | (a[2] ^ o[2]) | (a[3] ^ o[3]) | (a[4] ^ o[4]) | (a[5] ^ o[5]) | (a[6] ^ o[6]) | (a[7] ^ o[7]))) continue;
-            __builtin_memcpy(seen + i * 2, a, 32);
+            if (!((a[0] ^ o[0]) | (a[1] ^ o[1]) | (a[2] ^ o[2]) | (a[3] ^ o[3]) | (a[4] ^ o[4]) | (a[5] ^ o[5]) | (a[6] ^ o[6]) | (a[7] ^ o[7]))) {
+                if (!(uses[i >> 4] & stale)) continue;          // the same pixels, and none of their colours changed
+            } else __builtin_memcpy(seen + i * 2, a, 32);
         }
-        pixels(sp, dp, tp, mask, i, i + 16);
+        uses[i >> 4] = pixels(sp, dp, tp, mask, i, i + 16);
         rt_conv_row_pieces_done++;
     }
-    if (i < n && memcmp(sp + i * 2, seen + i * 2, (n - i) * 2)) {
-        memcpy(seen + i * 2, sp + i * 2, (n - i) * 2);
-        pixels(sp, dp, tp, mask, i, n);
-        rt_conv_row_pieces_done++;
+    if (i < n) {
+        int same = !memcmp(sp + i * 2, seen + i * 2, (n - i) * 2);
+        if (!same || (uses[i >> 4] & stale)) {
+            if (!same) memcpy(seen + i * 2, sp + i * 2, (n - i) * 2);
+            uses[i >> 4] = pixels(sp, dp, tp, mask, i, n);
+            rt_conv_row_pieces_done++;
+        }
     }
     frame_pieces_done += rt_conv_row_pieces_done - done_before;
 }

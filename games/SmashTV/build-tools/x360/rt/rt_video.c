@@ -292,7 +292,15 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
             uint64_t now = rt_now_ns();
             fprintf(stderr, "gpu: swap %u (%u draws; %.1f swaps a second over the last 300)\n", frames, draws_this_frame,
                     before && frames % 300 == 0 ? 300e9 / (double)(now - before) : 0.0);
-            if (frames % 300 == 0) before = now;
+            if (frames % 300 == 0) {
+                // the screen conversion's work over the same 300: pieces converted of those looked at, table pieces made
+                extern unsigned rt_conv_table_pieces, rt_conv_row_pieces, rt_conv_row_pieces_done;
+                static unsigned was[3];
+                fprintf(stderr, "gpu:   conversion over the last 300: %u of %u row pieces, %u table pieces\n", rt_conv_row_pieces_done - was[0],
+                        rt_conv_row_pieces - was[1], rt_conv_table_pieces - was[2]);
+                was[0] = rt_conv_row_pieces_done; was[1] = rt_conv_row_pieces; was[2] = rt_conv_table_pieces;
+                before = now;
+            }
         }
         draws_this_frame = 0;
         rt_frames = frames;
