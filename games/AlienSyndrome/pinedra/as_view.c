@@ -3220,6 +3220,7 @@ int main(int argc, char **argv)
     morph_log = getenv("AS_MORPHLOG") != NULL;
     grab_test = getenv("AS_GRABTEST") != NULL;
     mem_log = getenv("AS_MEMLOG") != NULL;
+    if (getenv("AS_DECALS")) { decal_max = atoi(getenv("AS_DECALS")); if (decal_max > MAXDECAL) decal_max = MAXDECAL; }
     if (getenv("AS_CHAR")) p1_char = atoi(getenv("AS_CHAR")) & 1;
 #ifdef MISTER_PINEDRA
     vfx_light_blast = getenv("AS_FULLBLAST") == NULL;

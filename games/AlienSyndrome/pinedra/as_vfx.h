@@ -40,10 +40,13 @@ static VP *vp_new(void)
     return NULL;
 }
 
+static int decal_max = MAXDECAL;                 /* AS_DECALS=n: how many decals are kept (the game: 128) */
 static void decal_add(float x, float z, float hs)
 {
+    if (decal_max <= 0) return;
+    if (decal_at >= decal_max) decal_at = 0;
     decal[decal_at].x = x; decal[decal_at].z = z; decal[decal_at].hs = hs; decal[decal_at].rot = frand() * 2 * PI; decal[decal_at].alpha = 192;
-    decal_at = (decal_at + 1) % MAXDECAL;
+    decal_at = (decal_at + 1) % decal_max;
 }
 
 /* the game's ScatterSprite: n sprites from a center along a direction */

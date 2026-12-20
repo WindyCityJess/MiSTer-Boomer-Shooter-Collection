@@ -291,7 +291,7 @@ static void b4_draw(void)
         a = &wm->anim[(uint32_t)worm_anim[i] < wm->na ? worm_anim[i] : 0];
         t = worm_anim[i] == 0 ? fmodf(worm_anim_t[i], a->dur) : (worm_anim_t[i] < a->dur ? worm_anim_t[i] : a->dur);
         tmp = *e; tmp.pos[1] = 0;
-        en_draw_one(&tmp, wm, a, t, 0, one);
+        en_draw_cached(&tmp, wm, a, t, 0, one, i);
     }
 }
 
@@ -303,7 +303,7 @@ static void b4_lights(void)
         const Fire *p = &b4_fire[i];
         if (!p->on) continue;
         if (p->kind) { spark_t(p->pos, 110, 0xFF6020E0, VT_BLOOD0, 1); spark(p->pos, 50, 0xFFFFC0FF); }
-        else if (i % 3 == 0)                     /* every third puff is drawn, brighter: a third of the blending */
+        else if (i % (vfx_light_blast ? 4 : 3) == 0) /* every third puff is drawn (every fourth on the MiSTer), brighter */
             spark_t(p->pos, p->size * (0.25f + 0.45f * p->age / p->life), 0xFF702000 | (uint32_t)(200.0f * (1.0f - p->age / p->life)), VT_BLOOD0, 1);
     }
 }

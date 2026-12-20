@@ -991,6 +991,39 @@ static void enemies_update(void)
 }
 
 /* poses and draws enemy e's model with animation a at time t, sunk into the floor by its fade */
+/* Many instances of one model that each move on their own (the stage 5 boss's ten worms) cost a skinning each,
+ * every frame; measured on the MiSTer that was 10 ms a frame in that room. Each such instance gets its own
+ * vertex buffer and is skinned every other frame, in turns; in between it is drawn as it was, at its new place. */
+#define MAXICACHE 16
+static struct { Model *m; Vert *out; int ok; } icache[MAXICACHE];
+
+static void icache_reset(void)
+{
+    int i;
+    for (i = 0; i < MAXICACHE; i++) { free(icache[i].out); icache[i].out = NULL; icache[i].m = NULL; icache[i].ok = 0; }
+}
+
+static void en_draw_cached(Enemy *e, Model *m, const Anim *a, float t, float y, const float *sc, int slot)
+{
+    float root[12], cs = cosf(RAD(e->yaw)), sn = sinf(RAD(e->yaw));
+    Vert *keep = m->out;
+    root[0] = cs * sc[0]; root[1] = 0; root[2] = -sn * sc[0];
+    root[3] = 0; root[4] = sc[1]; root[5] = 0;
+    root[6] = sn * sc[2]; root[7] = 0; root[8] = cs * sc[2];
+    root[9] = e->pos[0]; root[10] = y; root[11] = e->pos[2];
+    if (icache[slot].m != m || !icache[slot].out) {
+        free(icache[slot].out);
+        icache[slot].out = malloc(m->nv * sizeof(Vert));
+        memcpy(icache[slot].out, m->out, m->nv * sizeof(Vert));
+        icache[slot].m = m; icache[slot].ok = 0;
+    }
+    m->out = icache[slot].out;
+    if (!icache[slot].ok || ((frame_no + slot) & 1) == 0) { m->posed = 0; pose_model(m, root, a, t, NULL, 0); icache[slot].ok = 1; }
+    else memcpy(m->root, root, sizeof m->root);
+    draw_model(m);
+    m->out = keep; m->posed = 0;
+}
+
 static void en_draw_one(Enemy *e, Model *m, const Anim *a, float t, float y, const float *sc)
 {
     float root[12], cs = cosf(RAD(e->yaw)), sn = sinf(RAD(e->yaw));

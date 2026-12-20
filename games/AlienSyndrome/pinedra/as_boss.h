@@ -32,6 +32,7 @@ static float boss_wait;
 static void boss_models_free(void)
 {
     int k;
+    icache_reset();
     for (k = K_STAGE_END; k < NKIND; k++) if (m_kind[k]) { free_model(m_kind[k]); m_kind[k] = NULL; }
     for (k = 0; k < 9; k++) if (m_b2[k]) { free_model(m_b2[k]); m_b2[k] = NULL; }
 }
