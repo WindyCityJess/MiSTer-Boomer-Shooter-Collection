@@ -2552,8 +2552,8 @@ static void draw_game_hud(void)
         if (p->combo >= 2) {                        /* the combo counter: the sheet's blue digits and COMBO */
             float x = i ? 640 - 95 - 110 : 95;
             int n = p->combo > 999 ? 999 : p->combo, nd = n >= 100 ? 3 : n >= 10 ? 2 : 1, dv = n >= 100 ? 100 : n >= 10 ? 10 : 1;
-            for (k = 0; k < nd; k++, dv /= 10) blit(ui_tex, ui_w, ui_h, (float)(n / dv % 10) * 24, 448, 24, 24, x + (float)k * 20, 137, 24, 24, 0xFFFFFFFF);
-            blit(ui_tex, ui_w, ui_h, 179, 474, 50, 13, x + (float)nd * 20 + 6, 146, 50, 13, 0xFFFFFFFF);
+            for (k = 0; k < nd; k++, dv /= 10) blit(ui_tex, ui_w, ui_h, (float)(n / dv % 10) * 18 + 1, 448, 18, 24, x + (float)k * 17, 137, 18, 24, 0xFFFFFFFF);
+            blit(ui_tex, ui_w, ui_h, 179, 474, 50, 13, x + (float)nd * 17 + 6, 146, 50, 13, 0xFFFFFFFF);
         }
         {                                           /* not on the game's panel: option stock and the timed pickups */
             float x = i ? 640 - 8 : 8;
