@@ -22,6 +22,12 @@ This project was developed with the assistance of AI.
      profile's `ignore_regions` (HUD, weapon, timer), standing on the floor (`min_bottom`), filling its box
      (`min_density`), and not changing in the same place every time (`min_move_cells`, `min_size_change`: a
      scrolling sign or water light is "scenery");
+   - **still enemies:** when nothing moves, the view is compared with the last pictures taken from the same spot
+     (up to `memory_pictures`, 10; the one that lines up best by column brightness, within a third of the screen,
+     when it lines up within `match_err`): something that appeared since, and does not change between the look's
+     last two frames (`still_max_moving`), is a target too, an enemy standing still to shoot. The scan sweeps back
+     and forth (`sweep_steps` each way) so the same views come round again; a walk that moved clears the pictures.
+     Off with `"still_enemies": false`;
    - **aims and fires:** turns onto the target (closed loop: look again, turn again), fires a burst (`burst`
      presses of `fire`); a target that stops moving after the turn is fired at anyway (`fire_on_lost`);
    - **under fire:** when the HUD shows a hit and nothing moves in view, it looks up and down for the attacker
@@ -77,6 +83,8 @@ Measured over 18 runs on the SS1:
 - damage rumble: 156 of 164 HUD hits with a damage rumble while drowning in E1L3, 14 of 31 against the cultists;
   strengths 89 to 255;
 - enemies: the spawned cultists were boxed as targets and fired at; one run logged a hit on a cultist (health 53
-  to 15) from a return-fire burst. No kill yet;
+  to 15) from a return-fire burst. With the still-enemy check (cultists spawned at 35 s, after the agent had seen
+  the empty corridor): "appeared" (246 cells, not moving), turned onto, shot: the hook logged a hit and a kill,
+  the HUD's kill count 1/59;
 - found on the way: enemies were drawn as boxes of streaked texture garbage, so they barely changed between frames;
   traced and fixed the same day (a texture made of a tile not yet loaded, `games/IonFury/PINEDRA.md`).

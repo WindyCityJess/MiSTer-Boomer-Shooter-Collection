@@ -366,6 +366,18 @@ def find_mover(f1, f2, prof):
     return (cx, len(best), box), share
 
 
+class Shifted:
+    """a stored frame moved s columns (s > 0: its content shifted left, as after a turn to the right), the columns it
+    has no picture for taken from `fill` (the frame it is compared with: no difference there)"""
+
+    def __init__(self, stored, fill, s):
+        self.cols, self.rows = stored.cols, stored.rows
+        self.cells = []
+        for gy in range(self.rows):
+            src, alt = stored.cells[gy], fill.cells[gy]
+            self.cells.append([src[gx + s] if 0 <= gx + s < self.cols else alt[gx] for gx in range(self.cols)])
+
+
 def best_shift(a, b, limit):
     """the shift s (columns) for which b[i] ~ a[i + s] fits best: the view's horizontal movement between frames."""
     n = len(a)
@@ -454,6 +466,8 @@ class Agent:
         self.fires = []            # (start ms, end ms) of each fire press
         self.watch = None          # HealthWatch, from the start of play
         self.hits_seen = 0
+        self.memory = []           # (frame, its column brightness): the last pictures from where the player stands
+        self.appeared_count = 0
         self.kills_logged = None   # kills the game's log names (kill_log_pattern)
         self.enemy_hits_logged = None  # and hits on enemies (hit_log_pattern)
         self.last_frame = None     # the last look's frame: frozen detection
@@ -520,6 +534,7 @@ class Agent:
         self.log({"ev": "walk", "ms": self.p.get("walk_ms", 600), "changed": round(changed, 3), "blocked": blocked})
         if not blocked:
             self.blocked = 0
+            self.memory.clear()             # another place: the pictures kept no longer fit
             return
         self.blocked += 1
         if self.p.get("use"):                   # open what is in front (a door, a switch)
@@ -585,6 +600,7 @@ class Agent:
         time.sleep(gap)
         f3 = self.frame()
         prof = prof or self.p
+        self.last_look = (f1, f2, f3)
         a, share = find_mover(f1, f2, prof)
         b, share2 = find_mover(f2, f3, prof)
         if a is None or b is None:
@@ -600,10 +616,51 @@ class Agent:
             return None, f3, share2
         return b, f3, share2
 
+    def appeared(self):
+        """something that is in view now and was not in an earlier picture of the same view from this spot, and
+        does not change between the look's last two frames: an enemy standing still (one that shoots from where it
+        stands). The last pictures from where the player stands are kept (a walk that moved clears them); the one
+        that lines up best with the view (column brightness, up to a third of the screen sideways) is compared,
+        when it lines up well (match_err). Returns the find or None."""
+        if not self.p.get("still_enemies", True) or not getattr(self, "last_look", None):
+            return None
+        f1, f2, f3 = self.last_look
+        band = self.p.get("calibration_band", [0.1, 0.55])
+        lim = max(2, f3.cols // 3)
+        cols3 = f3.luma_columns(*band)
+        best = None
+        for old, oldcols in self.memory:
+            s, err = best_shift(oldcols, cols3, lim)
+            if err is not None and abs(s) < lim and (best is None or err < best[2]):
+                best = (old, s, err)
+        self.memory.append((f3, cols3))
+        del self.memory[:-self.p.get("memory_pictures", 10)]
+        if best is None or best[2] > self.p.get("match_err", 60):
+            return None
+        stored, s, err = best
+        found, share = find_mover(Shifted(stored, f3, s), f3, self.p)
+        self.log({"ev": "memory", "shift": s, "err": round(err, 1), "changed": round(share, 3),
+                  "found": found is not None})
+        if found is None:
+            return None
+        cx, size, box = found
+        # still now: few of its cells change between the last two frames (scenery animation changes all the time)
+        thr = self.p.get("diff_threshold", 70)
+        moving = sum(1 for gy in range(box[1], box[3] + 1) for gx in range(box[0], box[2] + 1)
+                     if cell_diff(f2.cells[gy][gx], f3.cells[gy][gx]) > thr)
+        area = (box[2] - box[0] + 1) * (box[3] - box[1] + 1)
+        if moving > self.p.get("still_max_moving", 0.3) * area:
+            self.log({"ev": "appeared_animated", "x": round(cx, 3), "cells": size, "box": box})
+            return None
+        self.appeared_count += 1
+        self.log({"ev": "appeared", "x": round(cx, 3), "cells": size, "box": box, "shift": s})
+        return found
+
     def play(self, seconds):
         end = now_ms() + seconds * 1000.0
         misses = 0
         scan_dir = 1
+        scans = 0
         if self.p.get("walk_first_ms"):     # the way the level starts facing is usually the way on
             self.log({"ev": "walk_first", "ms": self.p["walk_first_ms"]})
             self.hold_stick("ly", 0, self.p["walk_first_ms"])
@@ -617,6 +674,8 @@ class Agent:
             if corename() != self.p["core_name"]:
                 raise RuntimeError("the core went away (CORENAME %r)" % corename())
             found, f, share = self.look()
+            if found is None:
+                found = self.appeared()
             pitched = False
             hits = len(self.watch.hits) if self.watch else 0
             if found is None and hits > self.hits_seen and self.p.get("under_fire", True):
@@ -624,6 +683,7 @@ class Agent:
                 # with nothing found either way, fire a burst anyway (a game's auto-aim may find it)
                 for direction, stick in ((("up", 0), ("down", 255)) if self.p.get("pitch_search", True) else ()):
                     self.log({"ev": "under_fire", "look": direction})
+                    self.memory.clear()
                     self.hold_stick("ry", stick, self.p.get("pitch_ms", 350))
                     found, f, share = self.look(dict(self.p, min_bottom=0.0))
                     if found is not None:
@@ -648,6 +708,7 @@ class Agent:
                 # nothing changes though the player walks and turns: a death screen ("press use to continue")
                 self.respawns += 1
                 self.log({"ev": "respawn", "n": self.respawns})
+                self.memory.clear()
                 self.pad.key(self.p["respawn"], True)
                 time.sleep(0.15)
                 self.pad.key(self.p["respawn"], False)
@@ -661,10 +722,13 @@ class Agent:
                 if misses % self.p.get("walk_every", 2) == 0:
                     self.walk()
                 else:
+                    # a sweep back and forth (sweep_steps each way): the same views come round again, where
+                    # the pictures kept show what appeared since (appeared())
                     self.log({"ev": "scan", "dir": scan_dir, "changed": round(share, 3)})
                     self.turn(scan_dir * self.p.get("scan_step", 0.3))
-                if misses % 12 == 0:
-                    scan_dir = -scan_dir
+                    scans += 1
+                    if scans % self.p.get("sweep_steps", 3) == 0:
+                        scan_dir = -scan_dir
                 continue
             cx, size, box = found
             self.targets += 1
@@ -722,7 +786,7 @@ class Agent:
         s = {
             "profile": self.p.get("name"), "launched": launched_ok, "note": note,
             "turn_ms_per_screen": round(self.turn_ms_per_screen),
-            "targets_seen": self.targets, "return_fire_bursts": self.return_fire, "scenery_rejected": self.scenery, "respawns": self.respawns,
+            "targets_seen": self.targets, "still_targets": self.appeared_count, "return_fire_bursts": self.return_fire, "scenery_rejected": self.scenery, "respawns": self.respawns,
             "capture_ms_median": sorted(self.look_ms)[len(self.look_ms) // 2] if self.look_ms else None,
             "fire_presses": len(self.fires), "kills_logged": self.kills_logged,
             "enemy_hits_logged": self.enemy_hits_logged,
