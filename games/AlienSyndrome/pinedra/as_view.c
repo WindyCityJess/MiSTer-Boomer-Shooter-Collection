@@ -3228,6 +3228,7 @@ int main(int argc, char **argv)
     grab_test = getenv("AS_GRABTEST") != NULL;
     mem_log = getenv("AS_MEMLOG") != NULL;
     auto_on = getenv("AS_AUTOPILOT") != NULL;
+    auto_dodge = getenv("AS_AUTODODGE") != NULL;
     no_timer = getenv("AS_NOTIMER") != NULL;
     if (getenv("AS_DECALS")) { decal_max = atoi(getenv("AS_DECALS")); if (decal_max > MAXDECAL) decal_max = MAXDECAL; }
     if (getenv("AS_CHAR")) p1_char = atoi(getenv("AS_CHAR")) & 1;
@@ -3277,6 +3278,18 @@ int main(int argc, char **argv)
     if (!script && !shot_prefix && !getenv("AS_NOTITLE") && !getenv("AS_BOSS")) { gstate = GS_TITLE; gstate_t = 0; }
     if (getenv("AS_TITLE")) { gstate = GS_TITLE; gstate_t = 0; }
     if (gstate == GS_TITLE) menu_enter();
+    if ((e = getenv("AS_FLOORMAP"))) {              /* a test: the floor around x,z as text ('#' floor, '.' none), 10 units a cell */
+        float cx = 0, cz = 0;
+        int ix, iz;
+        sscanf(e, "%f,%f", &cx, &cz);
+        for (iz = -30; iz <= 30; iz++) {
+            char line[96];
+            for (ix = -45; ix <= 45; ix++) { float q[3] = { cx + (float)ix * 10, 100, cz + (float)iz * 10 }; line[ix + 45] = over_floor(q) ? '#' : '.'; }
+            line[91] = 0;
+            printf("floor z %6.0f  %s\n", cz + (float)iz * 10, line);
+        }
+        return 0;
+    }
     if (getenv("AS_LOADTEST")) {                    /* a test: every stage and its boss room in turn, twice; memory printed */
         int round, st;
         mem_log = 1;

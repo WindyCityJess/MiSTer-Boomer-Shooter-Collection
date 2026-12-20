@@ -69,8 +69,22 @@ damage, NORMAL difficulty; `data/autoplay_real.sh`, 60,896 frames):
   GAME OVER and CONTINUE? YES five times (the score's last digit counted 1 to 5), each time starting the stage
   again, and was in the boss room for the sixth time when the run's time was up.
 
-So under the real rules a player that never dodges gets through the first stage and its boss and no further.
-That is what one would expect of the game; it is not evidence either way about whether a person can finish it.
+So a player that never dodges gets through the first stage and its boss and no further.
+
+With one more ability, circling the nearest part of the boss at a distance (`AS_AUTODODGE=1`, 146,679 frames):
+
+- Stage 1 and its boss with two lives left; stage 2, and its boss beaten on the fourth attempt (three times
+  through GAME OVER and CONTINUE? YES, each starting the stage again); result screen; stage 3 reached at frame
+  55,799.
+- Stage 3: it rescues up to six prisoners and then falls into a pit at the same place, at the rim of a walkway
+  near (-853, 51), on every attempt, losing its three lives there within seconds. Two changes to its steering (no
+  straight line over a pit, no step toward a place without floor) did not get it past that place. The floor data
+  there is whole (`AS_FLOORMAP=-900,30` prints it): the walkway ends in a straight rim at z = 60 and the autopilot
+  goes over it. Whether something in the game pushes it over (a hit, an enemy) or the autopilot steps over by
+  itself was not found out.
+
+So under the real rules this autopilot finishes two stages and their bosses with continues and no more. It is a
+simple test player; this is not evidence either way about whether a person can finish the game.
 
 Part of the [MiSTer Boomer Shooter Collection](../../../README.md).
 This project was developed with the assistance of AI.

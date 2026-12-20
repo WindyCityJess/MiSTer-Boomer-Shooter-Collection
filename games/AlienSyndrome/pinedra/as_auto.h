@@ -9,6 +9,7 @@
  */
 #define AG 256                                  /* the grid: AG x AG cells of ACELL, the world's middle at its middle */
 #define ACELL 50.0f
+static int auto_dodge;                           /* AS_AUTODODGE: it moves in the boss rooms too */
 static int auto_stage = -1, auto_room = -1, auto_stuck, auto_wander;
 static uint8_t auto_floor[AG * AG], auto_edge[AG * AG][2];     /* 0 not known, 1 yes, 2 no; edges: to +x, to +z */
 static int32_t auto_from[AG * AG];
@@ -70,9 +71,25 @@ static int auto_path(int from, int to)
         }
     }
     if (auto_from[from] < 0) return -1;
-    c = from;
-    for (k = 0; k < 4 && auto_from[c] != c; k++) c = auto_from[c];
-    return c;
+    /* up to four cells ahead, but only as far as the straight line there stays over the floor (no corner is cut
+     * across a pit) */
+    {
+        int step[5], n = 0, j;
+        float a[3], b[3];
+        c = from;
+        for (k = 0; k < 4 && auto_from[c] != c; k++) { c = auto_from[c]; step[n++] = c; }
+        auto_center(from, a);
+        for (k = n - 1; k > 0; k--) {
+            int ok = 1;
+            auto_center(step[k], b);
+            for (j = 1; j < 8 && ok; j++) {
+                float q[3] = { a[0] + (b[0] - a[0]) * (float)j / 8.0f, 100, a[2] + (b[2] - a[2]) * (float)j / 8.0f };
+                ok = over_floor(q);
+            }
+            if (ok) return step[k];
+        }
+        return n ? step[0] : from;
+    }
 }
 
 static void autopilot(void)
@@ -98,8 +115,23 @@ static void autopilot(void)
         if (dd < best) { best = dd; d[0] = dx; d[2] = dz; }
     }
     if (best < 1400.0f * 1400.0f) { float l = sqrtf(best); if (l > 1) { in->fx = d[0] / l; in->fz = d[2] / l; } }
-    if (room == 1 || boss_only) {               /* a boss room: no walking, but never fire at nothing for long */
-        if (best >= 1400.0f * 1400.0f) { in->fx = 0; in->fz = -1; }
+    if (room == 1 || boss_only) {
+        /* a boss room: fire at the nearest part (never at nothing for long). With AS_AUTODODGE it also keeps
+         * moving: around the nearest part at a distance, the other way round every few seconds or when it stops */
+        static int turn = 1, still;
+        static float was[3];
+        float aim[3] = { 0, 0, -1 };
+        if (best < 1e29f) { float l = sqrtf(best); aim[0] = d[0] / (l > 1 ? l : 1); aim[2] = d[2] / (l > 1 ? l : 1); in->fx = aim[0]; in->fz = aim[2]; }
+        else { in->fx = 0; in->fz = -1; }
+        if (auto_dodge) {
+            float l = best < 1e29f ? sqrtf(best) : 0, keep = 650, radial = l > keep + 150 ? 0.6f : l < keep - 150 ? -0.8f : 0;
+            if (fabsf(p->pos[0] - was[0]) + fabsf(p->pos[2] - was[2]) < 2.0f) still++; else still = 0;
+            memcpy(was, p->pos, 12);
+            if (still > 20 || frame_no % 400 == 0) { turn = -turn; still = 0; }
+            in->mx = -aim[2] * (float)turn + aim[0] * radial; in->mz = aim[0] * (float)turn + aim[2] * radial;
+            l = sqrtf(in->mx * in->mx + in->mz * in->mz);
+            if (l > 0.01f) { in->mx /= l; in->mz /= l; }
+        }
         return;
     }
     /* where to: the nearest prisoner still held, or the exit once the quota is met */
@@ -133,10 +165,25 @@ static void autopilot(void)
         memcpy(auto_last, p->pos, 12);
     }
     if (auto_stuck) { auto_wander = 70; auto_stuck = 0; if (!quota_met && auto_goal_item >= 0 && auto_goal_item < MAXITEM) auto_skip[auto_goal_item] = 1800; }
-    if (auto_wander > 0) { float a = (float)(frame_no / 45) * 2.4f; auto_wander--; in->mx = cosf(a); in->mz = sinf(a); return; }
+    if (auto_wander > 0) {
+        float a = (float)(frame_no / 45) * 2.4f, q[3] = { p->pos[0] + cosf(a) * 150, 100, p->pos[2] + sinf(a) * 150 };
+        auto_wander--;
+        if (over_floor(q)) { in->mx = cosf(a); in->mz = sinf(a); }
+        return;
+    }
     next = auto_path(auto_cell(p->pos), auto_cell(goal));
     if (next < 0 || next == auto_cell(goal)) { d[0] = goal[0] - p->pos[0]; d[2] = goal[2] - p->pos[2]; }
     else { float c[3]; auto_center(next, c); d[0] = c[0] - p->pos[0]; d[2] = c[2] - p->pos[2]; }
     { float l = sqrtf(d[0] * d[0] + d[2] * d[2]); if (l > 1) { in->mx = d[0] / l; in->mz = d[2] / l; } }
+    /* never a step toward where there is no floor (a pit): try the two sideways steps, else stand */
+    {
+        float q[3] = { p->pos[0] + in->mx * 110, 100, p->pos[2] + in->mz * 110 };
+        if (!over_floor(q)) {
+            float mx = in->mx, mz = in->mz, l[3] = { p->pos[0] - mz * 110, 100, p->pos[2] + mx * 110 }, r[3] = { p->pos[0] + mz * 110, 100, p->pos[2] - mx * 110 };
+            if (over_floor(l)) { in->mx = -mz; in->mz = mx; }
+            else if (over_floor(r)) { in->mx = mz; in->mz = -mx; }
+            else { in->mx = in->mz = 0; }
+        }
+    }
     if (best >= 1400.0f * 1400.0f) { in->fx = in->mx; in->fz = in->mz; }
 }
