@@ -110,6 +110,31 @@ def main():
                         f.write(b"ASI1" + struct.pack("<2I", t.w, t.h) + bytes(t.rgba))
                     print("   %s -> %s (%dx%d)" % (tname, dst, t.w, t.h))
 
+    # the effect pictures of TEXALL.FBC in one sheet, fx.bin (512 x 256): the 16 explosion frames in two rows, then the
+    # soft glow, the ball, the smoke and the shot
+    texall = os.path.join(U, "TEXALL.FBC")
+    if os.path.isdir(texall):
+        pics = {}
+        for fn in ("Tex.txd", "TexAnm.txd"):
+            for t in rwps2.textures(open(os.path.join(texall, fn), "rb").read()):
+                rwps2.decode_texture(t)
+                pics[t.name] = t
+        sheet = bytearray(512 * 256 * 4)
+
+        def paste(name, x0, y0):
+            t = pics.get(name)
+            if not t:
+                return
+            for y in range(t.h):
+                sheet[((y0 + y) * 512 + x0) * 4:((y0 + y) * 512 + x0 + t.w) * 4] = t.rgba[y * t.w * 4:(y + 1) * t.w * 4]
+        for i in range(16):
+            paste("exp0_%02d" % i, (i % 8) * 64, (i // 8) * 64)
+        for i, name in enumerate(("sphere00", "sphere01", "smoke00", "shot00")):
+            paste(name, i * 64, 128)
+        with open(o("fx.bin"), "wb") as f:
+            f.write(b"ASI1" + struct.pack("<2I", 512, 256) + bytes(sheet))
+        print("   effect pictures -> fx.bin")
+
     # sound effects: the game's sound id is the slot number in the loaded bank: SE_BANK2.FBC in the stages (se_NNN.wav),
     # SE_BANK3.FBC in the boss rooms (sb_NNN.wav, only where it differs). Music: the program's track table (0x3A0820):
     # BGM02.. for the stages, 09 / 08 / 10 for the boss rooms, JGL03 once a boss is beaten

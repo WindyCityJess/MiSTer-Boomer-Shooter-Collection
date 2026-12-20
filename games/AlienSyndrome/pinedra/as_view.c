@@ -926,6 +926,10 @@ static void sound_init(void)
 static GLuint font_tex, glow_tex, gfont_tex, logo_tex, ui_tex, map_tex;
 static int logo_w, logo_h, ui_w, ui_h;
 static float map_t;                             /* frames the stage map stays up (a player stands at a map terminal) */
+/* fx.bin (make_port_data.py), 512 x 256: the 16 explosion frames in two rows of 64 x 64, then at y 128 the soft
+ * glow, the ball, the smoke (64 x 64 each) and the shot (64 x 128) of the game's TEXALL.FBC */
+static GLuint fx_tex;
+static int hiscore;
 
 /* a piece of a picture: px, py, pw, ph in the texture's pixels, drawn at x, y in the size w, h */
 static void blit(GLuint tex, int tw, int th, float px, float py, float pw, float ph, float x, float y, float w, float h, uint32_t rgba)
@@ -1183,7 +1187,17 @@ static float start_pos[2] = { 0, 225 }, boss_start[2] = { -150, 1000 };
 static Model *m_player[2], *m_weapon[7], *m_door[2], *m_item[9], *m_pris[6], *m_trap, *m_option;
 
 /* the stage's rules */
-enum { GS_PLAY = 0, GS_CLEAR, GS_TIMEOVER, GS_GAMEOVER, GS_TOBOSS, GS_TITLE };
+enum { GS_PLAY = 0, GS_CLEAR, GS_TIMEOVER, GS_GAMEOVER, GS_TOBOSS, GS_TITLE, GS_ENDING };
+
+static void hiscore_note(int score)
+{
+    char path[1024];
+    FILE *f;
+    if (score <= hiscore) return;
+    hiscore = score;
+    snprintf(path, sizeof path, "%s/hiscore.txt", datadir);
+    if ((f = fopen(path, "w"))) { fprintf(f, "%d\n", hiscore); fclose(f); }
+}
 static int menu_row, menu_players = 1, menu_stage, menu_nstage = 1;
 static float fade;                              /* 0 = clear picture, 1 = black */
 static float white_a, white_step;               /* a white flash over the picture, fading by white_step a frame */
@@ -1224,6 +1238,7 @@ static void add_fx(int kind, const float *p, const float *v, float life, float s
 static void burst(const float *p, int n, float speed, float size, uint32_t rgb)
 {
     int i;
+    if (n >= 12) add_fx(2, p, NULL, 32, size * 5.0f, 0xFFFFFF);          /* the game's explosion picture, 16 frames */
     for (i = 0; i < n; i++) {
         float a = frand() * 2 * PI, v[3] = { cosf(a) * speed * (0.4f + frand()), speed * frand(), sinf(a) * speed * (0.4f + frand()) };
         add_fx(0, p, v, 14 + frand() * 12, size, rgb);
@@ -2171,13 +2186,35 @@ static void rules_update(void)
             char nm[32];
             FILE *nf;
             snprintf(nm, sizeof nm, "stage%02d.bin", next);
-            if ((nf = data_open(nm, 0))) fclose(nf); else next = 0;
+            if ((nf = data_open(nm, 0))) fclose(nf);
+            else {                                  /* that was the last stage: the ending, then the title */
+                gstate = GS_ENDING; gstate_t = 0;
+                for (i = 0; i < 2; i++) if (pl[i].active) hiscore_note(pl[i].score);
+                break;
+            }
             if (next != stage) load_stage(next);
             stage_reset(1);
         }
         break;
     case GS_GAMEOVER:
-        if (gstate_t > 900 || (gstate_t > 90 && (pad[0].start || pad[1].start))) { stage_reset(0); gstate = GS_TITLE; gstate_t = 0; }
+        /* continue with Start within 10 seconds: three lives again, the score falls to its count of continues
+         * (its last digit, one more each time, 9 at most) */
+        if (gstate_t > 30 && gstate_t <= 630 && ((pad[0].start && !pad_prev[0].start) || (pad[1].start && !pad_prev[1].start))) {
+            int sc[2] = { pl[0].score % 10 + 1, pl[1].score % 10 + 1 }, act[2] = { pl[0].active, pl[1].active };
+            for (i = 0; i < 2; i++) if (act[i]) { hiscore_note(pl[i].score); pl[i].lives = 3; }
+            stage_reset(1);
+            for (i = 0; i < 2; i++) if (act[i]) pl[i].score = sc[i] > 9 ? 9 : sc[i];
+        } else if (gstate_t > 630) {
+            for (i = 0; i < 2; i++) if (pl[i].active) hiscore_note(pl[i].score);
+            if (stage != 0) load_stage(0);
+            stage_reset(0); gstate = GS_TITLE; gstate_t = 0; menu_stage = 0;
+        }
+        break;
+    case GS_ENDING:
+        if (gstate_t > 1500 || (gstate_t > 180 && (pad[0].start || pad[1].start))) {
+            if (stage != 0) load_stage(0);
+            stage_reset(0); gstate = GS_TITLE; gstate_t = 0; menu_stage = 0;
+        }
         break;
     case GS_TITLE: {                                /* the menu: players, difficulty, stage, start */
         int up = 0, down = 0, left = 0, right = 0, go = 0;
@@ -2322,7 +2359,22 @@ static void draw_lights(void)
         const Shot *s = &shot[i];
         if (!s->state) continue;
         switch (s->kind) {
-        case 0: case 6: case 7: beam(s->tail, s->head, 70, 0xFF9020B0); beam(s->tail, s->head, 26, 0xFFF0A0FF); break;
+        case 0: case 6: case 7:
+            if (fx_tex) {                               /* the game's shot picture, laid along the shot */
+                float d[3] = { s->head[0] - s->tail[0], 0, s->head[2] - s->tail[2] }, sx, sz;
+                norm(d);
+                sx = -d[2] * 34; sz = d[0] * 34;
+                glBindTexture(GL_TEXTURE_2D, fx_tex);
+                glColor4ub(255, 200, 96, 255);
+                glBegin(GL_QUADS);
+                glTexCoord2f(192 / 512.0f, 1.0f); glVertex3f(s->tail[0] - sx, s->tail[1], s->tail[2] - sz);
+                glTexCoord2f(256 / 512.0f, 1.0f); glVertex3f(s->tail[0] + sx, s->tail[1], s->tail[2] + sz);
+                glTexCoord2f(256 / 512.0f, 0.5f); glVertex3f(s->head[0] + sx, s->head[1], s->head[2] + sz);
+                glTexCoord2f(192 / 512.0f, 0.5f); glVertex3f(s->head[0] - sx, s->head[1], s->head[2] - sz);
+                glEnd();
+                glBindTexture(GL_TEXTURE_2D, glow_tex);
+            } else { beam(s->tail, s->head, 70, 0xFF9020B0); beam(s->tail, s->head, 26, 0xFFF0A0FF); }
+            break;
         case 1: if (s->state == 1) { beam(s->tail, s->head, 120, 0x40A0FFC0); beam(s->tail, s->head, 44, 0xC0E8FFFF); } break;
         case 2:
             if (s->state == 1) { spark(s->head, 40, 0xFF8020FF); spark(s->head, 18, 0xFFFFC0FF); }
@@ -2338,6 +2390,26 @@ static void draw_lights(void)
         uint32_t a;
         if (f->life <= 0) continue;
         a = (uint32_t)(255.0f * f->life / f->life0);
+        if (fx_tex && (f->kind == 2 || f->kind == 1)) {
+            /* an explosion (its 16 frames in turn) or a puff of the game's smoke, facing the camera */
+            int fr = (int)((1.0f - f->life / f->life0) * 16.0f);
+            float r = f->kind == 2 ? f->size : 1.6f * f->size * (2.0f - f->life / f->life0), u0, v0, u1, v1;
+            if (fr > 15) fr = 15;
+            if (f->kind == 2) { u0 = (float)(fr % 8) * 64 / 512.0f; v0 = (float)(fr / 8) * 64 / 256.0f; u1 = u0 + 64 / 512.0f; v1 = v0 + 64 / 256.0f; }
+            else { u0 = 128 / 512.0f; v0 = 0.5f; u1 = 192 / 512.0f; v1 = 0.75f; }
+            glBindTexture(GL_TEXTURE_2D, fx_tex);
+            if (f->kind == 2) glColor4ub(255, 255, 255, 255);
+            else glColor4ub((uint8_t)(f->rgb >> 16), (uint8_t)(f->rgb >> 8), (uint8_t)f->rgb, (uint8_t)(a / 2));
+            glBegin(GL_QUADS);
+            glTexCoord2f(u0, v1); glVertex3f(f->pos[0] - (rgt[0] + up[0]) * r, f->pos[1] - (rgt[1] + up[1]) * r, f->pos[2] - (rgt[2] + up[2]) * r);
+            glTexCoord2f(u1, v1); glVertex3f(f->pos[0] + (rgt[0] - up[0]) * r, f->pos[1] + (rgt[1] - up[1]) * r, f->pos[2] + (rgt[2] - up[2]) * r);
+            glTexCoord2f(u1, v0); glVertex3f(f->pos[0] + (rgt[0] + up[0]) * r, f->pos[1] + (rgt[1] + up[1]) * r, f->pos[2] + (rgt[2] + up[2]) * r);
+            glTexCoord2f(u0, v0); glVertex3f(f->pos[0] - (rgt[0] - up[0]) * r, f->pos[1] - (rgt[1] - up[1]) * r, f->pos[2] - (rgt[2] - up[2]) * r);
+            glEnd();
+            glBindTexture(GL_TEXTURE_2D, glow_tex);
+            continue;
+        }
+        if (f->kind == 2) continue;
         spark(f->pos, 1.8f * f->size * (f->kind == 1 ? 2.0f - f->life / f->life0 : 0.4f + 0.6f * f->life / f->life0), f->rgb << 8 | a);
     }
     eshots_draw();
@@ -2435,7 +2507,22 @@ static void draw_hud(void)
             text(320, 248 + (float)i * 40, 2, 1, 0xFFE040, s);
         }
     } else if (gstate == GS_TIMEOVER) text(320, 210, 5, 1, 0xFF5040, "TIME OVER");
-    else if (gstate == GS_GAMEOVER) { text(320, 200, 5, 1, 0xFF5040, "GAME OVER"); text(320, 260, 2, 1, 0xFFFFFF, "PRESS START"); }
+    else if (gstate == GS_GAMEOVER) {
+        text(320, 190, 5, 1, 0xFF5040, "GAME OVER");
+        snprintf(s, sizeof s, "CONTINUE?  %d", gstate_t < 630 ? (int)((630 - gstate_t) / 60) : 0);
+        text(320, 256, 3, 1, 0xFFFFFF, s);
+        text(320, 300, 2, 1, 0xC0C0C0, "PRESS START");
+    } else if (gstate == GS_ENDING) {
+        rect(0, 0, 640, 480, 0x000000C0);
+        text(320, 120, 4, 1, 0x60FF60, "CONGRATULATIONS");
+        text(320, 170, 2, 1, 0xFFFFFF, "THE LAST STAGE OF THIS PORT IS CLEARED");
+        for (i = 0; i < 2; i++) if (pl[i].active) {
+            snprintf(s, sizeof s, "%dP  SCORE %d", i + 1, pl[i].score);
+            text(320, 230 + (float)i * 34, 3, 1, 0xFFE040, s);
+        }
+        snprintf(s, sizeof s, "HI-SCORE %d", hiscore);
+        text(320, 330, 3, 1, 0xFFFFFF, s);
+    }
     if (gstate == GS_TITLE) {
         static const char *const dname[4] = { "EASY", "NORMAL", "HARD", "ORIGINAL" };
         char row[4][48];
@@ -2455,6 +2542,7 @@ static void draw_hud(void)
         snprintf(row[3], sizeof row[3], "START");
         for (i = 0; i < 4; i++) text(320, 250 + (float)i * 36, 3, 1, i == menu_row ? 0xFFE040 : 0xC0C0C0, row[i]);
         text(320, 430, 2, 1, 0x909090, "UP DOWN  LEFT RIGHT  A OR START");
+        if (hiscore > 0) { snprintf(row[0], sizeof row[0], "HI-SCORE %d", hiscore); text(320, 400, 2, 1, 0xFFE040, row[0]); }
     }
     if (white_a > 0) rect(0, 0, 640, 480, 0xFFFFFF00 | (uint32_t)(255.0f * white_a));
     if (fade > 0) rect(0, 0, 640, 480, (uint32_t)(255.0f * (fade > 1 ? 1 : fade)));
@@ -2593,6 +2681,11 @@ int main(int argc, char **argv)
     gfont_tex = getenv("AS_OWNFONT") ? 0 : load_image("font.bin", NULL, NULL);
     logo_tex = load_image("logo.bin", &logo_w, &logo_h);
     ui_tex = load_image("ui.bin", &ui_w, &ui_h);
+    fx_tex = getenv("AS_NOFX") ? 0 : load_image("fx.bin", NULL, NULL);
+    {
+        FILE *hf = data_open("hiscore.txt", 0);
+        if (hf) { if (fscanf(hf, "%d", &hiscore) != 1) hiscore = 0; fclose(hf); }
+    }
     sound_init();
     printf("as_view: %u scene textures, %u meshes, %u wall and %u floor triangles; all loaded in %.2f s, GL error %04x\n",
         ntex, nmesh, nwall, nfloor, seconds() - t0, (unsigned)glGetError());
