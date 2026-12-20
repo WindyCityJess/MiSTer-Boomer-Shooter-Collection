@@ -70,7 +70,7 @@ never here.
 | `games/IonFury/games/dnk/EDuke32_FURY/eduke32` | 5,188,384 | `a540e2ad447a7347` | ba92bf9e2 2026-12-09 |
 | `games/IonFury/games/dnk/EDuke32_FURY/fury` | 5,819,688 | `1ba23249b502e9fe` | ba92bf9e2 2026-12-09 |
 | `games/IonFury/games/dnk/EDuke32_FURY/mh_message` | 546,024 | `3fb0b8e6817ca1f1` | ba92bf9e2 2026-12-09 |
-| `games/IonFury/pinedra/fury` | 3,936,396 | `a925725f5ea37194` | 0e8a908ee 2026-12-19 |
+| `games/IonFury/pinedra/fury` | 3,936,396 | `86e22ba1de055ddb` | 1719dc0aa 2026-12-19 |
 | `games/Liquidator/games/dnk/EDuke32_LIQUIDATOR/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/MotoRacer/_Other/dnk/dnk-OpenMotoRacer_20261104.rbf` | 2,981,364 | `8a3122548652a410` | 84ca83cd5 2026-12-06 |
 | `games/MotoRacer/games/dnk/OpenMotoRacer/OpenMotoRacer` | 1,486,284 | `d001cd26382795e2` | 84ca83cd5 2026-12-06 |

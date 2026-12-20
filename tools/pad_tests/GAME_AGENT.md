@@ -78,5 +78,5 @@ Measured over 18 runs on the SS1:
   strengths 89 to 255;
 - enemies: the spawned cultists were boxed as targets and fired at; one run logged a hit on a cultist (health 53
   to 15) from a return-fire burst. No kill yet;
-- found on the way: enemies are drawn as boxes of streaked texture garbage (`games/IonFury/PINEDRA.md`), so they
-  barely change between frames, and motion finds them less often than it would with their real animation.
+- found on the way: enemies were drawn as boxes of streaked texture garbage, so they barely changed between frames;
+  traced and fixed the same day (a texture made of a tile not yet loaded, `games/IonFury/PINEDRA.md`).

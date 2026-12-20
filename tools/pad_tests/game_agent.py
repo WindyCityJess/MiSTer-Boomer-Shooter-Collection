@@ -776,16 +776,22 @@ def main():
     stop = threading.Event()
     threading.Thread(target=keep_priority, args=(stop,), daemon=True).start()
 
-    # the SS1 free? (ss1_busy.sh: exit 1 = free)
+    # the SS1 free? (ss1_busy.sh: exit 1 = free). Then the marker, and the check again 4 s later: another session
+    # that checked in the same moment set its own marker meanwhile (seen 2026-12-19); then both back off
+    def ss1_free():
+        return subprocess.call(["sh", "/tmp/ss1_busy.sh", "agent"], stdout=subprocess.DEVNULL,
+                               env=dict(os.environ, PAD_SECONDS="0")) == 1
     for _ in range(prof.get("wait_free_tries", 60)):
-        if subprocess.call(["sh", "/tmp/ss1_busy.sh", "agent"], stdout=subprocess.DEVNULL,
-                           env=dict(os.environ, PAD_SECONDS="0")) == 1:
-            break
+        if ss1_free():
+            open("/tmp/ss1_inuse.agent", "w").close()
+            time.sleep(4)
+            if ss1_free():
+                break
+            os.remove("/tmp/ss1_inuse.agent")
         time.sleep(10)
     else:
         print("the SS1 stayed busy")
         return 1
-    open("/tmp/ss1_inuse.agent", "w").close()
     import glob
     saves_before = {f for g in prof.get("save_globs", []) for f in glob.glob(g)}
 

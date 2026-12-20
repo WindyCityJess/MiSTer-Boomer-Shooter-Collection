@@ -973,7 +973,7 @@ index df6d4ba..a119c25 100644
          {
              if (textureID == 0)
 diff --git a/source/build/src/polymost.cpp b/source/build/src/polymost.cpp
-index 693ccc4..edf3366 100644
+index 693ccc4..393ec24 100644
 --- a/source/build/src/polymost.cpp
 +++ b/source/build/src/polymost.cpp
 @@ -21,6 +21,27 @@ Ken Silverman's official web site: http://www.advsys.net/ken
@@ -1225,7 +1225,15 @@ index 693ccc4..edf3366 100644
  }
  
  static void gloadtile_art_indexed(int32_t dapic, int32_t dameth, pthtyp *pth, int32_t doalloc)
-@@ -2746,13 +2886,13 @@ static inline bool polymost_spriteIsLegacyVoxel(tspritetype const * const tspr)
+@@ -2140,6 +2280,7 @@ void gloadtile_art(int32_t dapic, int32_t dapal, int32_t tintpalnum, int32_t das
+             //This allows the Z-buffer to be updated for mirrors (which are invalidated textures)
+             pic[0].r = pic[0].g = pic[0].b = 0; pic[0].a = 1;
+             tsiz.x = tsiz.y = 1; hasalpha = 1;
++            siz.x = siz.y = 1; // that one texel alone: not the tile's size from a buffer holding nothing else (2026-12-19)
+         }
+         else
+         {
+@@ -2746,13 +2887,13 @@ static inline bool polymost_spriteIsLegacyVoxel(tspritetype const * const tspr)
  {
      auto const tsprflags = tspr->clipdist;
      auto const picnum = tspr->picnum;
@@ -1241,7 +1249,28 @@ index 693ccc4..edf3366 100644
  }
  
  int32_t polymost_maskWallHasTranslucency(uwalltype const * const wall)
-@@ -3087,6 +3227,10 @@ static void polymost_updaterotmat(void)
+@@ -2768,6 +2909,9 @@ int32_t polymost_maskWallHasTranslucency(uwalltype const * const wall)
+     if (palookup[pal] == NULL)
+         pal = 0;
+ 
++    // the tile loaded first: a texture made of a tile not in memory is a box of garbage, kept (2026-12-19)
++    if (!waloff[wall->picnum])
++        tileLoad(wall->picnum);
+     pthtyp* pth = texcache_fetch(wall->picnum, pal, 0, DAMETH_MASK | DAMETH_WALL);
+     return pth && (pth->flags & PTH_HASALPHA) && !(pth->flags & PTH_ONEBITALPHA);
+ }
+@@ -2792,6 +2936,10 @@ int32_t polymost_spriteHasTranslucency(tspritetype const * const tspr)
+     if (palookup[pal] == NULL)
+         pal = 0;
+ 
++    // the tile loaded first (r_precache 0, ART read on demand): this fetch came before polymost_drawpoly's
++    // tileLoad, and the texture made of the tile not in memory stayed a box of garbage (2026-12-19)
++    if (!waloff[tspr->picnum])
++        tileLoad(tspr->picnum);
+     pthtyp* pth = texcache_fetch(tspr->picnum, pal, 0, DAMETH_MASK | DAMETH_CLAMPED);
+     return pth && (pth->flags & PTH_HASALPHA) && !(pth->flags & PTH_ONEBITALPHA);
+ }
+@@ -3087,6 +3235,10 @@ static void polymost_updaterotmat(void)
  #endif
          Bmemcpy(polymost1RotMatrix, matrix, sizeof(matrix));
          glUniformMatrix4fv(polymost1RotMatrixLoc, 1, false, polymost1RotMatrix);
@@ -1252,7 +1281,7 @@ index 693ccc4..edf3366 100644
      }
  }
  
-@@ -3102,6 +3246,10 @@ static void polymost_identityrotmat(void)
+@@ -3102,6 +3254,10 @@ static void polymost_identityrotmat(void)
          };
          Bmemcpy(polymost1RotMatrix, matrix, sizeof(matrix));
          glUniformMatrix4fv(polymost1RotMatrixLoc, 1, false, polymost1RotMatrix);
@@ -1263,7 +1292,7 @@ index 693ccc4..edf3366 100644
      }
  }
  
-@@ -3139,6 +3287,11 @@ static void polymost_flatskyrender(vec2f_t const* const dpxy, int32_t const n, i
+@@ -3139,6 +3295,11 @@ static void polymost_flatskyrender(vec2f_t const* const dpxy, int32_t const n, i
  
  void polymost_startBufferedDrawing(int nn)
  {
@@ -1275,7 +1304,7 @@ index 693ccc4..edf3366 100644
      if (nn * 5 + drawpolyVertsOffset > (drawpolyVertsSubBufferIndex + 1) * drawpolyVertsBufferLength)
      {
          if (persistentStreamBuffer)
-@@ -3159,8 +3312,20 @@ void polymost_startBufferedDrawing(int nn)
+@@ -3159,8 +3320,20 @@ void polymost_startBufferedDrawing(int nn)
      }
  }
  
@@ -1297,7 +1326,7 @@ index 693ccc4..edf3366 100644
      uint32_t const off = (persistentStreamBuffer * drawpolyVertsOffset + drawpolyVertsCnt++) * 5;
      *(vec3f_t *)(&drawpolyVerts[off]) = v;
      *(vec2f_t*)(&drawpolyVerts[off+3]) = t;
-@@ -3168,6 +3333,33 @@ void polymost_bufferVert(vec3f_t const v, vec2f_t const t)
+@@ -3168,6 +3341,33 @@ void polymost_bufferVert(vec3f_t const v, vec2f_t const t)
  
  void polymost_finishBufferedDrawing(int mode)
  {
@@ -1331,7 +1360,7 @@ index 693ccc4..edf3366 100644
      if (!persistentStreamBuffer)
          glBufferSubData(GL_ARRAY_BUFFER, drawpolyVertsOffset * sizeof(float) * 5, drawpolyVertsCnt * sizeof(float) * 5, drawpolyVerts);
  
-@@ -3325,6 +3517,9 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
+@@ -3325,6 +3525,9 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
          else if (polymost_usetileshades() != TS_TEXTURE)
              polymost_setFogEnabled(false);
  
@@ -1341,7 +1370,7 @@ index 693ccc4..edf3366 100644
          if (!buildgl_samplerObjectsEnabled())
          {
              if (drawpoly_srepeat)
-@@ -3332,6 +3527,7 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
+@@ -3332,6 +3535,7 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
              if (drawpoly_trepeat)
                  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
          }
@@ -1349,7 +1378,7 @@ index 693ccc4..edf3366 100644
          else
          {
              int flags = pth->flags;
-@@ -3691,6 +3887,9 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
+@@ -3691,6 +3895,9 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
      else if (!nofog)
          polymost_setFogEnabled(true);
  
@@ -1359,7 +1388,7 @@ index 693ccc4..edf3366 100644
      if (!buildgl_samplerObjectsEnabled())
      {
          if (drawpoly_srepeat)
-@@ -3699,6 +3898,7 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
+@@ -3699,6 +3906,7 @@ static void polymost_drawpoly(vec2f_t const* const dpxy, int32_t const n, int32_
          if (drawpoly_trepeat)
              glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
      }
@@ -1367,7 +1396,7 @@ index 693ccc4..edf3366 100644
  
      if (fullbright_pass == 1)
      {
-@@ -6604,7 +6804,7 @@ void polymost_scansector(int32_t sectnum)
+@@ -6604,7 +6812,7 @@ void polymost_scansector(int32_t sectnum)
                  ((s.x * gcosang) + (s.y * gsinang) > 0))
              {
                  if ((spr->cstat & (CSTAT_SPRITE_ONE_SIDED|CSTAT_SPRITE_ALIGNMENT)) != (CSTAT_SPRITE_ONE_SIDED|CSTAT_SPRITE_ALIGNMENT_WALL) ||
@@ -1376,7 +1405,7 @@ index 693ccc4..edf3366 100644
                      dmulscale6(sintable[(spr->ang+512)&2047],-s.x, sintable[spr->ang&2047],-s.y) > 0)
                  {
                      if (renderAddTsprite(z, sectnum))
-@@ -6839,6 +7039,9 @@ static void polymost_initmosts(const float * px, const float * py, int const n)
+@@ -6839,6 +7047,9 @@ static void polymost_initmosts(const float * px, const float * py, int const n)
  
  void polymost_drawrooms()
  {
@@ -1386,7 +1415,7 @@ index 693ccc4..edf3366 100644
      MICROPROFILE_SCOPEI("Engine", EDUKE32_FUNCTION, MP_AUTO);
  
      if (videoGetRenderMode() == REND_CLASSIC) return;
-@@ -7620,7 +7823,7 @@ void polymost2_drawsprite(int32_t snum)
+@@ -7620,7 +7831,7 @@ void polymost2_drawsprite(int32_t snum)
  
          if (polymost_spriteIsModernVoxel(tspr))
          {
@@ -1395,7 +1424,7 @@ index 693ccc4..edf3366 100644
              break;  // else, render as flat sprite
          }
  
-@@ -8213,7 +8416,7 @@ void polymost_drawsprite(int32_t snum)
+@@ -8213,7 +8424,7 @@ void polymost_drawsprite(int32_t snum)
  
          if (polymost_spriteIsModernVoxel(tspr))
          {
@@ -1404,7 +1433,7 @@ index 693ccc4..edf3366 100644
              {
                  if (editstatus)
                      polymost_voxeditorfunc(voxmodels[tiletovox[tspr->picnum]], tspr);
-@@ -9135,6 +9338,9 @@ void polymost_dorotatesprite(int32_t sx, int32_t sy, int32_t z, int16_t a, int16
+@@ -9135,6 +9346,9 @@ void polymost_dorotatesprite(int32_t sx, int32_t sy, int32_t z, int16_t a, int16
                               int8_t dashade, char dapalnum, int32_t dastat, uint8_t daalpha, uint8_t dablend,
                               int32_t cx1, int32_t cy1, int32_t cx2, int32_t cy2, int32_t uniqid)
  {
