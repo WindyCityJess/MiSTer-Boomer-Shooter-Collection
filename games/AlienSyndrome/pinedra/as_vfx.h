@@ -254,6 +254,90 @@ static void vfx_flame_puff(const float *at, float age)
     glBindTexture(GL_TEXTURE_2D, glow_tex);
 }
 
+/* The effects on a player (docs/logic_effects.md 2.5). The game draws these with line strands whose motion was
+ * not read; the counts, sizes, colors and times are the game's, the paths are the port's. */
+static void vfx_weapon_change(const float *at)     /* a short blue burst of lines: 24 thin streaks here */
+{
+    int i, k;
+    for (i = 0; i < 24; i++) {
+        VP *p = vp_new();
+        if (!p) return;
+        p->tex = VT_SHOT; p->blend = 1; p->kind = VK_STREAK;
+        for (k = 0; k < 3; k++) p->d[k] = rnd11();
+        norm(p->d);
+        p->pos[0] = at[0]; p->pos[1] = 100; p->pos[2] = at[2];
+        p->len = rr(32, 128); p->hw = 4; p->speed = rr(4, 10); p->alpha = 255; p->astep = 255.0f / rr(12, 20); p->rgb = i & 1 ? 0x80C0FF : 0x20C0FF;
+    }
+}
+
+static void vfx_heal(const float *at)              /* green glows that climb around the player for 20 to 40 frames */
+{
+    int i;
+    for (i = 0; i < 18; i++) {
+        VP *p = vp_new();
+        float a = (float)i * (2 * PI / 6.0f) + (float)(i / 6) * 0.5f, r = rr(48, 64);
+        if (!p) return;
+        p->tex = VT_GLOW; p->blend = 1; p->kind = VK_SPRITE;
+        p->pos[0] = at[0] + cosf(a) * r; p->pos[1] = 20 + 50 * (float)(i / 6); p->pos[2] = at[2] + sinf(a) * r;
+        p->d[0] = -sinf(a) * 0.6f; p->d[1] = 0.8f; p->d[2] = cosf(a) * 0.6f;
+        p->speed = 6; p->size = 60; p->grow = -1; p->alpha = 255; p->astep = 255.0f / rr(20, 40); p->rgb = i & 1 ? 0x80FF80 : 0x40FF80;
+    }
+}
+
+/* drawn every frame with the lights: the invincibility item's six orange lights circling the player, the timed
+ * weapon's red streaks on the player */
+static void vfx_auras(void)
+{
+    int n, i;
+    for (n = 0; n < 2; n++) {
+        const Player *p = &pl[n];
+        if (!p->active || (p->flags & (PF_HIDDEN | PF_EXITED | PF_OUT))) continue;
+        if (p->shield > 0)
+            for (i = 0; i < 6; i++) {
+                float a = (float)frame_no * 0.12f + (float)i * (2 * PI / 6.0f), q[3] = { p->pos[0] + cosf(a) * 90, 40 + 22 * (float)i, p->pos[2] + sinf(a) * 90 };
+                spark(q, 34, 0xFF800000 | (uint32_t)(p->shield > 60 ? 220 : p->shield * 3.6f));
+            }
+        if (p->w6_time > 0)
+            for (i = 0; i < 8; i++) {
+                float a = (float)i * (2 * PI / 8.0f) + (float)frame_no * 0.05f, y = fmodf((float)frame_no * 3 + (float)i * 37, 160);
+                float q[3] = { p->pos[0] + cosf(a) * 60, y, p->pos[2] + sinf(a) * 60 };
+                spark(q, 16, 0xFF1010C0);
+            }
+    }
+}
+
+/* the fireball: an orange arc of the game's wave picture across the shot, and a trail of orange splats that
+ * shrink and redden (16 alive at a time) */
+static void vfx_fire_trail(const float *at)
+{
+    VP *p = vp_new();
+    int k;
+    if (!p) return;
+    p->tex = VT_BLOOD0; p->blend = 1; p->kind = VK_SPRITE;
+    for (k = 0; k < 3; k++) { p->d[k] = rnd11(); p->pos[k] = at[k]; }
+    norm(p->d);
+    p->size = rr(128, 256); p->grow = -rr(1, 2); p->speed = rr(2, 8); p->loss = 0.1f; p->rot = frand() * 2 * PI; p->turn = RAD(4) * rnd11();
+    p->alpha = 255; p->astep = 255.0f / 16.0f; p->rgb = 0xFF8018;
+}
+
+static void vfx_fire_wave(const float *tail, const float *head, float radius)
+{
+    static const float r[4] = { 0, 192, 128, 32 };
+    float d[3] = { head[0] - tail[0], 0, head[2] - tail[2] }, sx, sz, c[4][3], hw = radius * (0.9f + 0.2f * frand()), back = 48;
+    norm(d);
+    sx = -d[2] * hw; sz = d[0] * hw;
+    c[0][0] = head[0] - d[0] * back - sx; c[0][1] = head[1]; c[0][2] = head[2] - d[2] * back - sz;
+    c[1][0] = head[0] - d[0] * back + sx; c[1][1] = head[1]; c[1][2] = head[2] - d[2] * back + sz;
+    c[2][0] = head[0] + sx; c[2][1] = head[1]; c[2][2] = head[2] + sz;
+    c[3][0] = head[0] - sx; c[3][1] = head[1]; c[3][2] = head[2] - sz;
+    glBindTexture(GL_TEXTURE_2D, fx_tex);
+    glColor4ub(255, 160, 32, 255);
+    glBegin(GL_QUADS);
+    vfx_quad(c[0], c[1], c[2], c[3], r);
+    glEnd();
+    glBindTexture(GL_TEXTURE_2D, glow_tex);
+}
+
 static void vfx_reset(void) { memset(vp, 0, sizeof vp); memset(decal, 0, sizeof decal); }
 
 static void vfx_update(void)

@@ -47,6 +47,7 @@ static void scene_world(const char *name)
 {
     free_scene();
     scene_split = strncmp(name, "end", 3) == 0;  /* the ending's rooms: drawn in parts, only those in view */
+    scene_cull = scene_split ? (getenv("AS_SCULL") ? atoi(getenv("AS_SCULL")) : 1) : 0;
     load_scene(name);
     scene_split = 0;
     scene_dirty = 1;
@@ -143,6 +144,7 @@ static void scene_finish(void)
     fov_half_deg = 20.0f; zfar = 30000.0f;
     view_up[0] = 0; view_up[1] = 1; view_up[2] = 0;
     fade = 0; white_a = 0; shake = 0;
+    scene_cull = 0;
     switch (k) {
     case 5:
         if (!sc_skip && scene_begin(4, sc_stage)) return;
@@ -204,30 +206,40 @@ static void scene_view(float *cam, float *look_at)
     if (shake > 0) { cam[0] += sinf(demo_t * 1.7f) * 0.02f * shake; cam[1] += sinf(demo_t * 2.3f) * 0.02f * shake; shake -= 1; }
 }
 
+/* whether a figure of the ending is in the picture: by its first nodes (the hips are node 1 in one model and
+ * node 2 in another) */
+static int scene_fig_seen(const Model *m)
+{
+    return on_screen(&m->world[1][9], 1.2f) || on_screen(&m->world[2][9], 1.2f);
+}
+
 static void scene_draw(void)
 {
     static const float ident[12] = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 };
     float t = (demo <= 5 ? 0.5f : 0.0f) + demo_t / 48.0f;
     int k, b;
+    static int skip = -1;                       /* AS_SKIP: a test - 1 leaves the figures out, 2 the room, 4 blending of the figures */
+    if (skip < 0) skip = getenv("AS_SKIP") ? atoi(getenv("AS_SKIP")) : 0;
     if (demo == 8) return;
-    draw_scene();
+    if (!(skip & 2)) draw_scene();
     for (k = 0; k < SC_MAXM; k++) {
         Model *m = sc_m[k];
         const Anim *a;
+        if (skip & 1) break;
         if (!m || (demo == 5 && k == 1 && demo_t >= 120)) continue;
         a = m->na ? &m->anim[0] : NULL;
         model_morph_time(m, t, 0);
         /* (behind the title the ship's animation plays once and holds, the camera goes round: 0x1BB200) */
         /* The ending's first scene has nine skinned figures, too many to pose every frame at full speed on the
          * MiSTer: a figure that was well outside the picture is posed only now and then and not drawn (the first
-         * shot shows only the two players), and all figures are posed every other frame, in turns. */
-        if (demo == 6 && m->posed && m->nb > 1) {
-            int out = !on_screen(&m->world[1][9], 1.2f);
+         * shot shows only the two players), and each figure is posed every other frame, in turns. */
+        if (demo == 6 && m->posed && m->nb > 2) {
+            int out = !scene_fig_seen(m);
             if (out && ((frame_no + k) & 7)) continue;
             if (!out && ((frame_no + k) & 1)) { draw_model(m); continue; }
         }
         pose_model(m, ident, a, a ? (t < a->dur ? t : a->dur) : 0, NULL, 0);
-        if (demo == 6 && m->nb > 1 && !on_screen(&m->world[1][9], 1.2f)) continue;
+        if (demo == 6 && m->nb > 2 && !scene_fig_seen(m)) continue;
         draw_model(m);
         if (demo == 5 && k == 1 && (b = bone_by_id(m, 1000)) >= 0) memcpy(sc_blast, &m->world[b][9], 12);
     }

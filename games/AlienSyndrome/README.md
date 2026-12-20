@@ -29,7 +29,7 @@ eyelid, mortar head and base, the stage 2 nests, the back of the stage 6 boss, t
 from the game's delta-morph data (`docs/format_dmorph.md`). The game's demos are played from its own cameras and
 models (`docs/logic_demos.md`): the opening scene behind the title, the approach to each stage in space with its
 title and message, the start of the stage (its shots dissolve into each other), the boss coming, the boss beaten,
-the escape as the ship blows up, and after the last boss the two ending scenes and the staff roll (the crowd shot of the ending runs at about 40 frames a second on the MiSTer,
+the escape as the ship blows up, and after the last boss the two ending scenes and the staff roll (the crowd shot of the ending runs at about 50 frames a second on the MiSTer,
 the rest at 60). The pad
 rumbles when a player is hurt and with the demos' shakes. As in the
 game, Start skips the scenes in space and the staff roll, not the others. The effects a player sees all the time follow the
@@ -37,9 +37,10 @@ game's effect code (`docs/logic_effects.md`) and use its pictures: the muzzle fl
 the blood of a hit, the three ways an enemy dies (a fountain, trails, or bursting into chunks that bounce and
 bleed), the blood decals left on the floor, the explosion, a player's hit. The grenade's blue blast and smoke, the
 laser's and the missile's own effects are in too (on the MiSTer the blast is drawn with fewer layers than the
-game's eight, because screen-filling layers are what its GPU is slow at). The flame's puffs and a rescue's blue beam use
-the game's pictures too. The rarer ones (pickups, the fireball's trail, the bosses' own effects) are still the
-port's own glows. Only what a
+game's eight, because screen-filling layers are what its GPU is slow at). The flame's puffs, the fireball's arc and
+trail, a rescue's blue beam, the weapon change, the healing and the two timed pickups use the game's pictures,
+counts and colors too; where the game draws line strands whose motion was not read (the last four), the paths are
+the port's. The bosses' own effects are still the port's lights, drawn with the game's glow. Only what a
 room needs stays loaded: a boss's models come with its room and go with the stage, so the program's memory stays
 level through a whole game (measured: about 113 MB on the PC build through two rounds of all stages, against a
 rise to 139 MB before). Not there: the

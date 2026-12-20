@@ -95,15 +95,15 @@ static FILE *data_open(const char *name, int must)
     return f;
 }
 
-/* In a split scene the triangles of one texture are also grouped by place (cells of 500 in x and z). */
-static int scene_split;
+/* In a split scene the triangles of one texture are also grouped by place (cells of 1000 in x and z). */
+static int scene_split, scene_cull;
 static const Vert *split_v;
 static int tri_cell(const Tri *t)
 {
     float cx, cz;
     if (!split_v) return 0;
     cx = (split_v[t->a].x + split_v[t->b].x + split_v[t->c].x) / 3.0f; cz = (split_v[t->a].z + split_v[t->b].z + split_v[t->c].z) / 3.0f;
-    return (int)floorf(cx / 500.0f) * 4096 + (int)floorf(cz / 500.0f);
+    return (int)floorf(cx / 1000.0f) * 4096 + (int)floorf(cz / 1000.0f);
 }
 
 static int tri_cmp(const void *a, const void *b)
@@ -726,6 +726,8 @@ static void draw_scene(void)
 {
     uint32_t i, k;
     int bound = -2;
+    /* a room that is seen from inside only (the ending's): its triangles that face away are left out */
+    if (scene_cull) { glEnable(GL_CULL_FACE); glFrontFace(scene_cull == 1 ? GL_CCW : GL_CW); }
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glEnableClientState(GL_COLOR_ARRAY);
@@ -755,6 +757,7 @@ static void draw_scene(void)
     glDisableClientState(GL_VERTEX_ARRAY);
     glDisableClientState(GL_TEXTURE_COORD_ARRAY);
     glDisableClientState(GL_COLOR_ARRAY);
+    glDisable(GL_CULL_FACE);
 }
 
 static void write_ppm(const char *prefix, int frame)
@@ -2032,6 +2035,7 @@ static void shots_update(void)
             s->head[0] += s->dir[0] * s->speed; s->head[2] += s->dir[2] * s->speed;
             s->tail[0] = s->head[0] - s->dir[0] * 128; s->tail[1] = s->head[1]; s->tail[2] = s->head[2] - s->dir[2] * 128;
             s->radius += 1;
+            if (fx_tex) vfx_fire_trail(s->head);
             mid[0] = (s->head[0] + s->tail[0]) * 0.5f; mid[1] = s->head[1]; mid[2] = (s->head[2] + s->tail[2]) * 0.5f;
             if (enemies_hit_sphere(s->radius, mid, s->owner, dmg, 0, 1)) { shot_end(s, 0xFFA020); break; }
             if (seg_hits_walls(prev, s->head, NULL) >= 0) { shot_end(s, 0xFFA020); break; }
@@ -2093,7 +2097,7 @@ static void shots_update(void)
 static int item_pickup(int type, Player *p, int n)
 {
     int score = 200;
-    if (type <= 6) { set_weapon(p, type); se_play(0x16 + type); }
+    if (type <= 6) { set_weapon(p, type); se_play(0x16 + type); if (fx_tex) vfx_weapon_change(p->pos); }
     else if (type == 7) { if (p->option_stock < 2) p->option_stock++; se_play(0x1C); }
     else if (type == 8) {
         int s = p->score / 10;
@@ -2107,7 +2111,7 @@ static int item_pickup(int type, Player *p, int n)
     } else {                                        /* a prisoner */
         if (difficulty != 3) {
             if (type == 11) time_left += 30 * 60;
-            if (type == 12) p->hp = max_hp[difficulty];
+            if (type == 12) { p->hp = max_hp[difficulty]; if (fx_tex) vfx_heal(p->pos); }
             if (type == 13) { p->w6_time += 15 * 60; set_weapon(p, 6); }
             if (type == 14) p->shield = 15 * 60;
         }
@@ -2153,7 +2157,7 @@ static void items_update(void)
             add_score(p, score);
             add_popup(pp, score);
             if (it->type >= 9) { it->flags |= 1; it->t = 0; if (fx_tex) vfx_rescue(it->pos); else burst(pp, 16, 10, 16, 0x80E0FF); }
-            else { it->flags |= 2; burst(pp, 10, 8, 12, 0xFFFF80); }
+            else { it->flags |= 2; if (!fx_tex) burst(pp, 10, 8, 12, 0xFFFF80); }      /* (the game: only the sound and the score) */
         }
     }
 }
@@ -2422,6 +2426,8 @@ static void stage_reset(int keep_players)
             pl[i].kills = keep[i].kills; pl[i].best_combo = keep[i].best_combo;
         }
         if ((e = getenv("AS_WEAPON"))) set_weapon(&pl[i], atoi(e) % 7);
+        if (getenv("AS_SHIELD")) pl[i].shield = 15 * 60;
+        if (getenv("AS_W6")) { pl[i].w6_time = 15 * 60; set_weapon(&pl[i], 6); }
         if (getenv("AS_OPTIONS")) pl[i].option_stock = 2;
     }
     quota = (e = getenv("AS_QUOTA")) ? atoi(e) : quota_tab[difficulty];
@@ -2699,7 +2705,10 @@ static void draw_lights(void)
             if (s->state == 1) { spark(s->head, 40, 0xFF8020FF); spark(s->head, 18, 0xFFFFC0FF); }
             else { float r = 384.0f * (1.0f - s->timer / 20.0f * 0.6f); disc(s->head, 20, r, 0xFFA04080); spark(s->head, r * 0.5f, 0xFFE0A0C0); }
             break;
-        case 3: beam(s->tail, s->head, s->radius * 1.6f, 0xFF602090); spark(s->head, s->radius * 1.3f, 0xFFA020FF); spark(s->head, s->radius * 0.5f, 0xFFFFC0FF); break;
+        case 3:
+            if (fx_tex) { vfx_fire_wave(s->tail, s->head, s->radius); spark(s->head, s->radius * 0.6f, 0xFFC060C0); }
+            else { beam(s->tail, s->head, s->radius * 1.6f, 0xFF602090); spark(s->head, s->radius * 1.3f, 0xFFA020FF); spark(s->head, s->radius * 0.5f, 0xFFFFC0FF); }
+            break;
         case 4:                                     /* (on the MiSTer every third puff: big see-through layers are slow there) */
             if (fx_tex) { if (!vfx_light_blast || (i % 3) == 0) vfx_flame_puff(s->head, (float)s->age); }
             else spark(s->head, 30 + s->radius * 0.2f, 0xFF803000 | (uint32_t)(s->age < 32 ? 110 - s->age * 3 : 0));
@@ -2708,6 +2717,7 @@ static void draw_lights(void)
         }
     }
     if (demo == 2) demo_strands();
+    if (demo == 0) vfx_auras();
     vfx_draw();
     if (0) {                                        /* (the port's first muzzle flash; as_vfx.h has the game's) */
         glBindTexture(GL_TEXTURE_2D, fx_tex);
@@ -3210,6 +3220,7 @@ int main(int argc, char **argv)
     morph_log = getenv("AS_MORPHLOG") != NULL;
     grab_test = getenv("AS_GRABTEST") != NULL;
     mem_log = getenv("AS_MEMLOG") != NULL;
+    if (getenv("AS_CHAR")) p1_char = atoi(getenv("AS_CHAR")) & 1;
 #ifdef MISTER_PINEDRA
     vfx_light_blast = getenv("AS_FULLBLAST") == NULL;
 #else
