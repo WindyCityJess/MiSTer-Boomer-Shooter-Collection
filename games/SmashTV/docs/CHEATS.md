@@ -60,3 +60,20 @@ Game Speed is not from the internet: it is the collection's standard line (QOL.t
 Part of the [MiSTer Boomer Shooter Collection](../../../README.md).
 
 This project was developed with the assistance of AI.
+
+## The Xbox 360 release's entry (2026-12-20)
+
+"Smash TV X360 (Pinedra)" runs the same arcade program (revision 8.00) inside the Xbox release's emulator, so the
+same cheats apply, written into the arcade machine's memory through the emulator's memory map
+(`build-tools/x360/rt/rt_state.c`, `x360core/mister_x360.c`). The pause menu's Cheats page has God mode, Infinite
+lives, Unlimited ammo, Give next weapon and Next room.
+
+Looked up again on 2026-12-20 for this entry:
+
+- No cheat specific to the Xbox Live Arcade release beyond invincibility is listed
+  (<https://www.supercheats.com/xbox360/smashtv.htm>, <https://www.gamespot.com/games/smash-tv/cheats/>).
+- MAME's cheat files have the invincibility cheat for revision 8.00 (smashtv.xml) and revision 5.00, not for every
+  revision (<https://www.mamecheat.co.uk/forums/viewtopic.php?p=28160>); the game reaches many of its values through
+  pointers, which is why few other cheats exist (<https://www.mamecheat.co.uk/forums/viewtopic.php?p=446>).
+- No warp or level select exists in the arcade game; the "secret warp" of revision 5.00 is an error screen, and
+  the Pleasure Dome of revision 8.00 needs 10 keys (<https://new.tcrf.net/Smash_T.V._(Arcade)>).
