@@ -55,6 +55,7 @@ void rt_fatal(const char* why) {
     // the system functions the program spent the most time in, by the clock (its sleeps and waits show here), and
     // the time threads stood in the GPU hand-over
     fprintf(stderr, "rt:   %.1f s in %u GPU hand-overs (ppc_spin)\n", (double)rt_spin_ns / 1e9, rt_spin_count);
+    { extern unsigned rt_skipped; fprintf(stderr, "rt:   %u screen conversions left out of %u frames (frame skip)\n", rt_skipped, rt_frames); }
     for (int top = 0; top < 8; top++) {
         Import* best = NULL;
         for (Import* i = imports; i->name; i++) if (i->ns && (!best || i->ns > best->ns)) best = i;
@@ -64,6 +65,10 @@ void rt_fatal(const char* why) {
     }
     rt_profile_write();
     fflush(stderr);
+    {   // a counting build (build_arm_pgo.sh gen) writes its counts now: _exit would lose them
+        extern void __gcov_dump(void) __attribute__((weak));
+        if (__gcov_dump) __gcov_dump();
+    }
     _exit(3);
 }
 
@@ -137,11 +142,16 @@ void ppc_preempt(void) {
     if (what & 1) rt_video_tick();
     if (what & 2) rt_yield();
 }
+int rt_video_spin(void);
 void ppc_spin(void) {
     struct timespec ts;
+    {   // nothing in the command stream: the wait is for the vertical blank, handled in this thread
+        uint64_t t0 = rt_now_ns();
+        if (rt_video_spin()) { rt_spin_ns += rt_now_ns() - t0; ++rt_spin_count; return; }
+    }
     pthread_cond_signal(&rt_gpu_wake);      // the GPU stand-in looks at once
     clock_gettime(CLOCK_REALTIME, &ts);
-    ts.tv_nsec += 1000000;
+    ts.tv_nsec += 5000000;                  // (the stand-in tells when it has got on: the time is a safety net)
     if (ts.tv_nsec >= 1000000000) { ts.tv_nsec -= 1000000000; ts.tv_sec++; }
     uint64_t before = rt_now_ns();
     pthread_cond_timedwait(&rt_spin_wake, &rt_gil, &ts);

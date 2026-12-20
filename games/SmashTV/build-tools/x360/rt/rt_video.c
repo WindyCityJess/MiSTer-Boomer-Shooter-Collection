@@ -134,9 +134,11 @@ static int compare(unsigned how, uint32_t value, uint32_t ref) {
 
 uint64_t rt_next_vblank;                // (read without the lock by rt_main.c's ticker: a stale value costs one early look)
 #define next_vblank rt_next_vblank
+static uint64_t last_blank;             // when the last vertical blank interrupt went out
 static void vertical_blank_if_due(void) {
     uint64_t now = rt_now_ns();
     if (now < next_vblank) return;
+    last_blank = now;
     next_vblank += 16666667;
     if (next_vblank < now) next_vblank = now + 16666667;
     guest_interrupt(0);
@@ -146,6 +148,37 @@ static void vertical_blank_if_due(void) {
 // ticker says one is due): the interrupt routine runs on the GPU stand-in's guest state, but no host thread is
 // switched for it. On the MiSTer the switch to the stand-in's own thread and back, 60 times a second on top of
 // the hand-overs, was a visible part of the profile.
+// A thread waits for the stand-in (ppc_spin) and the command stream is empty: what it waits for is the next
+// vertical blank. It sleeps until then itself and runs the interrupt right here: the stand-in's thread is not
+// woken at all. When the machine is behind (the recent frames took longer than a field) the blank comes at once,
+// though never sooner than 8 ms after the one before: a frame that took 20 ms is then followed by the next after
+// 20 ms, not after two whole fields. Returns 0 when the stream is not empty (the caller wakes the stand-in).
+void rt_video_tick(void);
+int rt_video_spin(void) {
+    if (!gpu_thread.id || !interrupt_callback || !ring_ptr) return 0;
+    if (read_index != M32(MMIO(REG_CP_RB_WPTR)) % ring_dwords) return 0;
+    uint64_t now = rt_now_ns();
+    if (now < next_vblank) {
+        uint64_t until = next_vblank;
+        if (frame_ns > 17500000) {
+            uint64_t soonest = last_blank + 8000000;
+            if (soonest < until) until = soonest;
+        }
+        if (until > now) {
+            struct timespec ts;
+            clock_gettime(CLOCK_REALTIME, &ts);
+            uint64_t n = (uint64_t)ts.tv_nsec + (until - now);
+            ts.tv_sec += (time_t)(n / 1000000000ull);
+            ts.tv_nsec = (long)(n % 1000000000ull);
+            pthread_cond_timedwait(&rt_spin_wake, &rt_gil, &ts);
+            now = rt_now_ns();
+        }
+        if (now < next_vblank && frame_ns > 17500000 && now >= last_blank + 8000000) next_vblank = now;   // behind: the blank now
+    }
+    if (now >= next_vblank) rt_video_tick();
+    return 1;
+}
+
 void rt_video_tick(void) {
     static int inside;
     if (inside || !gpu_thread.id || !interrupt_callback) return;
@@ -167,7 +200,17 @@ static void gpu_sleep(uint64_t ns) {
     ts.tv_nsec = (long)(t % 1000000000ull);
     pthread_cond_timedwait(&rt_gpu_wake, &rt_gil, &ts);
 }
-static void wait_a_moment(void) { gpu_sleep(1000000); }
+// The command stream waits for something that a vertical blank brings: the stand-in sleeps until the blank is
+// due, not a millisecond at a time. When the machine is behind (the recent frames took longer than a field) the
+// blank comes early, though never sooner than 8 ms after the one before: a frame that took 20 ms is followed by
+// the next after 20 ms, not after two whole fields.
+static void wait_a_moment(void) {
+    uint64_t now = rt_now_ns(), until = next_vblank;
+    int behind = frame_ns > 17500000;
+    if (behind && last_blank + 8000000 < until) until = last_blank + 8000000;
+    if (until > now) { gpu_sleep(until - now); now = rt_now_ns(); }
+    if (behind && now < next_vblank && now >= last_blank + 8000000) next_vblank = now;
+}
 
 static void execute(uint32_t address, uint32_t dwords);
 
@@ -267,7 +310,7 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
             if (compare(info, value & mask, ref)) break;
             wait_a_moment();
             vertical_blank_if_due();        // what the stream waits for may be the interrupt's doing
-            if (++spins == 3000) {
+            if (++spins == 600) {
                 fprintf(stderr, "gpu: a WAIT_REG_MEM has waited 3 s (info %x, at %08x, wants %08x of mask %08x; it reads %08x)\n", info, poll, ref, mask, value);
                 fprintf(stderr, "gpu:   scratch write-back: mask %08x (as memory %08x), address %08x (as memory %08x), registers 0578.. %08x %08x\n",
                         regs[REG_SCRATCH_UMSK], M32(MMIO(REG_SCRATCH_UMSK)), regs[REG_SCRATCH_ADDR], M32(MMIO(REG_SCRATCH_ADDR)),
