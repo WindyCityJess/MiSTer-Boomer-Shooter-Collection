@@ -47,6 +47,17 @@ wakes after it) rebuilds the libraries when the SDK's branch has a new commit (`
 commits them, pushes when `main` is not behind, and installs them when the SS1 is free and at the menu. Log:
 `%LOCALAPPDATA%\GunmanSdkBuild\build.log`; a build whose patches no longer fit leaves `FAILED-<commit>.txt` there.
 
+**Reproducible builds** (2026-12-21): `build_gamelibs.sh` builds from scratch every time (`GUNMAN_INCREMENTAL=1`
+keeps the build folder for quick tries, never for a build that is committed or installed). Two builds from scratch
+give identical libraries (client `ab415ae9`, game library `6184ce70` at SDK d0b7fcc4d, the ones the auto build
+installed that morning; a clean build of SDK 68430b3 gives the cover-limit library `6e9d7877` byte for byte). The
+libraries hold no paths, dates or times; the build ID is a hash of the contents; `-ffile-prefix-map` keeps source
+paths out should a `__FILE__` ever appear (no change to the bytes). The cause of the two different clients
+(`38109c73` installed on 2026-12-19, `7dd628c9` from scratch, same source): incremental builds. rsync puts the
+SDK's files back with their old times, so an object compiled from a patched file outlives the patch; the
+2026-12-19 client differed in two instructions of `CHud::VidInit`, `if (ScreenWidth > 640)` instead of the
+source's `>= 640` (the 320 HUD sprite set at 640x480 instead of the 640 one), a hud.cpp that no commit has.
+
 **Reported upstream** (2026-12-19): hammermaps/halflife-updated-gunman issues #1 (the stale crosshair), #2 (the client
 stub of 33c56c3), #3 (the flashlight HUD at index -1).
 
