@@ -141,7 +141,7 @@ static PShell pshell[MAXPSHELL];
 
 /* the enemies' own shots, which cannot be shot down: the humans' bullet (14 per frame, 32 damage) and the stage 1
  * boss's slow homing ones */
-typedef struct { int on, target; float pos[3], dir[3], life, speed, dmg, hitr, homing; } EShot;
+typedef struct { int on, target; float pos[3], dir[3], life, speed, dmg, hitr, homing; unsigned rgb; int alpha; } EShot;   /* rgb 0: the humans' purple */
 #define MAXESHOT 16
 static EShot eshot[MAXESHOT];
 
@@ -1080,7 +1080,7 @@ static void eshots_draw(void)
     int i;
     for (i = 0; i < MAXESHOT; i++)
         if (eshot[i].on) {
-            if (fx_tex) vfx_enemy_shot(eshot[i].pos, eshot[i].dir, eshot[i].speed, 0xC040FF);
+            if (fx_tex) vfx_enemy_shot(eshot[i].pos, eshot[i].dir, eshot[i].speed, eshot[i].rgb ? eshot[i].rgb : 0xC040FF, eshot[i].rgb ? eshot[i].alpha : 255);
             else { spark(eshot[i].pos, 60, 0xC040FFC0); spark(eshot[i].pos, 26, 0xFFE0FFFF); }
         }
     for (i = 0; i < MAXPSHELL; i++)

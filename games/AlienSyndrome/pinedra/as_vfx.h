@@ -400,6 +400,25 @@ static void vfx_demo_burst(const float *at)
     vp_scatter(VT_SMOKE, 0, vfx_light_blast ? 16 : 64, at, vfx_any, 1.0f, 120, 200, 360, 2, 4, 6, 16, 0.2f, 1, 2, 0, -10000, 30, 44, 0x800000, 255, 0);
 }
 
+/* the demos' "big burst" (docs/logic_demos.md 4.6): the same scatter in gray (96, 96, 96, 160); seen as a gray
+ * dust cloud behind the stage 3 boss in the original's entry demo */
+static void vfx_demo_bigburst(const float *at, int alpha)
+{
+    vp_scatter(VT_SMOKE, 0, vfx_light_blast ? 16 : 64, at, vfx_any, 1.0f, 120, 200, 360, 2, 4, 6, 16, 0.2f, 1, 2, 0, -10000, 30, 44, 0x606060, alpha, 0);
+}
+
+/* the demos' "blood burst" of size s (stage 5's boss scenes): a cloud of the blood sprite in full red, half
+ * transparent, as the enemies' death burst makes it; in the original it is a bright red haze one can see the boss
+ * through (the port drew the dark smoke burst for it, a dull curtain) */
+static void vfx_demo_blood(const float *at, float s, float life)
+{
+    static const float upv[3] = { 0, 1, 0 };
+    /* additive and long-lived: in the original's stage 5 death demo the burst of frame 480 raises the picture's
+       mean red from 91 to 121 with a pink-white core (maximum green 115) and is seen for about 200 frames in the
+       slow motion (pictures s5k_480..s5k_720); alpha-blended and 30..40 frames long it was a dull, short curtain */
+    vp_scatter(VT_BLOOD0, 1, vfx_light_blast ? 8 : 16, at, upv, 0.5f, 320 * s, 320 * s, 480 * s, 2 * s, 4 * s, 4 * s, 8 * s, 0, 0, 1, 0.05f, 0, life * 0.8f, life, 0xFF3030, 100, 0);
+}
+
 /* Boss06Death: rays, then smoke at random places around the boss and blood (the white flash is the caller's) */
 static void vfx_boss_death(const float *at, float s)
 {
@@ -409,7 +428,11 @@ static void vfx_boss_death(const float *at, float s)
 static void vfx_boss_death_more(const float *at, float s)
 {
     float p[3] = { at[0] + 128 * s * rnd11(), at[1] + 128 * s * rnd11(), at[2] + 128 * s * rnd11() };
-    vp_scatter(VT_SMOKE, 1, vfx_light_blast ? 6 : 16, p, vfx_any, 1.0f, 60, 200, 320, 2, 4, 4, 10, 0.2f, 1, 2, 0, -10000, 30, 40, 0xFF8040, 200, 0);
+    /* Seen in the original (stage 3 boss, pictures s3k_240 and s3k_360): the clouds fill the whole picture white
+       and yellow for about 200 frames. The sizes and lives are those of the game's Explode smoke, (480..800) * S and
+       150 frames (the game's own: 300..360), in place of the small short puffs the port had (200..320, 30..40).
+       On the MiSTer (light blast) 2 sprites a burst instead of 16: every one is close to a full-screen blended layer. */
+    vp_scatter(VT_SMOKE, 1, vfx_light_blast ? 2 : 16, p, vfx_any, 1.0f, 128 * s, 480 * s, 800 * s, 2, 4, 4, 10, 0.2f, 1, 2, 0, -10000, 130, 170, 0xFFA050, 200, 0);
     vp_scatter(VT_BLOOD0, 0, 4, p, vfx_up, 1.0f, 0, 200, 300, 2, 4, 12, 24, 0, 0, 1, 0.075f, 0, 16, 24, 0xFF0000, 192, 1);
 }
 
@@ -429,12 +452,12 @@ static void vfx_explode_rays(const float *at, float s)
 
 /* an enemy's straight shot: the head and the 15 sprites it left behind, one a frame: each 80 across and shrinking,
  * drifting upward, from (192, 64, 255) to nothing in 15 frames; drawn with the lights (additive, the game's glow) */
-static void vfx_enemy_shot(const float *at, const float *dir, float speed, uint32_t rgb)
+static void vfx_enemy_shot(const float *at, const float *dir, float speed, uint32_t rgb, int alpha)
 {
     int j;
     for (j = 0; j < 15; j += vfx_light_blast ? 2 : 1) {
         float p[3] = { at[0] - dir[0] * speed * (float)j, at[1] - dir[1] * speed * (float)j + 6.0f * (float)j, at[2] - dir[2] * speed * (float)j };
-        spark(p, 40 - 0.3f * (float)j, rgb << 8 | (uint32_t)(255 - 17 * j));
+        spark(p, 40 - 0.3f * (float)j, rgb << 8 | (uint32_t)((255 - 17 * j) * alpha / 255));
     }
 }
 

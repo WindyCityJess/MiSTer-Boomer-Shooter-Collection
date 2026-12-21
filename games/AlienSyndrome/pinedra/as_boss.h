@@ -169,6 +169,11 @@ static void boss_update(void)
     Player *tp;
     float sp, f[3], fr, dur;
     int i, rings = 0;
+    /* test aid AS_BOSSDIE=<frame>: the stage 3 boss's body is killed at that frame of the run (its legs and the
+       eggs in the way make it slow to reach with a scripted pad) */
+    if (stage == 2 && getenv("AS_BOSSDIE") && frame_no == atoi(getenv("AS_BOSSDIE")) && b2_on && !b2_dead) b2_killed(b2body);
+    if (stage == 4 && getenv("AS_BOSSDIE") && frame_no == atoi(getenv("AS_BOSSDIE")) && b4_on && !b4_dead) b4_killed(b4);   /* (it is under the floor most of the time) */
+    if (stage == 6 && getenv("AS_BOSSDIE") && frame_no == atoi(getenv("AS_BOSSDIE")) && b6_on && !b6_dead) b6_killed(b6head);   /* (only its swaying head takes damage) */
     if (stage == 1) { b1_update(); return; }
     if (stage == 2) { b2_update(); return; }
     if (stage == 3) { b3_update(); return; }

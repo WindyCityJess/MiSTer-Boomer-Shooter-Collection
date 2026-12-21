@@ -3,9 +3,9 @@
 A native MiSTer (SuperStation one) port of the 3D remake of Alien Syndrome from *Sega Classics Collection*
 (PlayStation 2, SLUS-21009; in Japan *Sega Ages 2500 Series Vol. 14*).
 
-**Status: all seven stages and their bosses are playable from the title to an ending; stage 1, its boss and
-the screens around it have been compared with the original running in an emulator and corrected
-(`docs/compare_original.md`); stages 2 to 7 have not been compared yet.** On the MiSTer's Pinedra GPU core, at 640x480
+**Status: all seven stages and their bosses are playable from the title to an ending; all seven stages, their
+bosses and the screens around them have been compared with the original running in an emulator and corrected
+(`docs/compare_original.md`); sound, two players and the ending scenes have not been compared yet.** On the MiSTer's Pinedra GPU core, at 640x480
 from the game's camera: the game's title and menus (PRESS START BUTTON; MAIN MENU with 1PLAYER, 2PLAYERS, OPTIONS,
 RANKING; the difficulty; PLAYER SELECT between Ricky and Marie; a pause menu; CONTINUE? with its count down;
 the result screen with name entry for the ranking; all of them rebuilt from pictures of the original and the
@@ -66,8 +66,10 @@ walking speed, the clock, the damage and its timing, the rescue chain, the boss'
 bonuses were the same; eleven things differed and were changed, among them the rooms' brightness (the port was
 1.7 times too bright), the shine of the slimes and the armor (RenderWare material effects, now drawn), the
 continue (the game goes on in place), the start of a stage (the player sets the time bomb; THE TIME BOMB IS
-SET !), the camera of the boss fight, and every menu. Nobody has yet played it by hand or listened to it, and
-stages 2 to 7 have not been compared.
+SET !), the camera of the boss fight, and every menu. Stages 2 to 7 went through the same procedure: the
+see-through grating and glass floors, the timing of the stage start, several boss demo effects, two wrongly
+assembled models and the last stage's score screen were corrected. Nobody has yet played it by hand or listened
+to it; sound, two players and the ending scenes have not been compared.
 
 You need your own copy of the game disc. No game data is in this repository.
 

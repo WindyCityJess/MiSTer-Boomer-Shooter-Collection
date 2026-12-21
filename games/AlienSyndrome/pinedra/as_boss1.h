@@ -111,6 +111,7 @@ static void b1_bullet(const float *from, const float *dir, int target)
             EShot *s = &eshot[k];
             memset(s, 0, sizeof *s);
             s->on = 1; s->life = 300; s->speed = 8; s->dmg = 32; s->hitr = 0.5f * PRADIUS + 32; s->target = target; s->homing = 0.01f;
+            s->rgb = 0xC0FF40; s->alpha = 128;      /* the game's colors for this shot: (192, 255, 64, 128); seen yellow-green and dim in the original */
             memcpy(s->pos, from, 12); memcpy(s->dir, dir, 12);
             return;
         }

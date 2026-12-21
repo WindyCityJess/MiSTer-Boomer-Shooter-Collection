@@ -271,8 +271,16 @@ static void b3_draw(void)
     tmp = *b3; tmp.pos[1] = 0;
     en_draw_one(&tmp, m, a, t, 0, s35);         /* posed also in a flash frame: the muzzles' places come from it */
     for (i = 0; i < 9; i++) if ((uint32_t)b3_bones[i] < m->nb) { memcpy(b3_node[i], &m->world[b3_bones[i]][9], 12); b3_nodes_ok = 1; }
-    if (sh && (b3_phase == 1 && b3_state != B3_CHANGE))
-        en_draw_one(&tmp, sh, sh->na ? &sh->anim[0] : NULL, 0, 0, s35);
+    if (sh && (b3_phase == 1 && b3_state != B3_CHANGE)) {
+        /* the shell is drawn with the matrix of the boss's skeleton node 1 (docs/logic_boss03.md); at the boss's
+           root it hung small at the side of the head, where the original shows it closed over the head */
+        if (m->nb > 1) {
+            float r[12];
+            memcpy(r, m->world[1], 48);
+            pose_model(sh, r, sh->na ? &sh->anim[0] : NULL, 0, NULL, 0);
+            draw_model(sh);
+        } else en_draw_one(&tmp, sh, sh->na ? &sh->anim[0] : NULL, 0, 0, s35);
+    }
 }
 
 static void b3_lights(void)

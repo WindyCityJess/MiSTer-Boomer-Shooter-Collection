@@ -20,6 +20,7 @@ typedef struct { int on; float pos[3], vel[3], size, life; int landed; } Blob;
 #define MAXBLOB 96
 static Blob b5_blob[MAXBLOB];
 
+#define B5_SAC_FX 0.05f
 static int b5_load(void)
 {
     int k, ok = 1;
@@ -31,6 +32,9 @@ static int b5_load(void)
         m_kind[kd] = load_model(name, 0);
         ok &= m_kind[kd] != NULL;
     }
+    /* The back cover's green second texture stays at full strength in the fight: the original's sac is bright
+       green at 60..600 frames into the fight and dark at 750 and 900 (pictures s6b_f60..f900); the rule behind
+       that was not found. In both boss demos it is dark (B5_SAC_FX, as_demo.h). */
     b5_on = ok;
     return 1;
 }

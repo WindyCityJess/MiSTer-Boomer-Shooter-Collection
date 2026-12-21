@@ -115,7 +115,10 @@ static void b4_update(void)
         }
         break;
     case H_RISE:
-        if (b4_t >= 50 && !b4_fired) { b4_fired = 1; se_play(0x32); shake = 12; burst(b4->pos, 24, 16, 34, 0xC0A080); flash_white(0.75f, 60); }
+        /* no white flash here: the game starts a screen fade at the break-through, but it does not show (the
+           original's picture stays at a mean green of 33..37 from 250 to 370 frames into the fight, pictures
+           s5w_f250..f370, while the boss comes up between 270 and 285); the port's flash washed the screen out */
+        if (b4_t >= 50 && !b4_fired) { b4_fired = 1; se_play(0x32); shake = 12; burst(b4->pos, 24, 16, 34, 0xC0A080); }
         if (b4_t >= 120) {
             b4_fired = 0; b4_t = 0; b4_anim_t = 0;
             if (frand() < 0.5f) { b4_state = H_FLAME; b4_anim = 2; b4_yaw0 = b4->yaw; b4_turn_dir = frand() < 0.5f ? -1 : 1; }

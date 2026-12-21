@@ -16,7 +16,7 @@ static Enemy *b2body, *b2armor[8][3], *b2eye[2], *b2egg0;
 static int b2_on, b2_dead, b2_state, b2_anim, b2_legs_alive, eye_state[2];
 static float b2_dead_t, b2_pos[3], b2_yaw, b2_t, b2_rate, b2_target, b2_frac, b2_yaw0, b2_yaw1, b2_maggot, b2_pause;
 static float leg_hp[8], eye_delay[2], eye_t[2], b2_node1[3], b2_legmat[8][2][12], opa_scale;
-static int b2_mats_ok;
+static int b2_mats_ok, b2_eggs_only;
 
 static const int leg_nodes[8][2] = { { 2, 4 }, { 6, 8 }, { 10, 12 }, { 15, 18 }, { 20, 22 }, { 24, 26 }, { 28, 30 }, { 32, 34 } };
 static const char *const egg_map[18] = {
@@ -151,6 +151,8 @@ static void b2_update(void)
     b2_t += b2_rate;
 
     /* the legs: what the shots took from the armor spheres comes off their leg, at half value */
+    if (getenv("AS_LEGSOFF") && frame_no >= atoi(getenv("AS_LEGSOFF")))     /* test aid: from that frame on every leg's armor is shot through */
+        for (i = 0; i < 8; i++) if (leg_hp[i] > 0) b2armor[i][0]->hp = 0;
     b2_legs_alive = 0;
     for (i = 0; i < 8; i++) {
         float sum = 0;
@@ -304,6 +306,7 @@ static void b2_draw(void)
         sc[0] = sc[2] = 0.4f + 0.6f * fade; sc[1] = fade;
         en_draw_one(e, em, em->na ? &em->anim[0] : NULL, e->type == K_B2MAGGOT && em->na ? fmodf((float)frame_no / 24.0f, em->anim[0].dur) : 0, 0, sc);
     }
+    if (b2_eggs_only) return;                   /* the entry demo: only the eggs */
     if (m_b2[7]) {
         Enemy tmp;
         float sc[3] = { opa_scale, opa_scale, opa_scale };

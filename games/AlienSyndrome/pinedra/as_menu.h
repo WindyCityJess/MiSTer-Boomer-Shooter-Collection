@@ -755,6 +755,7 @@ static int result_update(void)
         if (q.t_total > t_total) t_total = q.t_total;
         if (q.t_name > t_name) t_name = q.t_name;
     }
+    if (boss_only) t_total = t_name = 40;           /* the last stage: no lines to count (see result_draw) */
     for (i = 0; i < 2; i++) {
         int ok = (pad[i].a && !pad_prev[i].a) || (pad[i].r && !pad_prev[i].r) || (pad[i].start && !pad_prev[i].start);
         int up = pad[i].mz < -0.5f, down = pad[i].mz > 0.5f, step = 0, n = (int)sizeof name_chars - 1;
@@ -774,10 +775,11 @@ static int result_update(void)
             se_play(0x1E);
         } else if (pad[i].b && !pad_prev[i].b && res_ne[i].pos > 0) { res_ne[i].name[res_ne[i].pos] = 0; res_ne[i].pos--; se_play(0x1E); }
     }
-    if (t > 3600) {                                 /* left alone: the names as they stand */
+    if (t > (boss_only ? 730 : 3600)) {             /* left alone: the names as they stand */
         for (i = 0; i < 2; i++) if (pl[i].active && res_ne[i].due && !res_ne[i].done) result_name_done(i);
         return 1;
     }
+    if (boss_only) return 0;                        /* the last stage: the score stands for about 730 frames, then the ending */
     return !waiting && go && t > t_total;
 }
 
@@ -867,6 +869,31 @@ static void result_draw(void)
     int t = (int)gstate_t, two = pl[0].active && pl[1].active, i, n = stage + 1;
     float y = two ? 422.0f : 313.0f;
     if (t < 40) return;
+    if (boss_only) {
+        /* The last stage has no result panel and no bonuses in the original (after the last boss the score stays
+           at its 1,500,000 more): the empty room from above, 1UP and the score where the game's HUD has them and,
+           when the score enters the ranking, HI-SCORE! with the name under it, for about 730 frames; then the
+           ending. Placed from the original's pictures (s7k_780..s7k_1200); player 2 the same on the right. */
+        for (i = 0; i < 2; i++) if (pl[i].active) {
+            char s[16];
+            float x0 = i ? 406.0f : 0.0f;
+            int n;
+            mq(i ? 64 : 33, 113, 30, 15, 57 + x0, 25, 30, 15, MT(1));
+            snprintf(s, sizeof s, "%08d", pl[i].score);
+            mtext(96 + x0, 24.5f, s, MT(1));
+            if (res_ne[i].due || run_named[i]) {
+                const char *name = res_ne[i].due ? res_ne[i].name : run_name[i];
+                mq(88, 222, 90, 20, 54 + x0, 41, 90, 20, MT(1));
+                for (n = 0; n < 3 && name[n]; n++) {
+                    int cur = res_ne[i].due && !res_ne[i].done && n == res_ne[i].pos;
+                    char one[2] = { name[n], 0 };
+                    if (cur && (frame_no & 16)) continue;
+                    mtext(156 + x0 + 10 * (float)n, 44, one, cur ? 0xE01818FF : MT(1));
+                }
+            }
+        }
+        return;
+    }
     for (i = 0; i < 2; i++) if (pl[i].active) {
         rs_mir = i == 1; rs_dy = two ? (i ? 104.0f : -104.0f) : 0.0f;
         result_panel(i, t);

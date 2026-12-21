@@ -53,6 +53,7 @@ typedef struct { int tex; uint32_t first, count; float bb[6]; int boxed; } Batch
 typedef struct { uint32_t nv, nt; float bb[6]; Vert *v; uint16_t *idx; Batch *batch; uint32_t nbatch; } Mesh;
 
 static GLuint *texid;
+static uint8_t *tex_blend;              /* per scene texture: it has transparent texels (a grating floor) and is blended */
 static Mesh *meshes;
 static uint32_t ntex, nmesh;
 static int W = 640, H = 480, mips = 1;
@@ -566,6 +567,7 @@ static void load_scene(const char *name)
     if (fread(magic, 1, 4, f) != 4 || memcmp(magic, "ASB1", 4)) die("not a scene file");
     if (fread(&ntex, 4, 1, f) != 1 || fread(&nmesh, 4, 1, f) != 1) die("short file");
     texid = calloc(ntex ? ntex : 1, sizeof(GLuint));
+    tex_blend = calloc(ntex ? ntex : 1, 1);
     meshes = calloc(nmesh, sizeof(Mesh));
     glGenTextures((GLsizei)ntex, texid);
     for (i = 0; i < ntex; i++) {
@@ -573,6 +575,8 @@ static void load_scene(const char *name)
         uint16_t *src;
         uint8_t *px;
         if (fread(&w, 4, 1, f) != 1 || fread(&h, 4, 1, f) != 1) die("short file");
+        tex_blend[i] = (uint8_t)(w >> 31);      /* bit 31 of the width: alpha bytes follow the colors */
+        w &= 0x7FFFFFFF;
         n = w * h;
         src = malloc(n * 2);
         px = malloc(n * 4);
@@ -585,6 +589,13 @@ static void load_scene(const char *name)
             px[k * 4 + 3] = 255;
         }
         free(src);
+        if (tex_blend[i]) {
+            uint8_t *al = malloc(n);
+            if (fread(al, 1, n, f) != n) die("short file");
+            for (k = 0; k < n; k++) px[k * 4 + 3] = al[k];
+            free(al);
+            if (getenv("AS_NOFLOORALPHA")) tex_blend[i] = 0;
+        }
         glBindTexture(GL_TEXTURE_2D, texid[i]);
         upload(px, w, h, mips);
         free(px);
@@ -646,8 +657,8 @@ static void free_scene(void)
     uint32_t i;
     for (i = 0; i < nmesh; i++) { free(meshes[i].v); free(meshes[i].idx); free(meshes[i].batch); }
     if (texid) glDeleteTextures((GLsizei)ntex, texid);
-    free(meshes); free(texid);
-    meshes = NULL; texid = NULL; nmesh = ntex = 0;
+    free(meshes); free(texid); free(tex_blend);
+    meshes = NULL; texid = NULL; tex_blend = NULL; nmesh = ntex = 0;
 }
 
 /* ================================================================ camera */
@@ -732,15 +743,30 @@ static int box_outside(const float *bb)
     return out_n == 8 || out_l == 8 || out_r == 8 || out_t == 8 || out_b == 8;
 }
 
+static int scene_pass = -1;             /* draw_scene: -1 both passes, 0 the opaque one only, 1 the blended one only */
 static void draw_scene(void)
 {
     uint32_t i, k;
-    int bound = -2;
+    int bound = -2, pass, blended = 0;
     /* a room that is seen from inside only (the ending's): its triangles that face away are left out */
     if (scene_cull) { glEnable(GL_CULL_FACE); glFrontFace(scene_cull == 1 ? GL_CCW : GL_CW); }
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
     glEnableClientState(GL_COLOR_ARRAY);
+    /* Two passes: everything opaque, then the textures with transparent texels (the grating floors of stages 1
+       to 5), blended over what lies below them as the original does (seen in PCSX2: the machinery and the blue
+       lamps under the floor of stage 2 show through the grating). The second pass costs a blended layer the
+       size of the floor on screen and brings the parts below it into view (they were hidden by depth before). */
+    /* In the game's rooms the second pass is drawn after the models (scene_pass 0, then 1; draw_world): the glass
+       over the walkways of stage 5 lies above the players, and drawn before them it hid them. */
+    for (i = 0; i < ntex; i++) blended |= tex_blend[i];
+    for (pass = 0; pass < 2; pass++) {
+    if (scene_pass >= 0 && pass != scene_pass) continue;
+    if (pass == 1) {
+        if (!blended) break;
+        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.0f);
+    }
     for (i = 0; i < nmesh; i++) {
         const Mesh *m = &meshes[i];
         if (box_outside(m->bb)) continue;
@@ -749,6 +775,8 @@ static void draw_scene(void)
         glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vert), &m->v[0].r);
         for (k = 0; k < m->nbatch; k++) {
             const Batch *b = &m->batch[k];
+            int bl = b->tex >= 0 && tex_blend[b->tex];
+            if (bl != pass) continue;
             if (b->boxed && box_outside(b->bb)) continue;
             if (b->tex != bound) {
                 if (b->tex < 0) glDisable(GL_TEXTURE_2D);
@@ -763,6 +791,8 @@ static void draw_scene(void)
             batches_drawn++;
         }
     }
+    }
+    if (blended) { glDisable(GL_BLEND); glDisable(GL_ALPHA_TEST); }
     glEnable(GL_TEXTURE_2D);
     glDisableClientState(GL_VERTEX_ARRAY);
     glDisableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -1372,9 +1402,13 @@ typedef struct {
 
 static Player pl[2];
 /* After the stage start fly-by (docs/logic_demos.md 3.5, and seen in the original): frames since its end, 0 = not
- * running. Up to intro_hud_t the player stands up from the bomb and there is no HUD; then the HUD and the
- * text, 120 frames without control. */
-static float intro_t, intro_hud_t;      /* measured in the original: the HUD 130 frames after the fly-by, the clock 178 after that */
+ * running. Measured in the original at exact frames (stage 2; frames from the start of the intro flag): the last
+ * shot ends at 532 and the game's view returns with the player still kneeling; the flag ends at 592 (intro_hud_t
+ * = 60 frames after the fly-by) and the player stands up; the HUD comes in between 600 and 660 (the port: at
+ * once, INTRO_HUD frames after the flag); the text shows from 650 (INTRO_TEXT) to 770, where the clock starts. */
+static float intro_t, intro_hud_t;
+#define INTRO_HUD 38.0f
+#define INTRO_TEXT 58.0f
 static Door door[MAXDOOR];
 static Item item[MAXITEM];
 static Trig trig[MAXTRIG];
@@ -1706,6 +1740,14 @@ static void read_pads(int mh)
         if (script_left > 0) {
             script_left--;
             pad[0].mx = script_v[0]; pad[0].mz = script_v[1]; pad[0].fx = script_v[2]; pad[0].fz = script_v[3];
+            if (room == 1 && getenv("AS_AIM")) {   /* test aid: the fire stick points at the boss (as as-compare/bosskill2.py does in the original) */
+                float bp[3], d;
+                if (boss_camera(bp)) {
+                    bp[0] -= pl[0].pos[0]; bp[2] -= pl[0].pos[2];
+                    d = sqrtf(bp[0] * bp[0] + bp[2] * bp[2]);
+                    if (d > 1) { pad[0].fx = bp[0] / d; pad[0].fz = bp[2] / d; }
+                }
+            }
             {
                 int bt = (int)script_v[4];              /* buttons: 1 A, 2 B, 4 R, 8 Start */
                 pad[0].a = bt & 1; pad[0].b = (bt >> 1) & 1; pad[0].r = (bt >> 2) & 1; pad[0].start = (bt >> 3) & 1;
@@ -1853,7 +1895,7 @@ static void player_update(int n)
 
     if (p->flags & PF_FALL) {                       /* falling into a pit: then back at the last good place */
         p->pos[1] -= p->vy; p->vy += 5.0f;
-        if (p->anim_t > 0.833f) {
+        if (p->anim_t > 0.658f) {                   /* 40 frames, measured in the original's stage 3 (the port had 50) */
             p->flags &= ~PF_FALL;
             if (p->lives > 0) {
                 memcpy(p->pos, p->good, 12); p->pos[1] = 0;
@@ -2465,7 +2507,12 @@ static void stage_reset(int keep_players)
     cam_dist = 1750; cam_pitch = 300; cam_timer = 0;
     cam_target[0] = p0[0]; cam_target[1] = PRADIUS; cam_target[2] = p0[2];
     enemy_scale = 1; bomb_owner = -1;
-    if (boss_only) { quota_met = 1; cam_dist = 1800; boss_enter(); }
+    if (boss_only) {
+        quota_met = 1; cam_dist = 1800; boss_enter();
+        /* the last stage has the plain time limit: no boss room bonus (the original's clock reads 10800 on NORMAL
+           when its fight starts; the port had 13500) */
+        time_left = time_limit[difficulty] * 60;
+    }
 }
 
 #define CONT_T0 40          /* frames from the last life lost to the CONTINUE? prompt */
@@ -2504,7 +2551,9 @@ static void rules_update(void)
         if (bomb_t >= 210) { bomb_owner = -1; enemy_scale = 1; for (i = 0; i < 2; i++) if (pl[i].active) pl[i].inv = 120; }
     }
     if (gstate != GS_TOBOSS && fade > 0 && (fade -= 1.0f / 45.0f) < 0) fade = 0;
-    if (room == 1 && gstate == GS_PLAY && !demo3_played && !no_enemy && boss_is_dead() && ++demo_dead_wait > 40) {
+    /* the original starts the death demo 2 frames after the boss's last hit point (measured in the stage 2 fight:
+       hit points gone at frame 981 of the fight, demo flag at 983); the port waited 40 */
+    if (room == 1 && gstate == GS_PLAY && !demo3_played && !no_enemy && boss_is_dead() && ++demo_dead_wait > 2) {
         demo3_played = 1;                           /* the boss is beaten: its last scene, then the stage is cleared */
         if (demo_start(3)) return;
     }
@@ -2543,7 +2592,7 @@ static void rules_update(void)
         }
         break;
     case GS_CLEAR:
-        if (gstate_t == 1)
+        if (gstate_t == 1 && !boss_only)            /* (the last stage gives no clear bonuses: seen in the original) */
             for (i = 0; i < 2; i++) if (pl[i].active) {
                 result_compute(i);
                 add_score(&pl[i], result[i].total);
@@ -2640,7 +2689,7 @@ static void camera_update(float *cam, float *look_at)
     }
     zone = trig_test(1);
     if (zone) { err = trig[zone - 1].extra[0] - cam_dist; pitch_goal = trig[zone - 1].extra[1]; }
-    if (gstate == GS_CLEAR && room == 1 && !boss_only) {
+    if (gstate == GS_CLEAR && room == 1) {          /* (the last stage too: picture s7k_900 of the original) */
         /* behind the result panel the original looks down on the middle of the boss room from about 2,400 */
         goal[0] = 0; goal[1] = PRADIUS; goal[2] = 0; err = 2400 - cam_dist; zone = 0;
     }
@@ -2716,6 +2765,11 @@ static void draw_lights(void)
     if (demo == 2 || demo == 3) {                   /* the boss's scene: its shadow (size 512) at the room's middle */
         static const float mid0[3] = { 0, 0, 0 };
         disc(mid0, 2, 256, 0x00000060);
+    }
+    if (!demo && room == 1 && stage == 1 && b1_on && !b1_dead && a_hp > 0 && !no_enemy) {
+        /* the floating first form of the stage 2 boss throws a blob shadow (seen in the original, picture s2b_f900) */
+        float g[3] = { a_pos[0], 0, a_pos[2] };
+        disc(g, 2, 256, 0x00000060);
     }
     for (i = 0; i < 2 && demo < 2; i++)
         if (pl[i].active && !(pl[i].flags & (PF_HIDDEN | PF_EXITED | PF_OUT | PF_FALL))) disc(pl[i].pos, 2, PRADIUS * 0.5f, 0x00000070);
@@ -2874,9 +2928,10 @@ static void draw_game_hud(void)
     static const float icon[7][2] = { { 161, 11 }, { 161, 107 }, { 209, 11 }, { 161, 155 }, { 161, 59 }, { 209, 59 }, { 209, 107 } };
     char s[64];
     int i, k, top = hiscore;
-    if (intro_t >= intro_hud_t && intro_t > 0 && uib_tex) {     /* THE TIME BOMB IS SET ! (454 x 40 at 93, 220 in the original) */
-        float u = intro_t - intro_hud_t, a = u < 15 ? u / 15 : u > 148 ? (178 - u) / 30 : 1;
-        blit(uib_tex, 512, 64, 0, 24, 302, 24, 93, 220, 454, 40, 0xFFFFFF00 | (uint32_t)(a * 255));
+    if (intro_t >= intro_hud_t + INTRO_TEXT && intro_t > 0 && uib_tex) {     /* THE TIME BOMB IS SET ! (454 x 40 at 93, 220 in the original) */
+        float u = intro_t - intro_hud_t - INTRO_TEXT, a = u < 12 ? u / 12 : u > 100 ? (124 - u) / 24 : 1;
+        /* 0.7: the original's text is translucent (its band's mean green 68 over a floor of 17.5; opaque gave 91) */
+        blit(uib_tex, 512, 64, 0, 24, 302, 24, 93, 220, 454, 40, 0xFFFFFF00 | (uint32_t)(a * 0.7f * 255));
     }
     /* the score line: 1UP, TOP, 2UP */
     for (i = 0; i < 2; i++) if (pl[i].active && pl[i].score > top) top = pl[i].score;
@@ -3003,7 +3058,7 @@ static void draw_hud(void)
     else if (demo) demo_bars();
     else if (gstate == GS_CLEAR) ;                  /* the result screen stands alone */
     else if (gstate == GS_GAMEOVER && gstate_t > CONT_T0) ;     /* and so does the continue prompt */
-    else if (intro_t > 0 && intro_t < intro_hud_t) ;            /* standing up from the bomb: no HUD yet */
+    else if (intro_t > 0 && intro_t < intro_hud_t + INTRO_HUD) ;        /* at the bomb: no HUD yet */
     else if (ui_tex && !old_hud && gstate != GS_TITLE) draw_game_hud();
     else {
     for (i = 0; i < 2 && gstate != GS_TITLE; i++) {
@@ -3089,7 +3144,9 @@ static void draw_world(void)
     double t_in = seconds();
     if (demo >= 4) { scene_draw(); return; }
     if (gstate == GS_TITLE) { if (msub == M_PSEL) psel_draw3d(); return; }      /* the title's pattern covers the screen */
+    scene_pass = 0;
     draw_scene();
+    scene_pass = -1;
     t_scene += seconds() - t_in;
     for (i = 0; i < ndoor; i++) door_pose(i, on_screen(door[i].pos, 0.6f));
     for (i = 0; i < nitem; i++) {
@@ -3120,12 +3177,17 @@ static void draw_world(void)
     if (demo >= 2) {                                /* the boss's scene: its demo model */
         demo_draw();
         if (demo == 2 && stage == 0 && room == 1) { b_rings_only = 1; boss_draw(); b_rings_only = 0; }     /* and stage 1's rings of slimes */
+        if ((demo == 2 || demo == 3) && stage == 2 && room == 1) { b2_eggs_only = 1; boss_draw(); b2_eggs_only = 0; }      /* stage 3's eggs stand in the room in both boss demos (seen in the original) */
     }
     else {
         enemies_draw();
         if (room == 1) boss_draw();
-        for (i = 0; i < 2; i++) draw_player(i);
+        /* after the last boss the players are not shown (the original's empty room behind the score) */
+        for (i = 0; i < 2; i++) if (!(boss_only && gstate == GS_CLEAR)) draw_player(i);
     }
+    scene_pass = 1;                                /* the room's blended textures (gratings, glass) over the models */
+    draw_scene();
+    scene_pass = -1;
     draw_lights();
 }
 
@@ -3155,7 +3217,16 @@ static void logic_step(void)
         Player *p = &pl[0];
         intro_t += 1;
         p->anim_t += 1.0f / 60.0f;
-        p->legs = intro_t < 40 ? 40 : intro_t < intro_hud_t ? 41 : 0;
+        p->legs = intro_t < intro_hud_t ? 40 : intro_t < intro_hud_t + INTRO_TEXT ? 41 : 0;
+        if (fade > 0 && (fade -= 1.0f / 15.0f) < 0) fade = 0;      /* the original is at full brightness here */
+        /* The enemies run from the end of the intro flag, 178 frames before the clock and the player's control:
+           measured in the original's stage 4, where the nest 340 units from the start (first timer 300 frames,
+           caterpillar speed 6) reaches the standing player 159 frames after the clock starts; with the enemies
+           held until the clock the port's first hit came at 337. */
+        if (intro_t >= intro_hud_t && !no_enemy && room == 0) {
+            pl[0].inv = pl[1].inv = 2;                              /* nobody is hurt before the clock starts */
+            enemies_update();
+        }
         if (intro_t >= intro_hud_t + 178) { intro_t = 0; pl[0].inv = pl[1].inv = 120; }
         vfx_update();
         return;
@@ -3363,6 +3434,12 @@ int main(int argc, char **argv)
             logic_step();
             if (tele_on) {      /* AS_TELE: one line whenever player 1's lives or hit points change (as as-compare/tele.py prints for the original) */
                 static int tl = -1, th = -1, tk = -1, tn, td = -1, tg = -1;
+                {
+                    static int cam_every = -1;      /* AS_CAMLOG=n: also the game camera's distance every n frames */
+                    if (cam_every < 0) cam_every = getenv("AS_CAMLOG") ? atoi(getenv("AS_CAMLOG")) : 0;
+                    if (cam_every > 0 && frame_no % cam_every == 0 && !demo)
+                        printf("as_view: tele cam frame %d distance %.0f room %d\n", frame_no, cam_dist, room);
+                }
                 if (pl[0].lives != tl || (int)pl[0].hp != th || pl[0].kills != tk || demo != td || gstate != tg || ++tn >= 300) {
                     tl = pl[0].lives; th = (int)pl[0].hp; tk = pl[0].kills; tn = 0; td = demo; tg = gstate;
                     printf("as_view: tele frame %d timer %.1f lives %d hp %.1f pos %.1f %.1f %.1f speed %.2f kills %d score %d state %d demo %d\n",

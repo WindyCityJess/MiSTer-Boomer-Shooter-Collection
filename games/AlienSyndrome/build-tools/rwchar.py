@@ -296,6 +296,7 @@ def read_clump(path):
         atomics = [struct.unpack_from("<4I", d, find(d, s, e, STRUCT)[0]) for c2, s, e, _ in chunks(d, cs, ce) if c2 == ATOMIC]
         out = rwps2.Mesh(os.path.basename(path))
         idx, wts = [], []
+        rigid_nodes = set()
         out.morph = []
         ident = (1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0)
         for frame, geom, _, _ in atomics:
@@ -325,14 +326,22 @@ def read_clump(path):
             if skin:
                 idx += skin[0]
                 wts += skin[1]
-                for b, inv in zip(bones, skin[2]):
-                    b.inv = inv
+                # Each skinned atomic carries its own inverse bind matrices, and they can differ from atomic to
+                # atomic (the stage 4 nest: ten petals, each bound in its own space and using its own bones): a
+                # bone takes the matrices of the atomic whose vertices use it. (Taking the last atomic's for all
+                # bones put the nest's petals in a bunch on one side.)
+                used = set(b for bi, w in zip(skin[0], skin[1]) for b, ww in zip(bi, w) if ww > 0)
+                for i, (b, inv) in enumerate(zip(bones, skin[2])):
+                    if (b.inv is None and i not in rigid_nodes) or i in used:
+                        b.inv = inv
             else:
                 node = [i for i, b in enumerate(bones) if b.id == frame_node[frame]]
                 if not node:
                     raise SystemExit("%s: atomic on frame %d, which is no animation node" % (path, frame))
                 idx += [(node[0], 0, 0, 0)] * len(m.verts)
                 wts += [(1.0, 0.0, 0.0, 0.0)] * len(m.verts)
+                rigid_nodes.add(node[0])        # a rigid part's node keeps the identity (the nest's base ring)
+                bones[node[0]].inv = ident
         for b in bones:
             if b.inv is None:
                 b.inv = ident

@@ -2,8 +2,9 @@
 
 Until 2026-12-20 everything in the port came from reading the game's program and data. On that day the original
 was run in PCSX2 (USA disc, `AS.ELF`, CRC 61B25A84) next to the port's PC build, and the two were compared by
-picture and by number. This document says how, what was found, and what was changed. It covers stage 1, its
-boss and the screens around it; the other stages have not been compared yet (see the end).
+picture and by number. This document says how, what was found, and what was changed. The first part covers
+stage 1, its boss and the screens around it; stages 2 to 7 follow in their own section. Sound, two players and
+the ending scenes have not been compared yet (see the end).
 
 ## How the original was driven and measured
 
@@ -72,11 +73,56 @@ The scripts are not part of the repository (they hold local paths); the method a
   screens by design.
 - 2PLAYERS is gray without a second pad.
 
+## Stages 2 to 7
+
+The same procedure for every further stage: the start with no input (fly-by pictures at fixed frames, the first
+hits), a tour by teleport (five places, the rescues, the exit), the boss's entry demo, a stretch of the fight,
+the boss's death demo and the result screen.
+
+Matched in every stage: the clock (10,800 on NORMAL), the quota of 10, the start position, the enemy kinds with
+their hit points, radii and speeds, the rooms' geometry and brightness, ten rescues = 5,500, the cameras of the
+boss demos frame for frame, and the result's formula (for example stage 2: time 104,100 + rescue 2,000 + kills
+200 + combo 600 + rank A 200,000 = 306,900).
+
+Differed, and changed:
+
+| What | The original | The port had | Now |
+|---|---|---|---|
+| Grating and glass floors (one texture with transparent texels per stage map and in the boss rooms) | blended over what lies below: machinery and blue lamps under stage 2, stars under the glass of stage 4 | opaque over black; in stage 5 the player vanished under the glass | the scene format carries texture alpha (`build-tools/rw2bench.py`), drawn in a blended pass after the models (`AS_NOFLOORALPHA=1` turns it off). On the MiSTer no measurable cost (stage 2: 47.7 fps with, 47.3 without) |
+| Stage start | 70 black frames, cuts at 160 / 250 / 340, last shot ends at 532, flag off 592, text from 650 to 770 | the shots ran 70 frames early; half brightness until the clock | lead-in of 70 frames, fade stepped |
+| Enemies before the clock | they move from the end of the intro (stage 4: first hits at clock +159 / +280 / +423) | held until the clock (+337) | run from the intro's end, nobody is hurt before the clock (+158 / +279 / +434) |
+| Boss beaten | the death demo starts 2 frames after the last hit point | 40 frames | 2 |
+| Models with several separately bound parts (stage 4 nest, stage 6 boss in fight and demos) | a flower seen from above; the boss as in the fight | parts in the wrong places: the converter gave every bone the bind matrices of the last skinned part | `build-tools/rwchar.py` fixed, the models made again |
+| Falling into a pit (stage 3) | 40 frames | 50 | 40 |
+| Stage 2 boss: the parasite's bullets | small, dim yellow-green | the humans' purple | (192, 255, 64) at half strength |
+| Stage 2 boss: death demo's blood | from the demo's first frame | after the shots | from the first frame (stages 1, 2, 5) |
+| Stage 3 boss demos | the 80 eggs stand in both; a gray dust cloud; after the death demo's shots the boss is gone and the picture goes white-yellow | no eggs, a red cloud, the boss stayed | as the original |
+| Stage 4 boss | the shell sits on the body | hung small beside the head | drawn with skeleton node 1 |
+| Stage 5 boss | no white flash when it breaks through; blood bursts are a bright red haze; death demo 771 frames | a white flash; dark smoke; 1,000 frames | no flash, additive blood sprite, 740 frames |
+| Stage 6 boss | the green sac is dark in the entry demo | bright | turned down in the entry demo |
+| Stage 7 | clock 10,800; the entry demo has a lead-in of 45 frames with a fade; no result panel and no bonus after the boss: the empty room from above with the score and the name entry for about 730 frames, then the ending | 13,500; no lead-in; STAGE 7 CLEAR panel with 313,800 of bonuses | as the original |
+
+Seen in stages 2 to 7 and still different:
+
+- Stage 2: the lamps under the floor blink; the mortar's muzzle flash is larger; the blood cloud is brighter and
+  wider.
+- Stage 3: a cyan trail at the boss's eyes in its entry demo; the gray cloud is thicker; the eggs shine more; a
+  dark red pole stands before the camera in the port's fly-by only.
+- Stage 4: the death demo's rays reach the picture's edges; the port leaves red splashes on the floor at its start;
+  the wide laser was seen but not compared.
+- Stage 5: the blood burst is too strong in its first frames (mean red 178 against 91); the death demo's head has
+  dark ridges; the pools glow brighter.
+- Stage 6: the sac is bright early in the fight and dark later (rule not found); the boss jumps farther from the
+  player early on (camera distance up to 4,416 against 3,201); the death explosion is a white silhouette in a dark
+  red cloud; the vomit cloud was not compared.
+- Stage 7: the fight's camera stands at 2,037 against the port's 2,215.
+- The boss attacks were compared by a few pictures each, not attack by attack. The port's stage 3 boss was only
+  seen through test switches, since the port's autopilot neither gets through stage 3 nor beats that boss.
+
 ## Not compared yet
 
-Stages 2 to 7 and their bosses, the escape and ending scenes, the staff roll, two players, the sound (the
-emulator was muted; nothing was listened to), and the opening scene frame by frame. The same scripts work for
-the other stages once their boss addresses are found the same way.
+The escape and ending scenes, the staff roll, two players, the sound (the emulator was muted; nothing was
+listened to), and the opening scene frame by frame.
 
 ---
 

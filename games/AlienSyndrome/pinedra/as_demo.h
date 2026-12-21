@@ -19,7 +19,9 @@ static Model *dm_boss[2];
 static int demo, demo_shot, demo_nshot, demo_list[4], demo3_played, no_demo, demo_dead_wait;
 static float demo_t, demo_shot_t0, demo_cut[4], demo_end_t, demo_sink, demo_eye[3], demo_look[3];
 static float view_up[3] = { 0, 1, 0 };
-static float demo_rate = 1, demo_blink, demo_blink_n = 1;
+static float demo_rate = 1, demo_blink, demo_blink_n = 1, demo3_last = 1e9f, demo_lead;
+#define DEMO1_LEAD 70.0f                /* frames of black before the stage start's first shot */
+#define DEMO3_RAYS 36.0f                /* boss death of stages 3, 4, 6, 7: frames of rays before the flash and the smoke */
 static void scene_step(void);
 static void scene_view(float *cam, float *look_at);
 static void scene_draw(void);
@@ -64,6 +66,9 @@ static void demo_load_boss(void)
         if (dm_boss[k]) { free_model(dm_boss[k]); dm_boss[k] = NULL; }
         snprintf(name, sizeof name, "bdemo%d_%d.bin", stage, k);
         dm_boss[k] = load_model(name, 0);
+        /* the stage 6 boss's sac: dark in the original's entry demo (three pictures), bright green in its death
+           demo and in most of the fight (see as_boss5.h) */
+        if (stage == 5 && k == 0) matfx_dual_strength(dm_boss[k], B5_SAC_FX);
     }
     demo3_played = 0; demo_dead_wait = 0;
 }
@@ -83,7 +88,7 @@ static void demo_end(void)
     view_up[0] = 0; view_up[1] = 1; view_up[2] = 0;
     if (was == 1) {
         music_track(stage_track(0));
-        intro_t = 1; intro_hud_t = 130;
+        intro_t = 1; intro_hud_t = 130 - DEMO1_LEAD;    /* the HUD comes 592 frames after the start, as before */
     }
     else if (was == 2) {
         /* the game camera starts the fight from its reset distance (it had run out to its limit while the
@@ -106,18 +111,26 @@ static int demo_start(int kind)
         demo_list[0] = rand() & 3;
         demo_list[1] = (demo_list[0] + 1 + rand() % 3) & 3;
         demo_list[2] = 4; demo_list[3] = 5;
-        for (i = 0; i < 4; i++) demo_cut[i] = (float)i * 90;
-        demo_end_t = 270 + d->c[5].dur * 48;
+        /* measured in the original (stage 2, by pictures at exact frames): the screen stays black for the first
+           70 frames of the intro flag, then the shots run: cuts at 160, 250, 340, the last shot ends at 532 */
+        for (i = 0; i < 4; i++) demo_cut[i] = DEMO1_LEAD + (float)i * 90;
+        demo_end_t = DEMO1_LEAD + 270 + d->c[5].dur * 48;
         music_track(102);
         pl[0].legs = 40; pl[0].anim_t = 0;          /* kneeling at the time bomb */
     } else {
         int first = kind == 2 ? 0 : 4;
         float t = 0;
         if (d->n < 8 || !dm_boss[kind - 2]) return 0;
+        /* the last stage starts in its boss room: the original shows black for about 40 frames and fades in
+           before the entry demo's first shot (its cuts come 45 frames later than the shots' lengths give, and
+           its flag stays up 569 frames against 512 of shots; pictures s7b_d0..d60) */
+        demo_lead = (kind == 2 && boss_only) ? 45.0f : 0.0f;
+        t = demo_lead;
         for (i = 0; i < 4; i++) { demo_list[i] = first + i; demo_cut[i] = t; t += d->c[first + i].dur * 48; }
         demo_end_t = t + (kind == 3 ? 420 : 0);
         if (kind == 2) music_track(107);
     }
+    if (kind == 1) demo_lead = DEMO1_LEAD;
     demo = kind; demo_t = 0; demo_shot = 0; demo_nshot = 4; demo_shot_t0 = 0; demo_sink = 0;
     demo_rate = 1; demo_blink = 0;
     fov_half_deg = 20.56f;                      /* the game's view window 0.5 at 4:3 */
@@ -128,20 +141,20 @@ static int demo_start(int kind)
 /* The scripts' extra records (docs/logic_demos.md 4.6), as far as the port plays them: at frame t of demo d of a
  * stage: 1 the last picture laid over the new ones, from a/255 to nothing over b frames; 2 the camera shakes,
  * strength a/100, for b frames; 3 sound a; 4 a burst at the model, b sparks; 5 the screen goes black over a
- * frames and comes back; 6 half speed from here on. */
+ * frames and comes back; 6 half speed from here on; 7 the gray "big burst" at the model, alpha a; 8 the blood burst at the model, size a / 10, b frames long. */
 typedef struct { int stage, d; float t; int kind, a, b; } DEvent;
 static const DEvent devent[] = {
     { 0, 2, 158, 1, 220, 100 }, { 0, 2, 158, 3, 0x32, 0 }, { 0, 2, 158, 2, 50, 120 },
-    { 0, 3, 120, 4, 0, 48 }, { 0, 3, 120, 2, 70, 180 },
+    { 0, 3, 120, 7, 160, 48 }, { 0, 3, 120, 2, 70, 180 },
     { 1, 3, 1, 3, 0x24, 0 },
-    { 2, 2, 88, 4, 0, 48 }, { 2, 2, 88, 1, 220, 120 }, { 2, 2, 88, 2, 70, 120 },
-    { 2, 3, 70, 4, 0, 48 }, { 2, 3, 70, 2, 50, 120 },
+    { 2, 2, 88, 7, 160, 48 }, { 2, 2, 88, 1, 220, 120 }, { 2, 2, 88, 2, 70, 120 },
+    { 2, 3, 70, 7, 160, 48 }, { 2, 3, 70, 2, 50, 120 },
     { 3, 2, 212, 5, 10, 0 },
-    { 4, 2, 90, 4, 0, 32 }, { 4, 2, 90, 3, 0x29, 0 }, { 4, 2, 90, 3, 0x31, 0 },
+    { 4, 2, 90, 8, 16, 90 }, { 4, 2, 90, 3, 0x29, 0 }, { 4, 2, 90, 3, 0x31, 0 },
     { 4, 2, 255, 1, 210, 100 }, { 4, 2, 255, 3, 0x32, 0 }, { 4, 2, 255, 2, 50, 120 },
-    { 4, 2, 420, 4, 0, 32 }, { 4, 2, 420, 3, 0x29, 0 }, { 4, 2, 420, 3, 0x31, 0 },
-    { 4, 3, 90, 3, 0x32, 0 }, { 4, 3, 480, 4, 0, 32 }, { 4, 3, 480, 3, 0x29, 0 }, { 4, 3, 480, 6, 0, 0 },
-    { 5, 2, 87, 2, 200, 30 }, { 5, 2, 87, 3, 0x1F, 0 },
+    { 4, 2, 420, 8, 16, 90 }, { 4, 2, 420, 3, 0x29, 0 }, { 4, 2, 420, 3, 0x31, 0 },
+    { 4, 3, 90, 3, 0x32, 0 }, { 4, 3, 480, 8, 16, 260 }, { 4, 3, 480, 3, 0x29, 0 }, { 4, 3, 480, 6, 0, 0 },
+    { 5, 2, 87, 2, 200, 30 }, { 5, 2, 87, 3, 0x1F, 0 }, { 5, 2, 87, 7, 128, 32 },
 };
 
 static void demo_step(void)
@@ -153,7 +166,8 @@ static void demo_step(void)
     demo_t += demo_rate;
 #define AT(x) (prev < (x) && demo_t >= (x))
     while (demo_shot + 1 < demo_nshot && demo_t >= demo_cut[demo_shot + 1]) demo_shot++;
-    if (fade > 0 && demo_blink <= 0 && (fade -= 0.05f) < 0) fade = 0;
+    if (demo_t < demo_lead - (demo == 2 ? 15 : 0)) fade = 1;    /* the black lead-in (stage start; the last stage's boss entry, which fades in before its first shot runs) */
+    else if (fade > 0 && demo_blink <= 0 && (fade -= 0.05f) < 0) fade = 0;
     if (demo_blink > 0) {                       /* black over n frames, then back */
         demo_blink -= 1;
         fade = demo_blink > demo_blink_n ? 1.0f - (demo_blink - demo_blink_n) / demo_blink_n : demo_blink / demo_blink_n;
@@ -174,26 +188,45 @@ static void demo_step(void)
         case 3: se_play(e->a); break;
         case 4: if (fx_tex) vfx_demo_burst(mid); else burst(mid, e->b, 22, 50, 0x802020); break;
         case 5: demo_blink = 2.0f * (float)e->a; demo_blink_n = (float)e->a; break;
-        default: demo_rate = 0.5f; break;
+        case 7: if (fx_tex) vfx_demo_bigburst(mid, e->a); else burst(mid, e->b, 22, 50, 0x606060); break;   /* the gray "big burst", alpha a */
+        case 8: if (fx_tex) vfx_demo_blood(mid, (float)e->a * 0.1f, (float)e->b); else burst(mid, 32, 22, 50, 0xFF2020); break;    /* the blood burst, size a / 10, b frames */
+        default:
+            /* half speed from here on; the demo still ends after the same number of real frames (the original's
+               stage 5 death demo holds its flag for 771 frames: 320 of shots + 420 + the usual few; with the
+               hold stretched by the slow motion the port's ran 1000) */
+            demo_rate = 0.5f;
+            demo_end_t = demo_t + (demo_end_t - demo_t) * 0.5f;
+            break;
         }
     }
     if (demo == 3) {
         int every = 0;
         float last = demo_cut[3] + (dc_boss.n > 7 ? dc_boss.c[7].dur * 48 : 0);
+        demo3_last = last;
+        /* stages 1, 2 and 5: the blood fountain on the boss and its sound run from the demo's first frame (the
+           game starts VFXND_Death00 there and tells it to finish when the shots are over; in the original's
+           stage 2 the red cloud fills the pictures from frame 60 on, thins from about 360 and is gone by 480;
+           the port used to start it only after the shots) */
+        if (AT(1) && (stage == 0 || stage == 1 || stage == 4)) {
+            se_play(0x3F);
+            if (fx_tex) vfx_fountain(mid, last + 100, 2.0f); else burst(mid, 40, 20, 50, 0xFF2020);
+        }
         if (demo_t >= last) {                   /* the 420 frames after the shots */
             if (stage == 0 || stage == 1 || stage == 4) demo_sink += demo_rate;
             if (AT(last)) {
-                /* stages 1, 2 and 5: the blood fountain on the sinking boss and its sound; the others: the rays
-                 * of the game's boss death and a short white flash */
+                /* the other stages: the rays of the game's boss death and a short white flash */
                 shake = 30;
-                if (stage == 0 || stage == 1 || stage == 4) { se_play(0x3F); if (fx_tex) vfx_fountain(mid, 420, 2.0f); else burst(mid, 40, 20, 50, 0xFF2020); }
-                else { if (fx_tex) vfx_boss_death(mid, 2.0f); else burst(mid, 40, 20, 50, 0xFF2020); flash_white(1.0f, 4); }
+                if (!(stage == 0 || stage == 1 || stage == 4)) { if (fx_tex) vfx_boss_death(mid, 2.0f); else burst(mid, 40, 20, 50, 0xFF2020); }
             }
+            /* In the original's stage 4 the boss still stands among the rays 16 frames after the shots (picture
+               s4k_240) and the picture is white by 96 (stage 3, s3k_240): the flash, the model's going and the
+               smoke come DEMO3_RAYS frames after the rays begin (their life) */
+            if (AT(last + DEMO3_RAYS) && !(stage == 0 || stage == 1 || stage == 4)) flash_white(1.0f, 4);
         }
         if (stage == 0) every = demo_t >= 140 && demo_t <= 480;
         else if (stage == 1) every = demo_t <= 400;
         else if (stage == 4) every = demo_t >= 110 && demo_t <= 390;
-        else every = demo_t >= last && demo_t < last + 200;
+        else every = demo_t >= last + DEMO3_RAYS && demo_t < last + DEMO3_RAYS + 200;
         if (every && (int)(demo_t / 20) != (int)(prev / 20)) {
             float p[3] = { mid[0] + (frand() - 0.5f) * 300, mid[1] + (frand() - 0.5f) * 200 - demo_sink, mid[2] + (frand() - 0.5f) * 300 };
             if (!fx_tex) burst(p, 24, 14, 30, 0x800000);
@@ -248,9 +281,12 @@ static void demo_view(float *cam, float *look_at)
 static void demo_draw(void)
 {
     Model *m = demo >= 2 ? dm_boss[demo - 2] : NULL;
-    float root[12] = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }, t = demo_t / 48.0f;
+    float root[12] = { 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 }, t = (demo == 2 && demo_t > demo_lead ? demo_t - demo_lead : demo == 2 ? 0 : demo_t) / 48.0f;
     const Anim *a;
     if (!m) return;
+    /* stages 3, 4, 6, 7: the game's boss death effect hides the model when the shots are over (the original's
+       stage 3 room is empty at frame 480 of the demo, picture s3k_480; the port kept the boss standing) */
+    if (demo == 3 && !(stage == 0 || stage == 1 || stage == 4) && demo_t >= demo3_last + DEMO3_RAYS) return;
     root[10] = -demo_sink;
     a = m->na ? &m->anim[0] : NULL;
     model_morph_time(m, t, 0);

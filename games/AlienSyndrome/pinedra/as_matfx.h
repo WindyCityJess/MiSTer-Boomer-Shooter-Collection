@@ -172,6 +172,17 @@ static GLenum matfx_blend(uint32_t rw)          /* RenderWare's blend numbers */
     return rw < 12 ? gl[rw] : GL_ONE;
 }
 
+/* Sets the strength of a model's added second textures (1 = as the file says). Used for the green sac on the stage 6
+ * boss's back: in the original it shows its base texture almost alone (mean green of the sac 54.7 in the entry
+ * demo, 52.4 in the port without the pass, 127 with it at full strength); why the game's pass is so weak there
+ * was not found (the slimes' pass, of the same kind, matches at full strength). */
+static void matfx_dual_strength(Model *c, float s)
+{
+    uint32_t i;
+    if (!c || !c->fx) return;
+    for (i = 0; i < c->fx->nfx; i++) if (c->fx->fx[i].kind == FX_DUAL) c->fx->fx[i].coef = s;
+}
+
 /* After the model's first pass, inside draw_model() (the model's matrix and vertex arrays are set): the second
  * passes. Leaves the GL state as draw_model() had it. */
 static void matfx_draw(const Model *c)
@@ -242,7 +253,10 @@ static void matfx_draw(const Model *c)
                 float u0 = (e->uvset && x->uv2) ? x->uv2[v * 2] : c->v[v].u, v0 = (e->uvset && x->uv2) ? x->uv2[v * 2 + 1] : c->v[v].v;
                 x->uv[v * 2] = u0 * m[0] + m[2]; x->uv[v * 2 + 1] = v0 * m[1] + m[3];
             }
-            glEnableClientState(GL_COLOR_ARRAY);     /* times the vertex colors, as the first pass: measured against the original */
+            if (e->coef < 0.999f) {                  /* a pass turned down by matfx_dual_strength(): one plain strength */
+                glDisableClientState(GL_COLOR_ARRAY);
+                glColor4f(e->coef, e->coef, e->coef, 1.0f);
+            } else glEnableClientState(GL_COLOR_ARRAY);     /* times the vertex colors, as the first pass: measured against the original */
             glBlendFunc(matfx_blend(e->src), matfx_blend(e->dst));
         }
         glBindTexture(GL_TEXTURE_2D, x->tex[e->tex]);
