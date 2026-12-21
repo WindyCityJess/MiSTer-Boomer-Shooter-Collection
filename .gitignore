@@ -39,6 +39,8 @@ games/GunmanChronicles/data/
 !tools/MiSTer_Tools/**
 # Pinedra Collection's launcher, forked: the program, its patches, the Pinedra entries' pictures (2026-12-18)
 !shared/Hybrid_MiSTer/pinedra/collection_launcher/**
+# Pinedra driver: the local patches, their build script and checks (2026-12-21)
+!shared/Hybrid_MiSTer/pinedra/driver-patches/**
 # Doom: the Crispy Doom core and engine (Doom/README.md), merged in from the two forks
 !games/Doom/*
 !games/Doom/core/**

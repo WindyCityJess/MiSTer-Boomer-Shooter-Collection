@@ -1,0 +1,245 @@
+diff -ru a/driver/src/gl_int.h b/driver/src/gl_int.h
+--- a/driver/src/gl_int.h
++++ b/driver/src/gl_int.h
+@@ -283,6 +283,7 @@
+      * (level 0's on the CPU are old); rows_never: it left this form once and stays out */
+     int rows, rows_stale, rows_never;
+     int sub_rect[MAX_LEVELS][4];
++    int ip_rect[MAX_LEVELS][4];     /* b1221: what changed in the kept image since its block was written (upload_sub in place) */
+     double tc_scale[2];
+     int bound;                  /* bound once: a texture to glIsTexture (glGenTextures only reserves the name) */
+     /* a paletted texture (gl_tex.c, SPEC D35): its levels' color indices (w x h each, of idx_bits
+@@ -949,5 +950,6 @@
+ void tex_init(void);
+ void tex_memory(size_t *cpu, size_t *core, unsigned *count);
+ void tex_dump(FILE *f);
++void tex_heap_line(char *buf, size_t n);    /* the texture heap's line for PND_STATS=N (local patch b1221) */
+ 
+ #endif
+diff -ru a/driver/src/gl_tex.c b/driver/src/gl_tex.c
+--- a/driver/src/gl_tex.c
++++ b/driver/src/gl_tex.c
+@@ -9,6 +9,7 @@
+ #include <math.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <unistd.h>
+ #if defined(__ARM_NEON) && defined(__arm__)
+ #include <arm_neon.h>
+ #endif
+@@ -24,6 +25,13 @@
+ static blk *free_list, *later;
+ static size_t nfree, nlater, cap_free, cap_later;
+ 
++/* Local patch b1221 (MiSTer collection, WindyCityJess): the texture heap's statistics for PND_STATS=N's line,
++ * and sub-images written in place. Bytes uploaded since the last line: whole images (upload, the direct paths,
++ * the rows), sub-images copied whole into a new block (upload_sub as before), sub-images written in place, and
++ * the counts of both kinds of sub-image upload. */
++static uint64_t up_full, up_sub_cow, up_sub_inplace;
++static uint32_t n_sub_cow, n_sub_inplace, waits_mark;
++
+ static void heap_insert(uint32_t base, uint32_t size)
+ {
+     size_t i = 0;
+@@ -217,10 +225,68 @@
+     return n;
+ }
+ 
++/* (b1221) rectangle R of level LVL changed in t's kept image: added to what upload_sub writes in place */
++static void ip_mark(gltex *t, int lvl, const int *r)
++{
++    int *q = t->ip_rect[lvl];
++    if (r[0] >= r[2] || r[1] >= r[3])
++        return;
++    if (q[0] >= q[2] || q[1] >= q[3])
++        q[0] = r[0], q[1] = r[1], q[2] = r[2], q[3] = r[3];
++    else {
++        q[0] = r[0] < q[0] ? r[0] : q[0], q[1] = r[1] < q[1] ? r[1] : q[1];
++        q[2] = r[2] > q[2] ? r[2] : q[2], q[3] = r[3] > q[3] ? r[3] : q[3];
++    }
++}
++
++/* sub-images in place (b1221): PND_SUB_INPLACE=0 never; PND_SUB_COW_FILE=PATH: not while PATH exists (looked at
++ * every 30 frames, for comparisons within one run) */
++static int sub_inplace_on = -1;
++static const char *sub_cow_file;
++
++static void sub_inplace_check(void)
++{
++    if (sub_inplace_on < 0) {
++        const char *e = getenv("PND_SUB_INPLACE");
++        sub_cow_file = getenv("PND_SUB_COW_FILE");
++        if (sub_cow_file && !sub_cow_file[0])
++            sub_cow_file = NULL;
++        sub_inplace_on = !(e && e[0] == '0');
++        if (!sub_inplace_on)
++            sub_cow_file = NULL;
++    }
++    if (sub_cow_file && g->frame % 30 == 0)
++        sub_inplace_on = access(sub_cow_file, F_OK) != 0;
++}
++
+ void tex_frame_end(void)
+ {
+     heap_collect(dev_fence_read(g->dev));
+     tex_upload_new();
++    sub_inplace_check();
++}
++
++/* the texture heap for PND_STATS=N's line: its free memory, the largest free block, the blocks waiting for the
++ * frames in flight, the uploads since the last line and the waits for room (b1221) */
++void tex_heap_line(char *buf, size_t n)
++{
++    uint64_t fr = 0, big = 0, pend = 0;
++    for (size_t i = 0; i < nfree; i++) {
++        fr += free_list[i].size;
++        if (free_list[i].size > big)
++            big = free_list[i].size;
++    }
++    for (size_t i = 0; i < nlater; i++)
++        pend += later[i].size;
++    snprintf(buf, n, "; texture heap %.1f MB free (largest block %.1f MB, %zu free blocks), %zu blocks (%.1f MB) "
++             "waiting for frames in flight; uploads %.2f MB whole, sub-images %.2f MB copied whole (%u) and %.2f MB "
++             "in place (%u)%s; %u waits for room",
++             fr / 1048576.0, big / 1048576.0, nfree, nlater, pend / 1048576.0, up_full / 1048576.0,
++             up_sub_cow / 1048576.0, n_sub_cow, up_sub_inplace / 1048576.0, n_sub_inplace,
++             sub_inplace_on > 0 ? "" : " [in place off]", g->st.tex_heap_waits - waits_mark);
++    up_full = up_sub_cow = up_sub_inplace = 0;
++    n_sub_cow = n_sub_inplace = 0;
++    waits_mark = g->st.tex_heap_waits;
+ }
+ 
+ /* ---------------------------------------------------------- objects */
+@@ -1563,12 +1629,14 @@
+     free(t->img);
+     t->img = NULL, t->sub_only = 0, t->img_pad_w = 0, t->lv_stale = 0, t->eager = 0, t->keep = 1, t->dropped = 0;
+     memset(t->sub_rect, 0, sizeof t->sub_rect);
++    memset(t->ip_rect, 0, sizeof t->ip_rect);
+     t->rows = 1, t->rows_stale = 1;
+     t->tw = w, t->th = h, t->twp = wp, t->thp = hp;
+     target_desc(t);
+     t->crc_tex = crc;
+     g->st.tex_uploads++;
+     g->st.tex_upload_bytes += (uint32_t)w * 4u * (uint32_t)h;
++    up_full += (uint64_t)w * 4u * (uint64_t)h;
+     if (again)
+         stage_offer(t);
+ }
+@@ -1698,6 +1766,7 @@
+                           xoff, yoff, swap);
+             if (t->img_pad_w)
+                 pad_edges(t, rr, pixels, row_bytes, xoff, yoff, swap);
++            ip_mark(t, lvl, rr);        /* (b1221: the image changed here, outside sub_rect) */
+             t->lv_stale |= 1u << lvl;
+             t->dirty = 1;
+             return;
+@@ -2470,16 +2539,62 @@
+ static int upload_sub(gltex *t)
+ {
+     int w = t->lv[0].w;
++    uint32_t used = t->img_bytes, size = (used + 63) & ~63u;
++    /* In place (b1221): the image's block is t's own and no frame still on the core reads it (the fence after
++     * the last frame that bound it has passed; one bound in the frame being built has not), so only the rows
++     * of blocks the changed rectangles touch are written into it, at the same address: the descriptor stays,
++     * and the core's texture cache starts every frame empty (doc/SPEC.md §4.3). Not for a padded image
++     * (sub_padded), the canonical log (its packets name the new block) or PND_SUB_INPLACE=0. */
++    int inplace = sub_inplace_on > 0 && !t->img_pad_w && !g->canon && t->mem_size == size && t->desc[0] == t->mem_base
++                  && t->mem_base
++                  && (t->used_in_frame < 0
++                      || (int32_t)(dev_fence_read(g->dev) - ((uint32_t)t->used_in_frame + 1u)) >= 0);
++    uint32_t span[MAX_LEVELS][2], wrote = 0;
++    int nspan = 0;
+     if (t->img_pad_w)
+         sub_padded(t);
+     for (int l = 0; l < MAX_LEVELS && !t->img_pad_w; l++) {
+         int *r = t->sub_rect[l];
+-        if (l < t->img_n && r[0] < r[2] && r[1] < r[3])
++        if (l < t->img_n && r[0] < r[2] && r[1] < r[3]) {
+             encode_rect(t->fmt, t->img + t->img_off[l], w, r, t->lv[l].rgba, (size_t)w * 4, 0, 0);
++            ip_mark(t, l, r);
++        }
++        /* what changed in the image: these rectangles and those glTexSubImage2D stored straight into it */
++        const int *q = t->ip_rect[l];
++        if (inplace && l < t->img_n && q[0] < q[2] && q[1] < q[3]) {
++            int bw, bh;
++            block_dims(fmt_bpp(t->fmt), &bw, &bh);
++            int sh = bh == 8 ? 3 : 2, sw = bw == 8 ? 3 : 2, wp = w > bw ? w : bw;
++            uint32_t row = (uint32_t)(wp >> sw) * 64u;
++            uint32_t o0 = t->img_off[l] + (uint32_t)((q[1] > 0 ? q[1] : 0) >> sh) * row;
++            uint32_t o1 = t->img_off[l] + (uint32_t)(((q[3] - 1) >> sh) + 1) * row;
++            uint32_t lend = l + 1 < t->img_n ? t->img_off[l + 1] : used;
++            if (o1 > lend)
++                o1 = lend;
++            if (o0 < o1)
++                span[nspan][0] = o0, span[nspan][1] = o1 - o0, nspan++;
++        }
+         r[0] = r[1] = r[2] = r[3] = 0;
+         w = w / 2 > 1 ? w / 2 : 1;
+     }
+-    uint32_t used = t->img_bytes, size = (used + 63) & ~63u;
++    memset(t->ip_rect, 0, sizeof t->ip_rect);   /* the block gets all of it, in place or copied whole */
++    if (inplace) {
++        for (int i = 0; i < nspan; i++) {
++            dev_write(g->dev, t->mem_base + span[i][0], t->img + span[i][0], span[i][1]);
++            wrote += span[i][1];
++        }
++        if (g->canon)
++            t->crc_tex = crc32_buf(0, t->img, used);
++        t->serial = ++g->desc_serial;   /* bound anew, as after a copy (the same descriptor) */
++        t->dirty = 0;
++        g->st.tex_uploads++;
++        g->st.tex_upload_bytes += wrote;
++        up_sub_inplace += wrote;
++        n_sub_inplace++;
++        return 1;
++    }
++    up_sub_cow += used;
++    n_sub_cow++;
+     uint32_t base = heap_alloc(size);
+     if (!base && tex_evict())
+         base = heap_alloc(size);
+@@ -2698,6 +2813,7 @@
+     t->dirty = 0, t->eager = 0;
+     g->st.tex_uploads++;
+     g->st.tex_upload_bytes += used;
++    up_full += used;
+ }
+ 
+ /* PND_KEEP_TEXTURES=1: no texture's levels released (comparisons) */
+@@ -2968,6 +3084,7 @@
+         t->img_pad_w = padded ? w : 0;
+         memcpy(t->img_off, off, sizeof off[0] * (size_t)n);
+         memset(t->sub_rect, 0, sizeof t->sub_rect);
++        memset(t->ip_rect, 0, sizeof t->ip_rect);
+     }
+     image_adopt(t, base, size, used);
+     /* the levels are released where the image holds them exactly and nothing changes them after
+diff -ru a/driver/src/glue.c b/driver/src/glue.c
+--- a/driver/src/glue.c
++++ b/driver/src/glue.c
+@@ -504,7 +504,7 @@
+         }
+     }
+     double t = dev_now_us(), w = dev_wait_us, c = cpu_us(), cp = dev_copy_cpu_us(dev), sc = dev_screen_us;
+-    char vs[384] = "", dt[64] = "";
++    char vs[1100] = "", dt[64] = "";
+     if (pnd_threaded)
+         snprintf(dt, sizeof dt, ", the driver thread's %.2f", (thread_cpu_us - driver_mark) / stats_every / 1e3);
+     if (g->swap_interval)
+@@ -520,6 +520,7 @@
+     tex_memory(&tcpu, &tcore, &tn);
+     snprintf(vs + strlen(vs), sizeof vs - strlen(vs), "; %u textures, %.1f MB on the CPU, %.1f MB in the core's memory",
+              tn, tcpu / 1048576.0, tcore / 1048576.0);
++    tex_heap_line(vs + strlen(vs), sizeof vs - strlen(vs));     /* (b1221) */
+     if (g->zl_n > 1)
+         snprintf(vs + strlen(vs), sizeof vs - strlen(vs), "; %d depth layers", g->zl_n);
+     const pnd_gl_stats *qs = pnd_gl_get_stats();
+@@ -838,7 +839,7 @@
+     pnd_say_flush();                    /* the lines said at the swaps before the close's own */
+     const char *st = getenv("PND_STATS");
+     uint32_t n = pnd_gl_get_stats()->frame;
+-    if (st && st[0] == '1' && n) {
++    if (st && atoi(st) > 0 && n) {           /* (b1221: any N, not only values starting with 1) */
+         uint32_t frames, cycles;
+         dev_status(dev, &frames, &cycles);
+         double wall = dev_now_us() - t_open, wait = dev_wait_us - wait_open, copy = dev_copy_cpu_us(dev);
