@@ -154,11 +154,15 @@ static void matfx_keys(const FxKey *k, uint32_t n, float dur, float t, float *o)
  * dark, _765 bright, _900 dark, all at the same phase of 96). The port ran them at 1/60 (240 frames a cycle), and
  * its notes called the sac "bright early in the fight, dark later, rule not found". AS_UVRATE=<per second> for tests. */
 static float matfx_rate = 24.0f;
+/* A demo's model runs its UV animation on the demo's clock: started at 0 with the scene and stepped by half a 24th of
+ * a second a frame, like its skeleton and its camera (docs/logic_demos.md 2.5: the loader starts whatever the file
+ * has, and 0x29F340 gives every layer the same step). demo_draw() sets the time (seconds); under 0 = the game's. */
+static float matfx_time = -1.0f;
 static void matfx_begin(const Model *c)
 {
     const MatFx *x = c->fx;
     uint32_t i, k;
-    float t = (float)frame_no / matfx_rate, m[4];
+    float t = matfx_time >= 0 ? matfx_time : (float)frame_no / matfx_rate, m[4];
     for (i = 0; i < x->nrun; i++) {
         const FxRun *r = &x->run[i];
         const FxEffect *e = &x->fx[r->fx];
@@ -189,23 +193,13 @@ static void matfx_dual_strength(Model *c, float s)
     for (i = 0; i < c->fx->nfx; i++) if (c->fx->fx[i].kind == FX_DUAL) c->fx->fx[i].coef = s;
 }
 
-/* The same for a model's environment maps (1 = as the file says). Used for the stage 5 boss's two demo models: in the
- * original's demos the head shows its ridged texture with little shine (pictures s5b_d120, s5k_60); with the pass at
- * the strength that fits the stage 1 boss the port's head was a plain glossy white. */
-static void matfx_env_strength(Model *c, float s)
-{
-    uint32_t i;
-    if (!c || !c->fx) return;
-    for (i = 0; i < c->fx->nfx; i++) if (c->fx->fx[i].kind == FX_ENV) c->fx->fx[i].coef *= s;
-}
-
 /* After the model's first pass, inside draw_model() (the model's matrix and vertex arrays are set): the second
  * passes. Leaves the GL state as draw_model() had it. */
 static void matfx_draw(const Model *c)
 {
     const MatFx *x = c->fx;
     uint32_t i, k, drawn = 0;
-    float t = (float)frame_no / matfx_rate;
+    float t = matfx_time >= 0 ? matfx_time : (float)frame_no / matfx_rate;
     if (matfx_room_off()) return;
     if (frame_no != matfx_frame) {              /* the busiest frame so far (from one frame's first pass here to the next's) */
         unsigned long long all = tris_drawn - matfx_all0, fx = matfx_tris - matfx_fx0;

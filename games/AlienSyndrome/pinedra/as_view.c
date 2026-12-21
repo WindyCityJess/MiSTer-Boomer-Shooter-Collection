@@ -52,7 +52,7 @@
 
 typedef struct { float x, y, z, u, v; uint8_t r, g, b, a; } Vert;
 typedef struct { uint16_t a, b, c; int16_t tex; } Tri;
-typedef struct { int tex; uint32_t first, count; float bb[6]; int boxed; } Batch;   /* a run of indices with one texture (and, in a split scene, its box) */
+typedef struct { int tex; uint32_t first, count; float bb[6]; int boxed; uint32_t nlong; } Batch;   /* a run of indices with one texture (and, in a split scene, its box) */
 typedef struct { uint32_t nv, nt; float bb[6]; Vert *v; uint16_t *idx; Batch *batch; uint32_t nbatch; } Mesh;
 
 static GLuint *texid;
@@ -107,6 +107,7 @@ static FILE *data_open(const char *name, int must)
 
 /* In a split scene the triangles of one texture are also grouped by place (cells of 1000 in x and z). */
 static int scene_split, scene_cull;
+static int scene_ps2cull;               /* load_scene: 1 = a room of the game (its large triangles are tested as the PS2 does, see draw_scene) */
 static const Vert *split_v;
 static int tri_cell(const Tri *t)
 {
@@ -225,6 +226,11 @@ static Model *load_model(const char *name, int must)
         px = malloc(hd[0] * hd[1] * 4);
         RD(px, hd[0] * hd[1] * 4, f);
         c->alpha[i] = hd[2];
+        if (hd[2] && hd[0] > 0 && hd[1] > 0) {     /* one alpha under 255 in every texel: a see-through skin (2), drawn blended */
+            uint32_t q, n = hd[0] * hd[1];
+            for (q = 1; q < n && px[q * 4 + 3] == px[3]; q++) ;
+            if (q == n && px[3] < 255 && !getenv("AS_NOSHELL")) c->alpha[i] = 2;
+        }
         glBindTexture(GL_TEXTURE_2D, c->tex[i]);
         upload(px, hd[0], hd[1], mips);
         free(px);
@@ -255,6 +261,14 @@ static Model *load_model(const char *name, int must)
         c->batch[c->nbatch - 1].count += 3;
     }
     free(t);
+    /* The see-through parts keep the file's vertex alpha (everything else is drawn solid whatever its vertices say).
+       The stage 5 boss's head has a dome over its brain: 204 triangles with vertex alpha 127 and a 32 x 32 texture of
+       one color with alpha 190 of 255, about 0.37 in all, and the highlight of its environment map on top. Drawn
+       solid it hid the ridged brain under it, which the original's demos show (pictures s5b_d120, s5k_60). */
+    for (k = 0; k < c->nbatch; k++)
+        if (c->batch[k].tex >= 0 && c->alpha[c->batch[k].tex] == 2)
+            for (i = c->batch[k].first; i < c->batch[k].first + c->batch[k].count; i++)
+                c->out[c->idx[i]].a = c->v[c->idx[i]].c[3];
     c->bone = malloc(c->nb * sizeof(Bone));
     c->world = malloc(c->nb * sizeof(*c->world));
     c->local = malloc(c->nb * sizeof(*c->local));
@@ -542,18 +556,28 @@ static void draw_model(const Model *c)
     glTexCoordPointer(2, GL_FLOAT, sizeof(Vert), &c->out[0].u);
     glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vert), &c->out[0].r);
     if (c->fx) matfx_begin(c);
+    {
+    int pass, shells = 0;
+    for (pass = 0; pass < 2; pass++) {              /* the solid parts, then the see-through ones (load_model) */
+    if (pass && !shells) break;
     for (k = 0; k < c->nbatch; k++) {
         const Batch *b = &c->batch[k];
+        int shell = b->tex >= 0 && c->alpha[b->tex] == 2;
+        if (shell != pass) { shells |= shell; continue; }
         if (b->tex < 0) glDisable(GL_TEXTURE_2D);
         else {
             glEnable(GL_TEXTURE_2D);
             glBindTexture(GL_TEXTURE_2D, c->tex[b->tex]);
-            if (c->alpha[b->tex]) { glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f); }
+            if (shell) { glDisable(GL_ALPHA_TEST); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); }
+            else if (c->alpha[b->tex]) { glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.5f); }
             else glDisable(GL_ALPHA_TEST);
         }
         glDrawElements(GL_TRIANGLES, (GLsizei)b->count, GL_UNSIGNED_SHORT, c->idx + b->first);
         tris_drawn += b->count / 3;
         batches_drawn++;
+    }
+    }
+    if (shells) glDisable(GL_BLEND);
     }
     if (c->fx) matfx_draw(c);
     glDisable(GL_ALPHA_TEST);
@@ -679,7 +703,7 @@ static void load_scene(const char *name)
                 b->tex = tex;
                 b->first = k * 3;
                 b->count = 0;
-                b->boxed = scene_split;
+                b->boxed = scene_split; b->nlong = 0;
                 b->bb[0] = b->bb[1] = b->bb[2] = 1e30f; b->bb[3] = b->bb[4] = b->bb[5] = -1e30f;
                 m->nbatch++;
             }
@@ -697,6 +721,26 @@ static void load_scene(const char *name)
             }
         }
         free(t);
+        /* A room of the game: in every run the large triangles (an edge over 200) go to the run's end, so that
+           draw_scene can test them one by one (see there). */
+        if (scene_ps2cull)
+            for (k = 0; k < m->nbatch; k++) {
+                Batch *b = &m->batch[k];
+                uint32_t nt3 = b->count, j, ns = 0, nl = 0;
+                uint16_t *src = m->idx + b->first, *tmp = malloc((size_t)nt3 * 2 * sizeof(uint16_t)), *lg = tmp + nt3;
+                for (j = 0; j < nt3; j += 3) {
+                    const Vert *a = &m->v[src[j]], *c = &m->v[src[j + 1]], *d = &m->v[src[j + 2]];
+                    float e0 = (a->x - c->x) * (a->x - c->x) + (a->y - c->y) * (a->y - c->y) + (a->z - c->z) * (a->z - c->z);
+                    float e1 = (c->x - d->x) * (c->x - d->x) + (c->y - d->y) * (c->y - d->y) + (c->z - d->z) * (c->z - d->z);
+                    float e2 = (d->x - a->x) * (d->x - a->x) + (d->y - a->y) * (d->y - a->y) + (d->z - a->z) * (d->z - a->z);
+                    uint16_t *to = (e0 > 40000.0f || e1 > 40000.0f || e2 > 40000.0f) ? lg + 3 * nl++ : tmp + 3 * ns++;
+                    to[0] = src[j]; to[1] = src[j + 1]; to[2] = src[j + 2];
+                }
+                memcpy(src, tmp, (size_t)ns * 3 * sizeof(uint16_t));
+                memcpy(src + ns * 3, lg, (size_t)nl * 3 * sizeof(uint16_t));
+                b->nlong = nl;
+                free(tmp);
+            }
     }
     {   /* the UV animations, if the file has them */
         char mg[4];
@@ -812,6 +856,42 @@ static int box_outside(const float *bb)
     return out_n == 8 || out_l == 8 || out_r == 8 || out_t == 8 || out_b == 8;
 }
 
+/* The PS2 does not cut a triangle at the screen's edge: the game's renderer leaves a room's triangle out whole when
+ * one of its corners is behind the camera or outside the graphics chip's guard band (2048 pixels from the screen's
+ * middle: 6.4 half screens sideways, 9.1 up and down). Measured in the original (stage 3, the crane's hanging rod, two
+ * 1000-long triangles a side: with the game camera's distance written to 1750 and 1500 the rod shows, the far corner
+ * 4.3 half screens up; at 1100, 24.6 half screens up, and at 900 and less, behind the camera, it is gone; the same rod
+ * is why the original's fly-by of that stage shows no pole before the camera where OpenGL, which cuts, drew one).
+ * Returns how many of the n triangles stay; their indices go to out. AS_NOPS2CULL=1 turns the test off. */
+static uint16_t *ps2cull_idx;
+static uint32_t ps2cull_cap;
+static uint32_t ps2cull(const Mesh *m, const uint16_t *idx, uint32_t n)
+{
+    static int off = -1;
+    uint32_t j, kept = 0;
+    float ky = tanf(RAD(fov_half_deg)), kx = ky * (float)W / (float)H;
+    if (off < 0) off = getenv("AS_NOPS2CULL") != NULL;
+    if (off) return n;
+    if (n * 3 > ps2cull_cap) { ps2cull_cap = n * 3 + 3000; ps2cull_idx = realloc(ps2cull_idx, ps2cull_cap * sizeof(uint16_t)); }
+    for (j = 0; j < n; j++) {
+        int c, out = 0;
+        for (c = 0; c < 3 && !out; c++) {
+            const Vert *v = &m->v[idx[j * 3 + c]];
+            float x = v->x - eye[0], y = v->y - eye[1], z = v->z - eye[2];
+            float cz = x * fwd[0] + y * fwd[1] + z * fwd[2];
+            if (cz < 6.0f) out = 1;
+            else {
+                float cx = x * rgt[0] + y * rgt[1] + z * rgt[2], cy = x * up[0] + y * up[1] + z * up[2];
+                if (fabsf(cx) > cz * kx * 6.4f || fabsf(cy) > cz * ky * 9.14f) out = 1;
+            }
+        }
+        if (out) continue;
+        ps2cull_idx[kept * 3] = idx[j * 3]; ps2cull_idx[kept * 3 + 1] = idx[j * 3 + 1]; ps2cull_idx[kept * 3 + 2] = idx[j * 3 + 2];
+        kept++;
+    }
+    return kept;
+}
+
 static int scene_pass = -1;             /* draw_scene: -1 both passes, 0 the opaque one only, 1 the blended one only */
 static void draw_scene(void)
 {
@@ -863,6 +943,19 @@ static void draw_scene(void)
                     else glLoadIdentity();
                     glMatrixMode(GL_MODELVIEW);
                     cur_an = an;
+                }
+            }
+            if (b->nlong) {                         /* the large triangles: whole or not at all (ps2cull) */
+                const uint16_t *lg = m->idx + b->first + b->count - b->nlong * 3;
+                uint32_t kept = ps2cull(m, lg, b->nlong);
+                if (kept != b->nlong) {
+                    if (b->count > b->nlong * 3) {
+                        glDrawElements(GL_TRIANGLES, (GLsizei)(b->count - b->nlong * 3), GL_UNSIGNED_SHORT, m->idx + b->first);
+                        batches_drawn++;
+                    }
+                    if (kept) { glDrawElements(GL_TRIANGLES, (GLsizei)(kept * 3), GL_UNSIGNED_SHORT, ps2cull_idx); batches_drawn++; }
+                    tris_drawn += b->count / 3 - b->nlong + kept;
+                    continue;
                 }
             }
             glDrawElements(GL_TRIANGLES, (GLsizei)b->count, GL_UNSIGNED_SHORT, m->idx + b->first);
@@ -1667,6 +1760,7 @@ static int menu_stage, menu_nstage = 1;
 static float fade;                              /* 0 = clear picture, 1 = black */
 static float white_a, white_step;               /* a white flash over the picture, fading by white_step a frame */
 static void flash_white(float a, float frames) { white_a = a; white_step = a / frames; }
+static void trail(float alpha, float frames);   /* (with the demos' dissolve, further down) */
 static int gstate, quota_met, quota, frame_no, exits_open;
 static float time_left, gstate_t, enemy_scale = 1.0f, bomb_t, bomb_pos[3];
 static int bomb_owner = -1;
@@ -2768,7 +2862,8 @@ static void load_room(int r)
 {
     char name[64];
     free_scene();
-    snprintf(name, sizeof name, r ? "bstage%02d.bin" : "stage%02d.bin", stage); load_scene(name);
+    snprintf(name, sizeof name, r ? "bstage%02d.bin" : "stage%02d.bin", stage);
+    scene_ps2cull = 1; load_scene(name); scene_ps2cull = 0;
     snprintf(name, sizeof name, r ? "bcoll%02d.bin" : "coll%02d.bin", stage); load_coll(name);
     room = r;
     /* the boss room has no doors, items or trigger boxes */
@@ -2804,6 +2899,25 @@ static void dissolve(float alpha, float frames)
 {
     if (grab_ok != 1 || frames <= 0) return;
     dissolve_a = alpha; dissolve_step = alpha / frames;
+}
+
+/* The game's blur overlay during play (0x1435B0 + 0x1435D0: the frame before, laid over the new one at an alpha
+ * that falls to nothing over `frames`): a motion trail behind whatever moves; a standing picture does not change.
+ * The boss documents call it a "screen fade", and the port had drawn white flashes for it; the original shows
+ * none (pictures o23bb_f360: the dash's smear; o23d_e29_1_22: the laser's; the last boss's flame leaves the
+ * picture's mean where it was). On the MiSTer it is left out in the fights (a screen copy and a full-screen
+ * blended layer every frame for up to 300 frames). */
+static int trail_left;
+static void trail(float alpha, float frames)
+{
+#ifdef MISTER_PINEDRA
+    (void)alpha; (void)frames;
+#else
+    if (grab_ok == 0 || frames <= 0) return;
+    if (trail_left <= 0) grab_request = 1;      /* (a running trail is only set back to its full strength) */
+    dissolve_a = alpha; dissolve_step = alpha / frames;
+    trail_left = (int)frames;
+#endif
 }
 
 static void dissolve_draw(void)
@@ -3835,6 +3949,7 @@ static void logic_step(void)
     frame_no++;
     music_step(frame_no);
     if (dissolve_a > 0) dissolve_a -= dissolve_step;
+    if (trail_left > 0) { trail_left--; if (grab_ok == 1) grab_late = 1; }      /* a trail feeds itself (trail()) */
     if (rumble_t > 0) rumble_t -= 1;
     if (demo == 9) { demo_t += 1; rules_update(); return; }     /* the title over the opening scene */
     if (demo == 1 && !no_enemy && room == 0) {      /* the fly-by: the walkers near the camera's view walk */

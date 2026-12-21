@@ -16,7 +16,7 @@ static Enemy *b5, *b5back, *b5mouth;
 static int b5_on, b5_dead, b5_state, b5_anim, b5_count, b5_nodes_ok, b5_dropped;
 static float b5_dead_t, b5_hp, b5_p, b5_anim_t, b5_pos[3], b5_from[3], b5_to[3], b5_yaw0, b5_yaw1, b5_drop_t;
 static float b5_n1[12], b5_mouth_m[12], b5_hand[3];
-typedef struct { int on; float pos[3], vel[3], size, life; int landed; } Blob;
+typedef struct { int on; float pos[3], vel[3], size, life, grow, ang, spin, alpha, fade; int landed; } Blob;
 #define MAXBLOB 96
 static Blob b5_blob[MAXBLOB];
 
@@ -138,25 +138,33 @@ static void b5_update(void)
         for (k = 0; k < 3; k++) b5_pos[k] = b5_from[k] + (b5_to[k] - b5_from[k]) * b5_p;
         b5_pos[1] = 640.0f * sinf(PI * b5_p);
         b5->yaw = b5_yaw0 + (b5_yaw1 - b5_yaw0) * b5_p;
-        if (b5_p >= 1) { b5_pos[1] = 0; b5_set(J_LAND, 7); shake = 30; burst(b5_pos, 24, 16, 40, 0xA09080); se_play(0x1F); }
+        if (b5_p >= 1) { b5_pos[1] = 0; b5_set(J_LAND, 7); shake = 30; burst(b5_pos, 24, 16, 40, 0xA09080); se_play_ex(0x1F, 0x1FFF, 0x400); }     /* (the landing: volume 0x1FFF, pitch 0x400 in the original's log) */
         break;
     case J_LAND:
         if ((b5_p += sp) >= 24) b5_set(J_CHOOSE, 0);
         break;
     case J_VOMIT:                               /* the mouth is open; a blob every 2 frames in animation frames 45..140 */
         b5mouth->resist = 40;
+        if (b5_p == 0) trail(224.0f / 255.0f, 300);     /* the game's blur overlay with the vomit: 224 of 255 to nothing over 300 frames */
         if (fr > 45 && fr < 140 && (frame_no & 1)) {
             for (k = 0; k < MAXBLOB; k++)
                 if (!b5_blob[k].on) {
                     Blob *b = &b5_blob[k];
-                    float a = RAD(b5->yaw + (frand() * 2 - 1) * 45), dist = 300 + frand() * 600, n = 40;
+                    /* the game's blob (hdAsBoss05VomitProc 0x176660): direction (chance -1..1, 1, 1) made a unit and
+                       turned by the boss's yaw, speed 16..32, the direction's height falling 0.05 a frame; 256..320
+                       across and growing 1..3 a frame; alpha 128 falling to nothing over 180..240 frames, flight and
+                       puddle together; sound 0x2F with every blob (the original's log: every 2 frames) */
+                    float d[3] = { frand() * 2 - 1, 1, 1 }, cs = cosf(RAD(b5->yaw)), sn = sinf(RAD(b5->yaw)), spd = 16 + frand() * 16;
+                    norm(d);
                     memset(b, 0, sizeof *b);
                     b->on = 1;
                     if (b5_nodes_ok) memcpy(b->pos, &b5_mouth_m[9], 12);
                     else { b->pos[0] = b5_pos[0]; b->pos[1] = 300; b->pos[2] = b5_pos[2]; }
-                    b->vel[0] = sinf(a) * dist / n; b->vel[2] = cosf(a) * dist / n; b->vel[1] = 0.25f * n - b->pos[1] / n;
-                    b->size = 128 + frand() * 64; b->life = 135 + frand() * 45;
-                    if ((frame_no & 7) == 1) se_play(0x2F);
+                    b->vel[0] = (d[0] * cs + d[2] * sn) * spd; b->vel[1] = d[1] * spd; b->vel[2] = (d[2] * cs - d[0] * sn) * spd;
+                    b->life = spd;                  /* (in flight: the speed, for the height's fall) */
+                    b->size = 256 + frand() * 64; b->grow = 1 + frand() * 2; b->ang = frand() * 2 * PI; b->spin = RAD(frand() * 6 - 3);
+                    b->alpha = 128; b->fade = 128.0f / (180 + frand() * 60);
+                    se_play(0x2F);
                     break;
                 }
         }
@@ -207,17 +215,19 @@ static void b5_update(void)
         Blob *b = &b5_blob[i];
         if (!b->on) continue;
         if (bomb_owner >= 0) { b->on = 0; continue; }
+        b->size += b->grow; b->ang += b->spin;
+        if ((b->alpha -= b->fade) <= 0) { b->on = 0; continue; }
         if (!b->landed) {
             for (k = 0; k < 3; k++) b->pos[k] += b->vel[k];
-            b->vel[1] -= 0.5f;
-            if (b->pos[1] <= 0) { b->pos[1] = 0; b->landed = 1; if ((i & 3) == 0) se_play(0x3D); }
+            b->vel[1] -= 0.05f * b->life;
+            if (b->pos[1] <= 0) { b->pos[1] = 0; b->landed = 1; se_play(0x3D); }     /* 0x3D with every landing (the original's log) */
             continue;
         }
+        if (b->alpha <= 32) continue;           /* the puddle hurts for its first three quarters */
         for (k = 0; k < 2; k++) {
             float c[3] = { pl[k].pos[0] - b->pos[0], 0, pl[k].pos[2] - b->pos[2] };
             if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < 0.5f * PRADIUS + 0.4f * b->size) player_hit(&pl[k], 40);
         }
-        if ((b->life -= 1) <= 0) b->on = 0;
     }
     /* the helpers: thrown, bounce, then chase the nearest player and burst on touch (25) */
     for (i = 0; i < MAXENEMY; i++) {
@@ -299,8 +309,28 @@ static void b5_lights(void)
     for (i = 0; i < MAXBLOB; i++) {
         const Blob *b = &b5_blob[i];
         if (!b->on) continue;
-        if (!b->landed) spark_t(b->pos, 60, 0xA0E040E0, VT_BLOOD1, 0);
-        else flat_t(b->pos, 5, 0.6f * b->size, 0x80C02000 | (uint32_t)(b->life > 40 ? 200 : b->life * 5.0f), VT_BLOOD0);
+        /* The game draws both added as light in (64, 255, 32) at the blob's alpha: the flying blob a sprite of the
+           drops picture `size` across, the puddle a floor quad of the splat picture 2 * size across, turned by its
+           angle. Seen in the original (pictures o23f_f360..f540): a bright green-yellow glowing pool about 700
+           across that stays for three seconds. The port had small blended drops and darker flat puddles.
+           On the MiSTer (light blast) every third puddle and every second flying blob is drawn, three / two times
+           as strong: ninety added floor quads of that size on top of each other are too much for its GPU. */
+        if (!b->landed) {
+            if (vfx_light_blast && (i & 1)) continue;
+            spark_t(b->pos, b->size * 0.5f, 0x40FF2000 | (uint32_t)(vfx_light_blast ? (b->alpha * 2 > 255 ? 255 : b->alpha * 2) : b->alpha), VT_BLOOD1, 1);
+        } else {
+            float cs = cosf(b->ang) * b->size, sn = sinf(b->ang) * b->size, a = b->alpha;
+            float c[4][3] = { { b->pos[0] - cs + sn, 5, b->pos[2] - sn - cs }, { b->pos[0] + cs + sn, 5, b->pos[2] + sn - cs },
+                { b->pos[0] + cs - sn, 5, b->pos[2] + sn + cs }, { b->pos[0] - cs - sn, 5, b->pos[2] - sn + cs } };
+            if (vfx_light_blast) { if (i % 3) continue; a = a * 3 > 255 ? 255 : a * 3; }
+            if (!fx_tex) { disc(b->pos, 5, b->size, 0x40FF2000 | (uint32_t)a); continue; }
+            glBindTexture(GL_TEXTURE_2D, fx_tex);
+            glColor4ub(64, 255, 32, (uint8_t)a);
+            glBegin(GL_QUADS);
+            vfx_quad(c[0], c[1], c[2], c[3], vt_rect[VT_BLOOD0]);
+            glEnd();
+            glBindTexture(GL_TEXTURE_2D, glow_tex);
+        }
     }
     if (b5_state == J_CROUCH || b5_state == J_DROP) spark(b5back->pos, 120, 0xFF404060);      /* the open weak point */
     if (b5_state == J_VOMIT) spark(b5mouth->pos, 80, 0xFF404060);

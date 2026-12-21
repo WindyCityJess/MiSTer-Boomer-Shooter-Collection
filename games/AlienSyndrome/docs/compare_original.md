@@ -8,8 +8,10 @@ the stages and the ending, two players, and the sound (compared by its events: n
 pass closed most of what the earlier ones had left open (the rescue's words and lights, the large messages, the
 clock's last minute, the time over, the loading screens, the boss fights' camera, the bosses' looping sounds), and a
 third closed the rest (the moving textures of the rooms, the bosses' remaining effects, the opening's star field and
-logo, the menus' openings and the options screen). What is left is listed, with its reason, at the end of each
-section.
+logo, the menus' openings and the options screen). A fourth pass took up what the third had listed as not matched
+or not compared: the pole in stage 3's fly-by, the stage 5 boss's head, the demos' bursts and the boss death effect
+(now read from the program), the bosses' attacks one by one, the escape scenes of stages 2 to 5 and the loop sounds
+that had only been taken from documents. What is left is listed, with its reason, at the end of each section.
 
 ## How the original was driven and measured
 
@@ -72,8 +74,8 @@ The scripts are not part of the repository (they hold local paths); the method a
 | 17 | 2PLAYERS is dark while no second pad is connected, and the cursor steps over it | always offered | dark and stepped over unless a second pad is there (the MiSTer's cores are not told how many pads there are, so the gamepads are counted from Linux's input devices; not yet tried on the hardware: `AS_PADLOG=1` prints at the start which devices are counted) |
 | 18 | A black screen with `NOW LOADING` (a strip along the bottom) while the next scene or stage is read: about 3 seconds each time | nothing: the picture stood still | the same strip, shown for exactly as long as the port's own reading takes (a blink on a PC) |
 | 19 | The bombs of boss 1 leave a dim pink haze behind them (the game's blood jet effect in the bomb's color at half strength) | nothing | a pink puff every other frame of the flight |
-| 20 | Textures of the rooms move: RenderWare UV animations on world materials. Under stage 2's floor lamps run along their strips and the whole pattern repeats every 96 frames (a 2 second animation stepped by 1/48 s a frame); the same kind of animation runs along the stage 2 boss room's walls, in the pools of the stage 5 boss room and on walls of stages 4, 6 and 7 | every room texture stood still (the lamps were steady lines) | the scene files carry the animations (`build-tools/rw2bench.py`, a trailer `UVA1`) and the port moves the texture matrix by them; in stage 2 the port's lamps repeat every 96 frames with the same course of differences between pictures as the original's. Only stage 2's were compared; the turning texture of stage 4 is drawn from its keys without a check |
-| 21 | The models' own moving textures (the slimes' glow, the bosses' second textures) run at 1/24 s of animation a frame: the stage 6 boss's sac goes bright and dark every 96 frames | 1/60 s a frame (240 frames a cycle) | 1/24 s a frame. Measured on the sac only |
+| 20 | Textures of the rooms move: RenderWare UV animations on world materials. Under stage 2's floor lamps run along their strips and the whole pattern repeats every 96 frames (a 2 second animation stepped by 1/48 s a frame); the same kind of animation runs along the stage 2 boss room's walls, in the pools of the stage 5 boss room and on walls of stages 4, 6 and 7 | every room texture stood still (the lamps were steady lines) | the scene files carry the animations (`build-tools/rw2bench.py`, a trailer `UVA1`) and the port moves the texture matrix by them; in stage 2 the port's lamps repeat every 96 frames with the same course of differences between pictures as the original's. Only stage 2's period was measured. Stage 4 (fourth pass): its one animation turns a huge dome under the stage once in 50 seconds; the stars seen through the glass at the stage's start stand still in the original over 240 frames and in the port too (they are another, unanimated layer), so the turning dome was not caught in a picture and its turning sense and center (taken as the texture's origin, where the file's keys carry no shift) stay unchecked. Stage 6's animated texture lies under the walkways and is not in view from the start either |
+| 21 | The models' own moving textures (the slimes' glow, the bosses' second textures) run at 1/24 s of animation a frame: the stage 6 boss's sac goes bright and dark every 96 frames | 1/60 s a frame (240 frames a cycle) | 1/24 s a frame in play. Measured on the sac only; no other model in the fights' pictures has a second texture whose cycle can be read off (the slimes' mottling has no light and dark phase). The boss demos' models run theirs on the demo's clock, 1/48 s a frame |
 
 ## Left as it is in this part, with the reason
 
@@ -114,7 +116,7 @@ Differed, and changed:
 | Boss fight camera (every boss) | the camera's target is the floor under the middle of the subjects' places on the screen (players and the boss's camera point, each at its own height: 128 for stage 2's boss, 31 to 910 for stage 6's as it jumps, 130 for the last one), and the distance grows by what sticks out of the screen less 128 / 96 pixels. Stage 7: target (-84.4, 0, 107.8), distance 2,037, standing still | the middle of the places in the world, everything at the players' height: 2,215 in stage 7; stage 6's jumps did not move the camera | the game's rule (`hdAsCameraProc` 0x18C1D0): 2,037 in stage 7, 2,590 against 2,595 at rest in stage 6. A model of the rule gives the original's distances and targets in four measured cases to 0.1 % |
 | Stage 4 boss: the wide laser | 120 frames of charge with the sound 0x23 at pitch 0x200, then the beam with 0x29 (pitch 0x200) and the looping 0x3C for 180 frames; SMG 160 frames into the fight, the laser's charge 180 after it, the next SMG 842 after the first | the beam at once, with no charge and none of its sounds (a frame counter was tested for a value it never had); 180 / 360 / 840 | as the original |
 | Stage 4 boss: death demo | about forty rays that reach the picture's edges; a clean floor | short thin rays; red blood marks around the boss | long rays (20 on the MiSTer); the effects of the fight are cleared when a death demo starts |
-| Stage 5 boss: death demo's blood burst | the picture is no redder at the burst's frame than before (mean red 96 in the band), 127 sixty frames later, then 121, 119, 100 | 178 at the burst's frame | each sprite fades in over 90 frames: 96, 119, 112, 108, 96 |
+| Stage 5 boss: death demo's blood burst | the picture is no redder at the burst's frame than before (mean red 96 in the band), 127 sixty frames later, then 121, 119, 100 | 178 at the burst's frame | first: each sprite fades in over 90 frames: 96, 119, 112, 108, 96; in the fourth pass the game's own jet (below) |
 
 Closed in the third pass (the original's pictures were taken at the events themselves: the mortar's firing sound,
 the demos' frames):
@@ -125,26 +127,63 @@ the demos' frames):
 | Stage 2 boss: the mortar's muzzle flash | 9 to 23 frames after the firing sound (0x3B) a yellow flash as wide as the head, then yellow-green drops flying off it: the shell effect's launch burst (`0x134FC0`: 16 sprites of the drops picture, 384 to 480 across, 20 frames, added as light), the same burst again where the shell lands | nothing at the muzzle; 30 small sparks at the landing | the game's burst at both places (8 sprites on the MiSTer) |
 | Stage 2 boss (and stages 1, 5): the death demo's blood | a bright, torn red cloud with streaks that fills the picture from frame 80 to about 300 and is gone by 460 (mean red of the picture 58, 63, 51, 69, 46, 35, 19 at frames 60, 100, 160, 240, 300, 340, 460) | a dull red ball near the boss: the enemies' fountain doubled, with half the pieces living half as long as the demo's own numbers | the demo's numbers (`0x2A1200`: 16 squirts of 60 to 90 frames, 32 drops of 50 to 60), no new pieces after the shots: mean red 55, 51, 56, 66, 41, 39, 18 at the same frames. The pieces' strength (180 of 255) is fitted to the pictures; half the pieces on the MiSTer. Measured in stage 2; stages 1 and 5 use the same code |
 | Stage 3 boss entry demo: the eyes | cyan flames stand over the two eyes and a pale streak lies behind them as they fly (the demo's set-up `0x2A22F0`: a 32-point ribbon and a stream of sprites on each eye's node) | two round glows | the ribbon and the sprite stream with the game's sizes and colors |
-| Stage 3 boss demos: the dust cloud | thick enough to hide the boss's middle | thinner | denser (alpha 235 for 160); still a little thinner than the original's |
-| Stage 5 boss demos: the head | a ridged pattern all over the head, with little shine | a plain glossy white (the environment map at the strength that fits the stage 1 boss) | the map at a tenth of that strength in this boss's two demo models: the lower head's ridges show, the top is still plain (see below) |
+| Stage 3 boss demos: the dust cloud | thick enough to hide the boss's middle | thinner | first made denser by its alpha; in the fourth pass with the game's own numbers (below) |
+| Stage 5 boss demos: the head | a ridged pattern all over the head, with little shine | a plain glossy white (the environment map at the strength that fits the stage 1 boss) | first the map at a tenth of that strength; in the fourth pass the real cause was found (below) |
 | Stage 5 boss room: the pools | their pattern swells and shrinks (a UV animation, row 20) | stood still | moves; the pools' brightness in the entry demo's first shots is the same in both |
 | Stage 6 boss: the sac | bright and dark by turns, 96 frames a cycle (the earlier "bright early, dark later" was this cycle seen at a few frames) | 240 frames a cycle | 96 (row 21) |
-| Stage 6 boss: death | when the boss bursts, a dark red cloud of blood with brighter drops fills the picture for about 40 frames, the white of the explosion showing through; then the white-yellow ball | the ball alone | a blood cloud drawn over the ball for the same time, made from the pictures (the game's effect `VFXND_Boss06Death` was not read): the red is there, its shapes are the port's |
+| Stage 6 boss: death | when the boss bursts, a dark red cloud of blood with brighter drops fills the picture for about 40 frames, the white of the explosion showing through; then the white-yellow ball | the ball alone | first a blood cloud made from the pictures; in the fourth pass the game's effect itself (below) |
+
+Closed in the fourth pass. The effects in this table were read from the program (the decompiled listing, and the
+raw code where the listing drops the arguments passed on the stack) and then checked against the original's
+pictures; "fitted" is said where a number was set by the pictures instead.
+
+| What | The original | The port had | Now |
+|---|---|---|---|
+| Stage 3's fly-by: the pole before the camera | none. The PS2 does not cut a triangle at the screen's edge: the game leaves a room's triangle out whole when one of its corners is behind the camera or outside the graphics chip's guard band. The pole is the crane's hanging rod (7 wide, 1000 long, two triangles a side) seen from beside it, its upper corners behind the camera. Measured in play with the game camera's distance written: at 1750 and 1500 the rod shows; at 1100 (its top in front, but 24.6 half screens above the middle) and from 900 down (its top behind the camera) it is gone while everything around it stays | OpenGL cuts the triangles and drew the part in view | the rooms' triangles with an edge over 200 are tested each frame as the PS2 does (a corner nearer than 6, or more than 6.4 half screens sideways or 9.1 up or down: 2048 pixels) and left out whole. In the fly-by pictures of all six stages only the pole changes (stage 3: nothing else in the picture differs; the other five stages are the same to the pixel). The guard band's size is taken from the chip's coordinate range; the measurement only says it lies between 4.3 and 24.6 half screens |
+| Stage 5 boss: the head | the brain's ridges show through a see-through dome: the dome's 204 triangles have vertex alpha 127 of 255 and a one-color texture with alpha 190, about 0.37 in all, with the highlight of an environment map on top | the dome drawn solid (a plain cream cap over the brain); the environment map was never the cause | a model part whose texture has one alpha under 255 in every texel is drawn blended, after the model's other parts, with the file's vertex alpha: the ridges show as in the original's demos. The same rule now draws the fight model's dome and a prisoner's lenses (which the alpha test had thrown away) |
+| Stage 5 boss room: sparks from the pools | thin pale sparks rise from all twelve pools through the entry demo and the fight: twelve of the game's `FireLine` effects (32 lines in each large pool, 16 in each small one), started by the boss task before anything else | none | the same lines with the game's numbers (`0x138A90`): a line starts under the pool in a chance direction, is pulled toward a point 512 or 768 above it and fades over 30 to 60 frames; drawn as quads a pixel wide (the game draws lines) |
+| Stage 5 boss: the blood burst of its two scenes | a jet of 32 sprites added as light from the floor under the boss, straight up, 120 frames long (`VfxBloodBurst 0x142460`): a bright red column with a pale foot. In the entry demo the picture's mean red goes from 69 to 117 six frames after it starts, stays at 120 to 147 and is back at 36 after 126 frames | a cloud of 16 dim sprites that came up over 90 frames, fitted to the death demo alone: in the entry demo it showed next to nothing (mean red 59 to 62) | the game's jet at the demo model's place: 121, 133, 122, 117, 117, 113, 161, 151, 125, 73, 36 against the original's 117, 139, 135, 128, 127, 122, 147, 142, 128, 91, 36 (every 12 frames from 96). In the death demo's slow motion the effects now run at half speed, as the game's do: 115, 129, 121, 120, 96 against 96, 127, 121, 119, 100 (frames 480 to 720) |
+| Stage 3 boss demos: the dust; stages 1 and 6: the gray "big burst" | 64 gray smoke sprites (32 in stage 6's entry), 256 to 480 across and growing 2 to 4 a frame, that live 150 to 180 frames (110 to 120); in stage 3's entry also a gray jet (the blood burst's effect with its color overwritten) and everything 1.5 times as large | the same count, but 200 to 360 across and gone after 30 to 44 frames: that was the "thinner" cloud | the game's numbers |
+| Death demos of stages 1, 2 and 5: the burst every 20 frames | 64 small dark red smoke sprites added as light around the boss (64 to 128 across, 50 to 80 frames), rising | 64 large blended sprites at a chance place for 30 to 44 frames | the game's numbers, at the demo model's node 1: the stage 1 demo's pictures now show the same red puffs around the sinking boss (frames 300 and 420). Stage 2's mean red stays as it was fitted before: 57, 61, 64, 76, 42, 37, 18 against the original's 58, 63, 51, 69, 46, 35, 19 at frames 60, 100, 160, 240, 300, 340, 460 |
+| Boss death of stages 3, 4, 6 and 7 | the game's `VFXND_Boss06Death` (`0x129380`): 48 rays whose far ends run out by 128 to 256 a frame, white at the boss and orange with no alpha at the far end, fading over 60 frames; 30 frames later the model goes, a 4-frame white flash, four smoke bursts of 16 sprites added as light (960 to 1600 across, 300 to 360 frames, pale pink to deep orange) and sixteen blood jets of 48 blended sprites each (256 across and growing, 120 frames, red); then nothing more. The white smoke hides the blood behind it, the blood before it lies over the white; the blood's marks stay on the floor to the demo's end | fitted rays of a fixed length, a smoke burst every 20 frames for 200 frames, camera shakes, and for stage 6 alone a blood cloud made from the pictures | the game's effect, once: rays, burst, jets, floor marks that do not fade while the demo runs; no camera shake (the game asks only for pad vibration). Stage 6's pictures at the same frames show the same sequence (rays; at 300 the red cloud with the white behind; red pieces over the white until about 400; white to 500; gone by 600). Stage 3's mean color at 240 / 360 / 420 / 480 / 540: original 163, 153, 138 / 170, 142, 108 / 143, 77, 60 / 55, 28, 33 / 45, 24, 31; port 166, 164, 163 / 167, 153, 140 / 151, 99, 84 / 69, 41, 42 / 44, 24, 31. Stage 4's mean green: 89, 49, 180, 193, 186, 120, 70 against the port's 98, 102, 166, 180, 176, 118, 69 (frames 240 to 600) |
+
+The bosses' attacks, one by one (fourth pass). Each fight of the original was watched for 2,400 frames with no
+input and no damage taken, with a burst of pictures at every kind of sound request and a picture every 60 frames;
+the port's fights were logged and pictured the same way. The sound requests are in the sound section; the looks:
+
+| What | The original | The port had | Now |
+|---|---|---|---|
+| The "screen fade" of several attacks (stage 2's second form: the dash; stage 4: the wide laser; stage 5 and the last boss: the flame; stage 6: the vomit) | the game's blur overlay: the picture before is laid over the new one (192 or 224 of 255, falling to nothing over 60 to 300 frames; set again every frame while a flame burns), so everything that moves drags a smear. The picture does not go white: its mean stays where it was | a white flash over the whole picture for the dash, the laser and the last boss's flame (the documents' name for the call had been taken at its word) | the same overlay as the demos' trails (`trail()`), on the PC build. On the MiSTer the fights have no trail: it costs a copy of the screen and a full-screen blended layer every frame |
+| Stage 4 boss: the wide laser | a white beam about 700 across with a purple rim (128 overlapping quads of the round glow, 1024 wide, in purple: so many added layers go white), which is also where it kills (within about 350 of its middle line); while it charges, thin pale streaks stand around the muzzle like a star | a line about 100 across, a seventh of the deadly width, and a growing purple glow for the charge | a beam of the game's width (purple layers 1024 wide under white ones 620 wide; their share is fitted to the pictures) and 48 thin streaks drawn into the muzzle (24 on the MiSTer; where each stands is the port's own) |
+| Stage 5 boss: the flame | purple at the mouth, pink-white in its middle, orange at its end: every puff goes from (96, 32, 255) to (255, 128, 16) over its 128 frames | orange all along, every third puff | the game's colors, every puff (every third on the MiSTer) |
+| Stage 5 boss: the fireballs | yellow-orange flame tongues that drag long violet trails (a stream of sprites and a 60-point ribbon on each ball) | a round orange glow | an orange sprite and a violet streak a frame behind each ball (every second frame on the MiSTer); the ring at the launch is left out |
+| Stage 6 boss: the vomit | a bright green-yellow glowing pool about 700 across that stays for three seconds: every blob is a sprite, then a floor quad twice its size across, added as light in (64, 255, 32) at an alpha that falls from 128 over 180 to 240 frames | small blended drops and darker flat puddles of fixed size that lasted 135 to 180 frames | the game's rule for flight, growth, alpha and the hurting time (while the alpha is over 32); on the MiSTer every third puddle and every second flying blob, stronger. The splash of 32 short lines where a blob lands is left out |
 
 Left as it is in stages 2 to 7, with the reason:
 
-- Stage 3: a dark red pole hangs before the camera in the port's fly-by only. It is not the near plane (the
-  original's camera has 6 there all through the demo: read from the running game; the port's is 20); the cause was
-  not found.
-- Stage 3: the eggs shine a little more in the original; the dust cloud is still a little thinner in the port.
-- Stage 5: the top of the head in the demos stays plain in the port where the original shows ridges. Tried: the
-  environment map at 1, 0.25 and 0.1 of its strength (only the shine changes); the ridges there are probably the
-  map's own picture laid on differently than the port's reflection, which was not worked out.
-- Stage 5: small white sparks rise from the pools in the original's entry demo; the port has none (seen late, not
-  taken up).
-- Stage 4's wide laser, stage 6's green vomit cloud and the bosses' attacks one by one were seen side by side in a
-  few pictures each and not measured: the bosses move by chance, so a pair of pictures of the same moment needs the
-  attack's own event in the sound log, as was done for the mortar; this was not done for the others.
+- The wide laser's thin spiral ribbons, the fireballs' launch ring and the vomit's landing splash are left out: thin
+  lines that add little; their numbers are in the boss documents.
+- The fights' motion trail is left out on the MiSTer (cost, above); it was not tried on the hardware.
+- Stage 6: in the pictured fights the boss's jump ended beside the player in the port and far from him in the
+  original; where a jump goes is partly chance and was not compared.
+- Stage 6: the sac in the entry demo is still a little greener in the port (about 6,800 dim green pixels against
+  1,900 in the second shot). The added green texture is nearly off there by a fitted factor (0.05): at full strength
+  it would be far brighter than the original (13,000 pixels at twice the brightness). Why the game's pass does not
+  show in the demo was not found (the demo models borrow the boss room's textures; the pass's texture may be missing
+  there). The demo models' texture animations now run on the demo's own clock (1/48 s a frame from the demo's start,
+  like their skeletons), which is what the demo document says of every animation of a scene.
+- The boss death's blood and smoke: the game's sprites hide each other by depth, sprite by sprite; the port draws the
+  blood that lies behind a plane through the burst's middle before the smoke and the rest after it. So single
+  pictures differ in which red patch lies over which white one (stage 4 at frame 300: the original's picture is
+  mostly under the blood, mean green 49, the port's shows more white, 102). Sorting 800 sprites by depth every frame
+  was not thought worth its cost on the MiSTer.
+- Stage 7's death demo: the port's white lasts about 40 frames longer than the original's (mean green at 420: 176
+  against 104). The original's pictures there are 60 frames apart, which does not settle where the difference
+  begins; the effect is the same code as in stages 3, 4 and 6, where the courses agree.
+- Stage 3: the eggs shine a little more in the original. Their environment map is drawn at half its coefficient,
+  the strength that was measured on the stage 1 boss; what the PS2's version of that pass does with the coefficient
+  was not read, so the half stays a fitted number for every model.
+- The death demos of stages 1, 2 and 5: the blood fountain's strength (180 of 255) is fitted to the pictures.
 - The port's stage 3 boss was only seen through test switches (the port's autopilot neither gets through stage 3
   nor beats that boss).
 
@@ -194,8 +233,18 @@ Left as it is, with the reason: the escape's debris is 640 dark triangles in the
 MiSTer) to keep the slow GPU's load down; the first ending scene, whose clock in the original starts 24 frames
 before its picture comes up, shows those frames here (harmless, and the scene then matches frame for frame); the
 memory card question after the staff roll is left out by design; the staff roll's hyphen and copyright sign are
-drawn by hand because the port's font sheet lacks them; the escape scenes of stages 2 to 5 were not run in the
-original (stage 1's and stage 6's were, and the code is shared).
+drawn by hand because the port's font sheet lacks them.
+
+The escape scenes of stages 2 to 5 and the approaches after them were run in the original in the fourth pass
+(pictures every 10 frames) and set against the port's. Each stage's own ship, its pose and the players' ship are
+the same in both at the same scene frames. The blast's course in mean color (red, green, blue of the picture
+between the bars; original / port; stage 2, the other three stages run alike): frame 160: 108, 95, 76 / 95, 95,
+90; 200: 119, 105, 86 / 117, 111, 104; 280: 148, 126, 99 / 168, 159, 144; 360: 167, 134, 95 / 193, 157, 87; 440:
+82, 47, 31 / 69, 28, 13: the port's ball is a little paler and brighter in its middle part (its few sprites are
+held at full strength to stand for the game's many; fitted, and left). The approaches, with the engines' sprite
+glow of the third pass: the pictures' mean colors agree to two or three units at every frame tried (for example
+32, 24, 26 / 32, 25, 26 at frame 400 and 12, 17, 20 / 13, 18, 21 at frame 880 of stage 3's approach), and the
+glow and trail of the distant ship look the same.
 
 ## Two players
 
@@ -257,7 +306,8 @@ What the original asks for, and what the port did:
 | Doors, enemy hit (0x49), enemy killed (0x37), player hurt and dead (0x00 / 0x01, player 2 0x02 / 0x03) | | the same | - |
 | Boss room, stage 1 | the looping hum 0x33 from the room's start, stopped at the boss's death | none | started at the room's start and when the boss walks, stopped when it attacks and at its death (as the boss document says) |
 | Boss entry demo, stage 1 | 0x32 at volume 0x1000 and pitch 0x8F8 at frame 157 | 0x32 at its own pitch | with the game's volume and pitch (all demo sounds, from the demo document's table) |
-| Boss fights: the looping samples | stage 2: 0x33 while the boss glides (183 frames on, off while it aims, fires and turns away; 0x3F while its first form sinks); stage 3: 0x3C at volume 0x8CC and pitch 0xCCC for each eye's flight (29 frames apart, 418 frames each; 0x3F for the 60 frames of the collapse); stage 4: 0x3C for the wide laser's 180 frames, with 0x23 and 0x29 at pitch 0x200 for its charge and firing; stage 5 and the last boss: 0x3E at volume 0x15FE while the flame burns (360 frames in stage 5); stage 6: none. 0x40 is never asked for | each played once (and stage 4's laser silent) | started, kept going and stopped as the original: the port's fights show the same lengths (183, 418, 180, 360 frames). Stage 2's second form, the two 0x3F loops and the last boss's flame follow the boss documents: they were not in the logged fights |
+| Boss fights: the looping samples | stage 2: 0x33 while the boss glides (183 frames on, off while it aims, fires and turns away; 0x3F while its first form sinks); stage 3: 0x3C at volume 0x8CC and pitch 0xCCC for each eye's flight (29 frames apart, 418 frames each; 0x3F for the 60 frames of the collapse); stage 4: 0x3C for the wide laser's 180 frames, with 0x23 and 0x29 at pitch 0x200 for its charge and firing; stage 5 and the last boss: 0x3E at volume 0x15FE while the flame burns (360 frames in stage 5); stage 6: none. 0x40 is never asked for | each played once (and stage 4's laser silent) | started, kept going and stopped as the original: the port's fights show the same lengths (183, 418, 180, 360 frames). Logged in the fourth pass: stage 2's second form (0x33 asked once when the form starts and kept through its coming out and first glides, then a loop for every round of glides, stopped before each attack), the 0x3F of the first form's collapse (179 frames) and the last boss's flame (0x3E at volume 0x15FE for 180 frames): the port's code already did all three. Only the 0x3F of stage 3's collapse still follows the boss document |
+| Boss fights: the attacks' own sounds (fourth pass: every request of 2,400 frames of each fight, with no input) | stage 3: the steps 0x34 at volume 0x57F and pitch 0x999, the maggots' 0x31 at volume 0x57F; stage 5: 0x32 at volume 0x57F for every rise, the boss's and each worm's, the worms' shot 0x31 at volume 0x699, the fireballs 0x3B with a plain 0x2A on the same frame; stage 6: 0x2F with every blob of the vomit (one every 2 frames) and 0x3D with every blob that lands; stage 2's second form: no 0x30 with the swipe that ends a dash (five dashes, none) | stage 3's at full volume and pitch; stage 5: 0x32 for the boss alone, at full volume, no 0x2A; stage 6: 0x2F every 8 frames and 0x3D for every fourth landing; 0x30 after every dash | as the original. The orders and times of the attacks agree where chance does not decide them (stage 2: the helper every 240 frames, the mortar's landing 89 frames after its shot, 183 frames of the glide loop; stage 3: the same 14 steps of the walk at the same frames, a maggot every 30 frames, the eyes 29 apart for 418 frames; stage 4: charge, shot and loop on the same frames; stage 5: the worms' first rise, the boss's 165 frames later, the flame 170 after that for 360 frames) |
 | Stage 4 boss: SMG | each of the two guns asks for 0x4B with every bolt: 16 requests a burst | 8 | 16 |
 | Boss death demo, stages 1, 2, 5 | the looping rumble 0x3F (volume 0x717, pitch 0x13E8), its volume falling by 8 a frame while the boss sinks, stopped at 0 (419 frames in); 0x2C at pitch 0x18C at frame 119; 0x2C at volume 0x1FFF and pitch 0xC4 every 20 frames | 0x3F once (2 s), plain 0x2C every 20 frames | as the original |
 | Boss death demo, stages 3, 4, 6, 7 (logged in stage 7) | 0x23 at pitch 0x200 with the rays, 30 frames later 0x29 and 0x2B at pitch 0x400; nothing with the smoke | plain 0x2C every 20 frames | as the original |
@@ -283,9 +333,12 @@ changed. (A first table had the port at half the original's bites in stage 1: it
 in which the enemies already move before the clock starts.)
 
 Left as it is, with the reason: fade lengths other than those the documents give are guesses (the fade function's
-length is a float register that the sound log does not carry); the looping samples of stage 2's second form, of
-the two collapses and of the last boss's flame follow the boss documents and were not in the logged fights (they
-need those forms and attacks to be reached in the original, which was not done).
+length is a float register that the sound log does not carry); the looping 0x3F of the stage 3 boss's collapse
+follows the boss document (the collapse needs all eight legs shot off, which the test's fire did not do in the
+original); stage 2's second form was logged with its hit points held at 1, where it moves at twice its speed, so its
+times were checked against the port's rule for that speed (48 frames of glide loop a round) and not at full hit
+points; the close swipe's own sound 0x30 (a player nearer than 600) and the stage 5 worms' swipe were not seen
+in the logged fights and follow the documents.
 
 ## The attract sequence and the options screen
 

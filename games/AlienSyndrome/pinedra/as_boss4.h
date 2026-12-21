@@ -33,8 +33,10 @@ static int b4_load(void)
     return 1;
 }
 
+static void b4_holefire_reset(void);
 static void b4_enter(void)
 {
+    b4_holefire_reset();
     int i;
     b4_dead = 0; b4_dead_t = 0;
     memset(b4_fire, 0, sizeof b4_fire);
@@ -122,7 +124,7 @@ static void b4_update(void)
         /* no white flash here: the game starts a screen fade at the break-through, but it does not show (the
            original's picture stays at a mean green of 33..37 from 250 to 370 frames into the fight, pictures
            s5w_f250..f370, while the boss comes up between 270 and 285); the port's flash washed the screen out */
-        if (b4_t >= 50 && !b4_fired) { b4_fired = 1; se_play(0x32); shake = 12; burst(b4->pos, 24, 16, 34, 0xC0A080); }
+        if (b4_t >= 50 && !b4_fired) { b4_fired = 1; se_play_ex(0x32, 0x57F, 0x1000); shake = 12; burst(b4->pos, 24, 16, 34, 0xC0A080); }
         if (b4_t >= 120) {
             b4_fired = 0; b4_t = 0; b4_anim_t = 0;
             if (frand() < 0.5f) { b4_state = H_FLAME; b4_anim = 2; b4_yaw0 = b4->yaw; b4_turn_dir = frand() < 0.5f ? -1 : 1; }
@@ -136,6 +138,7 @@ static void b4_update(void)
             b4->yaw = b4_yaw0 + (float)b4_turn_dir * 360.0f * ease;
             if (!b4_fired) { b4_fired = 1; loop_on(&b4_flame_snd, 0x3E, 0x15FE, 0x1000); }      /* a loop while the flame is on */
             shake = 3;
+            trail(192.0f / 255.0f, 60);         /* the blur overlay, set again every frame of the flame (docs/logic_boss04.md) */
             if ((p = b4_new_fire())) {
                 en_forward(b4, f);
                 if (b4_nodes_ok) memcpy(p->pos, b4_head, 12);
@@ -150,7 +153,7 @@ static void b4_update(void)
     case H_BALLS:                               /* six fireballs leave its arms at game frame 50 */
         if (b4_t >= 50 && !b4_fired) {
             b4_fired = 1;
-            se_play(0x3B);
+            se_play(0x3B); se_play(0x2A);           /* (both in the original's log, on the same frame) */
             for (i = 0; i < 6; i++) {
                 Fire *p = b4_new_fire();
                 float a = RAD(b4->yaw + ((float)i - 2.5f) * 40.0f);
@@ -184,6 +187,9 @@ static void b4_update(void)
         case H_HIDDEN:
             if (worm_t[i] >= worm_wait[i]) {
                 worm_state[i] = H_RISE; worm_t[i] = 0; worm_anim[i] = 1; worm_anim_t[i] = 0; e->flags &= ~(2 | 4);
+                /* every worm's rise asks for 0x32 at volume 0x57F, as the boss's (the original's log, logs_open23_4.txt:
+                   ten of them between 112 and 159 frames into the fight, and again with every wave) */
+                se_play_ex(0x32, 0x57F, 0x1000);
                 if (tp) e->yaw = atan2f(dx, dz) * 180.0f / PI;
             }
             break;
@@ -217,7 +223,7 @@ static void b4_update(void)
                         memcpy(s->dir, f, 12);
                         break;
                     }
-                se_play(0x31);
+                se_play_ex(0x31, 0x699, 0x1000);
             }
             if (worm_t[i] >= 72) { worm_state[i] = H_SINK; worm_t[i] = 0; worm_anim[i] = 4; worm_anim_t[i] = 0; }
             break;
@@ -258,6 +264,26 @@ static void b4_update(void)
             p->dir[0] += d[0] * p->steer; p->dir[2] += d[2] * p->steer; p->dir[1] = 0;
             norm(p->dir);
             if (p->pos[1] > PRADIUS) p->pos[1] -= 2;
+        }
+        if (p->kind == 1 && fx_tex) {
+            /* The game gives every fireball a stream of sprites (VFXND_DischargeSprite: the splat picture added as
+               light, 128..160 across growing 4..8 a frame, drifting back along the path at 2..4, 31 frames, from
+               (255, 160, 16) to (16, 16, 255) with no alpha) and a ribbon of 60 points, 32 wide, in the same
+               colors (Boss04HFlameProc 0x174140). Seen in the original (pictures o23e_e3B_1_19, o23e_f1500): yellow-
+               orange flame tongues that drag long violet trails. The port drew a round orange glow. Here: one
+               orange sprite and one violet streak (the path's last step, fading over 60 frames) a frame; on the
+               MiSTer every second frame. */
+            float back[3] = { -p->dir[0], 0, -p->dir[2] };
+            if (!vfx_light_blast || (frame_no & 1)) {
+                VP *q;
+                vp_scatter(VT_BLOOD0, 1, 1, p->pos, back, 0.2f, 0, 128, 160, 4, 8, 2, 4, 0, 0, 4, 0, -10000, 31, 31, 0xFFA010, 255, 0);
+                if ((q = vp_new())) {
+                    float step = p->speed * (vfx_light_blast ? 2.0f : 1.0f);
+                    q->tex = VT_SHOT; q->blend = 1; q->kind = VK_STREAK;
+                    memcpy(q->pos, p->pos, 12); memcpy(q->d, p->dir, 12);
+                    q->len = step + 6; q->hw = 16; q->alpha = 200; q->astep = 200.0f / 60.0f; q->rgb = 0x7050FF;
+                }
+            }
         }
         p->pos[0] += p->dir[0] * p->speed; p->pos[2] += p->dir[2] * p->speed;
         if (p->kind == 0) p->size += 0.5f;
@@ -302,15 +328,97 @@ static void b4_draw(void)
     }
 }
 
+/* The fire in the pools: the boss task puts one of the game's FireLine effects into each of the twelve holes before
+ * anything else (0x174B30 through 0x1425D0; the effect itself 0x138A90, read from the program), and they burn through
+ * the entry demo and the fight until the boss dies. Seen in the original as thin pale sparks that rise from the pools
+ * (pictures s5b_d60, s5b_d120). Per hole 32 lines (the two large ones, scale s = 1.5) or 16 (s = 1): a line starts at
+ * the hole's middle 128 under the floor in a chance direction, its head `length` (16 s .. 24 s) ahead of its tail;
+ * every frame the tail follows the head at that length, the direction is pulled by 0.1 toward a point 512 s above
+ * the start (off by up to 32 s each way) and the head moves 8 s .. 16 s along it; the line goes from full to nothing
+ * over 30 to 60 frames and starts again. Colors (255, 224, 224) at the head and (255, 128, 32) at the tail, added as
+ * light. The game draws one-pixel lines; here quads a little over a pixel wide at their distance, as the
+ * port draws no GL lines anywhere. 224 small quads: no cost to speak of. */
+typedef struct { int on; float head[3], tail[3], tgt[3], d[3], len, speed, a, astep; } HoleLine;
+static HoleLine b4_hl[2 * 32 + 10 * 16];
+static int b4_hl_frame = -1;
+static void b4_holefire_reset(void) { memset(b4_hl, 0, sizeof b4_hl); }
+
+static void b4_holefire(void)
+{
+    int h, i, k, at = 0;
+    if (frame_no != b4_hl_frame) {
+        b4_hl_frame = frame_no;
+        for (h = 0; h < 12; h++) {
+            float s = h < 2 ? 1.5f : 1.0f;
+            int n = h < 2 ? 32 : 16;
+            for (i = 0; i < n; i++, at++) {
+                HoleLine *l = &b4_hl[at];
+                float v[3], m;
+                if (!l->on) {
+                    if (b4_dead) continue;          /* told to end at the boss's death: no new lines */
+                    l->tail[0] = b4_hole[h][0]; l->tail[1] = -128; l->tail[2] = b4_hole[h][1];
+                    for (k = 0; k < 3; k++) { l->tgt[k] = l->tail[k] + (k == 1 ? 512 * s : 0) + 32 * s * rnd11(); l->d[k] = rnd11(); }
+                    norm(l->d);
+                    l->len = rr(16 * s, 24 * s); l->speed = rr(8 * s, 16 * s);
+                    for (k = 0; k < 3; k++) l->head[k] = l->tail[k] + l->d[k] * l->len;
+                    l->a = 255; l->astep = 255.0f / rr(30, 60); l->on = 1;
+                    continue;
+                }
+                for (k = 0; k < 3; k++) v[k] = l->tail[k] - l->head[k];
+                norm(v);
+                for (k = 0; k < 3; k++) l->tail[k] = l->head[k] + v[k] * l->len;
+                if ((l->a -= l->astep) <= 0) l->on = 0;
+                for (k = 0; k < 3; k++) v[k] = l->tgt[k] - l->head[k];
+                norm(v);
+                for (k = 0; k < 3; k++) l->d[k] += v[k] * 0.1f;
+                norm(l->d);
+                m = l->speed;
+                for (k = 0; k < 3; k++) l->head[k] += l->d[k] * m;
+            }
+        }
+    }
+    glDisable(GL_TEXTURE_2D);
+    glBegin(GL_QUADS);
+    for (i = 0; i < (int)(sizeof b4_hl / sizeof b4_hl[0]); i++) {
+        const HoleLine *l = &b4_hl[i];
+        float toeye[3], along[3], side[3], hw;
+        if (!l->on || (l->head[1] < 0 && l->tail[1] < 0)) continue;    /* under the floor: hidden by the pool anyway */
+        for (k = 0; k < 3; k++) { toeye[k] = l->head[k] - eye[k]; along[k] = l->tail[k] - l->head[k]; }
+        hw = dot3(toeye, fwd) * tanf(RAD(fov_half_deg)) / 240.0f * 0.6f;     /* a little over a pixel wide at its distance */
+        if (hw <= 0) continue;
+        cross(side, toeye, along);
+        norm(side);
+        side[0] *= hw / 1.7f; side[1] *= hw / 1.7f; side[2] *= hw / 1.7f;
+        glColor4ub(255, 224, 224, (uint8_t)l->a);
+        glVertex3f(l->head[0] - side[0] * 1.7f, l->head[1] - side[1] * 1.7f, l->head[2] - side[2] * 1.7f);
+        glVertex3f(l->head[0] + side[0] * 1.7f, l->head[1] + side[1] * 1.7f, l->head[2] + side[2] * 1.7f);
+        glColor4ub(255, 128, 32, (uint8_t)l->a);
+        glVertex3f(l->tail[0] + side[0] * 1.7f, l->tail[1] + side[1] * 1.7f, l->tail[2] + side[2] * 1.7f);
+        glVertex3f(l->tail[0] - side[0] * 1.7f, l->tail[1] - side[1] * 1.7f, l->tail[2] - side[2] * 1.7f);
+    }
+    glEnd();
+    glEnable(GL_TEXTURE_2D);
+}
+
 static void b4_lights(void)
 {
     int i;
+    if (b4_on && !no_enemy) b4_holefire();
     if (!b4_on || no_enemy || b4_dead) return;
     for (i = 0; i < MAXFIRE; i++) {
         const Fire *p = &b4_fire[i];
         if (!p->on) continue;
-        if (p->kind) { spark_t(p->pos, 110, 0xFF6020E0, VT_BLOOD0, 1); spark(p->pos, 50, 0xFFFFC0FF); }
-        else if (i % (vfx_light_blast ? 4 : 3) == 0) /* every third puff is drawn (every fourth on the MiSTer), brighter */
-            spark_t(p->pos, p->size * (0.25f + 0.45f * p->age / p->life), 0xFF702000 | (uint32_t)(200.0f * (1.0f - p->age / p->life)), VT_BLOOD0, 1);
+        if (p->kind) { spark_t(p->pos, 70, 0xFFA010E0, VT_BLOOD0, 1); spark(p->pos, 40, 0xFFFFC0FF); }
+        else {
+            /* A puff of the flame, in the game's colors (Boss04FlameProc 0x1738E0): (96, 32, 255) at the mouth to
+               (255, 128, 16) at its end, alpha 255 to nothing, over its 128 frames; the splat picture `size` across,
+               added as light. Seen in the original (pictures o23e_f540, o23e_f600): a purple stream with a pink-
+               white middle that ends orange. The port's was orange all along, every third puff.
+               On the MiSTer every third puff, twice as strong in color. */
+            float g = p->age / p->life;
+            int cr = (int)(96 + 159 * g), cg = (int)(32 + 96 * g), cb = (int)(255 - 239 * g);
+            if (vfx_light_blast) { if (i % 3) continue; cr = cr * 2 > 255 ? 255 : cr * 2; cg = cg * 2 > 255 ? 255 : cg * 2; cb = cb * 2 > 255 ? 255 : cb * 2; }
+            spark_t(p->pos, p->size * 0.5f, (uint32_t)cr << 24 | (uint32_t)cg << 16 | (uint32_t)cb << 8 | (uint32_t)(255.0f * (1.0f - g)), VT_BLOOD0, 1);
+        }
     }
 }

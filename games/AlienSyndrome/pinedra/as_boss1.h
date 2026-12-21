@@ -370,11 +370,13 @@ static void b1_form_b(void)
         if (fb_anim_t >= dur) { fb_state = 0; fb_anim = 1; fb_anim_t = 0; }
         break;
     case 0xD:                                   /* the dash: 5 % of the way to the aim point per frame */
-        if (fr >= 19.5f && !fb_once) { fb_once = 1; flash_white(0.75f, 180); }
+        if (fr >= 19.5f && !fb_once) { fb_once = 1; trail(192.0f / 255.0f, 180); }     /* the blur overlay, 192 of 255 to nothing over 180 frames */
         if (fr >= 19.5f) {
             float sx = (fb_aim[0] - fb_pos[0]) * 0.05f * sp, sz = (fb_aim[2] - fb_pos[2]) * 0.05f * sp;
             fb_pos[0] += sx; fb_pos[2] += sz;
-            if (sqrtf(sx * sx + sz * sz) < 5) { fb_state = 1; fb_anim = 2; fb_anim_t = 0; fb_once = 0; }
+            /* (the swipe that ends a dash asks for no sound: five dashes in the original's log, logs_open23_1b.txt,
+               0x3B each, and not one 0x30) */
+            if (sqrtf(sx * sx + sz * sz) < 5) { fb_state = 1; fb_anim = 2; fb_anim_t = 0; fb_once = 1; }
         }
         break;
     }

@@ -130,7 +130,7 @@ static void b6_update(void)
                     q->speed = 20 + frand() * 4; q->low = 1; q->life = 128; q->size = 256 + frand() * 64;
                     break;
                 }
-            if (b6_t < 122) { loop_on(&b6_flame_snd, 0x3E, 0x15FE, 0x1000); flash_white(0.5f, 180); }   /* a loop while the flame is on */
+            if (b6_t < 122) { loop_on(&b6_flame_snd, 0x3E, 0x15FE, 0x1000); trail(192.0f / 255.0f, 120); }   /* the blur overlay, set again every frame of the flame (docs/logic_boss06.md) */   /* a loop while the flame is on */
             shake = 3;
         }
         if (b6_t >= 300) loop_off(&b6_flame_snd);

@@ -95,7 +95,7 @@ static void b3_laser(float charge)
     b3_laser_t = b3_t - b3_laser_charge;                         /* < 0 charging, 0..120 firing, 120..180 fading */
     b3_laser_frame = frame_no;
     /* the laser's 0x3C is a loop from the firing to the end of the fade (180 frames) */
-    if (b3_laser_t >= 0 && b3_laser_t < 1) { se_play_ex(0x29, 0xAFF, 0x200); loop_on(&b3_laser_snd, 0x3C, 0xAFF, 0x1000); shake = 10; flash_white(0.88f, 120); }
+    if (b3_laser_t >= 0 && b3_laser_t < 1) { se_play_ex(0x29, 0xAFF, 0x200); loop_on(&b3_laser_snd, 0x3C, 0xAFF, 0x1000); shake = 10; trail(0.88f, 120); }
     if (b3_laser_t >= 180) loop_off(&b3_laser_snd);
     if (b3_laser_t >= 0 && b3_laser_t < 180) {
         float w = b3_laser_t < 120 ? 1.0f : 1.0f - (b3_laser_t - 120) / 60.0f;
@@ -298,17 +298,68 @@ static void b3_draw(void)
     }
 }
 
+/* a thin line of light from p0 to p1 (half width hw), turned to the camera; solid across (the glow's middle) */
+static void b3_line(const float *p0, const float *p1, float hw, uint32_t rgba0, uint32_t rgba1)
+{
+    float toeye[3] = { p0[0] - eye[0], p0[1] - eye[1], p0[2] - eye[2] }, along[3] = { p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2] }, s[3];
+    cross(s, toeye, along);
+    norm(s);
+    glBegin(GL_QUADS);
+    glColor4ub((uint8_t)(rgba0 >> 24), (uint8_t)(rgba0 >> 16), (uint8_t)(rgba0 >> 8), (uint8_t)rgba0);
+    glTexCoord2f(0.5f, 0.5f); glVertex3f(p0[0] - s[0] * hw, p0[1] - s[1] * hw, p0[2] - s[2] * hw);
+    glTexCoord2f(0.5f, 0.5f); glVertex3f(p0[0] + s[0] * hw, p0[1] + s[1] * hw, p0[2] + s[2] * hw);
+    glColor4ub((uint8_t)(rgba1 >> 24), (uint8_t)(rgba1 >> 16), (uint8_t)(rgba1 >> 8), (uint8_t)rgba1);
+    glTexCoord2f(0.5f, 0.5f); glVertex3f(p1[0] + s[0] * hw, p1[1] + s[1] * hw, p1[2] + s[2] * hw);
+    glTexCoord2f(0.5f, 0.5f); glVertex3f(p1[0] - s[0] * hw, p1[1] - s[1] * hw, p1[2] - s[2] * hw);
+    glEnd();
+}
+
 static void b3_lights(void)
 {
     int i;
     if (!b3_on || no_enemy || b3_dead) return;
     if (b3_state == B3_LASER) {
-        if (b3_laser_t < 0) spark(b3_muzzle, 60 + (b3_laser_charge + b3_laser_t) * 2.5f, 0xFF20FFA0);
-        else if (b3_laser_t < 180) {
+        if (b3_laser_t < 0) {
+            /* The charge: the game's VFXND_Charge, 100 streaks of the shot picture drawn into the muzzle from a shell
+               up to 1024 around it, white to (255, 32, 255) with no alpha, for the charge's time (docs/logic_boss03.md).
+               Seen in the original (picture o23d_f420): thin pale pink streaks standing around the head like a star,
+               each a few pixels wide and up to a third of the picture long. The port had a growing purple glow.
+               Here 48 thin lines (24 on the MiSTer), each running in over 40 frames; where each stands is the
+               port's own (the effect's routine was not read). */
+            int n = vfx_light_blast ? 24 : 48;
+            float t = b3_laser_charge + b3_laser_t;
+            for (i = 0; i < n; i++) {
+                float ph = (float)i * 0.618034f + t / 40.0f, cyc = floorf(ph), f = ph - cyc;
+                float h1 = sinf((float)i * 12.9898f + cyc * 78.233f) * 43758.5453f, h2 = sinf((float)i * 39.3467f + cyc * 11.135f) * 24634.6345f;
+                float az, el, r1, r0, d[3], p0[3], p1[3], a;
+                h1 -= floorf(h1); h2 -= floorf(h2);
+                az = h1 * 2 * PI; el = (h2 - 0.3f) * 1.4f;
+                d[0] = cosf(az) * cosf(el); d[1] = sinf(el); d[2] = sinf(az) * cosf(el);
+                r1 = (700 + 500 * h2) * (1 - f) + 40; r0 = r1 * 0.3f;
+                a = 170 * sinf(PI * f);
+                p0[0] = b3_muzzle[0] + d[0] * r0; p0[1] = b3_muzzle[1] + d[1] * r0; p0[2] = b3_muzzle[2] + d[2] * r0;
+                p1[0] = b3_muzzle[0] + d[0] * r1; p1[1] = b3_muzzle[1] + d[1] * r1; p1[2] = b3_muzzle[2] + d[2] * r1;
+                b3_line(p0, p1, 4.0f, 0xFFFFFF00 | (uint32_t)a, 0xFF20FF00);
+            }
+            spark(b3_muzzle, 40 + t * 0.5f, 0xFFC0FF80);
+        } else if (b3_laser_t < 180) {
+            /* The beam: the game lays 128 overlapping quads of the round glow, each 1024 * width wide, in (128, 32, 255)
+               along it; so many added layers go white over most of the width and stay purple at the rim. Seen in the
+               original (pictures o23d_f540, o23d_f600): a white beam about 700 across with a purple rim, which is
+               also where it hurts (within about 350 of its middle line). The port drew two quads whose light fell
+               off from their middle line: a line about 100 across, a seventh of the deadly width.
+               Here: purple layers 1024 * width wide (three; two on the MiSTer) and white layers 620 wide (three; two),
+               each a blended layer over the beam's part of the picture for the 180 frames; the two widths' share is
+               fitted to the pictures (white about 190 of 640 pixels across, purple to about 330). The thin spiral ribbons the game
+               winds around the beam are left out. */
             float w = b3_laser_t < 120 ? 1.0f : 1.0f - (b3_laser_t - 120) / 60.0f;
-            beam(b3_muzzle, b3_end, 700 * w, 0x8020FFB0);
-            beam(b3_muzzle, b3_end, 300 * w, 0xFFFFFFE0);
-            spark(b3_muzzle, 320 * w, 0xFFC0FFFF);
+            int layers = vfx_light_blast ? 2 : 3;
+            beam(b3_muzzle, b3_end, 1024 * w, 0x8020FFFF);
+            beam(b3_muzzle, b3_end, 1024 * w, 0x8020FFFF);
+            if (!vfx_light_blast) beam(b3_muzzle, b3_end, 1024 * w, 0x8020FFFF);
+            for (i = 0; i < layers; i++) beam(b3_muzzle, b3_end, 620 * w, 0xFFFFFFFF);
+            spark(b3_muzzle, 512 * w, 0x8020FFFF);
+            spark(b3_muzzle, 380 * w, 0xFFFFFFFF);
         }
     }
     for (i = 0; i < 6; i++) if (b3_beam[i].on) { spark(b3_beam[i].pos, 80, 0x40FFA0C0); spark(b3_beam[i].pos, 34, 0xC0FFC0FF); }

@@ -182,14 +182,14 @@ static void b2_update(void)
             if (m) {
                 m->hp = difficulty == 3 ? 0.001f : 0.1f; m->score = 200; m->active = 1; m->target = -1;
                 m->aim[0] = 0.01f + frand() * 0.02f;
-                se_play(0x31);
+                se_play_ex(0x31, 0x57F, 0x1000);        /* (the original's log: volume 0x57F, 20 of them 30 frames apart) */
             }
         }
     }
     switch (b2_state) {
     case B2_WALK:
         if (b2_t >= dur) { b2_t -= dur; prev_t -= dur; }
-        for (i = 0; i < 15; i++) if (prev_t < steps[i] && b2_t >= steps[i]) se_play(0x34);
+        for (i = 0; i < 15; i++) if (prev_t < steps[i] && b2_t >= steps[i]) se_play_ex(0x34, 0x57F, 0x999);   /* the steps: volume 0x57F, pitch 0x999 (the original's log) */
         b2_pos[2] += b2_target > b2_pos[2] ? 2.0f : -2.0f;
         if ((b2_target > 1000 && b2_pos[2] >= b2_target) || (b2_target < 1000 && b2_pos[2] <= b2_target)) {
             b2_pos[2] = b2_target;
@@ -200,7 +200,7 @@ static void b2_update(void)
         break;
     case B2_TURN:
         if (b2_t >= dur) b2_t -= dur;
-        if ((int)(prev_t / 10) != (int)(b2_t / 10)) se_play(0x34);
+        if ((int)(prev_t / 10) != (int)(b2_t / 10)) se_play_ex(0x34, 0x57F, 0x999);
         b2_frac += 1.0f / 180.0f;
         if (b2_frac >= 1) {
             b2_frac = 1;

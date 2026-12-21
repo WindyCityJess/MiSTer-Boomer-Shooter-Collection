@@ -9,8 +9,9 @@
  * dissolves: the last picture is kept as a texture and laid over the new ones while it fades (when the GL
  * library can copy the screen; hard cuts otherwise). The scripts' extra records are in devent[].
  *
- * Not from the game: the look of the bursts, the players' own start animation, the bars' height; the boss's
- * shadow is a plain disc; the effect strands are rows of glow.
+ * The bursts, the blood jet and the boss death of stages 3, 4, 6 and 7 follow the game's effect code (as_vfx.h).
+ * Not from the game: the players' own start animation; the boss's shadow is a plain disc; stage 6's slime
+ * strands are rows of glow.
  */
 typedef struct { float base[12], dur; uint32_t nk; Key *k; } DCam;
 typedef struct { uint32_t n; DCam *c; } DCams;
@@ -22,7 +23,7 @@ static float view_up[3] = { 0, 1, 0 };
 static float demo_rate = 1, demo_blink, demo_blink_n = 1, demo3_last = 1e9f, demo_lead;
 static int demo_hum, demo_hum_vol;      /* the death rumble's voice and its volume */
 #define DEMO1_LEAD 70.0f                /* frames of black before the stage start's first shot */
-#define DEMO3_RAYS 36.0f                /* boss death of stages 3, 4, 6, 7: frames of rays before the flash and the smoke */
+#define DEMO3_RAYS 30.0f                /* boss death of stages 3, 4, 6, 7: frames of rays before the flash, the smoke and the blood (0x129380) */
 static void scene_step(void);
 static void scene_view(float *cam, float *look_at);
 static void scene_draw(void);
@@ -69,8 +70,7 @@ static void demo_load_boss(void)
         dm_boss[k] = load_model(name, 0);
         /* the stage 6 boss's sac: dark in the original's entry demo (three pictures), bright green in its death
            demo and in most of the fight (see as_boss5.h) */
-        if (stage == 5 && k == 0) matfx_dual_strength(dm_boss[k], B5_SAC_FX);
-        if (stage == 4) matfx_env_strength(dm_boss[k], 0.1f);         /* the stage 5 boss's head: its ridges show (see as_matfx.h) */
+        if (stage == 5 && k == 0) matfx_dual_strength(dm_boss[k], getenv("AS_SACFX") ? (float)atof(getenv("AS_SACFX")) : B5_SAC_FX);
     }
     demo3_played = 0; demo_dead_wait = 0;
 }
@@ -148,7 +148,9 @@ static int demo_start(int kind)
 /* The scripts' extra records (docs/logic_demos.md 4.6), as far as the port plays them: at frame t of demo d of a
  * stage: 1 the last picture laid over the new ones, from a/255 to nothing over b frames; 2 the camera shakes,
  * strength a/100, for b frames; 3 sound a; 4 a burst at the model, b sparks; 5 the screen goes black over a
- * frames and comes back; 6 half speed from here on; 7 the gray "big burst" at the model, alpha a; 8 the blood burst at the model, size a / 10, b frames long. */
+ * frames and comes back; 6 half speed from here on; 7 the gray "big burst" at the model's node b, alpha a (its other
+ * numbers by the stage: demo_step); 8 the blood burst at the model, size a / 10; 9 the same jet in gray (96, 96, 96,
+ * 160), blended (stage 3's entry: the game makes its blood burst there and then overwrites its color and blend). */
 /* A sound (kind 3) is given as the game asks for it: a = id + 256 * volume, b = pitch (docs/logic_demos.md 4.6;
  * stage 1's 0x32 at volume 0x1000 and pitch 0x8F8 is also in the original's sound log). The "big burst" (kind 7)
  * has its own sound, 0x2C at volume 0x1FFF and pitch 0x18C, and each "burst" of the death demos 0x2C at pitch 0xC4
@@ -157,18 +159,26 @@ static int demo_start(int kind)
 typedef struct { int stage, d; float t; int kind, a, b; } DEvent;
 static const DEvent devent[] = {
     { 0, 2, 158, 1, 220, 100 }, { 0, 2, 158, 3, DSND(0x32, 0x1000), 0x8F8 }, { 0, 2, 158, 2, 50, 120 },
-    { 0, 3, 120, 7, 160, 48 }, { 0, 3, 120, 2, 70, 180 },
+    { 0, 3, 120, 7, 160, 0x1A }, { 0, 3, 120, 2, 70, 180 },
     { 1, 3, 1, 3, DSND(0x24, 0x1FFF), 0x80 },
-    { 2, 2, 88, 7, 235, 48 }, { 2, 2, 88, 1, 220, 120 }, { 2, 2, 88, 2, 70, 120 },
-    { 2, 3, 70, 7, 235, 48 }, { 2, 3, 70, 2, 50, 120 },
+    { 2, 2, 88, 9, 15, 0 }, { 2, 2, 88, 7, 160, 0 }, { 2, 2, 88, 1, 220, 120 }, { 2, 2, 88, 2, 70, 120 },
+    { 2, 3, 70, 7, 160, 0 }, { 2, 3, 70, 2, 50, 120 },
     { 3, 2, 212, 5, 10, 0 },
     { 4, 2, 90, 8, 16, 90 }, { 4, 2, 90, 3, DSND(0x29, 0x1FFF), 0x63C }, { 4, 2, 90, 3, DSND(0x31, 0x1000), 0x800 },
     { 4, 2, 255, 1, 210, 100 }, { 4, 2, 255, 3, DSND(0x32, 0x1000), 0x8F8 }, { 4, 2, 255, 2, 50, 120 },
     { 4, 2, 420, 8, 16, 90 }, { 4, 2, 420, 3, DSND(0x29, 0x1FFF), 0x63C }, { 4, 2, 420, 3, DSND(0x31, 0x1000), 0x800 },
     { 4, 3, 90, 3, DSND(0x32, 0x1FFF), 0x200 }, { 4, 3, 480, 8, 16, 260 }, { 4, 3, 480, 3, DSND(0x29, 0x1FFF), 0x63C },
     { 4, 3, 480, 3, DSND(0x31, 0x1000), 0x800 }, { 4, 3, 480, 6, 0, 0 },
-    { 5, 2, 87, 2, 200, 30 }, { 5, 2, 87, 3, DSND(0x1F, 0x1FFF), 0x400 }, { 5, 2, 87, 7, 128, 32 },
+    { 5, 2, 87, 2, 200, 30 }, { 5, 2, 87, 3, DSND(0x1F, 0x1FFF), 0x400 }, { 5, 2, 87, 7, 128, 0 },
 };
+
+/* where a node of the running boss demo's model is (as it was last posed); the room's middle if there is none */
+static void demo_node(int n, float *o)
+{
+    const Model *bm = (demo == 2 || demo == 3) ? dm_boss[demo - 2] : NULL;
+    o[0] = 0; o[1] = 200; o[2] = 0;
+    if (bm && n >= 0 && (uint32_t)n < bm->nb) { o[0] = bm->world[n][9]; o[1] = bm->world[n][10]; o[2] = bm->world[n][11]; }
+}
 
 static void demo_step(void)
 {
@@ -200,12 +210,24 @@ static void demo_step(void)
         case 2: shake = (float)e->a * 0.01f * (float)e->b * 0.5f; rumble(e->a * 2, (float)e->b); break;
         case 3: se_play_ex(e->a & 255, e->a >> 8, e->b); break;
         case 4: if (fx_tex) vfx_demo_burst(mid); else burst(mid, e->b, 22, 50, 0x802020); break;
+        case 9: { float bp[3]; demo_node(0, bp); if (fx_tex) vfx_demo_jet(bp, (float)e->a * 0.1f, 0x606060, 160, 0); break; }
         case 5: demo_blink = 2.0f * (float)e->a; demo_blink_n = (float)e->a; break;
-        case 7:                                 /* the gray "big burst", alpha a, with its rumble */
-            if (fx_tex) vfx_demo_bigburst(mid, e->a); else burst(mid, e->b, 22, 50, 0x606060);
+        case 7: {                               /* the gray "big burst" at the model's node b, alpha a, with its rumble */
+            float bp[3];
+            demo_node(e->b, bp);
+            if (!fx_tex) burst(bp, 48, 22, 50, 0x606060);
+            else if (stage == 5) vfx_demo_bigburst2(bp, e->a, 32, 320, 110, 120, 3, 2.0f);
+            else vfx_demo_bigburst2(bp, e->a, 64, 256, 150, 180, 2, stage == 2 && demo == 2 ? 1.5f : 1.0f);
             se_play_ex(0x2C, 0x1FFF, 0x18C);
             break;
-        case 8: if (fx_tex) vfx_demo_blood(mid, (float)e->a * 0.1f, (float)e->b); else burst(mid, 32, 22, 50, 0xFF2020); break;    /* the blood burst, size a / 10, b frames */
+        }
+        case 8: {                               /* the blood burst, size a / 10: at the demo model's node 1 (0x2A28A0) */
+            const Model *bm = dm_boss[demo - 2];
+            float bp[3] = { mid[0], mid[1], mid[2] };
+            if (bm && bm->nb > 1) { bp[0] = bm->world[1][9]; bp[2] = bm->world[1][11]; }
+            if (fx_tex) vfx_demo_blood(bp, (float)e->a * 0.1f); else burst(bp, 32, 22, 50, 0xFF2020);
+            break;
+        }
         default:
             /* half speed from here on; the demo still ends after the same number of real frames (the original's
                stage 5 death demo holds its flag for 771 frames: 320 of shots + 420 + the usual few; with the
@@ -218,6 +240,7 @@ static void demo_step(void)
     if (demo == 3) {
         int every = 0;
         float last = demo_cut[3] + (dc_boss.n > 7 ? dc_boss.c[7].dur * 48 : 0);
+        const float b6d[3] = { 0, stage == 2 ? 160.0f : 256.0f, 0 };       /* the boss death effect's point: 256 over the model's place (160 in stage 3) */
         demo3_last = last;
         /* stages 1, 2 and 5: the blood fountain on the boss and its sound run from the demo's first frame (the
            game starts VFXND_Death00 there and tells it to finish when the shots are over; in the original's
@@ -238,10 +261,11 @@ static void demo_step(void)
             if (AT(last)) {
                 /* the other stages: the rays of the game's boss death and a short white flash; its sounds (the
                    original's stage 7 log): 0x23 at volume 0x1FFF and pitch 0x200 with the rays, 30 frames later
-                   0x29 and 0x2B at pitch 0x400, and none with the smoke bursts */
-                shake = 30;
-                if (!(stage == 0 || stage == 1 || stage == 4)) {
-                    if (fx_tex) vfx_boss_death(mid, 2.0f); else burst(mid, 40, 20, 50, 0xFF2020);
+                   0x29 and 0x2B at pitch 0x400, and none with the smoke bursts. The effect shakes no camera
+                   (0x129380 only asks for 60 frames of pad vibration at the burst). */
+                if (stage == 0 || stage == 1 || stage == 4) shake = 30;
+                else {
+                    if (fx_tex) vfx_boss_death(b6d, 2.0f); else burst(mid, 40, 20, 50, 0xFF2020);
                     se_play_ex(0x23, 0x1FFF, 0x200);
                 }
             }
@@ -249,20 +273,21 @@ static void demo_step(void)
             /* In the original's stage 4 the boss still stands among the rays 16 frames after the shots (picture
                s4k_240) and the picture is white by 96 (stage 3, s3k_240): the flash, the model's going and the
                smoke come DEMO3_RAYS frames after the rays begin (their life) */
-            if (AT(last + DEMO3_RAYS) && !(stage == 0 || stage == 1 || stage == 4)) flash_white(1.0f, 4);
-            if (AT(last + DEMO3_RAYS) && stage == 5 && fx_tex) vfx_boss_death_blood(mid, 2.0f);       /* stage 6: the blood cloud around the burst */
+            if (AT(last + DEMO3_RAYS) && !(stage == 0 || stage == 1 || stage == 4)) {
+                flash_white(1.0f, 4);
+                if (fx_tex) vfx_boss_death_burst(b6d, 2.0f);        /* the four smoke bursts and the sixteen blood jets, once */
+                rumble(254, 60);
+            }
         }
         if (stage == 0) every = demo_t >= 140 && demo_t <= 480;
         else if (stage == 1) every = demo_t <= 400;
         else if (stage == 4) every = demo_t >= 110 && demo_t <= 390;
-        else every = demo_t >= last + DEMO3_RAYS && demo_t < last + DEMO3_RAYS + 200;
-        if (every && (int)(demo_t / 20) != (int)(prev / 20)) {
-            float p[3] = { mid[0] + (frand() - 0.5f) * 300, mid[1] + (frand() - 0.5f) * 200 - demo_sink, mid[2] + (frand() - 0.5f) * 300 };
-            if (!fx_tex) burst(p, 24, 14, 30, 0x800000);
-            else if (stage == 0 || stage == 1 || stage == 4) vfx_demo_burst(p);
-            else vfx_boss_death_more(mid, 2.0f);
+        if (every && (int)(demo_t / 20) != (int)(prev / 20)) {         /* the "burst" at the model's node 1 (0x2A0EA0) */
+            float p[3];
+            demo_node(1, p);
+            if (!fx_tex) burst(p, 24, 14, 30, 0x800000); else vfx_demo_burst(p);
             shake = 12; rumble(140, 10);
-            if (stage == 0 || stage == 1 || stage == 4) se_play_ex(0x2C, 0x1FFF, 0xC4);     /* each "burst": a deep rumble */
+            se_play_ex(0x2C, 0x1FFF, 0xC4);     /* each "burst": a deep rumble */
         }
     }
     for (i = 0; i < MAXFX; i++)
@@ -271,7 +296,8 @@ static void demo_step(void)
             fx[i].pos[0] += fx[i].vel[0]; fx[i].pos[1] += fx[i].vel[1]; fx[i].pos[2] += fx[i].vel[2];
             if (fx[i].kind == 0) fx[i].vel[1] -= 0.4f;
         }
-    vfx_update();
+    /* (in a demo's slow motion the game's effects run at half speed too: they are stepped every other frame) */
+    if (demo_rate >= 1 || (frame_no & 1)) vfx_update();
     if (white_a > 0 && (white_a -= white_step) < 0) white_a = 0;     /* a flash fades here too: the game stands still */
     if (AT(demo_end_t - 1)) grab_request = 1;   /* the way out is a dissolve too */
     if (demo_t >= demo_end_t) { demo_end(); dissolve(1.0f, 30); }
@@ -320,7 +346,9 @@ static void demo_draw(void)
     a = m->na ? &m->anim[0] : NULL;
     model_morph_time(m, t, 0);
     pose_model(m, root, a, a ? (t < a->dur ? t : a->dur) : 0, NULL, 0);
+    matfx_time = t;                             /* its UV animation on the demo's clock (as_matfx.h) */
     draw_model(m);
+    matfx_time = -1.0f;
 }
 
 /* The effect strands of two boss scenes, drawn with the other lights: the stage 3 boss's two trails (on the
