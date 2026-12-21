@@ -70,6 +70,7 @@ static void demo_load_boss(void)
         /* the stage 6 boss's sac: dark in the original's entry demo (three pictures), bright green in its death
            demo and in most of the fight (see as_boss5.h) */
         if (stage == 5 && k == 0) matfx_dual_strength(dm_boss[k], B5_SAC_FX);
+        if (stage == 4) matfx_env_strength(dm_boss[k], 0.1f);         /* the stage 5 boss's head: its ridges show (see as_matfx.h) */
     }
     demo3_played = 0; demo_dead_wait = 0;
 }
@@ -158,8 +159,8 @@ static const DEvent devent[] = {
     { 0, 2, 158, 1, 220, 100 }, { 0, 2, 158, 3, DSND(0x32, 0x1000), 0x8F8 }, { 0, 2, 158, 2, 50, 120 },
     { 0, 3, 120, 7, 160, 48 }, { 0, 3, 120, 2, 70, 180 },
     { 1, 3, 1, 3, DSND(0x24, 0x1FFF), 0x80 },
-    { 2, 2, 88, 7, 160, 48 }, { 2, 2, 88, 1, 220, 120 }, { 2, 2, 88, 2, 70, 120 },
-    { 2, 3, 70, 7, 160, 48 }, { 2, 3, 70, 2, 50, 120 },
+    { 2, 2, 88, 7, 235, 48 }, { 2, 2, 88, 1, 220, 120 }, { 2, 2, 88, 2, 70, 120 },
+    { 2, 3, 70, 7, 235, 48 }, { 2, 3, 70, 2, 50, 120 },
     { 3, 2, 212, 5, 10, 0 },
     { 4, 2, 90, 8, 16, 90 }, { 4, 2, 90, 3, DSND(0x29, 0x1FFF), 0x63C }, { 4, 2, 90, 3, DSND(0x31, 0x1000), 0x800 },
     { 4, 2, 255, 1, 210, 100 }, { 4, 2, 255, 3, DSND(0x32, 0x1000), 0x8F8 }, { 4, 2, 255, 2, 50, 120 },
@@ -227,7 +228,7 @@ static void demo_step(void)
                keeps; while the model sinks the volume falls by 8 a frame and at 0 it is stopped (the original's
                stage 1 log: started at the demo's first frame, stopped 419 frames in = 192 of shots + 0x717 / 8) */
             demo_hum = se_loop_ex(0x3F, 0x717, 0x13E8); demo_hum_vol = 0x717;
-            if (fx_tex) vfx_fountain(mid, last + 100, 2.0f); else burst(mid, 40, 20, 50, 0xFF2020);
+            if (fx_tex) vfx_fountain_boss(mid, last); else burst(mid, 40, 20, 50, 0xFF2020);     /* (no new pieces after the shots: the game tells the effect to finish there) */
         }
         if (demo_t >= last) {                   /* the 420 frames after the shots */
             if (stage == 0 || stage == 1 || stage == 4) {
@@ -249,6 +250,7 @@ static void demo_step(void)
                s4k_240) and the picture is white by 96 (stage 3, s3k_240): the flash, the model's going and the
                smoke come DEMO3_RAYS frames after the rays begin (their life) */
             if (AT(last + DEMO3_RAYS) && !(stage == 0 || stage == 1 || stage == 4)) flash_white(1.0f, 4);
+            if (AT(last + DEMO3_RAYS) && stage == 5 && fx_tex) vfx_boss_death_blood(mid, 2.0f);       /* stage 6: the blood cloud around the burst */
         }
         if (stage == 0) every = demo_t >= 140 && demo_t <= 480;
         else if (stage == 1) every = demo_t <= 400;
@@ -330,9 +332,48 @@ static void demo_strands(void)
     Model *m = dm_boss[0];
     int k, j, b;
     if (!m) return;
-    if (stage == 2 && demo_t < 230)
-        for (k = 100; k <= 200; k += 100)
-            if ((b = bone_by_id(m, k)) >= 0) { spark(&m->world[b][9], 120, 0x60FFC0C0); spark(&m->world[b][9], 50, 0xFFFFFFE0); }
+    if (stage == 2 && demo == 2) {
+        /* The game's pair on each eye (nodes 100 and 200; the demo's set-up 0x2A22F0), seen in the original as cyan
+           flames over the eyes and a pale streak behind them (pictures s3b_d222..240): a ribbon of 32 points, 64
+           half wide at the eye and nothing at its end, from (96, 255, 192, 255) to (32, 128, 255, 0), and a stream
+           of blood-picture sprites added as light, one a frame, 320..512 across and shrinking 24..32 a frame, rising
+           at 24..32, 15 frames each. The port had two round glows. On the MiSTer a sprite every other frame. */
+        static float hist[2][32][3];
+        static int hn, hframe = -1;
+        static const float upv[3] = { 0, 1, 0 };
+        int e2;
+        if (demo_t < 2) hn = 0;
+        if (frame_no != hframe) {
+            hframe = frame_no;
+            for (e2 = 0; e2 < 2; e2++) {
+                if ((b = bone_by_id(m, e2 ? 200 : 100)) < 0) continue;
+                for (j = 31; j > 0; j--) memcpy(hist[e2][j], hist[e2][j - 1], 12);
+                memcpy(hist[e2][0], &m->world[b][9], 12);
+#ifdef MISTER_PINEDRA
+                if (frame_no & 1)
+#endif
+                if (demo_t < 230) vp_scatter(VT_BLOOD0, 1, 1, hist[e2][0], upv, 0, 0, 320, 512, -32, -24, 24, 32, 0, 0, 2, 0, -10000, 15, 15, 0x60FFC0, 170, 0);
+            }
+            if (hn < 32) hn++;
+        }
+        glBegin(GL_QUADS);
+        for (e2 = 0; e2 < 2; e2++)
+            for (j = 0; j + 1 < hn; j++) {
+                const float *p0 = hist[e2][j], *p1 = hist[e2][j + 1];
+                float f0 = (float)j / 31.0f, f1 = (float)(j + 1) / 31.0f, h0 = 64.0f * (1 - f0), h1 = 64.0f * (1 - f1);
+                float toeye[3] = { p0[0] - eye[0], p0[1] - eye[1], p0[2] - eye[2] }, along[3] = { p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2] }, side[3];
+                if (dot3(along, along) < 1e-6f) continue;
+                cross(side, toeye, along);
+                norm(side);
+                glColor4ub((uint8_t)(96 - 64 * f0), (uint8_t)(255 - 127 * f0), (uint8_t)(192 + 63 * f0), (uint8_t)(255 * (1 - f0)));
+                glTexCoord2f(0, 0.5f); glVertex3f(p0[0] - side[0] * h0, p0[1] - side[1] * h0, p0[2] - side[2] * h0);
+                glTexCoord2f(1, 0.5f); glVertex3f(p0[0] + side[0] * h0, p0[1] + side[1] * h0, p0[2] + side[2] * h0);
+                glColor4ub((uint8_t)(96 - 64 * f1), (uint8_t)(255 - 127 * f1), (uint8_t)(192 + 63 * f1), (uint8_t)(255 * (1 - f1)));
+                glTexCoord2f(1, 0.5f); glVertex3f(p1[0] + side[0] * h1, p1[1] + side[1] * h1, p1[2] + side[2] * h1);
+                glTexCoord2f(0, 0.5f); glVertex3f(p1[0] - side[0] * h1, p1[1] - side[1] * h1, p1[2] - side[2] * h1);
+            }
+        glEnd();
+    }
     if (stage == 5 && demo_t >= 150 && m->nb > 0x2F)
         for (k = 0; k < 3; k++) {
             const float *w = m->world[0x2F];

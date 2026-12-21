@@ -221,7 +221,12 @@ def main():
                             (os.path.join(U, "OP.FBC", "Title.txd"), "op_txt_01", "op_txt1.bin"),
                             (os.path.join(U, "OP.FBC", "Title.txd"), "op_txt_02", "op_txt2.bin"),
                             (os.path.join(U, "OP.FBC", "Title.txd"), "op_txt_03", "op_txt3.bin"),
-                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:12 if st < 6 else 11]:
+                            # the logo's build-up after the opening: letter pieces, bevel, red pattern, stencil
+                            (os.path.join(U, "OP.FBC", "Title.txd"), "title_animation_1", "logo_a1.bin"),
+                            (os.path.join(U, "OP.FBC", "Title.txd"), "title_animation_2", "logo_a2.bin"),
+                            (os.path.join(U, "OP.FBC", "Title.txd"), "title_animation_3", "logo_a3.bin"),
+                            (os.path.join(U, "OP.FBC", "Title.txd"), "title_animation_4", "logo_a4.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:16 if st < 6 else 15]:
         if os.path.exists(src):
             for t in rwps2.textures(open(src, "rb").read()):
                 if t.name == tname:

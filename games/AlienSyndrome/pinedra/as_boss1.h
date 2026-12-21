@@ -25,6 +25,18 @@ static const float a_off[A_PARTS][3] = { { 0, 0, 0 }, { 0, 0, 0 }, { 102, 272.7f
 static const float a_ctr[A_PARTS][3] = { { 0, 128, 32 }, { 0, 256, 0 }, { 0, 64, 0 }, { 0, 128, 256 }, { 0, 84.9f, 335.3f }, { 0, 0, 0 } };
 
 /* a point of the base's own space in the world */
+/* The mortar's burst, the same at the muzzle when it fires and where the shell lands (the game's shell effect
+ * 0x134FC0 with its size factor 1.5: a ScatterSprite of 16 sprites of the drops picture, added as light, 384..480
+ * across and growing 3..6 a frame, flying apart at 24..48, 20 frames, in the shell's color (192, 255, 64) at half
+ * strength). Seen in the original 9 to 23 frames after the firing sound (pictures o13b_e0_*): a yellow flash as
+ * wide as the head, then yellow-green drops around it. The port had nothing at the muzzle. 8 sprites in the light
+ * mode (the MiSTer's default). */
+static void b1_shell_burst(const float *at)
+{
+    static const float upv[3] = { 0, 1, 0 };
+    vp_scatter(VT_BLOOD1, 1, vfx_light_blast ? 8 : 16, at, upv, 1.0f, 0, 384, 480, 3, 6, 24, 48, 0, 1.5f, 6, 0.075f, -10000, 20, 20, 0xC0FF40, vfx_light_blast ? 190 : 128, 0);
+}
+
 static void a_point(const float *p, float *o)
 {
     float cs = cosf(RAD(a_yaw)), sn = sinf(RAD(a_yaw)), x = p[0] * a_scale[0], y = p[1] * a_scale[1], z = p[2] * a_scale[2];
@@ -216,6 +228,7 @@ static void b1_form_a(void)
                 shell.vel[2] = (shell.target[2] - shell.pos[2]) / (float)shell.n;
                 shell.i = 0; shell.on = 1;
                 se_play(0x3B);
+                b1_shell_burst(shell.pos);          /* the muzzle flash */
             }
             if (head_t >= 120) head_t = -1;
         }
@@ -398,7 +411,7 @@ static void b1_update(void)
                 float c[3] = { pl[k].pos[0] - shell.target[0], 0, pl[k].pos[2] - shell.target[2] };
                 if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < 0.5f * PRADIUS + 256) player_hit(&pl[k], 32);
             }
-            burst(shell.target, 30, 18, 40, 0xC0FF40);
+            b1_shell_burst(shell.target);           /* (was the port's own burst of 30 small sparks) */
             se_play(0x3D);
         }
     }

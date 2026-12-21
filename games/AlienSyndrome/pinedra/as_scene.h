@@ -290,7 +290,10 @@ static void scene_draw(void)
     static int skip = -1;                       /* AS_SKIP: a test - 1 leaves the figures out, 2 the room, 4 blending of the figures */
     if (skip < 0) skip = getenv("AS_SKIP") ? atoi(getenv("AS_SKIP")) : 0;
     if (demo == 8) return;
-    if (!(skip & 2)) draw_scene();
+    /* the opening's world has a see-through sheet with light streaks beside the ship's path (texture Space04): it
+       is drawn after the ship and writes no depth (the scene file used to lack the texture's alpha, and the sheet,
+       opaque black, hid the whole star field) */
+    if (!(skip & 2)) { if (demo == 9) scene_pass = 0; draw_scene(); scene_pass = -1; }
     for (k = 0; k < SC_MAXM; k++) {
         Model *m = sc_m[k];
         const Anim *a;
@@ -325,6 +328,7 @@ static void scene_draw(void)
             if (sc_trail_n < SC_TRAIL) sc_trail_n++;
         }
     }
+    if (demo == 9 && !(skip & 2)) { glDepthMask(GL_FALSE); scene_pass = 1; draw_scene(); scene_pass = -1; glDepthMask(GL_TRUE); }
     if (demo == 4 || demo == 5 || demo == 9) {  /* the engines' glow and trails; the blast */
         Model *m = sc_m[0];
         int e, j;
@@ -332,8 +336,34 @@ static void scene_draw(void)
         glEnable(GL_BLEND);
         glDepthMask(GL_FALSE);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-        for (k = 10; m && k <= 20; k += 10)
-            if ((b = bone_by_id(m, k)) >= 0) { spark(&m->world[b][9], 170, 0x80FFFFC0); spark(&m->world[b][9], 75, 0xFFFFFFFF); }
+        /* The engines' glow is the game's sprite stream (0x29FE40: VFXND_DischargeSprite, pool 8): one sprite a
+           frame at the engine, 250..350 across, shrinking 31..44 a frame, its color
+           running from (128, 255, 255, 255) to (32, 128, 255, 0) over its 7 frames, added as light. Seven sprites
+           an engine at any time, each drawn 0.4 of the way back to where the engine was at its birth (fitted to the
+           original's picture op4_1200: a ball just behind the nozzle, about 37 pixels long; standing where they
+           were born the sprites made a cone twice as long, all at the engine a ball half hidden in the nozzle;
+           the port had one large dim and one small bright sprite: a much weaker glow);
+           the MiSTer build draws every other one, twice as strong. */
+        for (e = 0; m && e < 2; e++) {
+#ifdef MISTER_PINEDRA
+            const int step = 2;
+#else
+            const int step = 1;
+#endif
+            if ((b = bone_by_id(m, e ? 20 : 10)) < 0) continue;
+            for (j = 0; j < 7 && j + 2 < sc_trail_n; j += step) {
+                float q[3];
+                const float *o = sc_trail[e][j + 2];    /* (two steps back: the ball stands clear of the nozzle) */
+                float f = (float)j / 7.0f, a = (1.0f - f) * (float)step;
+                uint32_t h = ((uint32_t)(frame_no - j) * 2654435761u + (uint32_t)e * 40503u) >> 16 & 255;      /* each sprite keeps its size */
+                float size = 250.0f + 100.0f * (float)h / 255.0f - (31.25f + 12.5f * (float)(h & 15) / 15.0f) * (float)j;
+                if (size < 8) continue;
+                q[0] = m->world[b][9] + (o[0] - m->world[b][9]) * 0.4f;
+                q[1] = m->world[b][10] + (o[1] - m->world[b][10]) * 0.4f;
+                q[2] = m->world[b][11] + (o[2] - m->world[b][11]) * 0.4f;
+                spark(q, size * 0.5f, (uint32_t)(128 - 96 * f) << 24 | (uint32_t)(255 - 127 * f) << 16 | 255u << 8 | (uint32_t)(255.0f * (a > 1 ? 1 : a)));
+            }
+        }
         /* The game's trail (VFXND_TraceVEC3: 32 points, 54 wide, from (128, 255, 255, 255) at the engine to
            (32, 128, 255, 0) at its end), a ribbon turned to the camera: 62 small quads, added as light. */
         glBegin(GL_QUADS);

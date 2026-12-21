@@ -24,7 +24,7 @@ typedef struct {
 #define MAXVP 700
 #define MAXDECAL 128
 static VP vp[MAXVP];
-static struct { float x, z, hs, rot, alpha; } decal[MAXDECAL];
+static struct { float x, z, hs, rot, alpha; int dark; } decal[MAXDECAL];     /* dark: a scorch mark (black) instead of blood */
 static int decal_at;
 static const float vt_rect[10][4] = { { 256, 128, 64, 64 }, { 320, 128, 64, 64 }, { 384, 128, 32, 32 }, { 416, 128, 32, 32 }, { 0, 128, 64, 64 },
     { 128, 128, 64, 64 }, { 192, 128, 64, 128 }, { 448, 128, 32, 64 }, { 0, 0, 64, 64 }, { 64, 128, 64, 64 } };
@@ -46,6 +46,7 @@ static void decal_add(float x, float z, float hs)
     if (decal_max <= 0) return;
     if (decal_at >= decal_max) decal_at = 0;
     decal[decal_at].x = x; decal[decal_at].z = z; decal[decal_at].hs = hs; decal[decal_at].rot = frand() * 2 * PI; decal[decal_at].alpha = 192;
+    decal[decal_at].dark = 0;
     decal_at = (decal_at + 1) % decal_max;
 }
 
@@ -456,12 +457,31 @@ static void vfx_boss_death_more(const float *at, float s)
     vp_scatter(VT_BLOOD0, 0, 4, p, vfx_up, 1.0f, 0, 200, 300, 2, 4, 12, 24, 0, 0, 1, 0.075f, 0, 16, 24, 0xFF0000, 192, 1);
 }
 
-/* Death00 on a boss: the blood fountain for `frames` frames */
-static void vfx_fountain(const float *at, float frames, float s)
+/* Stage 6's boss bursts: seen in the original (pictures o13fk_300..340, every 10 frames): for about 40 frames the
+ * whole picture is a dark red cloud of blood with brighter red drops in it, the white of the explosion showing
+ * through its gaps; then the white-yellow ball as in the other stages. (The game's effect, VFXND_Boss06Death with
+ * the stage number as an argument, was not read; this is made from the pictures: a cloud of large dark red blood
+ * sprites and a spray of small bright ones, both blended, under the added light of the ball.) The port showed the
+ * ball alone. Light mode (the MiSTer's default): 6 large + 12 small sprites for at most 50 frames, else 28 + 32. */
+static void vfx_boss_death_blood(const float *at, float s)
+{
+    /* (blend 2: drawn in the last pass, over the ball's added light, as the original's cloud lies over its white;
+       an alpha above 255 holds a sprite at full strength for the first part of its life) */
+    vp_scatter(VT_BLOOD0, 2, vfx_light_blast ? 6 : 28, at, vfx_any, 1.0f, 300 * s, 500 * s, 900 * s, 4 * s, 8 * s, 6 * s, 20 * s, 0.2f, 2, 1, 0, -10000, 34, 50, 0xB00808, 420, 0);
+    vp_scatter(VT_BLOOD1, 2, vfx_light_blast ? 12 : 32, at, vfx_any, 1.0f, 200 * s, 60 * s, 130 * s, 0, 1, 14 * s, 40 * s, 0.3f, 4, 4, 0.05f, -10000, 36, 56, 0xFF2020, 400, 0);
+}
+
+/* The fountain of a boss's death demo (stages 1, 2, 5), with the numbers the demo's tail gives the effect (0x2A1200):
+ * 16 squirts 640..1280 long, 128..256 half wide, 60..90 frames; 32 drops 256..640 across at 32..64 a frame for 50..60
+ * frames; color (255, 0, 0, 255). The port had used the enemies' fountain at twice its size: the same sizes and
+ * speeds, but half the pieces living half as long, so the cloud stayed near the boss (the original's fills the
+ * picture: o13bk_80..160). Half the pieces in the light mode (the MiSTer's default). */
+#define DEMO_BLOOD_ALPHA 180     /* (the game's 255 made a flat red wall in stage 5's close shots; fitted to the pictures) */
+static void vfx_fountain_boss(const float *at, float frames)
 {
     VP *p = vp_new();
     if (!p) return;
-    p->kind = VK_FOUNTAIN; memcpy(p->pos, at, 12); p->T = frames; p->scale = s; p->alpha = 1;
+    p->kind = VK_FOUNTAIN; memcpy(p->pos, at, 12); p->T = frames; p->scale = 2; p->alpha = 1; p->bounces = 1;
 }
 
 /* Explode (the game's effect kind 0x18, docs/logic_effects.md 3; seen in the original's escape scene, pictures
@@ -492,7 +512,7 @@ static void vfx_explode(const float *at, float s)
 /* One blast of the time bomb (VFXND_TimeBomb 0x12ADB0, one every 5 to 10 frames for 300 frames; seen in the
  * original, pictures open1_c_1904..open1_c_2209): the explosion picture growing from 640..896 to twice that over
  * 30 to 60 frames, 8 puffs of black smoke (960..1280 across, 30..40 frames), 16 dark pieces of debris and a
- * scorch mark on the floor (not drawn here). On the MiSTer (light blast): 3 puffs and 6 pieces. */
+ * scorch mark on the floor. On the MiSTer (light blast): 3 puffs and 6 pieces. */
 static void vfx_timebomb_blast(const float *at)
 {
     int i, k, nfrag = vfx_light_blast ? 6 : 16;
@@ -512,7 +532,12 @@ static void vfx_timebomb_blast(const float *at)
         p->size = rr(16, 24) * 2; p->speed = rr(16, 96) * 0.25f; p->rot = frand() * 2 * PI; p->turn = RAD(16) * rnd11();
         p->grav = 0.05f; p->alpha = 255; p->astep = 255.0f / rr(30, 60); p->rgb = 0x202020; p->floor = -1e9f;
     }
-    /* (the scorch mark is left out: the port's decals are the blood picture in red) */
+    /* the scorch mark on the floor under the blast: one of the port's floor decals, drawn black (the game's mark
+       was not read: its size here is the port's) */
+    if (decal_max > 0) {
+        decal_add(at[0], at[2], rr(280, 420));
+        decal[(decal_at + decal_max - 1) % decal_max].dark = 1;
+    }
 }
 
 /* smoke burst k (0..7) of the explosion, all added as light: the game's four colors, the pale ones first and
@@ -555,6 +580,25 @@ static void vfx_update(void)
         p->t += 1;
         switch (p->kind) {
         case VK_FOUNTAIN:
+            if (p->bounces) {                   /* a boss's death demo: 32 drops of 50..60 frames, 16 squirts of 60..90 */
+                float k = vfx_light_blast ? 0.5f : 1.0f;
+                if (frand() < 0.58f * k) {
+                    float dir[3] = { rnd11(), 1, rnd11() };
+                    norm(dir);
+                    vp_scatter(VT_BLOOD0, 0, 1, p->pos, dir, 0, 0, 256, 640, 0, 0, 32, 64, 0, 0, 0, 0.05f, -10000, 50, 60, 0xFF0000, DEMO_BLOOD_ALPHA, 0);        /* (no floor marks: the original's floor is clean behind the cloud, s5k_300) */
+                }
+                if (frand() < 0.21f * k) {
+                    VP *q = vp_new();
+                    if (q) {
+                        q->tex = VT_BLOOD0; q->blend = 0; q->kind = VK_SQUIRT; memcpy(q->pos, p->pos, 12);
+                        q->d[0] = rnd11(); q->d[1] = frand(); q->d[2] = rnd11();
+                        norm(q->d);
+                        q->len = rr(640, 1280); q->hw = rr(128, 256); q->T = rr(60, 90); q->alpha = DEMO_BLOOD_ALPHA; q->rgb = 0xFF0000;
+                    }
+                }
+                if (p->t >= p->T) p->on = 0;
+                continue;
+            }
             /* 16 drops of 20..30 frames and 8 squirts of 30..60: started at the rates that keep so many alive */
             if (frand() < 0.6f) {
                 float dir[3] = { rnd11(), 1, rnd11() };
@@ -642,7 +686,11 @@ static void vfx_update(void)
         if (p->size < 0) p->size = 0;
         if (p->pos[1] <= p->floor) {
             if (p->decal) {                     /* blood that reaches the floor stays there as a decal */
-                decal_add(p->pos[0], p->pos[2], p->decal == 2 ? p->size * 1.5f : p->size);
+                decal_add(p->pos[0], p->pos[2], p->decal >= 2 ? p->size * 1.5f : p->size);
+                /* a boss death demo's drops (3): the mark starts at half strength. Fitted: with full marks the picture
+                   stayed twice as red as the original's after the shots (red over green, original 21 / 17 / 17 at
+                   demo frames 340 / 380 / 420 in o13bk_*, port 59 / 40 / 32). */
+                if (p->decal == 3 && decal_max > 0) decal[(decal_at + decal_max - 1) % decal_max].alpha = 96;
                 p->on = 0;
                 continue;
             }
@@ -683,7 +731,7 @@ static void vfx_draw(void)
             float ax = (k == 0 || k == 3) ? -1.0f : 1.0f, az = k < 2 ? -1.0f : 1.0f;
             c[k][0] = decal[i].x + ax * cs - az * sn; c[k][1] = 3; c[k][2] = decal[i].z + ax * sn + az * cs;
         }
-        glColor4ub(255, 0, 0, (uint8_t)decal[i].alpha);
+        glColor4ub(decal[i].dark ? 0 : 255, 0, 0, (uint8_t)decal[i].alpha);
         vfx_quad(c[0], c[1], c[2], c[3], vt_rect[VT_BLOOD0]);
     }
     glEnd();

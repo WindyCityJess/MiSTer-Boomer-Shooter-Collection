@@ -567,6 +567,41 @@ static void draw_model(const Model *c)
 }
 
 /* ================================================================ the stage picture (build-tools/rw2bench.py) */
+/* The rooms' UV animations (RenderWare's rpUVAnim on world materials; build-tools/rw2bench.py writes them after the
+ * meshes as "UVA1"): the running lamps under the floor of stage 2 and along its boss room, the pools of the stage 5
+ * boss room, the walls of stages 4, 6 and 7. A material with an animation has a texture number of its own; while
+ * its triangles are drawn the texture matrix holds the keys' transform at the time (frames / 48, repeating: the
+ * original's lamps under stage 2's floor, a 2 s animation, repeat every 96 frames: pictures o15_* every 8 frames, the
+ * difference between pictures L frames apart is lowest at L = 96; the game steps a world's animation by half a
+ * 24th of a second a frame):
+ * u' = su * (u cos a - v sin a) + mu, v' = sv * (u sin a + v cos a) + mv, as the models' animations (as_matfx.h).
+ * The port drew all of them standing still. Costs nothing to speak of: a matrix load per animated run of triangles. */
+typedef struct { float t, angle, su, sv, mu, mv; } SceneKey;
+typedef struct { uint32_t slot, nk; float dur; SceneKey *key; } SceneAnim;
+#define MAXSCENEANIM 8
+static SceneAnim scene_anim[MAXSCENEANIM];
+static int scene_nanim;
+static uint8_t *tex_anim;               /* per texture: 0, or the number of its animation + 1 */
+static int frame_no;                    /* (the game's frame counter, defined with the game's state further down) */
+
+static void scene_anim_matrix(const SceneAnim *a, float t, float *m)
+{
+    uint32_t i;
+    const SceneKey *k0, *k1;
+    float f = 0, ang, su, sv, mu, mv, c, s;
+    if (a->dur > 0) t = fmodf(t, a->dur);
+    for (i = 1; i < a->nk; i++) if (a->key[i].t >= t) break;
+    if (i >= a->nk) k0 = k1 = &a->key[a->nk - 1];
+    else { k0 = &a->key[i - 1]; k1 = &a->key[i]; if (k1->t > k0->t) f = (t - k0->t) / (k1->t - k0->t); }
+    ang = k0->angle + (k1->angle - k0->angle) * f;
+    su = k0->su + (k1->su - k0->su) * f; sv = k0->sv + (k1->sv - k0->sv) * f;
+    mu = k0->mu + (k1->mu - k0->mu) * f; mv = k0->mv + (k1->mv - k0->mv) * f;
+    mu -= floorf(mu); mv -= floorf(mv);         /* the textures repeat: keeps the numbers small */
+    c = cosf(ang); s = sinf(ang);
+    memset(m, 0, 16 * sizeof(float));
+    m[0] = su * c; m[1] = sv * s; m[4] = -su * s; m[5] = sv * c; m[10] = 1; m[12] = mu; m[13] = mv; m[15] = 1;
+}
+
 static void load_scene(const char *name)
 {
     FILE *f = data_open(name, 1);
@@ -583,6 +618,12 @@ static void load_scene(const char *name)
         uint16_t *src;
         uint8_t *px;
         if (fread(&w, 4, 1, f) != 1 || fread(&h, 4, 1, f) != 1) die("short file");
+        if (w == 0) {                           /* width 0: the picture of texture h again (a material with a UV animation of its own) */
+            if (h >= i) die("bad scene file");
+            glDeleteTextures(1, &texid[i]);
+            texid[i] = texid[h]; tex_blend[i] = tex_blend[h];
+            continue;
+        }
         tex_blend[i] = (uint8_t)(w >> 31);      /* bit 31 of the width: alpha bytes follow the colors */
         w &= 0x7FFFFFFF;
         n = w * h;
@@ -657,6 +698,24 @@ static void load_scene(const char *name)
         }
         free(t);
     }
+    {   /* the UV animations, if the file has them */
+        char mg[4];
+        uint32_t n, j;
+        tex_anim = calloc(ntex ? ntex : 1, 1);
+        scene_nanim = 0;
+        if (!getenv("AS_NOSCENEUV") && fread(mg, 1, 4, f) == 4 && !memcmp(mg, "UVA1", 4) && fread(&n, 4, 1, f) == 1)
+            for (j = 0; j < n; j++) {
+                uint32_t slot, nk;
+                float dur;
+                SceneAnim *a = &scene_anim[scene_nanim];
+                if (fread(&slot, 4, 1, f) != 1 || fread(&dur, 4, 1, f) != 1 || fread(&nk, 4, 1, f) != 1 || nk < 1 || nk > 256) break;
+                if (scene_nanim >= MAXSCENEANIM || slot >= ntex) { fseek(f, (long)nk * 24, SEEK_CUR); continue; }
+                a->key = malloc(nk * sizeof(SceneKey));
+                if (fread(a->key, sizeof(SceneKey), nk, f) != nk) { free(a->key); a->key = NULL; break; }
+                a->slot = slot; a->dur = dur; a->nk = nk;
+                tex_anim[slot] = (uint8_t)(++scene_nanim);
+            }
+    }
     fclose(f);
 }
 
@@ -665,8 +724,10 @@ static void free_scene(void)
     uint32_t i;
     for (i = 0; i < nmesh; i++) { free(meshes[i].v); free(meshes[i].idx); free(meshes[i].batch); }
     if (texid) glDeleteTextures((GLsizei)ntex, texid);
-    free(meshes); free(texid); free(tex_blend);
-    meshes = NULL; texid = NULL; tex_blend = NULL; nmesh = ntex = 0;
+    for (i = 0; i < (uint32_t)scene_nanim; i++) { free(scene_anim[i].key); scene_anim[i].key = NULL; }
+    scene_nanim = 0;
+    free(meshes); free(texid); free(tex_blend); free(tex_anim);
+    meshes = NULL; texid = NULL; tex_blend = NULL; tex_anim = NULL; nmesh = ntex = 0;
 }
 
 /* ================================================================ camera */
@@ -755,7 +816,7 @@ static int scene_pass = -1;             /* draw_scene: -1 both passes, 0 the opa
 static void draw_scene(void)
 {
     uint32_t i, k;
-    int bound = -2, pass, blended = 0;
+    int bound = -2, pass, blended = 0, cur_an = 0;
     /* a room that is seen from inside only (the ending's): its triangles that face away are left out */
     if (scene_cull) { glEnable(GL_CULL_FACE); glFrontFace(scene_cull == 1 ? GL_CCW : GL_CW); }
     glEnableClientState(GL_VERTEX_ARRAY);
@@ -794,6 +855,16 @@ static void draw_scene(void)
                 }
                 bound = b->tex;
             }
+            if (scene_nanim) {                      /* a texture that moves (UV animation): its transform as the texture matrix */
+                int an = b->tex >= 0 ? tex_anim[b->tex] : 0;
+                if (an != cur_an) {
+                    glMatrixMode(GL_TEXTURE);
+                    if (an) { float tm[16]; scene_anim_matrix(&scene_anim[an - 1], (float)frame_no / 48.0f, tm); glLoadMatrixf(tm); }
+                    else glLoadIdentity();
+                    glMatrixMode(GL_MODELVIEW);
+                    cur_an = an;
+                }
+            }
             glDrawElements(GL_TRIANGLES, (GLsizei)b->count, GL_UNSIGNED_SHORT, m->idx + b->first);
             tris_drawn += b->count / 3;
             batches_drawn++;
@@ -801,6 +872,7 @@ static void draw_scene(void)
     }
     }
     if (blended) { glDisable(GL_BLEND); glDisable(GL_ALPHA_TEST); }
+    if (cur_an) { glMatrixMode(GL_TEXTURE); glLoadIdentity(); glMatrixMode(GL_MODELVIEW); }
     glEnable(GL_TEXTURE_2D);
     glDisableClientState(GL_VERTEX_ARRAY);
     glDisableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -1958,12 +2030,13 @@ static int pad2_seen;
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <linux/input.h>
+static int padlog_now;                         /* AS_PADLOG=1: count_gamepads prints what it counts (once, at the program's start) */
 static int count_gamepads(void)
 {
     DIR *d = opendir("/dev/input");
     struct dirent *de;
     int n = 0;
-    if (!d) return -1;
+    if (!d) { if (padlog_now) fprintf(stderr, "as_view: padlog: /dev/input cannot be read, count_gamepads() = -1\n"); return -1; }
     while ((de = readdir(d))) {
         char path[300];
         unsigned long ev[1] = { 0 }, keys[(KEY_MAX + 1 + 8 * sizeof(unsigned long) - 1) / (8 * sizeof(unsigned long))];
@@ -1974,10 +2047,16 @@ static int count_gamepads(void)
         memset(keys, 0, sizeof keys);
         if (ioctl(fd, EVIOCGBIT(0, sizeof ev), ev) >= 0 && (ev[0] >> EV_ABS & 1) && (ev[0] >> EV_KEY & 1) && ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys) >= 0)
             for (k = BTN_JOYSTICK; k < BTN_DIGI && !pad_key; k++) pad_key = (int)(keys[k / (8 * sizeof(unsigned long))] >> (k % (8 * sizeof(unsigned long))) & 1);
+        if (padlog_now) {
+            char name[128] = "?";
+            if (fd >= 0) ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
+            fprintf(stderr, "as_view: padlog: %s \"%s\" %s\n", path, name, pad_key ? "COUNTED as a gamepad" : "not counted");
+        }
         close(fd);
         n += pad_key;
     }
     closedir(d);
+    if (padlog_now) fprintf(stderr, "as_view: padlog: count_gamepads() = %d (2PLAYERS is offered with 2 or more, or once pad 2 sends anything)\n", n);
     return n;
 }
 #endif
@@ -3898,6 +3977,7 @@ int main(int argc, char **argv)
     auto_dodge = getenv("AS_AUTODODGE") != NULL;
     no_timer = getenv("AS_NOTIMER") != NULL;
     if (getenv("AS_FOV")) game_fov = fov_half_deg = (float)atof(getenv("AS_FOV"));
+    if (getenv("AS_UVRATE")) matfx_rate = (float)atof(getenv("AS_UVRATE"));
     if (getenv("AS_SEED")) rng = (uint32_t)strtoul(getenv("AS_SEED"), NULL, 0);     /* a test: another run of the chance numbers */
     if (getenv("AS_DECALS")) { decal_max = atoi(getenv("AS_DECALS")); if (decal_max > MAXDECAL) decal_max = MAXDECAL; }
     if (getenv("AS_CHAR")) p1_char = atoi(getenv("AS_CHAR")) & 1;
@@ -3908,6 +3988,14 @@ int main(int argc, char **argv)
 #endif
     se_log = getenv("AS_SELOG") ? atoi(getenv("AS_SELOG")) : 0;
     pad_log = getenv("AS_PADLOG") != NULL;
+#ifdef MISTER_PINEDRA
+    if (pad_log) {                                  /* once at the start: what count_gamepads() finds (every input device by name, and whether it counts) */
+        padlog_now = 1;
+        (void)count_gamepads();
+        padlog_now = 0;
+        fflush(stderr);
+    }
+#endif
     tele_on = getenv("AS_TELE") != NULL;
     if (getenv("AS_SEVOL")) se_vol = atoi(getenv("AS_SEVOL"));
     if (getenv("AS_MUSVOL")) music_vol = atoi(getenv("AS_MUSVOL"));
@@ -4047,7 +4135,7 @@ int main(int argc, char **argv)
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         /* under a demo's bars nothing needs drawing: the 3D view is cut to the band between them */
-        if (demo && demo != 8 && demo != 9 && !getenv("AS_NOSCISSOR")) { glEnable(GL_SCISSOR_TEST); glScissor(0, H * 68 / 480, W, H - 2 * (H * 68 / 480)); }      /* the bars are 64 of the game's 448 lines: 68.6 of 480 (measured in the original's pictures: 68) */
+        if (demo && demo != 8 && !getenv("AS_NOSCISSOR")) { glEnable(GL_SCISSOR_TEST); glScissor(0, H * 68 / 480, W, H - 2 * (H * 68 / 480)); }      /* the bars are 64 of the game's 448 lines: 68.6 of 480 (measured in the original's pictures: 68) */
         look(cam, look_at);
         draw_world();
         glDisable(GL_SCISSOR_TEST);

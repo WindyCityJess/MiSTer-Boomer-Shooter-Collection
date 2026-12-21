@@ -32,9 +32,10 @@ static int b5_load(void)
         m_kind[kd] = load_model(name, 0);
         ok &= m_kind[kd] != NULL;
     }
-    /* The back cover's green second texture stays at full strength in the fight: the original's sac is bright
-       green at 60..600 frames into the fight and dark at 750 and 900 (pictures s6b_f60..f900); the rule behind
-       that was not found. In both boss demos it is dark (B5_SAC_FX, as_demo.h). */
+    /* The back cover's green second texture stays at full strength in the fight. In the original the sac goes
+       bright and dark every 96 frames (pictures o13ff_*): that is the texture's own UV animation (4 s, zooming
+       into the picture's black middle and back) running at 1/24 s a frame, see matfx_rate in as_matfx.h; the port
+       ran it at 1/60. In both boss demos it is dark (B5_SAC_FX, as_demo.h). */
     b5_on = ok;
     return 1;
 }

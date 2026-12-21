@@ -6,8 +6,10 @@ picture and by number. This document says how, what was found, and what was chan
 stage 1, its boss and the screens around it; stages 2 to 7 follow in their own section; then the scenes between
 the stages and the ending, two players, and the sound (compared by its events: nothing was listened to). A last
 pass closed most of what the earlier ones had left open (the rescue's words and lights, the large messages, the
-clock's last minute, the time over, the loading screens, the boss fights' camera, the bosses' looping sounds); what
-is still different is listed at the end of each section.
+clock's last minute, the time over, the loading screens, the boss fights' camera, the bosses' looping sounds), and a
+third closed the rest (the moving textures of the rooms, the bosses' remaining effects, the opening's star field and
+logo, the menus' openings and the options screen). What is left is listed, with its reason, at the end of each
+section.
 
 ## How the original was driven and measured
 
@@ -67,16 +69,19 @@ The scripts are not part of the repository (they hold local paths); the method a
 | 14 | `GO TO THE EXIT` comes up in the middle of the screen (with a copy of itself that grows and fades), fades out, and from then on blinks over the gauge: 60 frames up, 60 down, strongest at 0.7 | a steady, slowly pulsing text over the gauge | the game's message element (`0x1A9D10`, `0x1AA120`), frame for frame: mid-screen for 90 frames, over the gauge from then, the same triangle |
 | 15 | The clock's last minute: digits yellow under 60 seconds and red under 30, the panel 1.2 and 1.5 times its size; at 30 seconds `CAUTION!` (voice 0x06) and a siren (the looping 0x44, louder at 15, 10 and 5 seconds), and the whole picture pulses red; at 20 seconds `HURRY UP!` (voice 0x07); the two messages take turns with `GO TO THE EXIT` over the gauge, 120 frames each, and say their voice again every 180 frames of their own turns; from 11 seconds on the seconds left are shown large in mid-screen and spoken ("ten" 0x08 to "zero" 0x12) | red digits under 30 seconds, nothing else | all of it, from the game's clock element (`0x1A8CC0`) and message table (`0x2DE680`); the voices fall on the original's frames (0x06 at 1800 and 331 frames later; 0x07 at 1200, then 331, 419 and 301 frames apart; the count 36 frames after each second begins) |
 | 16 | The game camera's view window is (0.5, 0.375): 20.556 degrees up and down (read from the running game's camera, and confirmed by the boss fights' camera distances, below) | 20 degrees: the picture 3 % too large (a stage picture's edges 5 to 6 pixels out) | 20.556 degrees; the picture's edges within a pixel |
-| 17 | 2PLAYERS is dark while no second pad is connected, and the cursor steps over it | always offered | dark and stepped over unless a second pad is there (the MiSTer's cores are not told how many pads there are, so the gamepads are counted from Linux's input devices; not yet tried on the hardware) |
+| 17 | 2PLAYERS is dark while no second pad is connected, and the cursor steps over it | always offered | dark and stepped over unless a second pad is there (the MiSTer's cores are not told how many pads there are, so the gamepads are counted from Linux's input devices; not yet tried on the hardware: `AS_PADLOG=1` prints at the start which devices are counted) |
 | 18 | A black screen with `NOW LOADING` (a strip along the bottom) while the next scene or stage is read: about 3 seconds each time | nothing: the picture stood still | the same strip, shown for exactly as long as the port's own reading takes (a blink on a PC) |
 | 19 | The bombs of boss 1 leave a dim pink haze behind them (the game's blood jet effect in the bomb's color at half strength) | nothing | a pink puff every other frame of the flight |
+| 20 | Textures of the rooms move: RenderWare UV animations on world materials. Under stage 2's floor lamps run along their strips and the whole pattern repeats every 96 frames (a 2 second animation stepped by 1/48 s a frame); the same kind of animation runs along the stage 2 boss room's walls, in the pools of the stage 5 boss room and on walls of stages 4, 6 and 7 | every room texture stood still (the lamps were steady lines) | the scene files carry the animations (`build-tools/rw2bench.py`, a trailer `UVA1`) and the port moves the texture matrix by them; in stage 2 the port's lamps repeat every 96 frames with the same course of differences between pictures as the original's. Only stage 2's were compared; the turning texture of stage 4 is drawn from its keys without a check |
+| 21 | The models' own moving textures (the slimes' glow, the bosses' second textures) run at 1/24 s of animation a frame: the stage 6 boss's sac goes bright and dark every 96 frames | 1/60 s a frame (240 frames a cycle) | 1/24 s a frame. Measured on the sac only |
 
-## Seen in the original, not in the port yet
+## Left as it is in this part, with the reason
 
-- After a game over the original shows its memory card notice before the title; the port has no memory card
-  screens by design.
+- The memory card notices (after a game over, after the options screen, after the staff roll): the port has no
+  memory card and leaves them out on purpose.
 - The gift words' exact motion: the port lets the word climb past the points in half a second, which is what the
-  pictures show; the game's popup task was not read.
+  pictures show. The game's popup task was not read, and the slow motion that would show the motion frame by frame
+  changes it (the popup's timers do not follow the game's speed factor: tried).
 
 ## Stages 2 to 7
 
@@ -111,20 +116,37 @@ Differed, and changed:
 | Stage 4 boss: death demo | about forty rays that reach the picture's edges; a clean floor | short thin rays; red blood marks around the boss | long rays (20 on the MiSTer); the effects of the fight are cleared when a death demo starts |
 | Stage 5 boss: death demo's blood burst | the picture is no redder at the burst's frame than before (mean red 96 in the band), 127 sixty frames later, then 121, 119, 100 | 178 at the burst's frame | each sprite fades in over 90 frames: 96, 119, 112, 108, 96 |
 
-Seen in stages 2 to 7 and still different (none of these was taken up in the last pass, except where noted):
+Closed in the third pass (the original's pictures were taken at the events themselves: the mortar's firing sound,
+the demos' frames):
 
-- Stage 2: the lamps under the floor blink; the mortar's muzzle flash is larger (its moment is chance, so a matching
-  pair of pictures was not made); the blood cloud is brighter and wider.
-- Stage 3: a cyan trail at the boss's eyes in its entry demo; the gray cloud is thicker; the eggs shine more; a
-  dark red pole stands before the camera in the port's fly-by only. The eyes' flight takes 418 frames in the
-  original's sound log and in the port.
-- Stage 4: the wide laser's look was seen but not compared.
-- Stage 5: the death demo's head has dark ridges; the pools glow brighter.
-- Stage 6: the sac is bright early in the fight and dark later (rule not found); the death explosion is a white
-  silhouette in a dark red cloud; the vomit cloud was not compared. (The camera's wide swings early in the fight
-  were chance: the boss jumps to a random place, and the camera now follows its height as the original's does.)
-- The boss attacks were compared by a few pictures each, not attack by attack. The port's stage 3 boss was only
-  seen through test switches, since the port's autopilot neither gets through stage 3 nor beats that boss.
+| What | The original | The port had | Now |
+|---|---|---|---|
+| Stage 2: the lamps under the floor and along the boss room | they run (see row 20 of the stage 1 table) | steady lines | they run, with the original's period |
+| Stage 2 boss: the mortar's muzzle flash | 9 to 23 frames after the firing sound (0x3B) a yellow flash as wide as the head, then yellow-green drops flying off it: the shell effect's launch burst (`0x134FC0`: 16 sprites of the drops picture, 384 to 480 across, 20 frames, added as light), the same burst again where the shell lands | nothing at the muzzle; 30 small sparks at the landing | the game's burst at both places (8 sprites on the MiSTer) |
+| Stage 2 boss (and stages 1, 5): the death demo's blood | a bright, torn red cloud with streaks that fills the picture from frame 80 to about 300 and is gone by 460 (mean red of the picture 58, 63, 51, 69, 46, 35, 19 at frames 60, 100, 160, 240, 300, 340, 460) | a dull red ball near the boss: the enemies' fountain doubled, with half the pieces living half as long as the demo's own numbers | the demo's numbers (`0x2A1200`: 16 squirts of 60 to 90 frames, 32 drops of 50 to 60), no new pieces after the shots: mean red 55, 51, 56, 66, 41, 39, 18 at the same frames. The pieces' strength (180 of 255) is fitted to the pictures; half the pieces on the MiSTer. Measured in stage 2; stages 1 and 5 use the same code |
+| Stage 3 boss entry demo: the eyes | cyan flames stand over the two eyes and a pale streak lies behind them as they fly (the demo's set-up `0x2A22F0`: a 32-point ribbon and a stream of sprites on each eye's node) | two round glows | the ribbon and the sprite stream with the game's sizes and colors |
+| Stage 3 boss demos: the dust cloud | thick enough to hide the boss's middle | thinner | denser (alpha 235 for 160); still a little thinner than the original's |
+| Stage 5 boss demos: the head | a ridged pattern all over the head, with little shine | a plain glossy white (the environment map at the strength that fits the stage 1 boss) | the map at a tenth of that strength in this boss's two demo models: the lower head's ridges show, the top is still plain (see below) |
+| Stage 5 boss room: the pools | their pattern swells and shrinks (a UV animation, row 20) | stood still | moves; the pools' brightness in the entry demo's first shots is the same in both |
+| Stage 6 boss: the sac | bright and dark by turns, 96 frames a cycle (the earlier "bright early, dark later" was this cycle seen at a few frames) | 240 frames a cycle | 96 (row 21) |
+| Stage 6 boss: death | when the boss bursts, a dark red cloud of blood with brighter drops fills the picture for about 40 frames, the white of the explosion showing through; then the white-yellow ball | the ball alone | a blood cloud drawn over the ball for the same time, made from the pictures (the game's effect `VFXND_Boss06Death` was not read): the red is there, its shapes are the port's |
+
+Left as it is in stages 2 to 7, with the reason:
+
+- Stage 3: a dark red pole hangs before the camera in the port's fly-by only. It is not the near plane (the
+  original's camera has 6 there all through the demo: read from the running game; the port's is 20); the cause was
+  not found.
+- Stage 3: the eggs shine a little more in the original; the dust cloud is still a little thinner in the port.
+- Stage 5: the top of the head in the demos stays plain in the port where the original shows ridges. Tried: the
+  environment map at 1, 0.25 and 0.1 of its strength (only the shine changes); the ridges there are probably the
+  map's own picture laid on differently than the port's reflection, which was not worked out.
+- Stage 5: small white sparks rise from the pools in the original's entry demo; the port has none (seen late, not
+  taken up).
+- Stage 4's wide laser, stage 6's green vomit cloud and the bosses' attacks one by one were seen side by side in a
+  few pictures each and not measured: the bosses move by chance, so a pair of pictures of the same moment needs the
+  attack's own event in the sound log, as was done for the mortar; this was not done for the others.
+- The port's stage 3 boss was only seen through test switches (the port's autopilot neither gets through stage 3
+  nor beats that boss).
 
 ## The scenes between the stages, the ending and the staff roll
 
@@ -163,12 +185,17 @@ Matched without change: the cameras and cuts of the approach (title from frame 6
 (10 frames in and out; to black over 60; to white over 180), and the staff roll's speed (a line in 70 frames) and
 end (counter 10800 and a 120-frame fade).
 
-Still different: the escape's debris is 640 dark triangles in the original and 360 here (160 on the MiSTer), now
-drawn last so that they stand dark against the fire as in the original; the first ending scene, whose clock in
-the original starts 24 frames before its picture comes up, shows those frames here; the memory card question
-after the staff roll is left out by design; the staff roll's hyphen and copyright sign are drawn by hand; the
-escape scenes of stages 2 to 5 were not run in the original (stage 1's and stage 6's were); the time over's
-scorch marks on the floor are not drawn.
+Closed in the third pass: the players' ship has the game's engine glow (a stream of seven shrinking sprites at
+each engine, `0x29FE40`, in place of two round glows: the ball at the nozzle is as large and bright as in the
+original's opening); the time over's blasts leave black scorch marks on the floor (the mark's size is the port's:
+the game's was not read).
+
+Left as it is, with the reason: the escape's debris is 640 dark triangles in the original and 360 here (160 on the
+MiSTer) to keep the slow GPU's load down; the first ending scene, whose clock in the original starts 24 frames
+before its picture comes up, shows those frames here (harmless, and the scene then matches frame for frame); the
+memory card question after the staff roll is left out by design; the staff roll's hyphen and copyright sign are
+drawn by hand because the port's font sheet lacks them; the escape scenes of stages 2 to 5 were not run in the
+original (stage 1's and stage 6's were, and the code is shared).
 
 ## Two players
 
@@ -191,9 +218,16 @@ sampling, which was a few frames late each time) and back to 1,750 on the one pl
 | Name entry | starts at AAA, down gives the next letter, no sounds | up gave the next letter; a voice sample as key sound | as the original |
 | Both players out | one CONTINUE? count for both; Start on a pad brings back that pad's player only (the other stays out, his field reads GAME OVER, later PRESS START) | either Start brought both back | as the original |
 
-Not settled: in one run of the original player 2 did not answer his stick after player 1 had entered the exit, in
-the next runs he walked in as expected (cause not found). The two players' camera now follows the game's rule
-(above): 1500 / 1501 / 1737 / 2130 / 2359 / 2480 / 2500 at 30-frame steps of walking apart.
+Time over with two players (the original's clock written to 240 frames in the two-player state): both players lose
+one life at the clock's 0 (3 to 2 each), then the same sequence as for one player (blasts for 300 frames, flag
+0x800 at 302, the stage's approach scene again; its music is asked for 719 frames after the clock's 0). The port
+does the same (both lives fall, the same blasts and white, the stage again; with the last lives CONTINUE? and GAME
+OVER): nothing had to be changed.
+
+Left as it is: in one run of the original player 2 did not answer his stick after player 1 had entered the exit; in
+all later runs he walked in as expected, so there is nothing to rebuild (it did not happen again). The two
+players' camera follows the game's rule (above): 1500 / 1501 / 1737 / 2130 / 2359 / 2480 / 2500 at 30-frame steps of
+walking apart.
 
 ## Sound, by events
 
@@ -248,9 +282,10 @@ stage 2: 0x32 96 / 117 / 90 against 82 / 89; stage 3: 0x31 27 against 24; stage 
 changed. (A first table had the port at half the original's bites in stage 1: its test had left out the 178 frames
 in which the enemies already move before the clock starts.)
 
-Not done: fade lengths other than those the documents give are guesses (the fade function's length is a float
-that the log does not carry); the looping samples of stage 2's second form, of the two collapses and of the last
-boss were not logged in the original.
+Left as it is, with the reason: fade lengths other than those the documents give are guesses (the fade function's
+length is a float register that the sound log does not carry); the looping samples of stage 2's second form, of
+the two collapses and of the last boss's flame follow the boss documents and were not in the logged fights (they
+need those forms and attacks to be reached in the original, which was not done).
 
 ## The attract sequence and the options screen
 
@@ -260,14 +295,16 @@ The original was left alone at its title and watched through one whole round (pi
 |---|---|---|---|
 | When the opening scene plays | after the two company logos (860 frames) and before the title: 1,570 frames; the title then stands for 180 seconds and the round starts again. The scene is never behind the title | behind the title's logo and PRESS START, from 20 idle seconds on, until a button | the program starts with the opening (the company logos are left out on purpose), then the title; after 180 idle seconds the opening again; any button ends it |
 | The opening scene | between the black bars of every scene: space, the ship crossing with its two exhaust trails; the story in three text pictures (`op_txt_01..03`, layers of one block 539 x 219 at 40, 132) that come in 190, 610 and 1,030 frames into the scene and go together at 1,240 to 1,330; music BGM11, faded out from 1,360; the scene fades in over about 120 frames and out at its end | no bars, no text, the title's music | bars, the three text pictures at the original's place and times (lines at the same rows), BGM11 with its fade (new data files `op_txt1..3.bin`) |
-| After the scene | black; the logo is built up out of white pieces, turns red and brightens (music BGM01), the picture goes white for about 140 frames and the title comes out of the white (music BGM14) | - | black, the logo fading in (BGM01, new data file), white, the title: the times are the original's, the logo's build-up out of white pieces is not rebuilt |
-| Menus: when they take input | the main menu about 100 frames after Start (a press 50 frames after it is ignored), the options screen about 150 frames after it is chosen: it opens through a white transition (the earlier "12 seconds" was a misreading) | at once | at once (left so) |
+| The opening's space | a dense field of stars, with a few thin light streaks passing beside the ship | nearly black with a few streaks: the sheet that carries the streaks, see-through in the game, was opaque black in the port's scene file (made before the format carried texture alpha) and hid the star sphere; no black bars | `op_w.bin` made again; the sheet is blended over the ship; bars as in every scene. The whole picture's mean color is 12 / 16 / 15 in the original and 12 / 15 / 15 in the port at the same shot |
+| The ship's engines | a bright white-cyan ball just behind each nozzle (the game's sprite stream, seven shrinking sprites an engine) and the trail | one large dim and one small bright glow | the sprite stream (four sprites an engine on the MiSTer); the trail's brightness was already the original's (band means 29 / 65 / 77 against 27 / 62 / 77) |
+| After the scene: the logo | on black: 13 white letter pieces fly in one after the other, one every 11 frames, each from three times its size in 9 frames, landing with the shot sound 0x1F; then a red pattern comes up behind the letters over 120 frames while the white fades (music BGM01); 210 frames later the bevel comes up over 120; the picture goes white over 90 frames, stays white 150, and the title comes out of the white (music BGM14) | the title's finished logo fading in | the game's sequence from its title task (`0x1A6BD0`), its element table and its four pictures (new data files `logo_a1.bin` to `logo_a4.bin`): the pieces are in the same places as the original's at the same frames (pictures every 2 frames). The tweens are taken as straight lines |
+| Menus: how they open | the main menu's header comes in over frames 4 to 16 after Start, its items over 28 to 44, the cursor lights at about 84 and input is taken from about 100 (a press 50 frames in is ignored). OPTIONS: the menu fades out, the picture goes white from 60 to 156 frames, the options panel comes out of the white by about 200; input from about 180; the title's music is faded out. EXIT: white from 28 to 80 frames, then the bare title picture and the memory card notice, and the title's music again | at once | the same three transitions with these times and the same waits (scripted tests skip the waits); after EXIT the port goes straight back to the main menu (no memory card) |
+| Options: BGM TEST | twelve numbers 00 to 11 that wrap (left from 00 gives 11); the game's table gives the tracks BGM01, 14, 11, 02, 03, 04, 05, 06, 07, 09, 08, 10; leaving the row or Triangle fades the music | the files 02 to 15 by their own numbers | 00 to 11 with the game's table |
+| Options: sounds | 0x46 for up and down and for left and right on SOUND and VIBRATION, nothing for left and right on BGM TEST, Circle answers only on EXIT (0x47) | 0x46 for every left and right, 0x47 for every OK | as the original |
 
-Still different here: the opening's space is a dense field of stars in the original and nearly black with a few
-light streaks in the port, and the ship's engines glow less; the logo's build-up; the menus' opening
-transitions. In the options screen the original's BGM TEST counts from 00 (its number 03 played the game's track
-1, BGM02) where the port lists the files 02 to 15; left and right on BGM TEST make no sound there, on SOUND and
-VIBRATION the cursor sound 0x46; EXIT answers with 0x47. The port's options were not changed.
+Left as it is, with the reason: the two company logos before the opening are left out on purpose; the easing of
+the logo pieces' flight and the red pattern's exact speed were not read (straight lines and the element's 120
+frames are used); the memory card notice after the options is left out by design.
 
 ---
 

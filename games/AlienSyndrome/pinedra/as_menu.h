@@ -28,8 +28,39 @@
  */
 #include <stdarg.h>
 enum { M_PRESS, M_MAIN, M_DIFF, M_MODE, M_PSEL, M_OPTIONS, M_RANKING };
-static int msub, mrow, mdiff = 1, mmode, mchar, mopt, mplayers = 1, m_idle, bgm_n = 2, paused, pause_row;
+static int msub, mrow, mdiff = 1, mmode, mchar, mopt, mplayers = 1, m_idle, bgm_n, paused, pause_row;
+/* BGM TEST: the game's table at 0x2E01C0 gives the music track for each number 00..11 (tracks 0, 0x11, 0x0E, 1..8,
+ * 0x0D of its music table): as BGM files 01, 14, 11, 02, 03, 04, 05, 06, 07, 09, 08, 10. The number wraps both ways
+ * (seen in the original: left from 00 gives 11). */
+static const int bgm_file[12] = { 1, 14, 11, 2, 3, 4, 5, 6, 7, 9, 8, 10 };
+/* The menus open as the original's do (pictures open10_* every 4 frames):
+ *   m_tr 1, the main menu after Start: the header comes in over frames 4..16, the items over 28..44, the cursor
+ *        lights at 84 and input is taken from about 96 (a press 50 frames in is ignored);
+ *   m_tr 2, OPTIONS chosen: the main menu's panel fades out in 44 frames, the picture goes white from 60 to 156,
+ *        the options panel comes out of the white from 164 to about 204; the title's music is faded out and
+ *        input is taken from 180;
+ *   m_tr 3, EXIT in the options: white from 28 to 80, the main menu out of the white by 104 (the original shows its
+ *        memory card notice there first; the port has none), the title's music again.
+ * Scripted tests skip the waits unless AS_MENUWAIT=1 is set. */
+static int m_tr, m_tr_t, m_nowait = -1;
+static float m_ga = 1.0f;                       /* all menu pieces are drawn with this strength (the transitions' fades) */
 static int m_logo_t;                            /* the logo on black after the opening scene: its frame, 0 = not running */
+/* The logo's build-up, from the game's title task 0x1A6BD0 and its element table 0x2DA390 (frames u from the
+ * start; the original's log has the piece sounds at +2457, +2468, ... +2589 after its mode 2, so u = frame - 2446):
+ *   13 white letter pieces (cells of title_animation_1, a sheet of 584 x 248), one every 11 frames: each comes in
+ *   over 9 frames from three times its size, starting at twice (x) and four times (y) its distance from the
+ *   screen's middle, and lands with the shot sound 0x1F;
+ *   u 143: a red pattern (title_animation_3, 64 x 64, tiled, scrolling one tile in 120 frames) comes up over 120
+ *   frames behind a black stencil with the letters cut out (title_animation_4, 512 x 256 at 64, 102), while the white
+ *   pieces fade over 130; the music BGM01 starts;
+ *   u 483 (210 frames after the pieces are gone): the bevel (title_animation_2, 528 x 208 at 56, 122) comes up over 120;
+ *   u 604: the picture goes white over 90 frames and stays white 150 more; then the title.
+ * Places are in the game's 640 x 448 frame. Pictures of the original: open12_<frame> (every 2 to 3 frames). */
+static GLuint lg_tex[4];                        /* logo_a1.bin .. logo_a4.bin (make_port_data.py); without them the logo fades in as before */
+static const float lg_piece[13][4] = {          /* x, y, width on the screen, x of the cell in the sheet (cells are 124 high; the second row's are at y 124) */
+    { 66, 125, 128, 0 }, { 194, 125, 78, 128 }, { 272, 125, 34, 206 }, { 306, 125, 76, 240 }, { 382, 125, 176, 316 },
+    { 89, 198, 106, 0 }, { 127, 198, 106, 106 }, { 233, 198, 52, 212 }, { 285, 198, 50, 264 }, { 335, 198, 50, 314 },
+    { 385, 198, 56, 364 }, { 429, 198, 80, 420 }, { 497, 198, 78, 500 } };
 static int mrank, m_unlock, m_go, m_fx, m_fx_to;
 static GLuint titlebg_tex, titlebg2_tex, ages_tex;
 static Model *m_psel[2];                        /* PLAYER SELECT's own two models (psel1.bin, psel2.bin), loaded while it shows */
@@ -139,7 +170,7 @@ static void menu_load(void)
 
 static void menu_enter(void)
 {
-    msub = M_PRESS; mrow = 0; m_idle = 0; paused = 0; m_go = 0; m_fx = 0; m_logo_t = 0;
+    msub = M_PRESS; mrow = 0; m_idle = 0; paused = 0; m_go = 0; m_fx = 0; m_logo_t = 0; m_tr = 0;
     m_unlock = menu_unlocked();
     if (!m_unlock) { if (mdiff > 2) mdiff = 1; mmode = 0; }
 }
@@ -208,12 +239,35 @@ static void menu_update(void)
         if (++m_go > 80) { m_go = 0; menu_fx(2); }
         return;
     }
+    if (m_nowait < 0) m_nowait = getenv("AS_SCRIPT") && !getenv("AS_MENUWAIT");
+    if (m_tr) {                                     /* a menu opening (see m_tr above): no input until it is open */
+        if (m_nowait) m_tr_t = m_tr == 2 && m_tr_t < 159 ? 159 : m_tr == 3 && m_tr_t < 81 ? 81 : 1000;
+        m_tr_t++;
+        if (m_tr == 1) { if (m_tr_t >= 96) m_tr = 0; }
+        else if (m_tr == 2) {
+            white_step = 0;
+            white_a = m_nowait || m_tr_t < 60 ? 0 : m_tr_t < 156 ? (float)(m_tr_t - 60) / 96.0f : m_tr_t < 164 ? 1.0f : 1.0f - (float)(m_tr_t - 164) / 40.0f;
+            if (m_tr_t == 160) { msub = M_OPTIONS; mopt = 0; }
+            if (m_tr_t == 180 || (m_nowait && m_tr_t == 160)) music_fade(60, 0);    /* the options screen is silent but for its BGM TEST */
+            if (m_tr_t >= 204 || (m_nowait && m_tr_t >= 160)) { m_tr = 0; white_a = 0; }
+            else if (m_tr_t >= 180) goto take_input;
+        } else {
+            white_step = 0;
+            white_a = m_nowait || m_tr_t < 28 ? 0 : m_tr_t < 80 ? (float)(m_tr_t - 28) / 52.0f : m_tr_t < 84 ? 1.0f : 1.0f - (float)(m_tr_t - 84) / 20.0f;
+            if (m_tr_t == 82) { msub = M_MAIN; music_track(14); }      /* back to the title's music (the original: track 0x11 after its memory card notice) */
+            if (m_tr_t >= 104 || (m_nowait && m_tr_t >= 82)) { m_tr = 0; white_a = 0; }
+        }
+        return;
+    }
+take_input:
     /* The menus' sounds as the original asks for them (its log): the cursor 0x46, OK 0x47 (also Start at the title),
        back 0x48, and the start jingle 0x4F when the player is chosen. (The port had the voice 0x1E for all of it.) */
-    if (msub != M_PRESS && (up || down || ((left || right) && (msub == M_PSEL || msub == M_OPTIONS || msub == M_MODE)))) se_play(0x46);
+    /* In the options (the original's log open8 / open10): 0x46 for up and down and for left and right on SOUND and
+       VIBRATION, nothing for left and right on BGM TEST, Circle only answers on EXIT (0x47). */
+    if (msub != M_PRESS && (up || down || ((left || right) && (msub == M_PSEL || (msub == M_OPTIONS && mopt < 2) || msub == M_MODE)))) se_play(0x46);
     if (demo != 9) {
         if (ok && msub == M_PSEL) { se_play(0x4F); music_fade(30, 0); }
-        else if (ok) se_play(0x47);
+        else if (ok && (msub != M_OPTIONS || mopt == 3)) se_play(0x47);
         else if (back && msub != M_PRESS) se_play(0x48);
     }
     if (msub == M_PSEL)                             /* the chosen one steps forward, the other back */
@@ -228,9 +282,9 @@ static void menu_update(void)
            that come in at about 1060, 1480 and 1900 and go at 2110..2200; the music fades from 2232), then the
            logo on black from 2480 (BGM01 at 2590), the picture white from 3160 to 3300, then the title, which
            goes back to the logos after 180 seconds alone. The port leaves the two company logos out, starts with
-           the opening (not in scripted tests) and shows it again after 180 idle seconds; any button ends it. The
-           logo's build-up out of white pieces is not rebuilt: it fades in. (The port used to run the scene behind
-           the title's logo and PRESS START after 20 idle seconds, without text, bars or music, for good.) */
+           the opening (not in scripted tests) and shows it again after 180 idle seconds; any button ends it.
+           (The port used to run the scene behind the title's logo and PRESS START after 20 idle seconds, without
+           text, bars or music, for good.) */
         if (demo == 9) {
             fade = demo_t < 120 ? 1.0f - demo_t / 120.0f : demo_t > 1530 ? (demo_t - 1530) / 60.0f : 0;
             if (demo_t == 1380) music_fade(120, 0);
@@ -243,11 +297,21 @@ static void menu_update(void)
         }
         if (m_logo_t > 0) {                         /* the logo on black, then white, then the title */
             m_logo_t += 1;
+            if (m_logo_t == 2 && !lg_tex[0]) {
+                char nm[24];
+                for (i = 0; i < 4; i++) { snprintf(nm, sizeof nm, "logo_a%d.bin", i + 1); lg_tex[i] = load_image(nm, NULL, NULL); }
+                if (lg_tex[2]) {                    /* the red pattern repeats */
+                    glBindTexture(GL_TEXTURE_2D, lg_tex[2]);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+                }
+            }
+            if (lg_tex[0] && m_logo_t >= 11 && m_logo_t <= 143 && m_logo_t % 11 == 0) se_play(0x1F);       /* a piece lands */
             if (m_logo_t == 145) music_track(1);
             if (any || m_logo_t >= 850) { m_logo_t = 0; flash_white(1.0f, 40); music_track(14); m_idle = 0; }
             break;
         }
-        if (ok) { msub = M_MAIN; mrow = 0; }
+        if (ok) { msub = M_MAIN; mrow = 0; m_tr = 1; m_tr_t = 0; }
         else if (++m_idle > 10800) scene_begin(9, 0);       /* 180 seconds alone: the opening again */
         break;
     case M_MAIN:
@@ -258,7 +322,7 @@ static void menu_update(void)
         if (back) msub = M_PRESS, m_idle = 0;
         else if (ok) {
             if (mrow < 2) { mplayers = mrow + 1; msub = M_DIFF; if (mdiff >= nd) mdiff = 1; }
-            else if (mrow == 2) { msub = M_OPTIONS; mopt = 0; }
+            else if (mrow == 2) { m_tr = 2; m_tr_t = 0; }       /* through the white (m_tr above) */
             else { msub = M_RANKING; mrank = 0; }
         }
         break;
@@ -282,15 +346,17 @@ static void menu_update(void)
         else if (ok) m_go = 1;
         break;
     case M_OPTIONS:
+        i = mopt;
         mopt = (mopt + down + 3 * up) & 3;
+        if (mopt != i && mopt != 2) music_fade(60, 0);      /* leaving BGM TEST ends its music (the game's 0x154710) */
         if (mopt == 0 && (left || right)) opt_mono ^= 1;
         if (mopt == 1 && (left || right)) { opt_vib ^= 1; if (opt_vib) rumble(160, 12); }
         if (mopt == 2) {
-            bgm_n += right - left; if (bgm_n < 2) bgm_n = 15; if (bgm_n > 15) bgm_n = 2;
-            if (ok) music_track(bgm_n);
-            if (stop) music_track(0);
+            bgm_n = (bgm_n + right + 11 * left) % 12;
+            if (ok) music_track(bgm_file[bgm_n]);
+            if (stop) music_fade(60, 0);
         }
-        if (back || (mopt == 3 && ok)) { msub = M_MAIN; music_track(14); }      /* back to the title's music */
+        if (back || (mopt == 3 && ok)) { m_tr = 3; m_tr_t = 0; }       /* out through the white, back to the title's music */
         break;
     default:                                        /* the ranking: a difficulty's table */
         mrank = (mrank + down + (nd - 1) * up) % nd;
@@ -330,6 +396,7 @@ static const float P_HEXB[4] = { 244, 196, 74, 42 }, P_HEX[4] = { 364, 4, 50, 34
 /* a piece of the UI sheet at x, y in the size w, h of the 640 x 448 frame */
 static void mq(float px, float py, float pw, float ph, float x, float y, float w, float h, uint32_t rgba)
 {
+    if (m_ga < 1.0f) rgba = (rgba & 0xFFFFFF00u) | (uint32_t)((float)(rgba & 255) * (m_ga < 0 ? 0 : m_ga));
     blit(ui_tex, ui_w, ui_h, px, py, pw, ph, x, y * MS, w, h * MS, rgba);
 }
 
@@ -425,7 +492,7 @@ static uint32_t m_pc = 0xFFFFFFFF;              /* the color of the panel pieces
 static void mhead(float x, float y, float w) { mh3(P_HEXB, 24, 24, x, y, w, m_pc); }
 static void mword(GLuint tex, int tw, int th, float px, float py, float pw, float ph, float x, float y)
 {
-    blit(tex, tw, th, px, py, pw, ph, x, y * MS, pw, ph * MS, m_pc);
+    blit(tex, tw, th, px, py, pw, ph, x, y * MS, pw, ph * MS, m_ga < 1.0f ? (m_pc & 0xFFFFFF00u) | (uint32_t)((float)(m_pc & 255) * (m_ga < 0 ? 0 : m_ga)) : m_pc);
 }
 
 /* a menu item: the bright hexagon. state 0 out of reach, 1 to choose from, 2 under the cursor, 3 chosen before */
@@ -503,7 +570,8 @@ static void menu_draw(void)
            26.3 apart from 138 down, the first line from x 46 to 555) */
         static const float top[3] = { 132, 132, 132 }, in0[3] = { 200, 620, 1040 }, in1[3] = { 280, 660, 1080 };
         float out = demo_t > 1260 ? 1.0f - (demo_t - 1260) / 90.0f : 1.0f;
-        demo_bars();
+        rect(0, 0, 640, 68.6f, 0x000000FF);         /* the letterbox bars (demo_bars draws none for the scenes) */
+        rect(0, 480 - 68.6f, 640, 68.6f, 0x000000FF);
         for (i = 0; i < 3; i++) {
             float a = (demo_t - in0[i]) / (in1[i] - in0[i]);
             a = (a < 0 ? 0 : a > 1 ? 1 : a) * (out < 0 ? 0 : out);
@@ -512,12 +580,34 @@ static void menu_draw(void)
         return;
     }
     if (m_logo_t > 0) {
-        float u = (float)m_logo_t, b = (u - 35) / 565.0f, w = (u - 640) / 60.0f;
+        float u = (float)m_logo_t, b = (u - 35) / 565.0f, w = (u - 604) / 90.0f;
         uint32_t c;
         b = b < 0 ? 0 : b > 1 ? 1 : b; w = w < 0 ? 0 : w > 1 ? 1 : w;
         c = (uint32_t)(b * 255);
         rect(0, 0, 640, 480, 0x000000FF);
-        if (logo_tex) blit(logo_tex, logo_w, logo_h, 0, 0, (float)logo_w, (float)logo_h, 56, 86.0f, 530, 213, c << 24 | c << 16 | c << 8 | 0xFF);
+        if (lg_tex[0] && lg_tex[1] && lg_tex[2] && lg_tex[3]) {         /* the game's build-up (see lg_tex above) */
+            float red = (u - 143) / 120.0f, pa = 1.0f - (u - 143) / 130.0f, bev = (u - 483) / 120.0f;
+            red = red < 0 ? 0 : red > 1 ? 1 : red; pa = pa < 0 ? 0 : pa > 1 ? 1 : pa; bev = bev < 0 ? 0 : bev > 1 ? 1 : bev;
+            if (red > 0) {
+                /* the red pattern only where the stencil lies (the game draws it 640 x 320 and covers the rest with
+                   black boxes: the same picture with less to fill) */
+                blit(lg_tex[2], 64, 64, 0, (u - 143) * 64.0f / 120.0f, 512, 256, 64, 102 * MS, 512, 256 * MS, 0xFFFFFF00 | (uint32_t)(red * 255));
+                blit(lg_tex[3], 512, 256, 0, 0, 512, 256, 64, 102 * MS, 512, 256 * MS, 0xFFFFFFFF);
+            }
+            for (i = 0; i < 13 && pa > 0; i++) {
+                const float *p = lg_piece[i];
+                float t = (u - 11.0f * (float)i) / 9.0f, sc, cx = p[0] + p[2] * 0.5f, cy = p[1] + 62.0f;
+                if (t < 0) break;
+                if (t > 1) t = 1;
+                sc = 3.0f - 2.0f * t;
+                /* (about the piece's middle: the original's lower row comes up from below, the S from the left, the
+                   last E from the right: open12_2506, _2590) */
+                cx += (1.0f - t) * (cx - 320.0f); cy += (1.0f - t) * 3.0f * (cy - 224.0f);
+                blit(lg_tex[0], 584, 248, p[3], i < 5 ? 0.0f : 124.0f, p[2], 124, cx - p[2] * sc * 0.5f, (cy - 62.0f * sc) * MS, p[2] * sc, 124 * sc * MS, 0xFFFFFF00 | (uint32_t)(pa * 255));
+            }
+            if (bev > 0) blit(lg_tex[1], 528, 208, 0, 0, 528, 208, 56, 122 * MS, 528, 208 * MS, 0xFFFFFF00 | (uint32_t)(bev * 255));
+        }
+        else if (logo_tex) blit(logo_tex, logo_w, logo_h, 0, 0, (float)logo_w, (float)logo_h, 56, 86.0f, 530, 213, c << 24 | c << 16 | c << 8 | 0xFF);
         if (w > 0) rect(0, 0, 640, 480, 0xFFFFFF00 | (uint32_t)(w * 255));
         return;
     }
@@ -527,13 +617,22 @@ static void menu_draw(void)
         if (uib_tex) blit(uib_tex, 512, 64, 0, 0, 302, 24, 168, 318, 302, 27.4f, MA(0.55f + 0.45f * cosf((float)frame_no * 0.07f)));
         else text(320, 320, 3, 1, 0x60FF60, "PRESS START BUTTON");
         break;
-    case M_MAIN: case M_DIFF: case M_MODE:
+    case M_MAIN: case M_DIFF: case M_MODE: {
+        /* opening (m_tr 1): the header and bars over frames 4..16, the items over 28..44, the cursor from 84;
+           leaving for the options (m_tr 2): the items gone by 28, the rest by 44 */
+        float t = (float)m_tr_t, ga_head = m_tr == 1 ? (t - 4) / 12.0f : m_tr == 2 ? 1.0f - (t - 28) / 16.0f : 1.0f;
+        float ga_item = m_tr == 1 ? (t - 28) / 16.0f : m_tr == 2 ? 1.0f - t / 28.0f : 1.0f;
+        int lit = !(m_tr == 1 && m_tr_t < 84) && m_tr != 2;
+        ga_head = ga_head < 0 ? 0 : ga_head > 1 ? 1 : ga_head; ga_item = ga_item < 0 ? 0 : ga_item > 1 ? 1 : ga_item;
+        m_ga = ga_head;
         mhead(68, 35, 224);
         mword(ui_tex, ui_w, ui_h, 205, 303, 170, 25, 91, 41);
         mh3(P_RUNR, 18, 0, 282, 59, 271, 0xFFFFFFFF);                  /* the long bar right of the header */
         mq(336, 4, 22, 18, 553, 59, 22, 18, 0xFFFFFFFF);
+        m_ga = ga_item;
         for (i = 0; i < 4; i++)
-            mitem(74, 83 + (float)i * 40, 131, main_item[i], msub == M_MAIN ? (i == mrow ? 2 : i == 1 && !pad2_present() ? 0 : 1) : i == mplayers - 1 ? 3 : 0);
+            mitem(74, 83 + (float)i * 40, 131, main_item[i], msub == M_MAIN ? (i == mrow && lit ? 2 : i == 1 && !pad2_present() ? 0 : 1) : i == mplayers - 1 ? 3 : 0);
+        m_ga = ga_head;
         if (msub == M_DIFF || msub == M_MODE)
             for (i = 0; i < nd; i++) mitem(194, 103 + (float)i * 40, 110, diff_item[i], msub == M_DIFF ? (i == mdiff ? 2 : 1) : i == mdiff ? 3 : 0);
         if (msub == M_MODE) {
@@ -546,7 +645,8 @@ static void menu_draw(void)
         mh3(P_HEX, 18, 18, 296, 384, 281, 0xFFFFFFFF);
         if (msub == M_MAIN) mhint(391, "u d :SELECT o :OK", 310, 325, 343, 421, 440);
         else mhint(391, "u d :SELECT o :OK x :BACK", 310, 325, 343, 421, 440, 478, 495);
-        break;
+        m_ga = 1.0f;
+        break; }
     case M_PSEL:
         mhead(157, 37, 330);
         mword(ui_tex, ui_w, ui_h, 9, 399, 114, 25, 195, 44);            /* PLAYER */
@@ -579,8 +679,8 @@ static void menu_draw(void)
         mtext(136, row_y[2] + 3.5f, "BGM TEST", MT(1));
         mq(0, 112, 16, 16, 288, row_y[2] + 4, 16, 16, 0xFFFFFFFF);    /* the two small arrows around the number */
         mq(16, 112, 16, 16, 349, row_y[2] + 4, 16, 16, 0xFFFFFFFF);
-        s[0] = (char)('0' + (bgm_n - 2) / 10); s[1] = 0; mtext(316, row_y[2] + 3.5f, s, MT(1));
-        s[0] = (char)('0' + (bgm_n - 2) % 10); mtext(330, row_y[2] + 3.5f, s, MT(1));
+        s[0] = (char)('0' + bgm_n / 10); s[1] = 0; mtext(316, row_y[2] + 3.5f, s, MT(1));      /* 00 to 11, as the original counts */
+        s[0] = (char)('0' + bgm_n % 10); mtext(330, row_y[2] + 3.5f, s, MT(1));
         mtext(136, row_y[3] + 3.5f, "EXIT", MT(1));
         mh3(P_HEX, 18, 18, 176, 322, 372, m_pc);
         m_pc = 0xFFFFFFFF;
