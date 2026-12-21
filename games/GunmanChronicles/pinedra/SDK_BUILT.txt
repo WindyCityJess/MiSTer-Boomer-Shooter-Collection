@@ -1,1 +1,1 @@
-68430b31f61e48f778026c230e2c8a7b56fcf8bf 2026-12-18 docs: expand monster behavior changelogs
+d0b7fcc4dd6c9dc31eb79828499a1b0e6335a9ed 2026-12-21 Fix NPC behavior and weapon customization HUD
