@@ -288,6 +288,8 @@ class Mesh:
         self.name = name
         self.verts = []      # (x, y, z)
         self.uvs = []        # (u, v) or empty
+        self.uvs2 = []       # the second set of (u, v), or empty
+        self.normals = []    # (x, y, z) or empty
         self.colors = []     # (r, g, b, a) or empty
         self.tris = []       # (a, b, c, material)
         self.mats = []       # (rgba, texture)
@@ -316,6 +318,8 @@ def read_geometry(d, s, e, name):
         uv = struct.unpack_from("<%df" % (nverts * 2), d, o)
         if k == 0:
             m.uvs = [(uv[i * 2], uv[i * 2 + 1]) for i in range(nverts)]
+        elif k == 1:                             # the second set: what a dual-pass material effect draws with
+            m.uvs2 = [(uv[i * 2], uv[i * 2 + 1]) for i in range(nverts)]
         o += nverts * 8
     for i in range(ntris):
         v2, v1, mat, v3 = struct.unpack_from("<4H", d, o + i * 8)
@@ -327,6 +331,10 @@ def read_geometry(d, s, e, name):
     if has_v:
         v = struct.unpack_from("<%df" % (nverts * 3), d, o)
         m.verts = [(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]) for i in range(nverts)]
+        o += nverts * 12
+    if has_n:
+        v = struct.unpack_from("<%df" % (nverts * 3), d, o)
+        m.normals = [(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]) for i in range(nverts)]
     return m
 
 

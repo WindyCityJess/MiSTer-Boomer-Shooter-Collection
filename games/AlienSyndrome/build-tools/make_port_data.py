@@ -6,15 +6,21 @@
 <unpacked folder> is the output of fbc_list.py -s -x (data/unpacked). The out folder is what goes next to the
 program on the MiSTer: the stage (picture, collision, tables), both players, the weapons, doors, items, prisoners,
 enemies and sounds. Runs the other tools of this folder.
+
+With AS_ONLY_MODELS=1 in the environment only the model files (rwchar.py pack) are made again; each is written
+under another name and renamed, so this can run while the game reads the folder.
 """
 import os
 import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ONLY_MODELS = bool(os.environ.get("AS_ONLY_MODELS"))     # only the model files (rwchar.py pack) are made again
 
 
 def run(tool, *args):
+    if ONLY_MODELS and tool != "rwchar.py":
+        return True
     r = subprocess.run([sys.executable, os.path.join(HERE, tool)] + [str(a) for a in args], capture_output=True, text=True)
     last = (r.stdout.strip().splitlines() or [""])[-1]
     print(("   " if r.returncode == 0 else "!! ") + last + ("" if r.returncode == 0 else "\n" + r.stdout + r.stderr))
@@ -41,8 +47,9 @@ def main():
         run("stagetab.py", elf, st, o("stage%02d.txt" % st), *([paths] if os.path.isdir(paths) else []))
     else:
         # the last stage is only its boss room: no map of its own; the shared items and prisoners come from stage 0
-        with open(o("stage%02d.txt" % st), "w", newline="\n") as f:
-            f.write("start 0 800\nbossstart -150 600\n")
+        if not ONLY_MODELS:
+            with open(o("stage%02d.txt" % st), "w", newline="\n") as f:
+                f.write("start 0 800\nbossstart -150 600\n")
         S = os.path.join(U, "STAGE00.FBC")
         mapfile = os.path.join(S, "MapModel.fbc", "as_map00.rp2")
     B = os.path.join(U, "BSTAGE%02d.FBC" % st, "MapModel.fbc")        # the boss room
@@ -114,6 +121,8 @@ def main():
     import struct
 
     def picture(src, tname, dst):
+        if ONLY_MODELS:
+            return True
         for t in rwps2.textures(open(src, "rb").read()):
             if t.name.lower() == tname.lower():
                 rwps2.decode_texture(t)
@@ -144,10 +153,16 @@ def main():
             picture(txd, "evtxt_%02d" % (st + 1), pre + "_t1.bin")
     # the opening scene behind the title: its camera, space and the ship
     opm = os.path.join(U, "OP.FBC", "Model.fbc")
-    if os.path.isdir(opm) and not os.path.exists(o("op_0.bin")):
+    if os.path.isdir(opm) and (ONLY_MODELS or not os.path.exists(o("op_0.bin"))):
         run("demopack.py", "cams", o("op.bin"), opm)
         run("rw2bench.py", o("op_w.bin"), os.path.join(opm, "op_space.rp2"))
         run("rwchar.py", "pack", o("op_0.bin"), os.path.join(opm, "ship01.rp2"), os.path.join(opm, "ship01.rp2"), os.path.join(opm, "ship01.rp2"))
+    # PLAYER SELECT: the title's own two player models with their two animations (standing, raising the gun)
+    tm = os.path.join(U, "TITLEDAT.FBC", "Model.fbc")
+    if os.path.isdir(tm) and (ONLY_MODELS or not os.path.exists(o("psel1.bin"))):
+        for n in (1, 2):
+            run("rwchar.py", "pack", o("psel%d.bin" % n), os.path.join(tm, "Player%02d.dff" % n), os.path.join(tm, "p%d_tex.rp2" % n),
+                os.path.join(tm, "P%d_select.anm" % n), os.path.join(tm, "P%d_pose.anm" % n))
     # the ending (with the last stage): two scenes, then the staff roll's pictures and lines
     e1, e2 = os.path.join(U, "EDEMOS1.FBC"), os.path.join(U, "EDEMOS2.FBC")
     if st == 6 and os.path.isdir(e1) and os.path.isdir(e2):
@@ -180,11 +195,14 @@ def main():
                 q = p - 0xFFF80
                 s = ed[q:ed.index(b"\0", q)]
             lines.append(s.decode("latin-1"))
-        with open(o("staff.txt"), "w", newline="\n") as f:
-            f.write("\n".join(lines) + "\n")
-        print("   staff roll: %d lines" % len(lines))
+        if not ONLY_MODELS:
+            with open(o("staff.txt"), "w", newline="\n") as f:
+                f.write("\n".join(lines) + "\n")
+            print("   staff roll: %d lines" % len(lines))
     op = os.path.join(P, "option0.fbc", "Model.fbc", "opt_00.rp2")
     run("rwchar.py", "pack", o("option.bin"), op, op, op)
+    if ONLY_MODELS:
+        return 0
 
     # pictures: the game's font and its title logo ("ASI1", width, height, RGBA)
     sys.path.insert(0, HERE)
@@ -197,7 +215,9 @@ def main():
                             (os.path.join(disc, "UI", "UI.TXD"), "UI_001B", "ui_b.bin"),
                             (os.path.join(disc, "UI", "UI.TXD"), "UI_002", "ui_c.bin"),
                             (os.path.join(U, "TITLEDAT.FBC", "Title.txd"), "title_patternBG_1", "title_bg.bin"),
-                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:7 if st < 6 else 6]:
+                            (os.path.join(U, "TITLEDAT.FBC", "Title.txd"), "title_patternBG_2", "title_bg2.bin"),
+                            (os.path.join(U, "TITLEDAT.FBC", "Title.txd"), "title_logo_02", "title_ages.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:9 if st < 6 else 8]:
         if os.path.exists(src):
             for t in rwps2.textures(open(src, "rb").read()):
                 if t.name == tname:

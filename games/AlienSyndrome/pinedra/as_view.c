@@ -170,6 +170,7 @@ typedef struct {
     uint32_t nmd;               /* targets */
     struct MTarget { uint32_t nd, nf; struct { uint32_t v; float d[3]; } *d; struct { float a, b, dur; uint32_t next; } *f; float w; } *mt;
     float *mbase;               /* every vertex's place at weight 0 */
+    struct MatFx *fx;           /* its material effects (as_matfx.h), or NULL */
     long bytes;                 /* the size of its file: what it holds in memory, roughly */
 } Model;
 
@@ -191,6 +192,7 @@ static int no_morph;                            /* AS_NOMORPH: the shape changes
 static int n_morph, morph_log;                  /* shape changes applied (AS_MORPHLOG prints them at the end) */
 static struct { const void *m; uint32_t nv; int n; float lo, hi; } mlog[32];
 #define RD(p, n, f) do { if (fread(p, 1, n, f) != (size_t)(n)) die("short model file"); } while (0)
+#include "as_matfx.h"
 
 static Model *load_model(const char *name, int must)
 {
@@ -275,6 +277,7 @@ static Model *load_model(const char *name, int must)
             for (i = 0; i < t->nd; i++) if (t->d[i].v >= c->nv) die("bad morph vertex");
         }
     }
+    c->fx = matfx_load(f, magic, c->nv, c->nt, c->idx, mips);
     c->bytes = ftell(f);
     models_live++; model_bytes_live += c->bytes;
     fclose(f);
@@ -377,6 +380,7 @@ static void free_model(Model *c)
     }
     for (i = 0; i < c->nmd; i++) { free(c->mt[i].d); free(c->mt[i].f); }
     free(c->mt); free(c->mbase);
+    matfx_free(c->fx);
     free(c->tex); free(c->alpha); free(c->v); free(c->out); free(c->idx); free(c->batch); free(c->bone);
     free(c->anim); free(c->world); free(c->local); free(c->skin); free(c);
 }
@@ -528,6 +532,7 @@ static void draw_model(const Model *c)
     glVertexPointer(3, GL_FLOAT, sizeof(Vert), &c->out[0].x);
     glTexCoordPointer(2, GL_FLOAT, sizeof(Vert), &c->out[0].u);
     glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vert), &c->out[0].r);
+    if (c->fx) matfx_begin(c);
     for (k = 0; k < c->nbatch; k++) {
         const Batch *b = &c->batch[k];
         if (b->tex < 0) glDisable(GL_TEXTURE_2D);
@@ -541,6 +546,7 @@ static void draw_model(const Model *c)
         tris_drawn += b->count / 3;
         batches_drawn++;
     }
+    if (c->fx) matfx_draw(c);
     glDisable(GL_ALPHA_TEST);
     glEnable(GL_TEXTURE_2D);
     glDisableClientState(GL_VERTEX_ARRAY);
@@ -590,12 +596,15 @@ static void load_scene(const char *name)
         m->v = malloc(m->nv * sizeof(Vert));
         t = malloc(m->nt * sizeof(Tri));
         if (fread(m->v, sizeof(Vert), m->nv, f) != m->nv || fread(t, sizeof(Tri), m->nt, f) != m->nt) die("short file");
-        /* PS2 vertex colors: 128 is full brightness. GL cannot go above 1.0, so brighter ones are clamped. */
+        /* The files' vertex colors are used as they are (255 = the texture's own color). Measured against the
+           original running in PCSX2: doubling them (the PS2's "128 is full") made every room 1.7 times too bright. */
         for (k = 0; k < m->nv; k++) {
             Vert *v = &m->v[k];
-            v->r = (uint8_t)(v->r >= 128 ? 255 : v->r * 2);
-            v->g = (uint8_t)(v->g >= 128 ? 255 : v->g * 2);
-            v->b = (uint8_t)(v->b >= 128 ? 255 : v->b * 2);
+            if (getenv("AS_BRIGHT")) {
+                v->r = (uint8_t)(v->r >= 128 ? 255 : v->r * 2);
+                v->g = (uint8_t)(v->g >= 128 ? 255 : v->g * 2);
+                v->b = (uint8_t)(v->b >= 128 ? 255 : v->b * 2);
+            }
             v->a = 255;
         }
         split_v = scene_split ? m->v : NULL;            /* a demo's room: also by place, so that parts can be left out */
@@ -1362,6 +1371,10 @@ typedef struct {
 #define MAXENEMY 176
 
 static Player pl[2];
+/* After the stage start fly-by (docs/logic_demos.md 3.5, and seen in the original): frames since its end, 0 = not
+ * running. Up to intro_hud_t the player stands up from the bomb and there is no HUD; then the HUD and the
+ * text, 120 frames without control. */
+static float intro_t, intro_hud_t;      /* measured in the original: the HUD 130 frames after the fly-by, the clock 178 after that */
 static Door door[MAXDOOR];
 static Item item[MAXITEM];
 static Trig trig[MAXTRIG];
@@ -1642,7 +1655,7 @@ static const char *script;
 static int script_left;
 static float script_v[5], dmg_scale = 1.0f;
 
-static int auto_on, pad_log;
+static int auto_on, pad_log, tele_on;
 static void autopilot(void);
 
 static void read_pads(int mh)
@@ -1850,7 +1863,7 @@ static void player_update(int n)
         return;
     }
     if (p->flags & PF_DEAD) {                       /* the death animation, then respawn or out of the game */
-        if (p->anim_t > 2.0f) {
+        if (p->anim_t > 94.0f / 60.0f) {            /* 94 frames from the death to the new life, measured in the original */
             p->flags &= ~PF_DEAD;
             if (p->lives > 0) { p->hp = max_hp[difficulty]; p->inv = 120; p->legs = 0; p->anim_t = 0; }
             else p->flags |= PF_OUT | PF_HIDDEN;
@@ -2250,6 +2263,7 @@ static void load_room(int r)
  * dissolves. Works only if the GL library can copy the screen into a texture; if not, nothing is laid over. */
 static GLuint grab_tex;
 static int grab_request, grab_ok = -1, grab_test;
+static int grab_late;       /* take the picture after the overlay is drawn: the overlay then feeds itself (a trail) */
 static float dissolve_a, dissolve_step;
 
 static void grab_frame(void)
@@ -2290,6 +2304,8 @@ static void dissolve_draw(void)
 }
 
 static void menu_update(void);
+static void result_begin(void);                 /* as_menu.h: the stage result's panel and name entry */
+static int result_update(void);
 static void menu_enter(void);
 static void menu_to_title(void);
 static int cont_row;
@@ -2364,6 +2380,7 @@ static void enter_boss_room(void)
     sound_bank = 1; music_track(stage_track(1));
     gstate = GS_PLAY; gstate_t = 0;
     mem_report("boss room");
+    if (stage == 0 && !no_enemy) boss_update();     /* one step puts stage 1's slimes on their rings: the entry demo shows them */
     demo_start(2);
 }
 
@@ -2451,6 +2468,9 @@ static void stage_reset(int keep_players)
     if (boss_only) { quota_met = 1; cam_dist = 1800; boss_enter(); }
 }
 
+#define CONT_T0 40          /* frames from the last life lost to the CONTINUE? prompt */
+static int over_time;       /* the game over came from a time over */
+
 static void rules_update(void)
 {
     int i, in_play = 0, alive = 0;
@@ -2509,7 +2529,7 @@ static void rules_update(void)
             for (i = 0; i < 2; i++) if (pl[i].active) { gone += (pl[i].flags & PF_EXITED) != 0; out += (pl[i].flags & PF_OUT) != 0; }
             if (gone && room == 0 && have_boss_room) { gstate = GS_TOBOSS; gstate_t = 0; }
             else if (gone) { gstate = GS_CLEAR; gstate_t = 0; music_track(103); }
-            else if (out) { gstate = GS_GAMEOVER; gstate_t = 0; }
+            else if (out) { gstate = GS_GAMEOVER; gstate_t = 0; over_time = 0; }
         }
         break;
     case GS_TOBOSS:                                 /* fade out, change rooms, fade in */
@@ -2519,7 +2539,7 @@ static void rules_update(void)
     case GS_TIMEOVER:
         if (gstate_t > 180) {
             if (alive) stage_reset(1);
-            else { gstate = GS_GAMEOVER; gstate_t = 0; }
+            else { gstate = GS_GAMEOVER; gstate_t = 0; over_time = 1; }
         }
         break;
     case GS_CLEAR:
@@ -2528,7 +2548,8 @@ static void rules_update(void)
                 result_compute(i);
                 add_score(&pl[i], result[i].total);
             }
-        if (gstate_t > 600 || (gstate_t > 120 && (pad[0].start || pad[1].start))) {
+        if (gstate_t == 1) result_begin();
+        if (gstate_t > 1 && result_update()) {      /* Start or OK once the lines and the name are done (as_menu.h) */
             /* on to the next stage that has data; after the last one, the first again */
             int next = stage + 1;
             char nm[32];
@@ -2547,21 +2568,30 @@ static void rules_update(void)
         }
         break;
     case GS_GAMEOVER: {
-        /* CONTINUE? YES / NO within 10 seconds. Yes: three lives again, the score falls to its count of continues
-         * (its last digit, one more each time, 9 at most). No, or no answer: the title. */
-        int lr = 0, ok = 0;
-        for (i = 0; i < 2; i++) {
-            lr |= (pad[i].mx < -0.5f && !(pad_prev[i].mx < -0.5f)) || (pad[i].mx > 0.5f && !(pad_prev[i].mx > 0.5f));
-            ok |= (pad[i].a && !pad_prev[i].a) || (pad[i].start && !pad_prev[i].start) || (pad[i].r && !pad_prev[i].r);
-        }
-        if (gstate_t <= 1) cont_row = 0;
-        if (lr) { cont_row ^= 1; se_play(0x1E); }
-        if (gstate_t > 30 && gstate_t <= 630 && ok && cont_row == 0) {
+        /* As the original runs it (compared in PCSX2): CONTINUE? with a count from 9 to 0, a second each, and
+         * PRESS START BUTTON. START: the game goes on where it stopped (the enemies and the clock as they
+         * were), three lives again, and the score falls to its count of continues (its last digit, one more
+         * each time, 9 at most). No answer: GAME OVER on black, then the title. After a time over there is
+         * no clock left to go on with, so the stage starts again. */
+        int ok = 0;
+        for (i = 0; i < 2; i++) ok |= (pad[i].start && !pad_prev[i].start) || (pad[i].a && !pad_prev[i].a);
+        if (gstate_t > CONT_T0 && gstate_t <= CONT_T0 + 600 && ok) {
             int sc[2] = { pl[0].score % 10 + 1, pl[1].score % 10 + 1 }, act[2] = { pl[0].active, pl[1].active };
-            for (i = 0; i < 2; i++) if (act[i]) { hiscore_note(pl[i].score); pl[i].lives = 3; no_continue[i] = 0; }
-            stage_reset(1);
+            for (i = 0; i < 2; i++) if (act[i]) { hiscore_note(pl[i].score); no_continue[i] = 0; }
+            if (over_time) {
+                for (i = 0; i < 2; i++) if (act[i]) pl[i].lives = 3;
+                stage_reset(1);
+            } else {
+                for (i = 0; i < 2; i++) if (act[i]) {
+                    Player *p = &pl[i];
+                    p->lives = 3; p->hp = max_hp[difficulty]; p->inv = 120;
+                    p->flags &= ~(PF_OUT | PF_HIDDEN | PF_DEAD | PF_FALL);
+                    p->legs = 0; p->anim_t = 0; p->chain = 0; p->combo = 0; p->combo_t = 0;
+                }
+                gstate = GS_PLAY; gstate_t = 0;
+            }
             for (i = 0; i < 2; i++) if (act[i]) pl[i].score = sc[i] > 9 ? 9 : sc[i];
-        } else if (gstate_t > 630 || (gstate_t > 30 && ok)) menu_to_title();
+        } else if (gstate_t > CONT_T0 + 600 + 330) menu_to_title();
         break;
     }
     case GS_ENDING:
@@ -2610,6 +2640,10 @@ static void camera_update(float *cam, float *look_at)
     }
     zone = trig_test(1);
     if (zone) { err = trig[zone - 1].extra[0] - cam_dist; pitch_goal = trig[zone - 1].extra[1]; }
+    if (gstate == GS_CLEAR && room == 1 && !boss_only) {
+        /* behind the result panel the original looks down on the middle of the boss room from about 2,400 */
+        goal[0] = 0; goal[1] = PRADIUS; goal[2] = 0; err = 2400 - cam_dist; zone = 0;
+    }
     for (i = 0; i < 3; i++) cam_target[i] += (goal[i] - cam_target[i]) * (room ? 1.0f : 0.2f);
     cam_pitch += (pitch_goal - cam_pitch) * (room ? 1.0f : 0.02f);
     cam_dist += err * (room ? 0.4f : 0.1f);
@@ -2631,7 +2665,8 @@ static void draw_player(int n)
     float root[12];
     int bone, wb;
     if (!m || !p->active || (p->flags & (PF_HIDDEN | PF_EXITED | PF_OUT))) return;
-    snprintf(name, sizeof name, "base_%02d", p->legs + (p->legs == 10 || p->legs == 20 ? p->strafe : 0));
+    if (p->legs >= 40) snprintf(name, sizeof name, "base_bomset%02d", p->legs - 39);       /* 40, 41: at the time bomb */
+    else snprintf(name, sizeof name, "base_%02d", p->legs + (p->legs == 10 || p->legs == 20 ? p->strafe : 0));
     legs = find_anim(m, name);
     snprintf(name, sizeof name, "blend_%02d_w%02d", p->legs + (p->legs == 10 || p->legs == 20 ? p->strafe : 0), p->weapon);
     body = find_anim(m, name);
@@ -2665,7 +2700,7 @@ static void draw_player(int n)
             draw_model(m_option);
         }
     bone = bone_by_id(m, p->weapon == 5 ? 3000 : 2000);
-    if (p->inv > 0 && (frame_no & 2) && !(p->flags & (PF_DEAD | PF_FALL))) return;         /* blinking */
+    if (p->inv > 0 && (frame_no & 2) && !demo && intro_t <= 0 && !(p->flags & (PF_DEAD | PF_FALL))) return;     /* blinking */
     draw_model(m);
     if (w && bone >= 0 && !(p->flags & (PF_DEAD | PF_FALL))) draw_model(w);
 }
@@ -2839,14 +2874,18 @@ static void draw_game_hud(void)
     static const float icon[7][2] = { { 161, 11 }, { 161, 107 }, { 209, 11 }, { 161, 155 }, { 161, 59 }, { 209, 59 }, { 209, 107 } };
     char s[64];
     int i, k, top = hiscore;
+    if (intro_t >= intro_hud_t && intro_t > 0 && uib_tex) {     /* THE TIME BOMB IS SET ! (454 x 40 at 93, 220 in the original) */
+        float u = intro_t - intro_hud_t, a = u < 15 ? u / 15 : u > 148 ? (178 - u) / 30 : 1;
+        blit(uib_tex, 512, 64, 0, 24, 302, 24, 93, 220, 454, 40, 0xFFFFFF00 | (uint32_t)(a * 255));
+    }
     /* the score line: 1UP, TOP, 2UP */
     for (i = 0; i < 2; i++) if (pl[i].active && pl[i].score > top) top = pl[i].score;
     blit(ui_tex, ui_w, ui_h, 33, 113, 30, 15, 57, 27, 30, 15, 0xFFFFFFFF);
     blit(ui_tex, ui_w, ui_h, 96, 113, 31, 15, 262, 27, 31, 15, 0xFFFFFFFF);
     blit(ui_tex, ui_w, ui_h, 64, 113, 31, 15, 465, 27, 31, 15, 0xFFFFFFFF);
-    snprintf(s, sizeof s, "%08d", pl[0].score); text(97, 28, 2, 0, 0xFFFFFF, pl[0].active ? s : "PRESS START");
+    snprintf(s, sizeof s, "%08d", pl[0].score); text(97, 28, 2, 0, 0xFFFFFF, gstate == GS_GAMEOVER ? "GAME OVER" : pl[0].active ? s : "PRESS START");
     snprintf(s, sizeof s, "%08d", top); text(300, 28, 2, 0, 0xFFFFFF, s);
-    snprintf(s, sizeof s, "%08d", pl[1].score); text(503, 28, 2, 0, pl[1].active ? 0xFFFFFF : 0x909090, pl[1].active ? s : "PRESS START");
+    snprintf(s, sizeof s, "%08d", pl[1].score); text(503, 28, 2, 0, pl[1].active || gstate == GS_GAMEOVER ? 0xFFFFFF : 0x909090, gstate == GS_GAMEOVER ? "GAME OVER" : pl[1].active ? s : "PRESS START");
     for (i = 0; i < 2; i++) {
         const Player *p = &pl[i];
         float frac = p->hp / max_hp[difficulty], bw;
@@ -2871,7 +2910,7 @@ static void draw_game_hud(void)
         bw = 81 * frac;
         rect(i ? 640 - 107 - bw : 107, 61, bw, 9, frac > 0.3f ? 0x20F040FF : 0xFF4030FF);
         blit(ui_tex, ui_w, ui_h, icon[p->weapon][0], icon[p->weapon][1], 46, 26, i ? 640 - 57 - 46 : 57, 73, 46, 26, 0xFFFFFFFF);
-        for (k = 0; k < p->lives && k < 3; k++)
+        for (k = 0; k < p->lives - 1 && k < 3; k++)     /* the icons are the spare lives (seen in the original: 3 lives, 2 icons) */
             blit(ui_tex, ui_w, ui_h, 129, 97, 14, 14, i ? 640 - 128 - 14 - (float)k * 16 : 128 + (float)k * 16, 93, 14, 14, 0xFFFFFFFF);
         if (p->lives > 3) { snprintf(s, sizeof s, "+%d", p->lives - 3); text(i ? 640 - 190 : 190, 92, 2, i ? 2 : 0, 0x60F0C0, s); }
         if (p->combo >= 2) {                        /* the combo counter: the sheet's blue digits and COMBO */
@@ -2905,6 +2944,13 @@ static void draw_game_hud(void)
     }
     if (room == 1 || boss_only) {                   /* the boss's gauge */
         float g = boss_gauge();
+        /* the gauge fills up from empty when the fight starts (the original shows about an eighth, in red, 70
+           frames after the entry demo and a full one by 250) */
+        static int fill_t, fill_frame = -1;
+        if (frame_no - fill_frame > 30 || frame_no < fill_frame) fill_t = 0;        /* the HUD was away: a new fight */
+        fill_t += frame_no - fill_frame > 0 && frame_no - fill_frame <= 30 ? frame_no - fill_frame : 0;    /* game frames, also when pictures are skipped */
+        fill_frame = frame_no;
+        if (g >= 0 && fill_t < 250) { float f = ((float)fill_t - 45.0f) / 200.0f; if (f < 0) f = 0; if (g > f) g = f; }
         if (g >= 0) {
             ui_bar(364, 44, 50, 26, 14, 80, 424, 480);
             /* green, yellow from about a third down, red when nearly empty (seen in a video of the game) */
@@ -2932,48 +2978,7 @@ static void draw_game_hud(void)
 
 #include "as_auto.h"
 
-/* The result screen, laid out after a video of the game: a block of six lines for each player (player 1 at the
- * upper left, player 2 at the lower right), the score and the rank letter beside it, the title line between. */
-static void draw_result(void)
-{
-    static const char *const dname[4] = { "EASY", "NORMAL", "HARD", "RETRO" };
-    static const float letter[6][2] = { { 0, 0 }, { 192, 64 }, { 0, 0 }, { 64, 0 }, { 128, 0 }, { 192, 0 } };   /* -, S, A, B, C, D on UI_002 */
-    char s[64];
-    int i, k;
-    rect(0, 0, 640, 480, 0x00000070);
-    snprintf(s, sizeof s, "STAGE %d CLEAR !  %s", stage + 1, dname[difficulty]);
-    text(320, 228, 3, 1, 0x30E050, s);
-    for (i = 0; i < 2; i++) {
-        const Result *r = &result[i];
-        float x0 = i ? 244 : 83, y0 = i ? 262 : 38, sx = i ? 66 : 414, sy = i ? 264 : 44, lx = i ? 100 : 404, ly = i ? 316 : 96;
-        int cf = (int)r->clear_frames, vals[6] = { r->time, r->rescue, r->kill, r->combo, r->rank_bonus, r->total };
-        const char *const lab[6] = { "CLEAR TIME", "RESCUE", "KILL SCORE", "MAX COMBO", "CLEAR RANK BONUS", "TOTAL BONUS" };
-        if (!pl[i].active) continue;
-        for (k = 0; k < 6; k++) {
-            float y = y0 + (float)k * 29;
-            rect(x0, y, 312, 25, k == 5 ? 0x209040E0 : 0x103820D0);
-            rect(x0, y, 312, 1, 0x60C070FF); rect(x0, y + 24, 312, 1, 0x60C070FF);
-            text(x0 + 10, y + 6, 2, 0, 0xFFFFFF, lab[k]);
-            if (k == 0) snprintf(s, sizeof s, "%02d'%02d\"%02d", cf / 3600, cf / 60 % 60, cf % 60 * 100 / 60);
-            else if (k == 1) snprintf(s, sizeof s, "%d", pl[i].prisoners);
-            else if (k == 2) snprintf(s, sizeof s, "%d", pl[i].kills);
-            else if (k == 3) snprintf(s, sizeof s, "%d", pl[i].best_combo);
-            else s[0] = 0;
-            if (s[0]) text(x0 + 222, y + 6, 2, 2, 0xFFFFFF, s);
-            snprintf(s, sizeof s, "%d", vals[k]);
-            text(x0 + 302, y + 6, 2, 2, 0xFFFFFF, s);
-        }
-        blit(ui_tex, ui_w, ui_h, i ? 64 : 33, 113, i ? 31 : 30, 15, sx, sy, i ? 31 : 30, 15, 0xFFFFFFFF);
-        snprintf(s, sizeof s, "%8d", pl[i].score);
-        text(sx + 40, sy + 1, 2, 0, 0xFFFFFF, s);
-        if (pl[i].score >= hiscore && pl[i].score > 0) text(sx, sy + 20, 2, 0, 0xFFE040, "HI-SCORE!");
-        rect(lx, ly, 130, 106, 0x103820D0);
-        if (uic_tex && r->rank >= 1 && r->rank <= 5)
-            blit(uic_tex, 256, 256, letter[r->rank][0], letter[r->rank][1], 64, 64, lx + 23, ly + 11, 84, 84, 0xFFFFFFFF);
-        else { static const char *const rk[6] = { "-", "S", "A", "B", "C", "D" }; text(lx + 65, ly + 30, 6, 1, 0xFFA040, rk[r->rank]); }
-    }
-}
-
+/* (the stage result screen is result_draw in as_menu.h) */
 static void draw_hud(void)
 {
     char s[64];
@@ -2997,6 +3002,8 @@ static void draw_hud(void)
     if (demo == 9) ;
     else if (demo) demo_bars();
     else if (gstate == GS_CLEAR) ;                  /* the result screen stands alone */
+    else if (gstate == GS_GAMEOVER && gstate_t > CONT_T0) ;     /* and so does the continue prompt */
+    else if (intro_t > 0 && intro_t < intro_hud_t) ;            /* standing up from the bomb: no HUD yet */
     else if (ui_tex && !old_hud && gstate != GS_TITLE) draw_game_hud();
     else {
     for (i = 0; i < 2 && gstate != GS_TITLE; i++) {
@@ -3052,13 +3059,10 @@ static void draw_hud(void)
             if (pl[i].active && !(pl[i].flags & PF_OUT) && (frame_no & 8))
                 rect(mx0 + 60 + 1.25f * (t[6] * (pl[i].pos[0] - t[0]) / t[2] + t[4]) - 2, my0 + 64 + 1.34f * (t[7] * (pl[i].pos[2] - t[1]) / t[3] + t[5]) - 2, 5, 5, 0xFF2020FF);
     }
-    if (gstate == GS_CLEAR) draw_result();
+    if (gstate == GS_CLEAR) result_draw();          /* as_menu.h */
     else if (gstate == GS_TIMEOVER) text(320, 210, 5, 1, 0xFF5040, "TIME OVER");
-    else if (gstate == GS_GAMEOVER) {
-        if (uib_tex) blit(uib_tex, 512, 64, 304, 24, 152, 24, 320 - 152, 110, 304, 48, 0xFFFFFFFF);
-        else text(320, 120, 5, 1, 0xFF5040, "GAME OVER");
-        continue_draw(gstate_t);
-    } else if (gstate == GS_ENDING) {
+    else if (gstate == GS_GAMEOVER) continue_draw(gstate_t - CONT_T0);
+    else if (gstate == GS_ENDING) {
         rect(0, 0, 640, 480, 0x000000C0);
         text(320, 120, 4, 1, 0x60FF60, "CONGRATULATIONS");
         text(320, 170, 2, 1, 0xFFFFFF, "ALL SEVEN STAGES CLEARED");
@@ -3113,7 +3117,10 @@ static void draw_world(void)
             }
         }
     }
-    if (demo >= 2) demo_draw();                     /* the boss's scene: only its demo model */
+    if (demo >= 2) {                                /* the boss's scene: its demo model */
+        demo_draw();
+        if (demo == 2 && stage == 0 && room == 1) { b_rings_only = 1; boss_draw(); b_rings_only = 0; }     /* and stage 1's rings of slimes */
+    }
     else {
         enemies_draw();
         if (room == 1) boss_draw();
@@ -3136,7 +3143,23 @@ static void logic_step(void)
     if (dissolve_a > 0) dissolve_a -= dissolve_step;
     if (rumble_t > 0) rumble_t -= 1;
     if (demo == 9) { demo_t += 1; rules_update(); return; }     /* the title over the opening scene */
+    if (demo == 1 && !no_enemy && room == 0) {      /* the fly-by: the walkers near the camera's view walk */
+        en_demo = 1;
+        en_demo_focus[0] = eye[0] + fwd[0] * 900; en_demo_focus[2] = eye[2] + fwd[2] * 900;
+        enemies_update();
+        en_demo = 0;
+    }
+    if (demo == 1) pl[0].anim_t += 1.0f / 60.0f;
     if (demo) { demo_step(); return; }
+    if (intro_t > 0) {
+        Player *p = &pl[0];
+        intro_t += 1;
+        p->anim_t += 1.0f / 60.0f;
+        p->legs = intro_t < 40 ? 40 : intro_t < intro_hud_t ? 41 : 0;
+        if (intro_t >= intro_hud_t + 178) { intro_t = 0; pl[0].inv = pl[1].inv = 120; }
+        vfx_update();
+        return;
+    }
     if (pause_update()) return;                     /* Start: the pause menu */
     doors_update();
     doors_collision();
@@ -3244,6 +3267,7 @@ int main(int argc, char **argv)
 #endif
     se_log = getenv("AS_SELOG") != NULL;
     pad_log = getenv("AS_PADLOG") != NULL;
+    tele_on = getenv("AS_TELE") != NULL;
     if (getenv("AS_SEVOL")) se_vol = atoi(getenv("AS_SEVOL"));
     if (getenv("AS_MUSVOL")) music_vol = atoi(getenv("AS_MUSVOL"));
     old_hud = getenv("AS_OLDHUD") != NULL;
@@ -3259,9 +3283,7 @@ int main(int argc, char **argv)
         }
     }
     {
-        FILE *hf = data_open("hiscore.txt", 0);
-        if (hf) { int k; for (k = 0; k < 5; k++) if (fscanf(hf, "%d", &rank_score[k]) != 1) rank_score[k] = 0; hiscore = rank_score[0]; fclose(hf); }
-        titlebg_tex = load_image("title_bg.bin", NULL, NULL);
+        menu_load();                                /* as_menu.h: the ranking (hiscore.txt) and the title's pictures */
     }
     sound_init();
     printf("as_view: %u scene textures, %u meshes, %u wall and %u floor triangles; all loaded in %.2f s, GL error %04x\n",
@@ -3339,6 +3361,14 @@ int main(int argc, char **argv)
                 else if (seconds() - quit_hold > 2) running = 0;
             } else quit_hold = 0;
             logic_step();
+            if (tele_on) {      /* AS_TELE: one line whenever player 1's lives or hit points change (as as-compare/tele.py prints for the original) */
+                static int tl = -1, th = -1, tk = -1, tn, td = -1, tg = -1;
+                if (pl[0].lives != tl || (int)pl[0].hp != th || pl[0].kills != tk || demo != td || gstate != tg || ++tn >= 300) {
+                    tl = pl[0].lives; th = (int)pl[0].hp; tk = pl[0].kills; tn = 0; td = demo; tg = gstate;
+                    printf("as_view: tele frame %d timer %.1f lives %d hp %.1f pos %.1f %.1f %.1f speed %.2f kills %d score %d state %d demo %d\n",
+                        frame_no, time_left, pl[0].lives, pl[0].hp, pl[0].pos[0], pl[0].pos[1], pl[0].pos[2], pl[0].speed, pl[0].kills, pl[0].score, gstate, demo);
+                }
+            }
             if (pad_log && frame_no % 30 == 0)      /* AS_PADLOG: the pad as the game sees it, twice a second */
                 printf("as_view: pad 1: move %.2f %.2f fire %.2f %.2f a%d b%d r%d start%d; state %d demo %d, facing %.0f, hp %.0f score %d, %d shots\n",
                     pad[0].mx, pad[0].mz, pad[0].fx, pad[0].fz, pad[0].a, pad[0].b, pad[0].r, pad[0].start, gstate, demo, pl[0].yaw, pl[0].hp,
@@ -3367,6 +3397,7 @@ int main(int argc, char **argv)
         glDisable(GL_SCISSOR_TEST);
         if (grab_request) grab_frame();
         draw_hud();
+        if (grab_late) { grab_frame(); grab_late = 0; }
         if (shot_prefix && frame_no == next_shot) {
             glFinish();
             write_ppm(shot_prefix, frame_no);
@@ -3405,6 +3436,7 @@ int main(int argc, char **argv)
         printf("%dx%d  %d frames in %.2f s  = %.1f fps  (%.2f ms/frame)  avg %.0f triangles in %.0f draw calls per frame, GL error %04x\n",
             W, H, frame, secs, frame / secs, secs * 1000.0 / frame, (double)tris_drawn / frame,
             (double)batches_drawn / frame, (unsigned)glGetError());
+        matfx_report(frame);
     }
     if (audio_dev) SDL_CloseAudioDevice(audio_dev);
     SDL_GL_DeleteContext(gl);

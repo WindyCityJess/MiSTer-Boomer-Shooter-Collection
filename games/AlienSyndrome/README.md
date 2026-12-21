@@ -3,11 +3,14 @@
 A native MiSTer (SuperStation one) port of the 3D remake of Alien Syndrome from *Sega Classics Collection*
 (PlayStation 2, SLUS-21009; in Japan *Sega Ages 2500 Series Vol. 14*).
 
-**Status: all seven stages and their bosses are playable from the title to an ending; untested against the
-original.** On the MiSTer's Pinedra GPU core, at 640x480
+**Status: all seven stages and their bosses are playable from the title to an ending; stage 1, its boss and
+the screens around it have been compared with the original running in an emulator and corrected
+(`docs/compare_original.md`); stages 2 to 7 have not been compared yet.** On the MiSTer's Pinedra GPU core, at 640x480
 from the game's camera: the game's title and menus (PRESS START BUTTON; MAIN MENU with 1PLAYER, 2PLAYERS, OPTIONS,
-RANKING; the difficulty; STORY or STAGE ATTACK; PLAYER SELECT between Ricky and Marie; a pause menu; CONTINUE?
-with YES and NO), both players with their guns, upper-body
+RANKING; the difficulty; PLAYER SELECT between Ricky and Marie; a pause menu; CONTINUE? with its count down;
+the result screen with name entry for the ranking; all of them rebuilt from pictures of the original and the
+game's own panel pieces; RETRO and the STORY / STAGE ATTACK choice show once the game has been finished, or
+with `AS_UNLOCK=1`), both players with their guns, upper-body
 animations and options, all seven weapons, the option attack, doors, items, prisoners and their capsules, hit
 points, lives, the time limit, the prisoner quota, the exit, sound effects and music. Stage 1 has its slimes and
 its boss room with the boss, its rings, walkers and bombs; stage 2 has its humans and nests, and its boss in two
@@ -55,8 +58,16 @@ stage from its start to its exit and beaten every boss through the game's own ru
 roll and back to the title (with damage and the time limit switched off and its shots made stronger, so this
 shows the game can be finished, not that it is fair); every boss beaten in scripted runs; the HUD against published screenshots
 of the PlayStation 2 game; the mixed sound measured (it plays, with next to no clipping); on the MiSTer a
-scripted virtual pad started the game from the title, walked, fired with the right stick and scored. Nobody has yet played it by hand or
-listened to it, and nothing has been compared with the original running.
+scripted virtual pad started the game from the title, walked, fired with the right stick and scored.
+
+Compared with the original (`docs/compare_original.md`): the original game was run in PCSX2 and driven and
+measured through its memory (no keys sent), frame for frame beside the port. For stage 1 and its boss the
+walking speed, the clock, the damage and its timing, the rescue chain, the boss's hit points and the result's
+bonuses were the same; eleven things differed and were changed, among them the rooms' brightness (the port was
+1.7 times too bright), the shine of the slimes and the armor (RenderWare material effects, now drawn), the
+continue (the game goes on in place), the start of a stage (the player sets the time bomb; THE TIME BOMB IS
+SET !), the camera of the boss fight, and every menu. Nobody has yet played it by hand or listened to it, and
+stages 2 to 7 have not been compared.
 
 You need your own copy of the game disc. No game data is in this repository.
 
@@ -84,6 +95,8 @@ You need your own copy of the game disc. No game data is in this repository.
 | `docs/FORMATS.md` | the file formats, as worked out so far |
 | `docs/GAME_LOGIC.md`, `docs/logic_stage_player.md`, `docs/logic_stage_player_2.md`, `docs/logic_weapons.md`, `docs/logic_enemies_stage0.md`, `docs/logic_boss00.md`, `docs/logic_enemies_stage1.md`, `docs/symbols.tsv` | how the game works, from the disassembly |
 | `docs/PORT_APPROACH.md` | measurements and the plan for the port |
+| `docs/compare_original.md` | the port compared with the original running: method, what matched, what was changed, what is still open |
+| `pinedra/as_matfx.h`, `pinedra/as_menu.h` | the models' material effects (second texture, environment map); the title, menus, result screen and ranking |
 | `data/` | the game data, disc images and all converted output (not on GitHub) |
 
 ## Getting the data

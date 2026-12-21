@@ -141,6 +141,12 @@ static void scene_finish(void)
 {
     int k = demo;
     demo = 0;
+    if (k >= 6) {                               /* the game has been finished: the menu's extras open (as_menu.h reads this file) */
+        char path[1200];
+        FILE *f;
+        snprintf(path, sizeof path, "%s/unlock.txt", datadir);
+        if ((f = fopen(path, "w"))) { fputs("1\n", f); fclose(f); }
+    }
     fov_half_deg = 20.0f; zfar = 30000.0f;
     view_up[0] = 0; view_up[1] = 1; view_up[2] = 0;
     fade = 0; white_a = 0; shake = 0;

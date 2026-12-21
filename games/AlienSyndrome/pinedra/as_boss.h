@@ -396,6 +396,8 @@ static void boss_update(void)
     }
 }
 
+static int b_rings_only;        /* the entry demo: the demo's own model stands for the boss, the slimes are drawn */
+
 static void boss_draw(void)
 {
     static const float one[3] = { 1, 1, 1 };
@@ -413,6 +415,7 @@ static void boss_draw(void)
         const Anim *a;
         float sc[3], fade = e->mode == PS_FADE ? e->alpha / 255.0f : 1.0f, t;
         if (e->mode == PS_OFF || e->mode == PS_BOOM || !m) continue;
+        if (b_rings_only && i == 0) continue;
         if (e->flash > 0 && ((int)e->flash & 2)) { if (i) continue; }
         if (i == 0) {
             a = &m->anim[b_anim];
@@ -425,6 +428,7 @@ static void boss_draw(void)
         }
         if (!on_screen(e->pos, 0.4f)) continue;
         sc[0] = e->wob[0] * (0.4f + 0.6f * fade); sc[1] = e->wob[1] * fade; sc[2] = e->wob[2] * (0.4f + 0.6f * fade);
+        if (b_rings_only) { if (i < 9) continue; sc[0] = sc[1] = sc[2] = 1; }       /* before the fight nothing has set their wobble */
         if (i < 9 && (e->mode == PS_FLY || e->mode == PS_HATCH)) {   /* the flying blob that hatches into a walker */
             Model *tm = m_kind[K_TSLIME];
             /* the blob rises into the walker's shape while it hatches (29 frames, 90 % of the morph) */

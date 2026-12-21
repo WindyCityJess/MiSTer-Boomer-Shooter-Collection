@@ -16,6 +16,9 @@ Model file "ASC2" (little endian):
   per bone:    s32 id, u32 flags (1 = pop, 2 = push), f32 inverse bind matrix[16] (rows: right, up, at, pos)
   per animation: char name[32], f32 duration, u32 first bone, u32 nodes, u32 nkeys[nodes], then for each node its
                  keys {f32 time, quat x,y,z,w, pos x,y,z}; it drives bones first .. first + nodes - 1
+  then, each only if the model has it (a loader stops at the first part it does not know):
+  "MRP2": the delta-morph targets and their animation
+  "MFX1": the material effects (environment maps, second textures, UV animations); layout in pack() below
 """
 import os
 import struct
@@ -144,6 +147,112 @@ def read_dma(path):
     return []
 
 
+MATFX, UVANIMPLG, UVANIMDICT, MATLIST, MATERIAL, TEXTURE, STRING = 0x120, 0x135, 0x2B, 0x08, 0x07, 0x06, 0x02
+FX_ENV, FX_DUAL, FX_UV = 2, 4, 5         # effect kinds of the model file's "MFX1" part
+
+
+def read_matfx(d, gs, ge):
+    """The material effects of a geometry (RenderWare's MatFX, chunk 0x120 in the material's extension), one entry
+    per material: None, or a dict with kind (FX_ENV: an environment map added with a coefficient; FX_DUAL: a second
+    texture drawn over the first with a blend; FX_UV: only the base texture's coordinates are animated), tex, coef,
+    src, dst (RenderWare blend numbers) and anim (the name of its UV animation, from the rpUVAnim plugin 0x135).
+
+    MatFX chunk: u32 kind (1 bump, 2 env, 3 bump + env, 4 dual, 5 UV transform, 6 dual + UV transform), then two
+    slots, each u32 type and: env (2) f32 coefficient, u32 frame buffer alpha, u32 has texture, [Texture chunk];
+    dual (4) u32 source blend, u32 destination blend, u32 has texture, [Texture chunk]; bump (1) f32 coefficient,
+    u32 has bump texture, [Texture], u32 has height texture, [Texture]; UV transform (5) and none (0): nothing."""
+    def texname(o):
+        _cid, size, _ver = struct.unpack_from("<3I", d, o)
+        sn = find(d, o + 12, o + 12 + size, STRING)
+        return (rwps2.cstr(d, *sn) if sn else ""), o + 12 + size
+
+    out = []
+    ml = find(d, gs, ge, MATLIST)
+    for cid, ms, me, _ in chunks(d, *ml) if ml else ():
+        if cid != MATERIAL:
+            continue
+        ex = find(d, ms, me, EXTENSION)
+        fx = find(d, *ex, MATFX) if ex else None
+        ua = find(d, *ex, UVANIMPLG) if ex else None
+        e = None
+        if fx and fx[1] - fx[0] > 4:
+            o = fx[0] + 4
+            e = {"kind": 0, "tex": "", "coef": 1.0, "src": 2, "dst": 2, "anim": ""}
+            for _slot in range(2):
+                if o + 4 > fx[1]:
+                    break
+                (et,) = struct.unpack_from("<I", d, o)
+                o += 4
+                if et == 2:
+                    coef, _fba, has = struct.unpack_from("<fII", d, o)
+                    o += 12
+                    e["kind"], e["coef"] = FX_ENV, coef
+                    if has:
+                        e["tex"], o = texname(o)
+                elif et == 4:
+                    src, dst, has = struct.unpack_from("<III", d, o)
+                    o += 12
+                    e["kind"], e["src"], e["dst"] = FX_DUAL, src, dst
+                    if has:
+                        e["tex"], o = texname(o)
+                elif et == 1:                    # bump map: read past it (not drawn by the port)
+                    _coef, has = struct.unpack_from("<fI", d, o)
+                    o += 8
+                    if has:
+                        _, o = texname(o)
+                    (has,) = struct.unpack_from("<I", d, o)
+                    o += 4
+                    if has:
+                        _, o = texname(o)
+                elif et == 5 and not e["kind"]:
+                    e["kind"] = FX_UV
+            if ua and ua[1] - ua[0] >= 48:       # Struct chunk: u32 mask of animations, then their names (32 bytes)
+                e["anim"] = d[ua[0] + 16:ua[0] + 48].split(b"\0")[0].decode("latin-1")
+            if not e["kind"] or (e["kind"] != FX_UV and not e["tex"]) or (e["kind"] == FX_UV and not e["anim"]):
+                e = None
+        out.append(e)
+    return out
+
+
+def read_uvanims(path):
+    """The UV animations of a file (its UV animation dictionary, chunk 0x2B): {name: (duration, {channel: keys})}
+    with keys [(time, scale u, scale v, move u, move v)]; channel 0 is the base texture, 1 the effect's.
+
+    Each is an animation chunk (0x1B) of key type 0x1C1: u32 version, type, keys, flags, f32 duration, then u32,
+    char name[32], u32 channel of each node [8], then the keys: f32 time, angle, scale u, scale v, skew, move u,
+    move v, u32 number of the same node's previous key. As in the skeleton animations the keys are in the order the
+    player needs them; the leading keys of time 0 are one per node."""
+    with open(path, "rb") as f:
+        d = f.read()
+    out = {}
+    for cid, s, e, _ in chunks(d, 0, len(d)):
+        if cid != UVANIMDICT:
+            continue
+        for c2, s2, e2, _ in chunks(d, s, e):
+            if c2 != ANIM:
+                continue
+            _ver, typ, nkeys, _flags, dur = struct.unpack_from("<4if", d, s2)
+            name = d[s2 + 24:s2 + 56].split(b"\0")[0].decode("latin-1")
+            chan = struct.unpack_from("<8I", d, s2 + 56)
+            if typ != 0x1C1:
+                print("   UV animation %s: key type %x not supported" % (name, typ))
+                continue
+            keys = [struct.unpack_from("<7fI", d, s2 + 88 + i * 32) for i in range(nkeys)]
+            n = 0
+            while n < nkeys and keys[n][0] == 0.0:
+                n += 1
+            node = list(range(n))
+            per = [[] for _ in range(n)]
+            for i, k in enumerate(keys):
+                if i >= n:
+                    node.append(node[k[7]] if k[7] < len(node) else 0)
+                if k[1] != 0.0 or k[4] != 0.0:
+                    print("   UV animation %s: a turned or skewed key (angle %g, skew %g) is drawn straight" % (name, k[1], k[4]))
+                per[node[i]].append((k[0], k[2], k[3], k[5], k[6]))
+            out[name] = (dur, {chan[i] if i < 8 else i: per[i] for i in range(n)})
+    return out
+
+
 def read_model(path):
     """The first skinned geometry of the first clump: (mesh, skin, bones)."""
     with open(path, "rb") as f:
@@ -202,6 +311,15 @@ def read_clump(path):
             out.verts += m.verts
             out.uvs += m.uvs or [(0.0, 0.0)] * len(m.verts)
             out.colors += m.colors or [(255, 255, 255, 255)] * len(m.verts)
+            # for the material effects: normals (zero where a geometry has none), the second texture coordinates
+            # (the first where there is no second set) and each material's effect
+            out.normals += m.normals or [(0.0, 0.0, 0.0)] * len(m.verts)
+            out.uvs2 += m.uvs2 or m.uvs or [(0.0, 0.0)] * len(m.verts)
+            out.has_uv2 = getattr(out, "has_uv2", False) or bool(m.uvs2)
+            fx = read_matfx(d, *geoms[geom])
+            if not m.normals:
+                fx = [None if e and e["kind"] == FX_ENV else e for e in fx]
+            out.fx = getattr(out, "fx", []) + (fx + [None] * len(m.mats))[:len(m.mats)]
             out.mats += m.mats
             out.tris += [(a + base, b + base, c + base, mat + mbase) for a, b, c, mat in m.tris]
             if skin:
@@ -365,11 +483,64 @@ def pack(out, model, texfiles, anms):
         else:
             files.append(a)
     anims = [x for p in files for x in read_anims(p)]
+    # the material effects: the distinct effects of the materials in use, their textures and UV animations
+    mfx = getattr(m, "fx", [])
+    uvanims = {}
+    for p in dict.fromkeys(texfiles.split(",") + [model]):
+        uvanims.update(read_uvanims(p))
+    fxtexs, fxindex, effects, fxid = [], {}, [], {}
+
+    def effect_of(mat):
+        e = mfx[mat] if mat < len(mfx) else None
+        if not e:
+            return -1
+        key = (e["kind"], e["tex"].lower(), e["coef"], e["src"], e["dst"], e["anim"])
+        if key not in fxid:
+            ti = -1
+            if e["kind"] != FX_UV:
+                name = e["tex"].lower()
+                if name not in fxindex:
+                    found = None
+                    for texfile in texfiles.split(","):
+                        with open(texfile, "rb") as f:
+                            for t in rwps2.textures(f.read()):
+                                if t.name.lower() == name and not found:
+                                    found = rwps2.decode_texture(t)
+                    if not found:
+                        print("   effect texture not found:", e["tex"])
+                        fxid[key] = -1
+                        return -1
+                    fxindex[name] = len(fxtexs)
+                    fxtexs.append(found)
+                ti = fxindex[name]
+            dur, chans = uvanims.get(e["anim"], (0.0, {}))
+            if e["anim"] and e["anim"] not in uvanims:
+                print("   UV animation not found:", e["anim"])
+            still = lambda ks: all(k[1:] == (1.0, 1.0, 0.0, 0.0) for k in ks)      # noqa: E731
+            kb = [] if still(chans.get(0, [])) else chans.get(0, [])
+            kf = [] if e["kind"] == FX_UV or still(chans.get(1, [])) else chans.get(1, [])
+            if e["kind"] == FX_UV and not kb:
+                fxid[key] = -1
+                return -1
+            fxid[key] = len(effects)
+            effects.append((e, ti, dur, kb, kf))
+        return fxid[key]
+
     tris = []
     for a, b, c, mat in m.tris:
         tex = index.get(m.mats[mat][1].lower(), -1) if mat < len(m.mats) else -1
-        tris.append((tex, a, b, c))
-    tris.sort()
+        tris.append((tex, effect_of(mat), a, b, c))
+    tris.sort()                                  # by texture, then by effect: an effect's triangles are runs
+    runs = []                                    # (first triangle, triangles, effect)
+    for i, t in enumerate(tris):
+        if t[1] < 0:
+            continue
+        if runs and runs[-1][2] == t[1] and runs[-1][0] + runs[-1][1] == i:
+            runs[-1][1] += 1
+        else:
+            runs.append([i, 1, t[1]])
+    tris = [(tex, a, b, c) for tex, _, a, b, c in tris]
+    final, out = out, out + ".tmp"               # written under another name, then renamed: the game may be reading
     with open(out, "wb") as f:
         f.write(b"ASC2" + struct.pack("<5I", len(texs), len(m.verts), len(tris), len(bones), len(anims)))
         for t in texs:
@@ -415,6 +586,51 @@ def pack(out, model, texfiles, anms):
                     f.write(struct.pack("<3fI", a, b, dur, nxt))
             print("   delta-morph: %d targets, %s vertices, %s frames"
                   % (len(m.morph), [len(t) for t in m.morph], [len(frames[i]) if i < len(frames) else 0 for i in range(len(m.morph))]))
+        # the material effects, after the morph part (a loader that does not know them stops reading here):
+        #   "MFX1", u32 textures, effects, runs, flags (1: normals follow, 2: second texture coordinates follow)
+        #   per texture: u32 w, h, hasAlpha; w*h RGBA8
+        #   per effect:  u32 kind (2 environment map, 4 second texture, 5 base coordinates animated), s32 texture,
+        #                f32 coefficient, u32 source blend, destination blend (RenderWare's numbers; 2 = one),
+        #                u32 coordinates (0 first set, 1 second set), f32 animation seconds, u32 base keys, effect keys,
+        #                u32 0; then the keys {f32 time, scale u, scale v, move u, move v}: u' = u * scale u + move u
+        #   per run:     u32 first triangle, triangles, effect
+        #   f32 normal[3] per vertex (flag 1); f32 u, v per vertex (flag 2)
+        if runs:
+            want_n = any(e["kind"] == FX_ENV for e, _, _, _, _ in effects)
+            want_uv2 = getattr(m, "has_uv2", False) and any(e["kind"] == FX_DUAL for e, _, _, _, _ in effects)
+            f.write(b"MFX1" + struct.pack("<4I", len(fxtexs), len(effects), len(runs), int(want_n) + 2 * int(want_uv2)))
+            for t in fxtexs:
+                has_alpha = any(t.rgba[i] < 255 for i in range(3, len(t.rgba), 4))
+                f.write(struct.pack("<3I", t.w, t.h, int(has_alpha)))
+                f.write(bytes(t.rgba))
+            for e, ti, dur, kb, kf in effects:
+                f.write(struct.pack("<Iif3If3I", e["kind"], ti, e["coef"], e["src"], e["dst"],
+                                    int(want_uv2 and e["kind"] == FX_DUAL), dur, len(kb), len(kf), 0))
+                for k in kb + kf:
+                    f.write(struct.pack("<5f", *k))
+            for first, n, fx in runs:
+                f.write(struct.pack("<3I", first, n, fx))
+            if want_n:
+                for n in m.normals:
+                    f.write(struct.pack("<3f", *n))
+            if want_uv2:
+                for uv in m.uvs2:
+                    f.write(struct.pack("<2f", *uv))
+            kinds = {FX_ENV: "env", FX_DUAL: "dual", FX_UV: "uv"}
+            print("   effects: " + "; ".join("%s %s %s%s, %d triangles" % (
+                kinds[e["kind"]], e["tex"], ("%.2f" % e["coef"]) if e["kind"] == FX_ENV else e["anim"],
+                " (%.2f s, %d+%d keys)" % (dur, len(kb), len(kf)) if kb or kf else "",
+                sum(n for _, n, fx in runs if fx == i)) for i, (e, ti, dur, kb, kf) in enumerate(effects)))
+    for attempt in range(50):                    # the game may have the old file open for a moment
+        try:
+            os.replace(out, final)
+            break
+        except PermissionError:
+            if attempt == 49:
+                raise
+            import time
+            time.sleep(0.2)
+    out = final
     print("wrote %s: %d textures, %d vertices, %d triangles, %d bones, %d animations, %d bytes"
           % (out, len(texs), len(m.verts), len(tris), len(bones), len(anims), os.path.getsize(out)))
 

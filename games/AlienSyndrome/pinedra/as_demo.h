@@ -81,8 +81,16 @@ static void demo_end(void)
     demo = 0;
     fov_half_deg = 20.0f;
     view_up[0] = 0; view_up[1] = 1; view_up[2] = 0;
-    if (was == 1) music_track(stage_track(0));
-    else if (was == 2) music_track(stage_track(1));
+    if (was == 1) {
+        music_track(stage_track(0));
+        intro_t = 1; intro_hud_t = 130;
+    }
+    else if (was == 2) {
+        /* the game camera starts the fight from its reset distance (it had run out to its limit while the
+           demo's own cameras were on screen; the original stands at about 2,400 a second into the fight) */
+        music_track(stage_track(1));
+        cam_dist = 1800; cam_timer = 0;
+    }
     else if (was == 3) { gstate = GS_CLEAR; gstate_t = 0; music_track(103); }
     fade = 0.5f;
 }
@@ -101,6 +109,7 @@ static int demo_start(int kind)
         for (i = 0; i < 4; i++) demo_cut[i] = (float)i * 90;
         demo_end_t = 270 + d->c[5].dur * 48;
         music_track(102);
+        pl[0].legs = 40; pl[0].anim_t = 0;          /* kneeling at the time bomb */
     } else {
         int first = kind == 2 ? 0 : 4;
         float t = 0;
@@ -154,7 +163,10 @@ static void demo_step(void)
     for (i = 0; i < (int)(sizeof devent / sizeof devent[0]); i++) {
         const DEvent *e = &devent[i];
         if (e->stage != stage || e->d != demo) continue;
+        /* the overlay is the picture before, laid over every new one while it lasts: a trail behind what moves
+           (seen in the original; a single held picture gave a double image instead) */
         if (e->kind == 1 && AT(e->t - 1)) grab_request = 1;
+        if (e->kind == 1 && demo_t >= e->t && demo_t < e->t + (float)e->b) grab_late = 1;
         if (!AT(e->t)) continue;
         switch (e->kind) {
         case 1: dissolve((float)e->a / 255.0f, (float)e->b); break;

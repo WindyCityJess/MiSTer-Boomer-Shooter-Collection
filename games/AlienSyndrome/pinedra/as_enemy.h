@@ -506,6 +506,11 @@ static void cats_update(const float *avg)
     }
 }
 
+/* The stage start fly-by: only the path walkers move, and the ones nearest to where the camera looks are the
+ * active ones (in the original they are seen walking in those shots). */
+static int en_demo;
+static float en_demo_focus[3];
+
 static void enemies_update(void)
 {
     static const float reload[4] = { 60, 30, 15, 0 };
@@ -516,6 +521,7 @@ static void enemies_update(void)
     for (i = 0; i < 2; i++)
         if (pl[i].active && !(pl[i].flags & (PF_EXITED | PF_OUT))) { avg[0] += pl[i].pos[0]; avg[2] += pl[i].pos[2]; n++; }
     if (n) { avg[0] /= (float)n; avg[2] /= (float)n; } else memcpy(avg, cam_target, 12);
+    if (en_demo) { avg[0] = en_demo_focus[0]; avg[2] = en_demo_focus[2]; goto walkers; }
 
     if (room == 0 && gstate == GS_PLAY && enemy_scale > 0 && (wave_timer -= 1) <= 0 && en_wave()) wave_timer = reload[difficulty];
     if (gstate == GS_PLAY) eshots_update();
@@ -561,6 +567,7 @@ static void enemies_update(void)
 
     /* the path walkers (and stage 4's SpitBs) nearest to the players are the active ones: as many as the game has
      * models for (10, or 5 in stage 4) */
+walkers:
     for (n = 0; n < 3; n++) {
         int cls = n == 0 ? B_PATH : n == 1 ? B_SPITB : B_TWB;
         npink = 0;
@@ -594,6 +601,7 @@ static void enemies_update(void)
         for (k = 0; k < 2; k++) if (e->lock[k] > 0) e->lock[k] -= 1;
         if (e->flash > 0) e->flash -= 1;
         if (!e->active || kd->behave == B_BOSS) continue;       /* the boss room's kinds are moved by as_boss.h */
+        if (en_demo && kd->behave != B_PATH) continue;
 
         if (e->mode == EM_DYING || e->mode == EM_FADE) {        /* the death animation, then fading away */
             const Anim *a = m && (uint32_t)kd->die_anim < m->na ? &m->anim[kd->die_anim] : NULL;
@@ -985,7 +993,7 @@ static void enemies_update(void)
         }
 
         /* touching a player: 10 damage (not the newborn slime) */
-        if (e->hp > 0 && !(e->mode == EM_NEWBORN && kd->behave == B_PURPLE))
+        if (!en_demo && e->hp > 0 && !(e->mode == EM_NEWBORN && kd->behave == B_PURPLE))
             en_touch(e, kd->behave == B_CTPL || kd->behave == B_CGEN ? 25 : kd->behave == B_RUN ? 34 : 10);
     }
 }

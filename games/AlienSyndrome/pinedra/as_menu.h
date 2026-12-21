@@ -1,52 +1,153 @@
-/* Alien Syndrome on the Pinedra GPU core: the title, the menus, the pause and the continue screen, laid out after
- * screenshots and a video of the PlayStation 2 game (ATTRIBUTION.md) with the pieces and words of its UI sheets.
+/* Alien Syndrome on the Pinedra GPU core: the title, the menus, the pause and the continue screen, rebuilt from
+ * pictures of the PlayStation 2 game running (ATTRIBUTION.md) with the pieces and words of its UI sheets.
  * Part of as_view.c, before draw_hud.
  *
  *   PRESS START BUTTON  ->  MAIN MENU: 1PLAYER, 2PLAYERS, OPTIONS, RANKING
- *   1PLAYER / 2PLAYERS  ->  EASY, NORMAL, HARD, RETRO  ->  STORY or STAGE ATTACK (a stage of one's choice)
- *                       ->  PLAYER SELECT: RICKY or MARIE (player 2 is the other)  ->  the game
- *   OPTIONS: SOUND stereo / mono, VIBRATION on / off, BGM TEST, SE TEST, EXIT
- *   RANKING: the five best scores (kept in hiscore.txt)
+ *   1PLAYER / 2PLAYERS  ->  EASY, NORMAL, HARD  ->  PLAYER SELECT: RICKY or MARIE (player 2 is the other)  ->  the game
+ *   OPTIONS: SOUND stereo / mono, VIBRATION on / off, BGM TEST, EXIT
+ *   RANKING: the eight best scores of each difficulty (kept in hiscore.txt)
  *   in the game, Start: PAUSE with RETURN TO GAME / RETURN TO TITLE
- *   out of lives: CONTINUE? YES / NO with ten seconds to answer
- * A, R or Start is OK, B is back. Left alone for 20 seconds the title plays the opening scene.
+ *   out of lives: CONTINUE? with ten seconds to answer
+ *   a stage cleared: the result panel, with the name entry when the score enters the ranking (at the end of this file)
+ * A, R or Start is OK, B is back (the hint bars show the original's circle and cross). Left alone for 20 seconds
+ * the title plays the opening scene.
  *
- * Not from the game: the exact places and the bars' art (plain pieces of the sheet here), when STAGE ATTACK and
- * RETRO become available (always, here), a name entry for the ranking (every entry is "AAA").
+ * Locked like the original's until the game has been cleared: the RETRO difficulty and the STORY / STAGE ATTACK
+ * choice after the difficulty. They show with AS_UNLOCK=1 in the environment or a file unlock.txt in the data folder.
+ *
+ * How the screens are put together. Every position below is in the game's own 640 x 448 frame (the port's 640 x 480
+ * picture is that frame stretched, so y and heights are multiplied by 480/448 in one place, mq). The panels are made
+ * of a few pieces of the UI sheet (UI_001A), stretched in the middle and kept as they are at the ends:
+ *   P_HEXB  the large hexagon: every header            P_HEX   the hexagon of the hint bars
+ *   P_HEXL  the bright hexagon: menu items             P_ROW   the bright bar with two cut corners: option rows
+ *   P_C1    the left bracket (down, then right)        P_C2    the right bracket (right, then down)
+ *   P_RUNL / P_RUNR  the slanted bars that continue a bracket      P_SQ  the box of the ranking rows
+ * The places were measured in the reference pictures by fitting these pieces to them.
+ *
+ * Not from the game: the place of the unlocked extras; the name entry's controls.
  */
+#include <stdarg.h>
 enum { M_PRESS, M_MAIN, M_DIFF, M_MODE, M_PSEL, M_OPTIONS, M_RANKING };
-static int msub, mrow, mdiff = 1, mmode, mchar, mopt, mplayers = 1, m_idle, bgm_n = 2, se_n = 0x1F, paused, pause_row, cont_row;
-static int rank_score[5];
-static GLuint titlebg_tex;
+static int msub, mrow, mdiff = 1, mmode, mchar, mopt, mplayers = 1, m_idle, bgm_n = 2, paused, pause_row;
+static int mrank, m_unlock, m_go, m_fx, m_fx_to;
+static GLuint titlebg_tex, titlebg2_tex, ages_tex;
+static Model *m_psel[2];                        /* PLAYER SELECT's own two models (psel1.bin, psel2.bin), loaded while it shows */
+static float psel_t[2];                         /* how far each has come forward: 0 at the back, 1 in front */
+
+/* ---------------------------------------------------------------- the ranking */
+/* Eight places for each difficulty (EASY, NORMAL, HARD and the port's RETRO), each starting with the game's table.
+ * hiscore.txt: first five plain numbers, the top five of NORMAL (all that older builds of the port wrote and read),
+ * then a line "R <difficulty> <place> <score> <name>" for every place. A file with only the five numbers is taken
+ * as NORMAL scores by "AAA". */
+typedef struct { int score; char name[4]; } RankEnt;
+static RankEnt rank_tab[4][8];
+static const RankEnt rank_default[8] = { { 5000000, "MSR" }, { 4000000, "MNM" }, { 3000000, "YKT" }, { 2000000, "MIN" },
+                                         { 1000000, "TKP" }, { 750000, "HUG" }, { 500000, "ASF" }, { 250000, "A/S" } };
 
 static void rank_save(void)
 {
     char path[1200];
     FILE *f;
-    int i;
+    int d, i;
     snprintf(path, sizeof path, "%s/hiscore.txt", datadir);
-    if ((f = fopen(path, "w"))) { for (i = 0; i < 5; i++) fprintf(f, "%d\n", rank_score[i]); fclose(f); }
+    if (!(f = fopen(path, "w"))) return;
+    for (i = 0; i < 5; i++) fprintf(f, "%d\n", rank_tab[1][i].score);
+    for (d = 0; d < 4; d++)
+        for (i = 0; i < 8; i++) fprintf(f, "R %d %d %d %s\n", d, i, rank_tab[d][i].score, rank_tab[d][i].name);
+    fclose(f);
 }
 
-static void rank_note(int score)
+/* puts a score into a difficulty's table; returns the place or -1 */
+static int rank_insert(int d, int score, const char *name)
 {
     int i, k;
-    for (i = 0; i < 5; i++)
-        if (score > rank_score[i]) {
-            for (k = 4; k > i; k--) rank_score[k] = rank_score[k - 1];
-            rank_score[i] = score;
-            rank_save();
-            break;
+    RankEnt *t = rank_tab[d & 3];
+    if (score <= 0) return -1;
+    for (i = 0; i < 8; i++) if (t[i].score == score && !strcmp(t[i].name, name)) return -1;    /* noted already */
+    for (i = 0; i < 8; i++)
+        if (score > t[i].score) {
+            for (k = 7; k > i; k--) t[k] = t[k - 1];
+            t[i].score = score;
+            snprintf(t[i].name, sizeof t[i].name, "%s", name);
+            return i;
         }
-    if (rank_score[0] > hiscore) hiscore = rank_score[0];
+    return -1;
 }
 
-static void menu_enter(void) { msub = M_PRESS; mrow = 0; m_idle = 0; paused = 0; }
+static void rank_load(void)
+{
+    FILE *f = data_open("hiscore.txt", 0);
+    int d, i, old[5], nold = 0, lines = 0;
+    for (d = 0; d < 4; d++) memcpy(rank_tab[d], rank_default, sizeof rank_default);
+    if (f) {
+        char line[96], name[4];
+        while (fgets(line, sizeof line, f)) {
+            int sc;
+            if (line[0] == 'R') {
+                if (sscanf(line + 1, "%d %d %d %3s", &d, &i, &sc, name) == 4 && d >= 0 && d < 4 && i >= 0 && i < 8) {
+                    rank_tab[d][i].score = sc;
+                    memcpy(rank_tab[d][i].name, name, 4);
+                    lines++;
+                }
+            } else if (nold < 5 && sscanf(line, "%d", &sc) == 1) old[nold++] = sc;
+        }
+        fclose(f);
+        if (!lines) for (i = 0; i < nold; i++) rank_insert(1, old[i], "AAA");
+    }
+    hiscore = rank_tab[difficulty & 3][0].score;
+}
+
+/* One game keeps one entry in the table (the result screen's name entry, further down): */
+static int run_named[2], run_last[2];          /* this game's entry: named already, its last score */
+static char run_name[2][4];
+static void rank_note_player(int n, int score);
+static void run_reset(void) { memset(run_named, 0, sizeof run_named); memset(run_last, 0, sizeof run_last); }
+
+/* a score of the running game (as_view.c's hiscore_note): whose it is follows from the score */
+static void rank_note(int score)
+{
+    rank_note_player(pl[1].active && pl[1].score == score && !(pl[0].active && pl[0].score == score), score);
+}
+
+/* the extras the original keeps locked until the game is cleared */
+static int menu_unlocked(void)
+{
+    const char *e = getenv("AS_UNLOCK");
+    FILE *f;
+    if (e && atoi(e) == 1) return 1;
+    if ((f = data_open("unlock.txt", 0))) { fclose(f); return 1; }
+    return 0;
+}
+
+/* at the start of the program: the ranking and the title's pictures */
+static void menu_load(void)
+{
+    rank_load();
+    titlebg_tex = load_image("title_bg.bin", NULL, NULL);
+    titlebg2_tex = load_image("title_bg2.bin", NULL, NULL);
+    ages_tex = load_image("title_ages.bin", NULL, NULL);
+    for (int k = 0; k < 2; k++) {                   /* the two patterns repeat */
+        GLuint t = k ? titlebg2_tex : titlebg_tex;
+        if (!t) continue;
+        glBindTexture(GL_TEXTURE_2D, t);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    }
+    m_unlock = menu_unlocked();
+}
+
+static void menu_enter(void)
+{
+    msub = M_PRESS; mrow = 0; m_idle = 0; paused = 0; m_go = 0; m_fx = 0;
+    m_unlock = menu_unlocked();
+    if (!m_unlock) { if (mdiff > 2) mdiff = 1; mmode = 0; }
+}
 
 static void menu_to_title(void)
 {
     int i;
-    for (i = 0; i < 2; i++) if (pl[i].active) rank_note(pl[i].score);
+    for (i = 0; i < 2; i++) if (pl[i].active) rank_note_player(i, pl[i].score);
+    run_reset();
     if (stage != 0 || scene_dirty) load_stage(0);
     scene_dirty = 0;
     stage_reset(0); gstate = GS_TITLE; gstate_t = 0; menu_stage = 0;
@@ -54,19 +155,63 @@ static void menu_to_title(void)
     menu_enter();
 }
 
+/* a change of screen through white, as the original's: the picture goes white in MFX_T frames, then to is done
+ * (1 = PLAYER SELECT, 2 = the game) and the white fades */
+#define MFX_T 10
+static void menu_fx(int to) { m_fx = MFX_T; m_fx_to = to; }
+
+static void psel_free(void)
+{
+    int k;
+    for (k = 0; k < 2; k++) if (m_psel[k]) { free_model(m_psel[k]); m_psel[k] = NULL; }
+}
+
+static void menu_start_game(void)
+{
+    psel_free();
+    run_reset();
+    p1_char = mchar;
+    sc_stage = mmode ? menu_stage : 0; sc_keep = 0; sc_two = mplayers == 2; sc_skip = 0;
+    if (!scene_begin(4, sc_stage)) { scene_start_stage(); flash_white(1.0f, 20); }
+}
+
 /* one frame of the title and its menus */
 static void menu_update(void)
 {
-    int up = 0, down = 0, left = 0, right = 0, ok = 0, back = 0, i, any;
+    int up = 0, down = 0, left = 0, right = 0, ok = 0, back = 0, stop = 0, i, any, nd = m_unlock ? 4 : 3;
     for (i = 0; i < 2; i++) {
         up |= pad[i].mz < -0.5f && !(pad_prev[i].mz < -0.5f); down |= pad[i].mz > 0.5f && !(pad_prev[i].mz > 0.5f);
         left |= pad[i].mx < -0.5f && !(pad_prev[i].mx < -0.5f); right |= pad[i].mx > 0.5f && !(pad_prev[i].mx > 0.5f);
         ok |= (pad[i].a && !pad_prev[i].a) || (pad[i].start && !pad_prev[i].start) || (pad[i].r && !pad_prev[i].r);
         back |= pad[i].b && !pad_prev[i].b;
+        stop |= pad[i].select && !pad_prev[i].select;
     }
     any = up | down | left | right | ok | back;
     if (gstate_t < 20) return;
+    if (m_fx > 0) {                                 /* going white: nothing else happens */
+        white_step = 0; white_a = 1.0f - (float)(m_fx - 1) / MFX_T;
+        if (--m_fx == 0) {
+            if (m_fx_to == 1) {
+                msub = M_PSEL; m_go = 0; flash_white(1.0f, 20);
+                for (i = 0; i < 2; i++) {
+                    if (!m_psel[i]) m_psel[i] = load_model(i ? "psel2.bin" : "psel1.bin", 0);
+                    psel_t[i] = i == mchar ? 1.0f : 0.0f;
+                }
+            }
+            else menu_start_game();
+        }
+        return;
+    }
+    if (m_go > 0) {                                 /* PLAYER SELECT, chosen: the pose, then the game */
+        if (++m_go > 80) { m_go = 0; menu_fx(2); }
+        return;
+    }
     if (up || down || left || right) se_play(0x1E);
+    if (msub == M_PSEL)                             /* the chosen one steps forward, the other back */
+        for (i = 0; i < 2; i++) {
+            psel_t[i] += i == mchar ? 1.0f / 20.0f : -1.0f / 20.0f;
+            psel_t[i] = psel_t[i] < 0 ? 0 : psel_t[i] > 1 ? 1 : psel_t[i];
+        }
     switch (msub) {
     case M_PRESS:
         if (demo == 9) { if (any) { demo = 0; fov_half_deg = 20.0f; zfar = 30000.0f; view_up[0] = 0; view_up[1] = 1; view_up[2] = 0; m_idle = 0; } break; }
@@ -77,38 +222,43 @@ static void menu_update(void)
         mrow = (mrow + down + 3 * up) & 3;
         if (back) msub = M_PRESS, m_idle = 0;
         else if (ok) {
-            if (mrow < 2) { mplayers = mrow + 1; msub = M_DIFF; }
+            if (mrow < 2) { mplayers = mrow + 1; msub = M_DIFF; if (mdiff >= nd) mdiff = 1; }
             else if (mrow == 2) { msub = M_OPTIONS; mopt = 0; }
-            else msub = M_RANKING;
+            else { msub = M_RANKING; mrank = 0; }
         }
         break;
     case M_DIFF:
-        mdiff = (mdiff + down + 3 * up) & 3;
-        if (back) msub = M_MAIN; else if (ok) { difficulty = mdiff; msub = M_MODE; }
+        mdiff = (mdiff + down + (nd - 1) * up) % nd;
+        if (back) msub = M_MAIN;
+        else if (ok) {
+            difficulty = mdiff;
+            hiscore = rank_tab[difficulty & 3][0].score;
+            if (m_unlock) msub = M_MODE; else { mmode = 0; menu_fx(1); }
+        }
         break;
-    case M_MODE:
+    case M_MODE:                                    /* only when unlocked */
         if (up || down) mmode ^= 1;
         if (mmode) menu_stage = (menu_stage + right + (menu_nstage - 1) * left) % menu_nstage;
-        if (back) msub = M_DIFF; else if (ok) msub = M_PSEL;
+        if (back) msub = M_DIFF; else if (ok) menu_fx(1);
         break;
     case M_PSEL:
         if (left || right) mchar ^= 1;
-        if (back) msub = M_MODE;
-        else if (ok) {
-            p1_char = mchar;
-            sc_stage = mmode ? menu_stage : 0; sc_keep = 0; sc_two = mplayers == 2; sc_skip = 0;
-            if (!scene_begin(4, sc_stage)) scene_start_stage();
-        }
+        if (back) { msub = m_unlock ? M_MODE : M_DIFF; psel_free(); }
+        else if (ok) m_go = 1;
         break;
     case M_OPTIONS:
-        mopt = (mopt + down + 4 * up) % 5;
+        mopt = (mopt + down + 3 * up) & 3;
         if (mopt == 0 && (left || right)) opt_mono ^= 1;
         if (mopt == 1 && (left || right)) { opt_vib ^= 1; if (opt_vib) rumble(160, 12); }
-        if (mopt == 2) { bgm_n += right - left; if (bgm_n < 2) bgm_n = 15; if (bgm_n > 15) bgm_n = 2; if (ok) music_track(bgm_n); }
-        if (mopt == 3) { se_n += right - left; if (se_n < 0) se_n = NSOUND - 1; if (se_n >= NSOUND) se_n = 0; if (ok) se_play(se_n); }
-        if (back || (mopt == 4 && ok)) { msub = M_MAIN; music_track(0); }
+        if (mopt == 2) {
+            bgm_n += right - left; if (bgm_n < 2) bgm_n = 15; if (bgm_n > 15) bgm_n = 2;
+            if (ok) music_track(bgm_n);
+            if (stop) music_track(0);
+        }
+        if (back || (mopt == 3 && ok)) { msub = M_MAIN; music_track(0); }
         break;
-    default:
+    default:                                        /* the ranking: a difficulty's table */
+        mrank = (mrank + down + (nd - 1) * up) % nd;
         if (ok || back) msub = M_MAIN;
         break;
     }
@@ -133,99 +283,302 @@ static int pause_update(void)
     return 1;
 }
 
-/* ---------------------------------------------------------------- drawing */
-/* a menu bar with pointed ends: the sheet's bright piece when chosen, its dark one otherwise */
-static void mbar(float x, float y, float w, const char *label, int sel)
+/* ---------------------------------------------------------------- drawing: the pieces */
+#define MS (480.0f / 448.0f)
+#define MA(a) (0xFFFFFF00u | (uint32_t)((a) * 255.0f))
+#define MT(a) (0xDDDDDD00u | (uint32_t)((a) * 255.0f))   /* the letters are a light gray in the original */
+#define MPULSE (0.5f - 0.5f * cosf((float)frame_no * 0.105f))
+static const float P_HEXB[4] = { 244, 196, 74, 42 }, P_HEX[4] = { 364, 4, 50, 34 }, P_HEXL[4] = { 380, 132, 50, 34 },
+                   P_C1[4] = { 260, 60, 32, 66 }, P_C2[4] = { 292, 60, 34, 66 }, P_RUNL[4] = { 304, 4, 30, 18 },
+                   P_RUNR[4] = { 284, 4, 30, 18 }, P_SQ[4] = { 492, 4, 18, 18 }, P_CUR[4] = { 418, 2, 68, 20 };
+
+/* a piece of the UI sheet at x, y in the size w, h of the 640 x 448 frame */
+static void mq(float px, float py, float pw, float ph, float x, float y, float w, float h, uint32_t rgba)
 {
-    if (sel) ui_bar(284, 28, 50, 26, 14, x, y, w);
-    else ui_bar(364, 44, 50, 26, 14, x, y, w);
-    text(x + w / 2, y + 6, 2, 1, sel ? 0xFFFFFF : 0x90A898, label);
+    blit(ui_tex, ui_w, ui_h, px, py, pw, ph, x, y * MS, w, h * MS, rgba);
 }
 
-static void mhead(float x, float w, const char *label)
+/* piece s as wide as w: its ends (cl and cr texels) as they are, the middle stretched */
+static void mh3(const float *s, float cl, float cr, float x, float y, float w, uint32_t rgba)
 {
-    ui_bar(364, 4, 50, 34, 18, x, 40, w);
-    text(x + w / 2, 47, 3, 1, 0x30E050, label);
+    if (cl > 0) mq(s[0], s[1], cl, s[3], x, y, cl, s[3], rgba);
+    mq(s[0] + cl, s[1], s[2] - cl - cr, s[3], x + cl, y, w - cl - cr, s[3], rgba);
+    if (cr > 0) mq(s[0] + s[2] - cr, s[1], cr, s[3], x + w - cr, y, cr, s[3], rgba);
 }
 
-static void mfoot(const char *label)
+/* piece s as tall as h: its top ct and bottom cb texels as they are, the middle stretched */
+static void mv3(const float *s, float ct, float cb, float x, float y, float h, uint32_t rgba)
 {
-    ui_bar(364, 44, 50, 26, 14, 293, 426, 280);
-    text(433, 432, 2, 1, 0xFFFFFF, label);
+    mq(s[0], s[1], s[2], ct, x, y, s[2], ct, rgba);
+    mq(s[0], s[1] + ct, s[2], s[3] - ct - cb, x, y + ct, s[2], h - ct - cb, rgba);
+    mq(s[0], s[1] + s[3] - cb, s[2], cb, x, y + h - cb, s[2], cb, rgba);
 }
 
-/* the title's pattern, drifting (dark behind the menus), and the logo over it */
+/* piece s as a box w by h: corners of c texels as they are, edges and middle stretched */
+static void mbox(const float *s, float c, float x, float y, float w, float h, uint32_t rgba)
+{
+    int i;
+    for (i = 0; i < 3; i++) {
+        float sy = i == 0 ? s[1] : i == 1 ? s[1] + c : s[1] + s[3] - c, sh = i == 1 ? s[3] - 2 * c : c;
+        float dy = i == 0 ? y : i == 1 ? y + c : y + h - c, dh = i == 1 ? h - 2 * c : c;
+        mq(s[0], sy, c, sh, x, dy, c, dh, rgba);
+        mq(s[0] + c, sy, s[2] - 2 * c, sh, x + c, dy, w - 2 * c, dh, rgba);
+        mq(s[0] + s[2] - c, sy, c, sh, x + w - c, dy, c, dh, rgba);
+    }
+}
+
+/* words in the sheet's letters, 10 x 16 a letter, from x, y */
+static void mtext(float x, float y, const char *s, uint32_t rgba)
+{
+    for (; *s; s++, x += 10) {
+        int g = (*s >= 'a' && *s <= 'z' ? *s - 32 : *s) - 32;
+        if (g > 0 && g < 64) mq((float)(g % 16) * 10, (float)(g / 16) * 16, 10, 16, x, y, 10, 16, rgba);
+    }
+}
+
+/* the same letters enlarged by sc (the ranking's lines); small letters, which the sheet lacks, come from the
+ * game's font. Returns the x after the last letter. */
+static float mtext_big(float x, float y, float sc, const char *s, uint32_t rgba)
+{
+    char one[2] = { 0, 0 };
+    for (; *s; s++, x += 10 * sc) {
+        int g = *s - 32;
+        if (*s >= 'a' && *s <= 'z') { one[0] = *s; text(x + 1.0f * sc, (y + 3.0f * sc) * MS, 3.0f, 0, rgba >> 8, one); }
+        else if (g > 0 && g < 64) mq((float)(g % 16) * 10, (float)(g / 16) * 16, 10, 16, x, y, 10 * sc, 16 * sc, rgba);
+    }
+    return x;
+}
+
+/* the same with its middle at cx */
+static float mtextc(float cx, float y, const char *s, uint32_t rgba)
+{
+    float x = floorf(cx - (float)strlen(s) * 5);
+    mtext(x, y, s, rgba);
+    return x;
+}
+
+/* the frame around the choice, w wide and 20 high from x, y; it glows and fades */
+static void mcursor(float x, float y, float w)
+{
+    mh3(P_CUR, 8, 8, x, y, w, MA(0.35f + 0.65f * MPULSE));
+}
+
+/* a hint bar's line: fmt is words and one-letter button pictures (t s o x for the triangle, square, circle and
+ * cross, u d l r for the arrows), separated by blanks; each one's x follows as an int */
+static void mhint(float y, const char *fmt, ...)
+{
+    static const char icons[] = "tsoxudlr";
+    va_list ap;
+    char tok[24];
+    va_start(ap, fmt);
+    while (*fmt) {
+        int n = 0, x;
+        const char *q;
+        while (*fmt == ' ') fmt++;
+        while (*fmt && *fmt != ' ' && n < 23) tok[n++] = *fmt++;
+        tok[n] = 0;
+        if (!n) break;
+        x = va_arg(ap, int);
+        if (n == 1 && (q = strchr(icons, tok[0]))) mq((float)(q - icons) * 16, 96, 16, 16, (float)x, y, 16, 16, 0xFFFFFFFF);
+        else mtext((float)x, y, tok, MT(1));
+    }
+    va_end(ap);
+}
+
+/* a header: the large hexagon and a green word of the sheet tex at wx, wy */
+static uint32_t m_pc = 0xFFFFFFFF;              /* the color of the panel pieces that follow (the options panel is see-through) */
+static void mhead(float x, float y, float w) { mh3(P_HEXB, 24, 24, x, y, w, m_pc); }
+static void mword(GLuint tex, int tw, int th, float px, float py, float pw, float ph, float x, float y)
+{
+    blit(tex, tw, th, px, py, pw, ph, x, y * MS, pw, ph * MS, m_pc);
+}
+
+/* a menu item: the bright hexagon. state 0 out of reach, 1 to choose from, 2 under the cursor, 3 chosen before */
+static void mitem(float x, float y, float w, const char *label, int state)
+{
+    static const float hex_a[4] = { 0.16f, 0.45f, 1.0f, 0.62f }, txt_a[4] = { 0.55f, 1.0f, 1.0f, 1.0f };
+    float cx = floorf(x + w / 2) - 1;
+    mh3(P_HEXL, 18, 18, x, y, w, MA(state == 2 ? 0.9f + 0.1f * MPULSE : hex_a[state]));
+    mtextc(cx, y + 7, label, MT(txt_a[state]));
+    if (state >= 2) mcursor(x + 23, y + 6, w - 46);
+}
+
+/* an option row: the bright bar, with or without its cut corners */
+static void mrowbar(float x, float y, float w, int cutl, int cutr, float a)
+{
+    mq(cutl ? 284 : 260, 28, 14, 26, x, y, 14, 26, MA(a));
+    mq(298, 28, 22, 26, x + 14, y, w - 28, 26, MA(a));
+    mq(cutr ? 320 : 344, 28, 14, 26, x + w - 14, y, 14, 26, MA(a));
+}
+
+/* the brackets of a panel: a left one from x, y, h tall, with its bar going on to the right for run; a right one
+ * ending at x, y, h tall, with its bar coming from x0 */
+static void mbracket_l(float x, float y, float h, float run)
+{
+    mv3(P_C1, 16, 40, x, y, h, m_pc);
+    mh3(P_RUNL, 0, 18, x + 32, y + h - 18, run, m_pc);
+}
+
+static void mbracket_r(float x, float y, float h, float x0)
+{
+    mh3(P_RUNR, 18, 0, x0, y, x - x0, m_pc);
+    mv3(P_C2, 40, 16, x, y, h, m_pc);
+}
+
+/* ---------------------------------------------------------------- drawing: the screens */
+/* The title's picture: two drifting patterns, the logo, the SEGA AGES line (without the collection's "Press the
+ * SELECT button" line above it). Behind the menus all of it is dark. Places measured in the reference (480 lines):
+ * logo 528 x 210 at 56, 87; SEGA AGES picture 369 x 74 at 136, 375; PRESS START BUTTON 302 x 27 at 168, 318. */
 static void menu_backdrop(void)
 {
     int dim = msub != M_PRESS;
+    uint32_t bgc = dim ? 0x3C3C3CFF : 0xFFFFFFFF, fg = dim ? 0x555555FF : 0xFFFFFFFF, ag = dim ? 0x444444FF : 0xFFFFFFFF;
     if (demo != 9 && titlebg_tex) {
-        float off = fmodf((float)frame_no * 0.25f, 256.0f);
-        int x, y;
-        for (y = -1; y < 2; y++)
-            for (x = -1; x < 3; x++)
-                blit(titlebg_tex, 256, 256, 0, 0, 256, 256, (float)x * 256 + off, (float)y * 256 + off, 256, 256, dim ? 0x404040FF : 0xFFFFFFFF);
+        float off = (float)frame_no * 0.25f / 256.0f;
+        glBindTexture(GL_TEXTURE_2D, titlebg_tex);
+        glColor4ub((uint8_t)(bgc >> 24), (uint8_t)(bgc >> 16), (uint8_t)(bgc >> 8), 255);
+        glBegin(GL_QUADS);
+        glTexCoord2f(-off, -off); glVertex2f(0, 0);
+        glTexCoord2f(2.5f - off, -off); glVertex2f(640, 0);
+        glTexCoord2f(2.5f - off, 1.75f - off); glVertex2f(640, 480);
+        glTexCoord2f(-off, 1.75f - off); glVertex2f(0, 480);
+        glEnd();
+        if (titlebg2_tex) {
+            glBindTexture(GL_TEXTURE_2D, titlebg2_tex);
+            glColor4ub((uint8_t)(bgc >> 24), (uint8_t)(bgc >> 16), (uint8_t)(bgc >> 8), 102);
+            glBegin(GL_QUADS);
+            glTexCoord2f(off, 0.3f + off * 0.5f); glVertex2f(0, 0);
+            glTexCoord2f(2.5f + off, 0.3f + off * 0.5f); glVertex2f(640, 0);
+            glTexCoord2f(2.5f + off, 2.05f + off * 0.5f); glVertex2f(640, 480);
+            glTexCoord2f(off, 2.05f + off * 0.5f); glVertex2f(0, 480);
+            glEnd();
+        }
     } else if (demo != 9) rect(0, 0, 640, 480, 0x101018FF);
-    if (logo_tex) {
-        float w = 470, h = w * (float)logo_h / (float)logo_w;
-        blit(logo_tex, logo_w, logo_h, 0, 0, (float)logo_w, (float)logo_h, 320 - w / 2, 90, w, h, dim ? 0xFFFFFF50 : 0xFFFFFFFF);
-    }
+    if (logo_tex) blit(logo_tex, logo_w, logo_h, 0, 0, (float)logo_w, (float)logo_h, 56, 86.0f, 530, 213, fg);
+    if (ages_tex) blit(ages_tex, 256, 64, 0, 16, 256, 48, 136, 395.0f, 369, 55.5f, ag);
 }
 
 static void menu_draw(void)
 {
     static const char *const main_item[4] = { "1PLAYER", "2PLAYERS", "OPTIONS", "RANKING" }, *const diff_item[4] = { "EASY", "NORMAL", "HARD", "RETRO" };
     char s[64];
-    int i;
+    int i, nd = m_unlock ? 4 : 3;
     if (msub != M_PSEL) menu_backdrop();
     switch (msub) {
     case M_PRESS:
-        if (uib_tex) { if ((frame_no / 30) & 1 || demo == 9) blit(uib_tex, 512, 64, 0, 0, 302, 24, 320 - 151, 300, 302, 24, 0xFFFFFFFF); }
-        else text(320, 300, 3, 1, 0x60FF60, "PRESS START BUTTON");
-        if (hiscore > 0) { snprintf(s, sizeof s, "HI-SCORE %d", hiscore); text(320, 400, 2, 1, 0xFFE040, s); }
+        if (uib_tex) blit(uib_tex, 512, 64, 0, 0, 302, 24, 168, 318, 302, 27.4f, MA(demo == 9 ? 1.0f : 0.55f + 0.45f * cosf((float)frame_no * 0.07f)));
+        else text(320, 320, 3, 1, 0x60FF60, "PRESS START BUTTON");
         break;
     case M_MAIN: case M_DIFF: case M_MODE:
-        mhead(67, 220, "MAIN MENU");
-        for (i = 0; i < 4; i++) mbar(73, 103 + (float)i * 43, 130, main_item[i], msub == M_MAIN ? i == mrow : i == mplayers - 1);
+        mhead(68, 35, 224);
+        mword(ui_tex, ui_w, ui_h, 205, 303, 170, 25, 91, 41);
+        mh3(P_RUNR, 18, 0, 282, 59, 271, 0xFFFFFFFF);                  /* the long bar right of the header */
+        mq(336, 4, 22, 18, 553, 59, 22, 18, 0xFFFFFFFF);
+        for (i = 0; i < 4; i++)
+            mitem(74, 83 + (float)i * 40, 131, main_item[i], msub == M_MAIN ? (i == mrow ? 2 : 1) : i == mplayers - 1 ? 3 : 0);
         if (msub == M_DIFF || msub == M_MODE)
-            for (i = 0; i < 4; i++) mbar(206, 126 + (float)i * 43, 110, diff_item[i], i == mdiff);
+            for (i = 0; i < nd; i++) mitem(194, 103 + (float)i * 40, 110, diff_item[i], msub == M_DIFF ? (i == mdiff ? 2 : 1) : i == mdiff ? 3 : 0);
         if (msub == M_MODE) {
-            mbar(326, 169, 150, "STORY", mmode == 0);
+            mitem(314, 123, 110, "STORY", mmode == 0 ? 2 : 1);
             snprintf(s, sizeof s, "STAGE ATTACK %d", menu_stage + 1);
-            mbar(326, 212, 190, s, mmode == 1);
+            mitem(314, 163, 190, s, mmode == 1 ? 2 : 1);
         }
-        mfoot(":SELECT  :OK  :BACK");
+        mq(260, 4, 20, 18, 67, 384, 20, 18, 0xFFFFFFFF);               /* the bar left of the hints */
+        mh3(P_RUNL, 0, 18, 86, 384, 212, 0xFFFFFFFF);
+        mh3(P_HEX, 18, 18, 296, 384, 281, 0xFFFFFFFF);
+        if (msub == M_MAIN) mhint(391, "u d :SELECT o :OK", 310, 325, 343, 421, 440);
+        else mhint(391, "u d :SELECT o :OK x :BACK", 310, 325, 343, 421, 440, 478, 495);
         break;
     case M_PSEL:
-        mhead(160, 320, "PLAYER SELECT");
-        mbar(87, 388, 140, "RICKY", mchar == 0);
-        mbar(413, 388, 140, "MARIE", mchar == 1);
-        ui_bar(364, 44, 50, 26, 14, 230, 426, 180);
-        text(320, 432, 2, 1, 0xFFFFFF, ":SELECT  :OK");
+        mhead(157, 37, 330);
+        mword(ui_tex, ui_w, ui_h, 9, 399, 114, 25, 195, 44);            /* PLAYER */
+        mword(ui_tex, ui_w, ui_h, 96, 375, 112, 25, 330, 44);           /* SELECT */
+        mh3(P_HEXL, 18, 18, 85, 362, 145, MA(mchar == 0 ? 0.9f + 0.1f * MPULSE : 0.3f));
+        mh3(P_HEXL, 18, 18, 410, 362, 145, MA(mchar == 1 ? 0.9f + 0.1f * MPULSE : 0.3f));
+        mtextc(156, 369, "RICKY", MT(mchar == 0 ? 1.0f : 0.6f));
+        mtextc(482, 369, "MARIE", MT(mchar == 1 ? 1.0f : 0.6f));
+        mcursor(mchar ? 410 + 23 : 85 + 23, 368, 145 - 46);
+        mh3(P_HEX, 18, 18, 221, 382, 202, 0xFFFFFFFF);
+        mhint(390, "l r :SELECT o :OK", 240, 256, 273, 354, 371);
         break;
-    case M_OPTIONS:
-        mhead(67, 220, "OPTIONS");
-        snprintf(s, sizeof s, "SOUND   %s", opt_mono ? "MONO" : "STEREO"); mbar(73, 110, 260, s, mopt == 0);
-        snprintf(s, sizeof s, "VIBRATION   %s", opt_vib ? "ON" : "OFF"); mbar(73, 153, 260, s, mopt == 1);
-        snprintf(s, sizeof s, "BGM TEST   %02d", bgm_n); mbar(73, 196, 260, s, mopt == 2);
-        snprintf(s, sizeof s, "SE TEST   %02X", se_n); mbar(73, 239, 260, s, mopt == 3);
-        mbar(73, 282, 260, "EXIT", mopt == 4);
-        mfoot(":SELECT  :PLAY  :EXIT");
-        break;
-    default:
-        mhead(67, 220, "RANKING");
-        for (i = 0; i < 5; i++) {
-            snprintf(s, sizeof s, "%d   %8d   AAA", i + 1, rank_score[i]);
-            mbar(140, 120 + (float)i * 43, 360, s, i == 0);
+    case M_OPTIONS: {
+        static const float lb[3][2] = { { 129, 98 }, { 215, 68 }, { 269, 71 } }, rb[3][3] = { { 121, 100, 242 }, { 209, 68, 173 }, { 265, 71, 172 } };
+        static const float row_y[4] = { 145, 177, 233, 290 };
+        m_pc = MA(0.55f);                           /* this panel lets the title show through more than the others */
+        mhead(91, 97, 161);
+        mword(ui_tex, ui_w, ui_h, 90, 254, 114, 27, 113, 104);
+        for (i = 0; i < 3; i++) {
+            mbracket_l(89, lb[i][0], lb[i][1], 57);
+            mbracket_r(521, rb[i][0], rb[i][1], rb[i][2]);
         }
-        mfoot(":BACK");
-        break;
+        for (i = 0; i < 4; i++) mrowbar(111, row_y[i], 420, i != 0, i != 1, mopt == i ? 0.9f + 0.1f * MPULSE : 0.42f);
+        mtext(136, row_y[0] + 3.5f, "SOUND", MT(1));
+        mtextc(326, row_y[0] + 3.5f, "STEREO", MT(1)); mtextc(422, row_y[0] + 3.5f, "MONO", MT(1));
+        mcursor((opt_mono ? 422 : 326) - 34, row_y[0] + 3, 68);
+        mtext(136, row_y[1] + 3.5f, "VIBRATION", MT(1));
+        mtextc(326, row_y[1] + 3.5f, "ON", MT(1)); mtextc(422, row_y[1] + 3.5f, "OFF", MT(1));
+        mcursor((opt_vib ? 326 : 422) - 34, row_y[1] + 3, 68);
+        mtext(136, row_y[2] + 3.5f, "BGM TEST", MT(1));
+        mq(0, 112, 16, 16, 288, row_y[2] + 4, 16, 16, 0xFFFFFFFF);    /* the two small arrows around the number */
+        mq(16, 112, 16, 16, 349, row_y[2] + 4, 16, 16, 0xFFFFFFFF);
+        s[0] = (char)('0' + (bgm_n - 2) / 10); s[1] = 0; mtext(316, row_y[2] + 3.5f, s, MT(1));
+        s[0] = (char)('0' + (bgm_n - 2) % 10); mtext(330, row_y[2] + 3.5f, s, MT(1));
+        mtext(136, row_y[3] + 3.5f, "EXIT", MT(1));
+        mh3(P_HEX, 18, 18, 176, 322, 372, m_pc);
+        m_pc = 0xFFFFFFFF;
+        if (mopt == 2) mhint(330, "l r :SELECT o :PLAY t :STOP x :BACK", 193, 209, 225, 306, 323, 384, 401, 463, 479);
+        else if (mopt == 3) mhint(330, "o :OK x :BACK", 306, 323, 384, 401);
+        else mhint(330, "l r :SELECT x :BACK", 193, 209, 225, 384, 401);
+        break; }
+    default: {                                      /* the ranking */
+        static const char *const place[8] = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th" };
+        float ext = m_unlock ? 32.0f : 0.0f;
+        mhead(71, 45, 165);
+        if (uic_tex) mword(uic_tex, 256, 256, 109, 134, 134, 26, 83, 50);
+        mbracket_l(65, 72, 79, 131);
+        mq(280, 244, 14, 26, 88, 92, 14, 36, 0xFFFFFFFF);              /* the empty box under the header */
+        mq(294, 244, 34, 26, 102, 92, 101, 36, 0xFFFFFFFF);
+        mq(328, 244, 14, 26, 203, 92, 14, 36, 0xFFFFFFFF);
+        mbracket_l(65, 143, 129 + ext, 128);
+        for (i = 0; i < nd; i++) {
+            mrowbar(88, 157 + (float)i * 32, 129, 1, 1, mrank == i ? 0.9f + 0.1f * MPULSE : 0.42f);
+            mtextc(152, 160.5f + (float)i * 32, diff_item[i], MT(1));
+        }
+        mhead(230, 29, 343);
+        if (uic_tex) { mword(uic_tex, 256, 256, 108, 115, 24, 22, 258, 38); mword(uic_tex, 256, 256, 132, 115, 25, 22, 519, 38); }
+        mq(0, 112, 16, 16, 242, 42, 16, 16, 0xFFFFFFFF);
+        mq(16, 112, 16, 16, 546, 42, 16, 16, 0xFFFFFFFF);
+        mword(ui_tex, ui_w, ui_h, 180, 447, 94, 26, 292, 34);           /* TOTAL */
+        mword(ui_tex, ui_w, ui_h, 96, 351, 97, 25, 402, 35);            /* SCORE */
+        mbracket_l(225, 76, 332, 58);
+        mq(260, 60, 16, 16, 558 + 16, 62, -16, 16, 0xFFFFFFFF);         /* the right edge: a bar with slanted ends */
+        mq(310, 84, 16, 26, 558, 78, 16, 304, 0xFFFFFFFF);
+        mq(310, 110, 16, 16, 558, 382, 16, 16, 0xFFFFFFFF);
+        mbox(P_SQ, 6, 249, 77, 305, 17, 0xFFFFFFFF);
+        mtext(355, 78, "SCORE", MT(1));
+        mtext(503, 78, "NAME", MT(1));
+        for (i = 0; i < 8; i++) {
+            const RankEnt *e = &rank_tab[mrank & 3][i];
+            float y = 101 + (float)i * 36;
+            mbox(P_SQ, 6, 249, y, 305, 30, 0xFFFFFFFF);
+            mtext_big(258, y + 1.5f, 1.37f, place[i], MT(1));
+            snprintf(s, sizeof s, "%d", e->score);
+            mtext_big(429.5f - 13.7f * (float)strlen(s), y + 1.5f, 1.37f, s, MT(1));
+            mtext_big(496, y + 1.5f, 1.37f, e->name, MT(1));
+        }
+        mh3(P_HEX, 18, 18, 317, 390, 256, 0xFFFFFFFF);
+        mhint(398, "u d l r :SELECT x :EXIT", 331, 346, 364, 380, 397, 478, 495);
+        break; }
     }
 }
 
 /* PLAYER SELECT shows the two in 3D: called in place of the world */
 static void psel_draw3d(void)
 {
-    static const float eyep[3] = { 0, 150, 520 }, at[3] = { 0, 120, 0 };
+    /* Ricky left, Marie right; the one under the cursor stands in front, the other farther back and turned away.
+     * Each: x, z and the turn in front, then at the back (placed after the reference pictures) */
+    static const float eyep[3] = { 0, 94, 520 }, at[3] = { 0, 102, 0 };
+    static const float spot[2][6] = { { -48, -20, -35, -57, -183, 150 }, { 55, -10, -20, 48, -183, -160 } };
     int k;
     /* first the backdrop, flat, then the two figures in front of it */
     glMatrixMode(GL_PROJECTION); glLoadIdentity(); glOrtho(0, 640, 480, 0, -1, 1);
@@ -242,34 +595,287 @@ static void psel_draw3d(void)
     view_up[0] = 0; view_up[1] = 1; view_up[2] = 0;
     look(eyep, at);
     for (k = 0; k < 2; k++) {
-        Model *m = m_player[k];
-        float root[12], pos[3] = { k ? 75.0f : -75.0f, 0, k == mchar ? 60.0f : 0.0f };
+        Model *m = m_psel[k] ? m_psel[k] : m_player[k], *w = m_weapon[0];
+        float root[12], pos[3] = { 0, 0, 0 }, yaw = 0, t = 0, u = psel_t[k];
         const Anim *a;
+        int bone;
         if (!m) continue;
-        a = find_anim(m, "_00");
-        if (!a && m->na) a = &m->anim[0];
-        root_at(root, k ? -20.0f : 20.0f, pos, 1.0f);
-        pose_model(m, root, a, a ? fmodf((float)frame_no / 60.0f, a->dur > 0 ? a->dur : 1) : 0, NULL, 0);
+        if (m_psel[k]) {                            /* the title's animations: standing with the gun, then raising it */
+            int go = k == mchar && m_go > 0;
+            a = find_anim(m, go ? "_select" : "_pose");
+            if (a) t = go ? ((float)m_go / 60.0f < a->dur ? (float)m_go / 60.0f : a->dur) : fmodf((float)frame_no / 60.0f, a->dur > 0 ? a->dur : 1);
+            u = u * u * (3 - 2 * u);
+            pos[0] = spot[k][3] + (spot[k][0] - spot[k][3]) * u; pos[2] = spot[k][4] + (spot[k][1] - spot[k][4]) * u;
+            yaw = spot[k][5] + (spot[k][2] - spot[k][5]) * u;
+        } else {
+            a = find_anim(m, "_00");
+            if (!a && m->na) a = &m->anim[0];
+            pos[0] = k ? 75.0f : -75.0f; pos[2] = k == mchar ? 60.0f : 0.0f; yaw = k ? -20.0f : 20.0f;
+            t = a ? fmodf((float)frame_no / 60.0f, a->dur > 0 ? a->dur : 1) : 0;
+        }
+        root_at(root, yaw, pos, 1.0f);
+        pose_model(m, root, a, t, NULL, 0);
         draw_model(m);
+        bone = bone_by_id(m, 2000);                 /* the gun hangs on the same body node as in the game */
+        if (w && bone >= 0) { pose_model(w, m->world[bone], w->na ? &w->anim[0] : NULL, 0, NULL, 0); draw_model(w); }
     }
 }
 
+/* the pause panel over the game, which shows through nearly as it is */
 static void pause_draw(void)
 {
-    rect(0, 0, 640, 480, 0x00000090);
-    mhead(210, 220, "PAUSE");
-    mbar(210, 200, 220, "RETURN TO GAME", pause_row == 0);
-    mbar(210, 243, 220, "RETURN TO TITLE", pause_row == 1);
+    rect(0, 0, 640, 480, 0x00000030);
+    mhead(186, 153, 163);
+    mword(ui_tex, ui_w, ui_h, 102, 280, 95, 24, 218, 162);
+    mbracket_l(185, 187, 96, 56);
+    mbracket_r(425, 177, 101, 342);
+    mrowbar(209, 201, 226, 1, 1, pause_row == 0 ? 0.9f + 0.1f * MPULSE : 0.42f);
+    mrowbar(209, 233, 226, 1, 1, pause_row == 1 ? 0.9f + 0.1f * MPULSE : 0.42f);
+    mtext(244, 204.5f, "RETURN TO GAME", MT(1));
+    mtext(244, 236.5f, "RETURN TO TITLE", MT(1));
+    mh3(P_HEX, 18, 18, 272, 266, 180, 0xFFFFFFFF);
+    mhint(274, "o :OK x :EXIT", 288, 307, 367, 384);
 }
 
-/* out of lives: the sheet's CONTINUE? with its YES and NO boxes, and the seconds left */
+/* out of lives, t frames into the prompt. Placed from pictures of the original: the view darkened, CONTINUE?
+ * (315 x 55 at 163, 150), under it the count 9..0 in the timer's digits, large and pale blue, and PRESS START
+ * BUTTON (300 x 25 at 170, 290); after the count GAME OVER (320 x 54 at 160, 213) on black. */
 static void continue_draw(float t)
 {
-    char s[16];
-    int left = t < 630 ? (int)((630 - t) / 60) : 0;
-    blit(ui_tex, ui_w, ui_h, 258, 488, 168, 24, 320 - 126, 190, 252, 36, 0xFFFFFFFF);
-    blit(ui_tex, ui_w, ui_h, 306, 394, 60, 20, 220, 260, 90, 30, cont_row == 0 ? 0xFFFFFFFF : 0xFFFFFF60);
-    blit(ui_tex, ui_w, ui_h, 306, 418, 60, 20, 330, 260, 90, 30, cont_row == 1 ? 0xFFFFFFFF : 0xFFFFFF60);
-    snprintf(s, sizeof s, "%d", left);
-    text(320, 320, 4, 1, 0xFFFFFF, s);
+    if (t < 0) return;
+    if (t <= 600) {
+        int left = 9 - (int)(t / 60);
+        float a = t < 20 ? t / 20 : 1;
+        uint32_t al = (uint32_t)(a * 255);
+        if (left < 0) left = 0;
+        rect(0, 0, 640, 480, 0x00000000 | (uint32_t)(a * 0xA0));
+        blit(ui_tex, ui_w, ui_h, 258, 488, 168, 24, 163, 150, 315, 55, 0xFFFFFF00 | al);
+        blit(ui_tex, ui_w, ui_h, (float)left * 24, 488, 24, 24, 320 - 30, 215, 60, 60, 0xB0F0F000 | al);
+        if (uib_tex) blit(uib_tex, 512, 64, 0, 0, 302, 24, 170, 290, 300, 25, 0xFFFFFF00 | al);
+        else text(320, 295, 3, 1, 0x60FF60, "PRESS START BUTTON");
+    } else {
+        float u = t - 600, a = u < 20 ? u / 20 : u > 270 ? (330 - u) / 60 : 1;
+        if (a < 0) a = 0;
+        rect(0, 0, 640, 480, 0x000000FF);
+        if (uib_tex) blit(uib_tex, 512, 64, 304, 24, 152, 24, 160, 213, 320, 54, 0xFFFFFF00 | (uint32_t)(a * 255));
+        else text(320, 230, 5, 1, 0xFF5040, "GAME OVER");
+    }
+}
+
+/* ---------------------------------------------------------------- the stage result */
+/* Rebuilt from pictures of the original taken every 60 frames after the first boss. The panel stands over the room,
+ * which is not darkened: a slanted bar on top (81, 113, 333 wide) and the left bracket (77, 126, 205 tall); four
+ * rows 298 x 26 from 100, 137 every 28 (CLEAR TIME, RESCUE, KILL SCORE, MAX COMBO), the longer CLEAR RANK BONUS row
+ * (318 wide, y 249) that reaches into the rank panel's notch, the bright TOTAL BONUS row (y 281); right of them the
+ * 1UP box (404, 137, 166 x 46: the score, under it HI-SCORE! and the name) and the rank panel (405, 188, 133 x 118)
+ * with the rank letter of UI_002; under it all "STAGE n CLEAR ! NORMAL" in the green words.
+ *
+ * The pace (frames after the result starts), from the pictures: the panel with its labels and counts at 40; the
+ * time bonus counts up from 55 at 1,000 a frame and the score with it; 10 frames after a line is done the next
+ * (rescue, kills, combo); 60 after the combo the rank letter and its bonus (10,000 a frame); 40 later the total;
+ * 60 later, when the score enters the ranking, HI-SCORE! and the name entry.
+ *
+ * The name: three letters, up / down changes the letter, OK takes it, B steps back (the original's controls are
+ * not known). Once the name is done - or at once when none is due - Start or OK leaves the screen; left alone it
+ * stays, as the original does, for 3,600 frames and then takes the name as it stands. One game keeps one entry
+ * in the table: later stages and the end of the game raise that entry's score under the same name.
+ *
+ * Two players (no picture of the original): player 1's panel moves up, player 2's is its mirror image below. */
+static const char name_chars[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-/!";
+static struct { int due, pos, done, hold; char name[4]; } res_ne[2];
+typedef struct { int t0[5], t1[5], t_total, t_name; } ResTimes;
+
+static void res_times(const Result *r, ResTimes *q)
+{
+    int v[5] = { r->time, r->rescue, r->kill, r->combo, r->rank_bonus }, k, t = 56;
+    for (k = 0; k < 5; k++) {
+        int rate = k == 4 ? 10000 : 1000;
+        if (k == 4) t += 48;
+        q->t0[k] = t; t += (v[k] + rate - 1) / rate; q->t1[k] = t; t += 10;
+    }
+    q->t_total = q->t1[4] + 40; q->t_name = q->t_total + 60;
+}
+
+/* a player's score into the current difficulty's table under this game's name ("AAA" before one is entered);
+ * the game's earlier entry goes */
+static void rank_note_player(int n, int score)
+{
+    RankEnt *t = rank_tab[difficulty & 3];
+    const char *name = run_named[n] ? run_name[n] : "AAA";
+    int i, k;
+    if (score <= 0 || score == run_last[n]) { hiscore = t[0].score; return; }
+    if (run_last[n] > 0)
+        for (i = 0; i < 8; i++)
+            if (t[i].score == run_last[n] && (!strcmp(t[i].name, name) || !strcmp(t[i].name, "AAA"))) {
+                for (k = i; k < 7; k++) t[k] = t[k + 1];
+                t[7].score = 0; memcpy(t[7].name, "---", 4);
+                break;
+            }
+    if (rank_insert(difficulty, score, name) >= 0) { run_last[n] = score; rank_save(); }
+    hiscore = t[0].score;
+}
+
+static void result_begin(void)
+{
+    int i;
+    printf("as_view: result at frame %d\n", frame_no);
+    if (getenv("AS_RES2P")) {                       /* a test: a made-up second player, to see the two-player layout */
+        pl[1].active = 1; pl[1].score = pl[0].score / 2 + 300000; result[1] = result[0]; result[1].rank = 4;
+    }
+    for (i = 0; i < 2; i++) {
+        memset(&res_ne[i], 0, sizeof res_ne[i]);
+        res_ne[i].name[0] = 'A';
+        if (!pl[i].active) continue;
+        if (run_named[i]) rank_note_player(i, pl[i].score);
+        else res_ne[i].due = pl[i].score > rank_tab[difficulty & 3][7].score;
+    }
+}
+
+static void result_name_done(int i)
+{
+    res_ne[i].done = 1;
+    res_ne[i].name[res_ne[i].pos < 3 ? res_ne[i].pos + 1 : 3] = 0;
+    memcpy(run_name[i], res_ne[i].name, 4);
+    run_named[i] = 1;
+    if (run_last[i] > 0) {                          /* an "AAA" entry of this game takes the name */
+        RankEnt *t = rank_tab[difficulty & 3];
+        int k;
+        for (k = 0; k < 8; k++) if (t[k].score == run_last[i] && !strcmp(t[k].name, "AAA")) { memcpy(t[k].name, run_name[i], 4); break; }
+    }
+    rank_note_player(i, pl[i].score);
+}
+
+/* one frame of the result screen; returns 1 when it is time to go on */
+static int result_update(void)
+{
+    int i, t = (int)gstate_t, t_total = 0, t_name = 0, waiting = 0, go = 0;
+    for (i = 0; i < 2; i++) if (pl[i].active) {
+        ResTimes q;
+        res_times(&result[i], &q);
+        if (q.t_total > t_total) t_total = q.t_total;
+        if (q.t_name > t_name) t_name = q.t_name;
+    }
+    for (i = 0; i < 2; i++) {
+        int ok = (pad[i].a && !pad_prev[i].a) || (pad[i].r && !pad_prev[i].r) || (pad[i].start && !pad_prev[i].start);
+        int up = pad[i].mz < -0.5f, down = pad[i].mz > 0.5f, step = 0, n = (int)sizeof name_chars - 1;
+        if (!pl[i].active || !res_ne[i].due || res_ne[i].done) { if (pl[i].active || !i) go |= ok; continue; }
+        waiting = 1;
+        if (t < t_name) continue;
+        if (up || down) { if (res_ne[i].hold == 0 || (res_ne[i].hold > 20 && res_ne[i].hold % 6 == 0)) step = up ? 1 : -1; res_ne[i].hold++; }
+        else res_ne[i].hold = 0;
+        if (step) {
+            const char *q = strchr(name_chars, res_ne[i].name[res_ne[i].pos]);
+            res_ne[i].name[res_ne[i].pos] = name_chars[((q ? (int)(q - name_chars) : 0) + step + n) % n];
+            se_play(0x1E);
+        }
+        if (ok) {
+            if (res_ne[i].pos == 2) result_name_done(i);
+            else { res_ne[i].pos++; res_ne[i].name[res_ne[i].pos] = 'A'; }
+            se_play(0x1E);
+        } else if (pad[i].b && !pad_prev[i].b && res_ne[i].pos > 0) { res_ne[i].name[res_ne[i].pos] = 0; res_ne[i].pos--; se_play(0x1E); }
+    }
+    if (t > 3600) {                                 /* left alone: the names as they stand */
+        for (i = 0; i < 2; i++) if (pl[i].active && res_ne[i].due && !res_ne[i].done) result_name_done(i);
+        return 1;
+    }
+    return !waiting && go && t > t_total;
+}
+
+static int rs_mir;                              /* drawing player 2's panel: mirrored */
+static float rs_dy;
+static void rq(float px, float py, float pw, float ph, float x, float y, float w, float h, uint32_t rgba)
+{
+    if (rs_mir) mq(px + pw, py, -pw, ph, 640 - x - w, y + rs_dy, w, h, rgba);
+    else mq(px, py, pw, ph, x, y + rs_dy, w, h, rgba);
+}
+
+/* piece s from x, y as wide as w, its ends cl and cr as they are (rq: mirrored for player 2) */
+static void rh3(const float *s, float cl, float cr, float x, float y, float w, uint32_t rgba)
+{
+    if (cl > 0) rq(s[0], s[1], cl, s[3], x, y, cl, s[3], rgba);
+    rq(s[0] + cl, s[1], s[2] - cl - cr, s[3], x + cl, y, w - cl - cr, s[3], rgba);
+    if (cr > 0) rq(s[0] + s[2] - cr, s[1], cr, s[3], x + w - cr, y, cr, s[3], rgba);
+}
+
+static void result_panel(int i, int t)
+{
+    static const float letter[6][2] = { { 0, 0 }, { 192, 64 }, { 0, 0 }, { 64, 0 }, { 128, 0 }, { 192, 0 } };   /* -, S, A, B, C, D on UI_002 */
+    static const float P_BOX[4] = { 220, 276, 50, 26 }, P_RANK[4] = { 448, 308, 62, 118 };
+    static const char *const lab[6] = { "CLEAR TIME", "RESCUE", "KILL SCORE", "MAX COMBO", "CLEAR RANK BONUS", "TOTAL BONUS" };
+    const Result *r = &result[i];
+    ResTimes q;
+    char s[32];
+    int cf = (int)r->clear_frames, v[5] = { r->time, r->rescue, r->kill, r->combo, r->rank_bonus }, k, n, left = 0;
+    float tx = rs_mir ? 142.0f : 0.0f, bx = rs_mir ? -334.0f : 0.0f, lx = rs_mir ? -303.0f : 0.0f, dy = rs_dy;
+    res_times(r, &q);
+    /* the frame: the slanted bar on top (the sheet's bar the other way round), the left bracket and its end */
+    rq(334, 4, -16, 18, 81, 113, 16, 18, 0xFFFFFFFF);
+    rq(316, 4, -16, 18, 97, 113, 301, 18, 0xFFFFFFFF);
+    rq(300, 4, -16, 18, 398, 113, 16, 18, 0xFFFFFFFF);
+    rq(260, 60, 32, 16, 77, 126, 32, 16, 0xFFFFFFFF);
+    rq(260, 76, 32, 10, 77, 142, 32, 149, 0xFFFFFFFF);
+    rq(260, 86, 32, 40, 77, 291, 32, 40, 0xFFFFFFFF);
+    rh3(P_RUNL, 0, 18, 109, 313, 28, 0xFFFFFFFF);
+    /* the rank panel and the score box, then the rows over the panel's notch */
+    rh3(P_RANK, 28, 28, 405, 188, 133, 0xFFFFFFFF);
+    rq(304, 132, 6, 46, 404, 137, 6, 46, 0xFFFFFFFF);              /* the score box: the sheet's narrow box, widened */
+    rq(310, 132, 2, 46, 410, 137, 154, 46, 0xFFFFFFFF);
+    rq(312, 132, 6, 46, 564, 137, 6, 46, 0xFFFFFFFF);
+    for (k = 0; k < 5; k++) {
+        float y = 137 + (float)k * 28, w = k == 4 ? 318.0f : 298.0f;
+        rq(270, 276, -8, 26, 100, y, 8, 26, 0xFFFFFFFF);
+        rq(P_BOX[0] + 8, 276, 34, 26, 108, y, w - 16, 26, 0xFFFFFFFF);
+        rq(262, 276, 8, 26, 100 + w - 8, y, 8, 26, 0xFFFFFFFF);
+    }
+    rq(284, 28, 14, 26, 100, 281, 14, 26, 0xFFFFFFFF);
+    rq(298, 28, 22, 26, 114, 281, 270, 26, 0xFFFFFFFF);
+    rq(320, 28, 14, 26, 384, 281, 14, 26, 0xFFFFFFFF);
+    for (k = 0; k < 6; k++) {
+        float y = (k < 5 ? 140.5f + (float)k * 28 : 284.5f) + dy;
+        int shown = k < 5 ? (t < q.t0[k] ? -1 : (t - q.t0[k] + 1) * (k == 4 ? 10000 : 1000)) : t >= q.t_total ? r->total : -1;
+        mtext(108 + tx, y, lab[k], MT(1));
+        if (k == 0) snprintf(s, sizeof s, "%02d'%02d\"%02d", cf / 3600, cf / 60 % 60, cf % 60 * 100 / 60);
+        else if (k == 1) snprintf(s, sizeof s, "%d", pl[i].prisoners);
+        else if (k == 2) snprintf(s, sizeof s, "%d", pl[i].kills);
+        else if (k == 3) snprintf(s, sizeof s, "%d", pl[i].best_combo);
+        else s[0] = 0;
+        if (s[0]) mtext(296 + tx - 10 * (float)strlen(s), y, s, MT(1));
+        if (k < 5) { if (shown > v[k]) shown = v[k]; if (shown >= 0) left += v[k] - shown; else left += v[k]; }
+        if (shown >= 0) { snprintf(s, sizeof s, "%d", shown); mtext(366 + tx - 10 * (float)strlen(s), y, s, MT(1)); }
+    }
+    /* 1UP and the score counting up with the lines; HI-SCORE! and the name when the score enters the ranking */
+    mq(i ? 64 : 33, 113, 30, 15, 414 + bx, 141.5f + dy, 30, 15, MT(1));
+    snprintf(s, sizeof s, "%d", pl[i].score - left);
+    mtext(532 + bx - 10 * (float)strlen(s), 140.5f + dy, s, MT(1));
+    if ((res_ne[i].due || run_named[i]) && t >= q.t_name) {
+        const char *name = res_ne[i].due ? res_ne[i].name : run_name[i];
+        mq(88, 222, 90, 20, 410 + bx, 158.5f + dy, 90, 20, MT(1));
+        for (n = 0; n < 3 && name[n]; n++) {
+            int cur = res_ne[i].due && !res_ne[i].done && n == res_ne[i].pos;
+            char one[2] = { name[n], 0 };
+            if (cur && (frame_no & 16)) continue;       /* the letter being chosen: red, blinking */
+            mtext(512 + bx + 10 * (float)n, 161.5f + dy, one, cur ? 0xE01818FF : MT(1));
+        }
+    }
+    if (uic_tex && r->rank >= 1 && r->rank <= 5 && t >= q.t0[4])
+        blit(uic_tex, 256, 256, letter[r->rank][0], letter[r->rank][1], 64, 64, 440 + lx, (214.5f + dy) * MS, 64, 64 * MS, 0xFFFFFFFF);
+}
+
+static void result_draw(void)
+{
+    static const float dword[4][4] = { { 7, 64, 85, 25 }, { 3, 88, 102, 25 }, { 12, 112, 81, 25 }, { 1, 136, 98, 25 } };
+    int t = (int)gstate_t, two = pl[0].active && pl[1].active, i, n = stage + 1;
+    float y = two ? 422.0f : 313.0f;
+    if (t < 40) return;
+    for (i = 0; i < 2; i++) if (pl[i].active) {
+        rs_mir = i == 1; rs_dy = two ? (i ? 104.0f : -104.0f) : 0.0f;
+        result_panel(i, t);
+    }
+    rs_mir = 0; rs_dy = 0;
+    /* STAGE n CLEAR ! and the difficulty, in the sheets' green words */
+    mword(ui_tex, ui_w, ui_h, 96, 303, 96, 25, 137, y - 1);
+    if (n >= 1 && n <= 7) mword(ui_tex, ui_w, ui_h, (float)(n - 1) * 24, 423, 24, 25, 243, y - 1);
+    mword(ui_tex, ui_w, ui_h, 95, 327, 96, 25, 271, y - 1);
+    mword(ui_tex, ui_w, ui_h, 279, 351, 15, 24, 376, y - 1);
+    if (uic_tex) mword(uic_tex, 256, 256, dword[difficulty & 3][0], dword[difficulty & 3][1], dword[difficulty & 3][2], dword[difficulty & 3][3], 400, y - 2);
 }
