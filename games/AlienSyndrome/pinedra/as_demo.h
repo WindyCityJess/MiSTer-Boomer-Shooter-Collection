@@ -20,6 +20,7 @@ static int demo, demo_shot, demo_nshot, demo_list[4], demo3_played, no_demo, dem
 static float demo_t, demo_shot_t0, demo_cut[4], demo_end_t, demo_sink, demo_eye[3], demo_look[3];
 static float view_up[3] = { 0, 1, 0 };
 static float demo_rate = 1, demo_blink, demo_blink_n = 1, demo3_last = 1e9f, demo_lead;
+static int demo_hum, demo_hum_vol;      /* the death rumble's voice and its volume */
 #define DEMO1_LEAD 70.0f                /* frames of black before the stage start's first shot */
 #define DEMO3_RAYS 36.0f                /* boss death of stages 3, 4, 6, 7: frames of rays before the flash and the smoke */
 static void scene_step(void);
@@ -87,7 +88,7 @@ static void demo_end(void)
     fov_half_deg = 20.0f;
     view_up[0] = 0; view_up[1] = 1; view_up[2] = 0;
     if (was == 1) {
-        music_track(stage_track(0));
+        music_fade(30, 0);                          /* the jingle goes over 30 frames; the stage's music follows when the intro flag ends (logic_step) */
         intro_t = 1; intro_hud_t = 130 - DEMO1_LEAD;    /* the HUD comes 592 frames after the start, as before */
     }
     else if (was == 2) {
@@ -96,7 +97,7 @@ static void demo_end(void)
         music_track(stage_track(1));
         cam_dist = 1800; cam_timer = 0;
     }
-    else if (was == 3) { gstate = GS_CLEAR; gstate_t = 0; music_track(103); }
+    else if (was == 3) { se_stop(&demo_hum); gstate = GS_CLEAR; gstate_t = 0; music_track(103); }
     fade = 0.5f;
 }
 
@@ -106,6 +107,7 @@ static int demo_start(int kind)
     const DCams *d = kind == 1 ? &dc_stage : &dc_boss;
     int i;
     if (no_demo) return 0;
+    for (i = 0; i < 2; i++) { if (flame_snd[i] > 0) se_stop(&flame_snd[i]); flame_snd[i] = 0; }     /* a flame stream's loop ends with the play */
     if (kind == 1) {
         if (d->n < 6) return 0;
         demo_list[0] = rand() & 3;
@@ -142,19 +144,25 @@ static int demo_start(int kind)
  * stage: 1 the last picture laid over the new ones, from a/255 to nothing over b frames; 2 the camera shakes,
  * strength a/100, for b frames; 3 sound a; 4 a burst at the model, b sparks; 5 the screen goes black over a
  * frames and comes back; 6 half speed from here on; 7 the gray "big burst" at the model, alpha a; 8 the blood burst at the model, size a / 10, b frames long. */
+/* A sound (kind 3) is given as the game asks for it: a = id + 256 * volume, b = pitch (docs/logic_demos.md 4.6;
+ * stage 1's 0x32 at volume 0x1000 and pitch 0x8F8 is also in the original's sound log). The "big burst" (kind 7)
+ * has its own sound, 0x2C at volume 0x1FFF and pitch 0x18C, and each "burst" of the death demos 0x2C at pitch 0xC4
+ * (both in the log of the stage 1 boss's death): a deep rumble, not the plain explosion the port played. */
+#define DSND(id, vol) ((id) + 256 * (vol))
 typedef struct { int stage, d; float t; int kind, a, b; } DEvent;
 static const DEvent devent[] = {
-    { 0, 2, 158, 1, 220, 100 }, { 0, 2, 158, 3, 0x32, 0 }, { 0, 2, 158, 2, 50, 120 },
+    { 0, 2, 158, 1, 220, 100 }, { 0, 2, 158, 3, DSND(0x32, 0x1000), 0x8F8 }, { 0, 2, 158, 2, 50, 120 },
     { 0, 3, 120, 7, 160, 48 }, { 0, 3, 120, 2, 70, 180 },
-    { 1, 3, 1, 3, 0x24, 0 },
+    { 1, 3, 1, 3, DSND(0x24, 0x1FFF), 0x80 },
     { 2, 2, 88, 7, 160, 48 }, { 2, 2, 88, 1, 220, 120 }, { 2, 2, 88, 2, 70, 120 },
     { 2, 3, 70, 7, 160, 48 }, { 2, 3, 70, 2, 50, 120 },
     { 3, 2, 212, 5, 10, 0 },
-    { 4, 2, 90, 8, 16, 90 }, { 4, 2, 90, 3, 0x29, 0 }, { 4, 2, 90, 3, 0x31, 0 },
-    { 4, 2, 255, 1, 210, 100 }, { 4, 2, 255, 3, 0x32, 0 }, { 4, 2, 255, 2, 50, 120 },
-    { 4, 2, 420, 8, 16, 90 }, { 4, 2, 420, 3, 0x29, 0 }, { 4, 2, 420, 3, 0x31, 0 },
-    { 4, 3, 90, 3, 0x32, 0 }, { 4, 3, 480, 8, 16, 260 }, { 4, 3, 480, 3, 0x29, 0 }, { 4, 3, 480, 6, 0, 0 },
-    { 5, 2, 87, 2, 200, 30 }, { 5, 2, 87, 3, 0x1F, 0 }, { 5, 2, 87, 7, 128, 32 },
+    { 4, 2, 90, 8, 16, 90 }, { 4, 2, 90, 3, DSND(0x29, 0x1FFF), 0x63C }, { 4, 2, 90, 3, DSND(0x31, 0x1000), 0x800 },
+    { 4, 2, 255, 1, 210, 100 }, { 4, 2, 255, 3, DSND(0x32, 0x1000), 0x8F8 }, { 4, 2, 255, 2, 50, 120 },
+    { 4, 2, 420, 8, 16, 90 }, { 4, 2, 420, 3, DSND(0x29, 0x1FFF), 0x63C }, { 4, 2, 420, 3, DSND(0x31, 0x1000), 0x800 },
+    { 4, 3, 90, 3, DSND(0x32, 0x1FFF), 0x200 }, { 4, 3, 480, 8, 16, 260 }, { 4, 3, 480, 3, DSND(0x29, 0x1FFF), 0x63C },
+    { 4, 3, 480, 3, DSND(0x31, 0x1000), 0x800 }, { 4, 3, 480, 6, 0, 0 },
+    { 5, 2, 87, 2, 200, 30 }, { 5, 2, 87, 3, DSND(0x1F, 0x1FFF), 0x400 }, { 5, 2, 87, 7, 128, 32 },
 };
 
 static void demo_step(void)
@@ -185,10 +193,13 @@ static void demo_step(void)
         switch (e->kind) {
         case 1: dissolve((float)e->a / 255.0f, (float)e->b); break;
         case 2: shake = (float)e->a * 0.01f * (float)e->b * 0.5f; rumble(e->a * 2, (float)e->b); break;
-        case 3: se_play(e->a); break;
+        case 3: se_play_ex(e->a & 255, e->a >> 8, e->b); break;
         case 4: if (fx_tex) vfx_demo_burst(mid); else burst(mid, e->b, 22, 50, 0x802020); break;
         case 5: demo_blink = 2.0f * (float)e->a; demo_blink_n = (float)e->a; break;
-        case 7: if (fx_tex) vfx_demo_bigburst(mid, e->a); else burst(mid, e->b, 22, 50, 0x606060); break;   /* the gray "big burst", alpha a */
+        case 7:                                 /* the gray "big burst", alpha a, with its rumble */
+            if (fx_tex) vfx_demo_bigburst(mid, e->a); else burst(mid, e->b, 22, 50, 0x606060);
+            se_play_ex(0x2C, 0x1FFF, 0x18C);
+            break;
         case 8: if (fx_tex) vfx_demo_blood(mid, (float)e->a * 0.1f, (float)e->b); else burst(mid, 32, 22, 50, 0xFF2020); break;    /* the blood burst, size a / 10, b frames */
         default:
             /* half speed from here on; the demo still ends after the same number of real frames (the original's
@@ -208,16 +219,28 @@ static void demo_step(void)
            stage 2 the red cloud fills the pictures from frame 60 on, thins from about 360 and is gone by 480;
            the port used to start it only after the shots) */
         if (AT(1) && (stage == 0 || stage == 1 || stage == 4)) {
-            se_play(0x3F);
+            /* the death rumble: sound 0x3F at volume 0x717 and pitch 0x13E8, a looping sample whose handle the game
+               keeps; while the model sinks the volume falls by 8 a frame and at 0 it is stopped (the original's
+               stage 1 log: started at the demo's first frame, stopped 419 frames in = 192 of shots + 0x717 / 8) */
+            demo_hum = se_loop_ex(0x3F, 0x717, 0x13E8); demo_hum_vol = 0x717;
             if (fx_tex) vfx_fountain(mid, last + 100, 2.0f); else burst(mid, 40, 20, 50, 0xFF2020);
         }
         if (demo_t >= last) {                   /* the 420 frames after the shots */
-            if (stage == 0 || stage == 1 || stage == 4) demo_sink += demo_rate;
-            if (AT(last)) {
-                /* the other stages: the rays of the game's boss death and a short white flash */
-                shake = 30;
-                if (!(stage == 0 || stage == 1 || stage == 4)) { if (fx_tex) vfx_boss_death(mid, 2.0f); else burst(mid, 40, 20, 50, 0xFF2020); }
+            if (stage == 0 || stage == 1 || stage == 4) {
+                demo_sink += demo_rate;
+                if (demo_hum_vol > 0 && (demo_hum_vol -= 8) <= 0) se_stop(&demo_hum); else se_volume(demo_hum, demo_hum_vol);
             }
+            if (AT(last)) {
+                /* the other stages: the rays of the game's boss death and a short white flash; its sounds (the
+                   original's stage 7 log): 0x23 at volume 0x1FFF and pitch 0x200 with the rays, 30 frames later
+                   0x29 and 0x2B at pitch 0x400, and none with the smoke bursts */
+                shake = 30;
+                if (!(stage == 0 || stage == 1 || stage == 4)) {
+                    if (fx_tex) vfx_boss_death(mid, 2.0f); else burst(mid, 40, 20, 50, 0xFF2020);
+                    se_play_ex(0x23, 0x1FFF, 0x200);
+                }
+            }
+            if (AT(last + 30) && !(stage == 0 || stage == 1 || stage == 4)) { se_play_ex(0x29, 0x1FFF, 0x400); se_play_ex(0x2B, 0x1FFF, 0x400); }
             /* In the original's stage 4 the boss still stands among the rays 16 frames after the shots (picture
                s4k_240) and the picture is white by 96 (stage 3, s3k_240): the flash, the model's going and the
                smoke come DEMO3_RAYS frames after the rays begin (their life) */
@@ -233,7 +256,7 @@ static void demo_step(void)
             else if (stage == 0 || stage == 1 || stage == 4) vfx_demo_burst(p);
             else vfx_boss_death_more(mid, 2.0f);
             shake = 12; rumble(140, 10);
-            se_play(0x2C);
+            if (stage == 0 || stage == 1 || stage == 4) se_play_ex(0x2C, 0x1FFF, 0xC4);     /* each "burst": a deep rumble */
         }
     }
     for (i = 0; i < MAXFX; i++)
@@ -320,8 +343,8 @@ static void demo_strands(void)
 static void demo_bars(void)
 {
     if (demo >= 4) { scene_hud(); return; }
-    rect(0, 0, 640, 56, 0x000000FF);
-    rect(0, 424, 640, 56, 0x000000FF);
+    rect(0, 0, 640, 68.6f, 0x000000FF);         /* the letterbox bars: 64 of the game's 448 lines each (the port had 56 of 480) */
+    rect(0, 480 - 68.6f, 640, 68.6f, 0x000000FF);
 }
 
 static int boss_is_dead(void)

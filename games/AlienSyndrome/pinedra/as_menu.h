@@ -151,7 +151,8 @@ static void menu_to_title(void)
     if (stage != 0 || scene_dirty) load_stage(0);
     scene_dirty = 0;
     stage_reset(0); gstate = GS_TITLE; gstate_t = 0; menu_stage = 0;
-    music_track(0);
+    se_stop_loops();
+    music_track(14);                                /* the title's music is BGM14 (the original's log: track 0x11 when the title comes) */
     menu_enter();
 }
 
@@ -206,7 +207,14 @@ static void menu_update(void)
         if (++m_go > 80) { m_go = 0; menu_fx(2); }
         return;
     }
-    if (up || down || left || right) se_play(0x1E);
+    /* The menus' sounds as the original asks for them (its log): the cursor 0x46, OK 0x47 (also Start at the title),
+       back 0x48, and the start jingle 0x4F when the player is chosen. (The port had the voice 0x1E for all of it.) */
+    if (msub != M_PRESS && (up || down || ((left || right) && (msub == M_PSEL || msub == M_OPTIONS || msub == M_MODE)))) se_play(0x46);
+    if (demo != 9) {
+        if (ok && msub == M_PSEL) { se_play(0x4F); music_fade(30, 0); }
+        else if (ok) se_play(0x47);
+        else if (back && msub != M_PRESS) se_play(0x48);
+    }
     if (msub == M_PSEL)                             /* the chosen one steps forward, the other back */
         for (i = 0; i < 2; i++) {
             psel_t[i] += i == mchar ? 1.0f / 20.0f : -1.0f / 20.0f;
@@ -255,7 +263,7 @@ static void menu_update(void)
             if (ok) music_track(bgm_n);
             if (stop) music_track(0);
         }
-        if (back || (mopt == 3 && ok)) { msub = M_MAIN; music_track(0); }
+        if (back || (mopt == 3 && ok)) { msub = M_MAIN; music_track(14); }      /* back to the title's music */
         break;
     default:                                        /* the ranking: a difficulty's table */
         mrank = (mrank + down + (nd - 1) * up) % nd;
@@ -274,10 +282,10 @@ static int pause_update(void)
         start |= pl[i].active && !(pl[i].flags & PF_OUT) && pad[i].start && !pad_prev[i].start;
     }
     if (!paused) {
-        if (start && gstate == GS_PLAY) { paused = 1; pause_row = 0; se_play(0x1E); return 1; }
+        if (start && gstate == GS_PLAY) { paused = 1; pause_row = 0; return 1; }       /* (the original's pause makes no sound: its log) */
         return 0;
     }
-    if (up || down) { pause_row ^= 1; se_play(0x1E); }
+    if (up || down) pause_row ^= 1;
     if (start || (ok && pause_row == 0)) paused = 0;
     else if (ok) menu_to_title();
     return 1;
@@ -643,8 +651,8 @@ static void pause_draw(void)
 static void continue_draw(float t)
 {
     if (t < 0) return;
-    if (t <= 600) {
-        int left = 9 - (int)(t / 60);
+    if (t <= 570) {                                 /* (CONT_T in as_view.c: the count steps with its voices, from frame 6) */
+        int left = t < 6 ? 9 : 9 - (int)((t - 6) / 60);
         float a = t < 20 ? t / 20 : 1;
         uint32_t al = (uint32_t)(a * 255);
         if (left < 0) left = 0;
@@ -654,7 +662,7 @@ static void continue_draw(float t)
         if (uib_tex) blit(uib_tex, 512, 64, 0, 0, 302, 24, 170, 290, 300, 25, 0xFFFFFF00 | al);
         else text(320, 295, 3, 1, 0x60FF60, "PRESS START BUTTON");
     } else {
-        float u = t - 600, a = u < 20 ? u / 20 : u > 270 ? (330 - u) / 60 : 1;
+        float u = t - 570, a = u < 20 ? u / 20 : u > 320 ? (380 - u) / 60 : 1;
         if (a < 0) a = 0;
         rect(0, 0, 640, 480, 0x000000FF);
         if (uib_tex) blit(uib_tex, 512, 64, 304, 24, 152, 24, 160, 213, 320, 54, 0xFFFFFF00 | (uint32_t)(a * 255));
@@ -680,20 +688,46 @@ static void continue_draw(float t)
  * stays, as the original does, for 3,600 frames and then takes the name as it stands. One game keeps one entry
  * in the table: later stages and the end of the game raise that entry's score under the same name.
  *
- * Two players (no picture of the original): player 1's panel moves up, player 2's is its mirror image below. */
+ * Two players (from the original with two pads, pictures two2_750..two2_name1): player 1's panel moves up, player
+ * 2's is its mirror image below, STAGE n CLEAR ! between them; player 1's lines are counted first, then player
+ * 2's, then both names open (AAA to start with; down gives the next letter). The name entry makes no sound. */
 static const char name_chars[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-/!";
 static struct { int due, pos, done, hold; char name[4]; } res_ne[2];
 typedef struct { int t0[5], t1[5], t_total, t_name; } ResTimes;
 
-static void res_times(const Result *r, ResTimes *q)
+static int res_t0(int i);
+
+static void res_times_at(const Result *r, ResTimes *q, int t)
 {
-    int v[5] = { r->time, r->rescue, r->kill, r->combo, r->rank_bonus }, k, t = 56;
+    int v[5] = { r->time, r->rescue, r->kill, r->combo, r->rank_bonus }, k;
     for (k = 0; k < 5; k++) {
         int rate = k == 4 ? 10000 : 1000;
         if (k == 4) t += 48;
         q->t0[k] = t; t += (v[k] + rate - 1) / rate; q->t1[k] = t; t += 10;
     }
     q->t_total = q->t1[4] + 40; q->t_name = q->t_total + 60;
+}
+
+/* With two players the lines are counted one player after the other (seen in the original, pictures two2_750 to
+ * two2_name1: player 1's panel is complete about 370 frames into the result, player 2's time bonus starts at
+ * about 380, and HI-SCORE! with the names comes when both are done). */
+static void res_times(const Result *r, ResTimes *q)
+{
+    int i = (int)(r - result);
+    res_times_at(r, q, res_t0(i));
+    if (pl[0].active && pl[1].active) {             /* the names open together, after the second panel */
+        ResTimes q1;
+        res_times_at(&result[1], &q1, res_t0(1));
+        q->t_name = q1.t_total + 60;
+    }
+}
+
+static int res_t0(int i)
+{
+    ResTimes q0;
+    if (i == 0 || !(pl[0].active && pl[1].active)) return 56;
+    res_times_at(&result[0], &q0, 56);
+    return q0.t_total + 60;
 }
 
 /* a player's score into the current difficulty's table under this game's name ("AAA" before one is entered);
@@ -754,6 +788,9 @@ static int result_update(void)
         res_times(&result[i], &q);
         if (q.t_total > t_total) t_total = q.t_total;
         if (q.t_name > t_name) t_name = q.t_name;
+        /* the rank letter lands with a bang: the only sound of the count (the original's log: 0x2C about 275 frames
+           into the result, from the result screen's code; with two players a second one for player 2's letter) */
+        if (t == q.t0[4] + 14 && !boss_only) se_play(0x2C);
     }
     if (boss_only) t_total = t_name = 40;           /* the last stage: no lines to count (see result_draw) */
     for (i = 0; i < 2; i++) {
@@ -762,20 +799,28 @@ static int result_update(void)
         if (!pl[i].active || !res_ne[i].due || res_ne[i].done) { if (pl[i].active || !i) go |= ok; continue; }
         waiting = 1;
         if (t < t_name) continue;
-        if (up || down) { if (res_ne[i].hold == 0 || (res_ne[i].hold > 20 && res_ne[i].hold % 6 == 0)) step = up ? 1 : -1; res_ne[i].hold++; }
+        /* down gives the next letter (the original: one press of down made A into B) */
+        if (up || down) { if (res_ne[i].hold == 0 || (res_ne[i].hold > 20 && res_ne[i].hold % 6 == 0)) step = down ? 1 : -1; res_ne[i].hold++; }
         else res_ne[i].hold = 0;
         if (step) {
             const char *q = strchr(name_chars, res_ne[i].name[res_ne[i].pos]);
             res_ne[i].name[res_ne[i].pos] = name_chars[((q ? (int)(q - name_chars) : 0) + step + n) % n];
-            se_play(0x1E);
         }
+        /* (the name entry is silent in the original: its log shows no sound for up, down, OK or back there) */
         if (ok) {
             if (res_ne[i].pos == 2) result_name_done(i);
             else { res_ne[i].pos++; res_ne[i].name[res_ne[i].pos] = 'A'; }
-            se_play(0x1E);
-        } else if (pad[i].b && !pad_prev[i].b && res_ne[i].pos > 0) { res_ne[i].name[res_ne[i].pos] = 0; res_ne[i].pos--; se_play(0x1E); }
+        } else if (pad[i].b && !pad_prev[i].b && res_ne[i].pos > 0) { res_ne[i].name[res_ne[i].pos] = 0; res_ne[i].pos--; }
     }
-    if (t > (boss_only ? 730 : 3600)) {             /* left alone: the names as they stand */
+    /* Left alone for 600 frames, the name becomes SEG (seen in the original: the entry opens about 390 frames into
+       the result and reads SEG from about 990 on) and the screen stays until a button: the original was still
+       there 5,290 frames into its result. Test runs (a script or the autopilot) go on after 3,600 frames. */
+    if (!boss_only && t > t_name + 600)
+        for (i = 0; i < 2; i++) if (pl[i].active && res_ne[i].due && !res_ne[i].done) {
+            memcpy(res_ne[i].name, "SEG", 4); res_ne[i].pos = 2;
+            result_name_done(i);
+        }
+    if (t > (boss_only ? 730 : 3600) && (boss_only || auto_on || getenv("AS_SCRIPT"))) {    /* the last stage's score screen ends by itself */
         for (i = 0; i < 2; i++) if (pl[i].active && res_ne[i].due && !res_ne[i].done) result_name_done(i);
         return 1;
     }
@@ -867,7 +912,7 @@ static void result_draw(void)
 {
     static const float dword[4][4] = { { 7, 64, 85, 25 }, { 3, 88, 102, 25 }, { 12, 112, 81, 25 }, { 1, 136, 98, 25 } };
     int t = (int)gstate_t, two = pl[0].active && pl[1].active, i, n = stage + 1;
-    float y = two ? 422.0f : 313.0f;
+    float y = two ? 214.0f : 313.0f;             /* with two players the line stands between the two panels (the original, two2_name1) */
     if (t < 40) return;
     if (boss_only) {
         /* The last stage has no result panel and no bonuses in the original (after the last boss the score stays
@@ -895,7 +940,7 @@ static void result_draw(void)
         return;
     }
     for (i = 0; i < 2; i++) if (pl[i].active) {
-        rs_mir = i == 1; rs_dy = two ? (i ? 104.0f : -104.0f) : 0.0f;
+        rs_mir = i == 1; rs_dy = two ? (i ? 107.0f : -101.0f) : 0.0f;       /* from the original's two-player result (two2_name1) */
         result_panel(i, t);
     }
     rs_mir = 0; rs_dy = 0;

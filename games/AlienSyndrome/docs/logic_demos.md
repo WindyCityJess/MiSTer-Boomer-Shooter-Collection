@@ -787,6 +787,28 @@ title logo and menu drawn over it by the title's own UI code (not read here).
 - The title's own UI over the opening scene (logo and menu timing); the scene itself is in 6a.
 - Sound for the escape demo: no music call was found; the explosion effect may play its own sound.
 
+## 7a. Settled by running the original (2026-12-21, see compare_original.md)
+
+- The escape's sound: the Explode effect plays 0x45 (`SE040`) through `SePlayEx` with volume 0xAFF and pitch
+  0x800 at script frame 120; there is no music (the result's jingle is faded out when the result is left).
+- The blur overlay of the escape is a smear of the picture, not a white screen; the fire stands until about
+  frame 400 and is gone by 470.
+- Letterbox bars measure 68 of 480 picture lines (64 of 448), in the scenes and in the boss demos.
+- The two ending scenes take no input: Start, Circle and Cross changed nothing. After scene 2's fade to white
+  the screen stays white for about 330 frames before the staff roll's own 120.
+- Staff roll: the text shows only inside the pictures' band (lines 64 to 384); the dedication is typed out from
+  counter 366 or so, a letter every 3 frames; the first picture is drawn 640 x 320; the second (a star field)
+  comes up slowly from counter 2700; Circle, Cross, Triangle, Square and R1 do not change the speed; Start
+  ends it after a 120-frame fade; after it the memory card question, then the title (music track 0x11,
+  `BGM14.wav`). No score or ranking screen follows.
+- Music requests seen: 0xE with the approach (faded out when it ends or is skipped), the stage's track loaded at
+  the start demo and faded in when the intro flag ends, 0x13 / 0x15 / 0x14 on slot 1 as described above, 0xF and
+  0x12 in the ending, 0x10 at the staff roll's counter 720, 0x11 at the title.
+- Boss defeated, tail 0x2A1160 (logged for stage 6): `SePlayEx(0x23, 0x1FFF, 0x200)` with the rays and, 30 frames
+  later, 0x29 and 0x2B at pitch 0x400; tail 0x2A1200 (stage 0): 0x3F stopped 419 frames in (192 of shots + 0x717 / 8).
+- Time over: `VFXND_TimeBomb` gives eight `SePlayEx(0x2C, 0x1FFF, pitch 0x400..0x7FF)` in about 60 frames while
+  the screen goes white; the stage then starts again from its approach scene.
+
 ## 8. Symbols
 
 ```

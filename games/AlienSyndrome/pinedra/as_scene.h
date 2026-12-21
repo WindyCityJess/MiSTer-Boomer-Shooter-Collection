@@ -9,16 +9,30 @@
  *   9  behind the title: the game's opening scene (space and a ship, its camera, played round and round)
  * Start skips an approach, an escape (with the approach after it) and the staff roll, as in the game.
  *
- * Not from the game: the engines' glow and the blast are plain lights here; no shadows;
- * the staff roll's exact layout and timing (the lines scroll at the game's speed, one line in 70 frames; A
- * makes it five times as fast); the score lines at its end.
+ * Compared with the original running (as-compare, 2026-12-21; pictures e1y_*, en1_*):
+ *   - the escape: no white-out. The ship bursts into a ball of fire (the game's Explode effect: rays for 30
+ *     frames, glow, smoke, debris; sound 0x45 an octave down), the picture smears (the game's blur overlay is the
+ *     last picture laid over the new one: alpha 0 -> 220 over 30 frames, back to 0 over 240 from frame 240) and a
+ *     white flash of 4 frames; the fire is gone by about frame 470. No music.
+ *   - the players' ship leaves two long cyan trails (TraceVEC3 on the nodes 10 and 20) in the approach, the
+ *     escape and behind the title.
+ *   - the staff roll: 120 frames of white, 120 frames out of the white, the dedication typed out at mid-screen
+ *     from counter 366, then at counter 720 the music, the picture fading over 180 frames and the roll; the
+ *     picture is 640 wide (y 64 to 384 of 448); from 2700 a faint field of stars; white text; the last two lines
+ *     stop at mid-screen until 10800; no score lines.
+ * Not from the game: the engines' glow; no shadows; the exhaust trail's and the fire's sprite counts (see
+ * as_vfx.h). Start skips an approach and an escape and ends the staff roll (from counter 720); the two ending
+ * scenes cannot be skipped (Start, Circle and Cross tried in the original: the staff roll began on the same frame).
  */
 #define SC_MAXM 10
+#define SC_TRAIL 32
 static DCams sc_cams;
 static Model *sc_m[SC_MAXM];
 static GLuint sc_pic[2];
 static int sc_pw[2], sc_ph[2], sc_stage, sc_keep, sc_two, sc_skip, scene_dirty, nstaff;
 static float sc_end_t, sc_cam1_t, sc_roll, sc_blast[3];
+static float sc_trail[2][SC_TRAIL][3];
+static int sc_trail_n, sc_trail_frame;
 static char (*staff)[72];
 
 static void load_stage(int n);
@@ -61,6 +75,8 @@ static int scene_begin(int kind, int st)
     int k;
     if (no_demo) return 0;
     scene_free();
+    sc_trail_n = 0;
+    se_stop_loops();
     switch (kind) {
     case 4: case 5:
         cams_load(&sc_cams, kind == 4 ? "inst%d.bin" : "outst%d.bin", st);
@@ -71,8 +87,11 @@ static int scene_begin(int kind, int st)
         if (kind == 4) {
             for (k = 0; k < 2; k++) { snprintf(name, sizeof name, "inst%d_t%d.bin", st, k); sc_pic[k] = load_image(name, &sc_pw[k], &sc_ph[k]); }
             sc_end_t = sc_cam1_t + (sc_cams.n > 1 ? sc_cams.c[1].dur * 48 : 0);
-            music_track(11);
-        } else sc_end_t = sc_cam1_t + 480;
+            music_track_in(11, 10);                 /* BGM11 comes up over 10 frames; it goes over 30 after the scene */
+        } else {
+            sc_end_t = sc_cam1_t + 480;
+            music_fade(45, 0);                      /* the escape has no music: the result's jingle is faded out */
+        }
         zfar = 2000000.0f;
         break;
     case 6:
@@ -82,7 +101,7 @@ static int scene_begin(int kind, int st)
         scene_models("end%d_%d.bin", 1, 10);
         sc_cam1_t = sc_cams.c[0].dur * 48;
         sc_end_t = sc_cam1_t + sc_cams.c[1].dur * 48 + 60;
-        music_track(12);
+        music_track_in(12, 15);
         break;
     case 7:
         cams_load(&sc_cams, "end%d.bin", 2);
@@ -91,7 +110,7 @@ static int scene_begin(int kind, int st)
         scene_models("end%d_%d.bin", 2, 2);
         sc_cam1_t = 1e9f;
         sc_end_t = sc_cams.c[0].dur * 48 + 120;
-        music_track(15);
+        music_track_in(15, 15);
         break;
     case 9:
         cams_load(&sc_cams, "op.bin", 0);
@@ -109,9 +128,7 @@ static int scene_begin(int kind, int st)
         staff = calloc(160, sizeof *staff);
         while (nstaff < 150 && fgets(staff[nstaff], sizeof staff[0], f)) { staff[nstaff][strcspn(staff[nstaff], "\r\n")] = 0; nstaff++; }
         fclose(f);
-        nstaff += 2;
-        for (k = 0; k < 2; k++) if (pl[k].active) snprintf(staff[nstaff++], sizeof staff[0], "                  %dP SCORE  %d", k + 1, pl[k].score);
-        snprintf(staff[nstaff++], sizeof staff[0], "                  HI-SCORE  %d", hiscore);
+        while (nstaff > 1 && !staff[nstaff - 1][0]) nstaff--;      /* the roll stops on its last line */
         sc_pic[0] = load_image("staff_bg1.bin", &sc_pw[0], &sc_ph[0]);
         sc_pic[1] = load_image("staff_bg2.bin", &sc_pw[1], &sc_ph[1]);
         sc_roll = 0; sc_end_t = 1e9f;
@@ -174,6 +191,8 @@ static void scene_finish(void)
     }
 }
 
+static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
 static void scene_step(void)
 {
     float t;
@@ -181,26 +200,62 @@ static void scene_step(void)
     demo_t += 1;
     t = demo_t;
     if (demo == 8) {
-        float last;
-        if (t == 360) music_track(13);
-        if (t > 360) sc_roll += 0.342857f * ((pad[0].a || pad[1].a) ? 5.0f : 1.0f);
-        white_a = t < 120 ? 1.0f - t / 120.0f : 0;
-        last = 470 + 24.0f * (float)(nstaff - 1) - sc_roll;
-        if (sc_end_t > 1e8f && (last < 230 || t > 12000 || (start && t > 120))) sc_end_t = t + 120;
+        /* The original (pictures en1_3380..en1_14580, mode 4 from its frame 3393): 120 frames of white, then the
+           widget's counter w: the picture comes out of the white over 120 frames; the dedication is typed out at
+           mid-screen from about 366, a letter every 3 frames; at 720 the music (BGM13), the picture fades over 180
+           frames and the roll starts; it stops with the last line at mid-screen; at 10800 a fade to black over
+           120 frames. Start between 720 and 10800 goes to that fade. */
+        float w = t - 120, last;
+        if (w == 720) music_track(13);
+        last = 200 + 24.0f * (float)(nstaff - 1) - sc_roll;
+        if (w > 720 && last > 224) {
+            /* one speed: in the original Circle, Cross, Triangle, Square and R1 held for 300 frames each left the roll
+               exactly where the untouched run had it (the port's "A makes it five times as fast" was its own) */
+            sc_roll += 0.342857f;
+            if (200 + 24.0f * (float)(nstaff - 1) - sc_roll < 224) sc_roll = 200 + 24.0f * (float)(nstaff - 1) - 224;
+        }
+        white_a = w < 0 ? 1.0f : w < 120 ? 1.0f - w / 120.0f : 0;
+        if (sc_end_t > 1e8f && (w >= 10800 || (start && w > 720))) { sc_end_t = t + 120; music_fade(120, 0); }
         if (sc_end_t < 1e8f) { fade = 1.0f - (sc_end_t - t) / 120.0f; if (t >= sc_end_t) scene_finish(); }
         return;
     }
-    if ((demo == 4 || demo == 5) && start && t > 30) { if (demo == 5) sc_skip = 1; scene_finish(); return; }
+    if ((demo == 4 || demo == 5) && start && t > 30) { if (demo == 5) sc_skip = 1; dissolve_a = 0; white_a = 0; scene_finish(); return; }
     if (demo != 7) fade = t < 10 ? 1.0f - t / 10.0f : 0;
-    if (demo == 5) {                            /* the stage's ship blows up: a white flash that goes slowly */
-        white_a = t < 120 ? 0 : t < 150 ? (t - 120) / 30.0f * 0.86f : t < 240 ? 0.86f : t < 480 ? 0.86f * (1.0f - (t - 240) / 240.0f) : 0;
-        if (t == 120) { se_play(0x2C); shake = 120; rumble(255, 120); if (fx_tex) vfx_explode_rays(sc_blast, 17.0f); }
+    if (demo == 5) {
+        /* The stage's ship blows up at frame 120 (the original, pictures e1y_380..e1y_730 with the scene's frame 0 at
+           its +260): rays and a white flash, then a ball of fire that stands until about 400 and is gone by 470,
+           while the picture smears: the last picture is laid over the new one (220 of 255 from 150 to 240, then
+           less and less until 480). The port had a white screen here for 360 frames. */
+        float a = t < 120 ? 0 : t < 150 ? (t - 120) / 30.0f * 0.86f : t < 240 ? 0.86f : t < 480 ? 0.86f * (1.0f - (t - 240) / 240.0f) : 0;
+        if (t == 119) grab_request = 1;
+        if (a > 0 && grab_ok == 1) { dissolve_a = a; dissolve_step = 0; grab_late = 1; }
+        else if (t >= 480) dissolve_a = 0;
+        if (t == 120) {
+            se_play_ex(0x45, 0xAFF, 0x800);         /* the Explode effect's own sound, as the game asks for it */
+            shake = 120; rumble(255, 120);
+            if (fx_tex) vfx_explode(sc_blast, 17.0f);
+            flash_white(1.0f, 4);
+        }
+        if (fx_tex && t >= 120 && t < 200 && ((int)t - 120) % 10 == 0) vfx_explode_smoke(sc_blast, 17.0f, ((int)t - 120) / 10);
+        if (white_a > 0 && (white_a -= white_step) < 0) white_a = 0;
         vfx_update();
         if (t > 240 && t < 480 && ((int)t % 24) == 0) rumble(200 - (int)(t - 240) / 2, 6);     /* pulses that die away */
     }
-    if (demo == 4 || demo == 5) { if (t > sc_end_t - 10) fade = 1.0f - (sc_end_t - t) / 10.0f; if (t >= sc_end_t) scene_finish(); }
-    else if (demo == 6) { if (t > sc_end_t) fade = (t - sc_end_t) / 60.0f; if (t >= sc_end_t + 60) scene_finish(); }
-    else if (demo == 7) { if (t > sc_end_t) white_a = (t - sc_end_t) / 180.0f; if (t >= sc_end_t + 180) scene_finish(); }
+    if (demo == 4 || demo == 5) {
+        if (t > sc_end_t - 10) fade = 1.0f - (sc_end_t - t) / 10.0f;
+        if (t >= sc_end_t) { dissolve_a = 0; scene_finish(); }
+    }
+    else if (demo == 6) {
+        if (t > sc_end_t && t - 1 <= sc_end_t) music_fade(60, 0);
+        if (t > sc_end_t) fade = (t - sc_end_t) / 60.0f;
+        if (t >= sc_end_t + 60) scene_finish();
+    } else if (demo == 7) {
+        /* the fade to white takes 180 frames; the original then stays white for about 330 frames more before the
+           staff roll's own 120 (its frames +3060 to +3393: waits and loading that cannot be told apart) */
+        if (t > sc_end_t && t - 1 <= sc_end_t) music_fade(180, 0);
+        if (t > sc_end_t) white_a = clamp01((t - sc_end_t) / 180.0f);
+        if (t >= sc_end_t + 180 + 330) scene_finish();
+    }
 }
 
 static void scene_view(float *cam, float *look_at)
@@ -240,25 +295,58 @@ static void scene_draw(void)
         /* The ending's first scene has nine skinned figures, too many to pose every frame at full speed on the
          * MiSTer: a figure that was well outside the picture is posed only now and then and not drawn (the first
          * shot shows only the two players), and each figure is posed every other frame, in turns. */
-        if (demo == 6 && m->posed && m->nb > 2) {
+        /* (only the figures: the door, three nodes, was taken for one and vanished when its leaves' nodes left the
+           picture, instead of being seen sliding apart at the picture's edges as in the original, end2_d1798..1822) */
+        if (demo == 6 && m->posed && m->nb > 8) {
             int out = !scene_fig_seen(m);
             if (out && ((frame_no + k) & 7)) continue;
             if (!out && ((frame_no + k) & 1)) { draw_model(m); continue; }
         }
         pose_model(m, ident, a, a ? (t < a->dur ? t : a->dur) : 0, NULL, 0);
-        if (demo == 6 && m->nb > 2 && !scene_fig_seen(m)) continue;
+        if (demo == 6 && m->nb > 8 && !scene_fig_seen(m)) continue;
         draw_model(m);
         if (demo == 5 && k == 1 && (b = bone_by_id(m, 1000)) >= 0) memcpy(sc_blast, &m->world[b][9], 12);
+        if (k == 0 && (demo == 4 || demo == 5 || demo == 9) && frame_no != sc_trail_frame) {
+            /* the exhaust trails: where the two engine nodes were in each of the last 32 frames */
+            int e, j;
+            sc_trail_frame = frame_no;
+            for (e = 0; e < 2; e++) {
+                if ((b = bone_by_id(m, e ? 20 : 10)) < 0) continue;
+                for (j = SC_TRAIL - 1; j > 0; j--) memcpy(sc_trail[e][j], sc_trail[e][j - 1], 12);
+                memcpy(sc_trail[e][0], &m->world[b][9], 12);
+            }
+            if (sc_trail_n < SC_TRAIL) sc_trail_n++;
+        }
     }
-    if (demo == 4 || demo == 5 || demo == 9) {  /* the engines' glow; the blast */
+    if (demo == 4 || demo == 5 || demo == 9) {  /* the engines' glow and trails; the blast */
         Model *m = sc_m[0];
+        int e, j;
         glBindTexture(GL_TEXTURE_2D, glow_tex);
         glEnable(GL_BLEND);
         glDepthMask(GL_FALSE);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE);
         for (k = 10; m && k <= 20; k += 10)
-            if ((b = bone_by_id(m, k)) >= 0) { spark(&m->world[b][9], 90, 0x80FFFFC0); spark(&m->world[b][9], 40, 0xFFFFFFFF); }
-        if (demo == 5 && demo_t >= 120 && demo_t < 200) {
+            if ((b = bone_by_id(m, k)) >= 0) { spark(&m->world[b][9], 170, 0x80FFFFC0); spark(&m->world[b][9], 75, 0xFFFFFFFF); }
+        /* The game's trail (VFXND_TraceVEC3: 32 points, 54 wide, from (128, 255, 255, 255) at the engine to
+           (32, 128, 255, 0) at its end), a ribbon turned to the camera: 62 small quads, added as light. */
+        glBegin(GL_QUADS);
+        for (e = 0; m && e < 2; e++)
+            for (j = 0; j + 1 < sc_trail_n; j++) {
+                const float *p0 = sc_trail[e][j], *p1 = sc_trail[e][j + 1];
+                float f0 = (float)j / (SC_TRAIL - 1), f1 = (float)(j + 1) / (SC_TRAIL - 1), hw = 80.0f;   /* (as wide as the original's pictures show it, e1y_1840; the game's 54 as a half width was a thin line) */
+                float toeye[3] = { p0[0] - eye[0], p0[1] - eye[1], p0[2] - eye[2] }, along[3] = { p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2] }, side[3];
+                if (dot3(along, along) < 1e-6f) continue;
+                cross(side, toeye, along);
+                norm(side);
+                glColor4ub((uint8_t)(128 - 96 * f0), (uint8_t)(255 - 127 * f0), 255, (uint8_t)(255 * (1 - f0)));
+                glTexCoord2f(0, 0.5f); glVertex3f(p0[0] - side[0] * hw, p0[1] - side[1] * hw, p0[2] - side[2] * hw);
+                glTexCoord2f(1, 0.5f); glVertex3f(p0[0] + side[0] * hw, p0[1] + side[1] * hw, p0[2] + side[2] * hw);
+                glColor4ub((uint8_t)(128 - 96 * f1), (uint8_t)(255 - 127 * f1), 255, (uint8_t)(255 * (1 - f1)));
+                glTexCoord2f(1, 0.5f); glVertex3f(p1[0] + side[0] * hw, p1[1] + side[1] * hw, p1[2] + side[2] * hw);
+                glTexCoord2f(0, 0.5f); glVertex3f(p1[0] - side[0] * hw, p1[1] - side[1] * hw, p1[2] - side[2] * hw);
+            }
+        glEnd();
+        if (demo == 5 && !fx_tex && demo_t >= 120 && demo_t < 200) {
             float g = (demo_t - 120) / 80.0f;
             spark(sc_blast, 400 + 3000 * g, 0xFFE0A000 | (uint32_t)(255.0f * (1.0f - g)));
         }
@@ -269,30 +357,71 @@ static void scene_draw(void)
     }
 }
 
-static float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+/* a staff roll line: the game's font has no usable '-' and no copyright sign in the port's sheet, so those two are
+ * drawn by hand ('^' in the text file stands for the copyright sign) */
+static void staff_line(float x, float y, const char *s, int nchar)
+{
+    char buf[80];
+    int i, n = (int)strlen(s);
+    const float adv = 9.8f;
+    if (n > nchar) n = nchar;
+    if (n > 78) n = 78;
+    for (i = 0; i < n; i++) buf[i] = (s[i] == '-' || s[i] == '^') ? ' ' : s[i];
+    buf[n] = 0;
+    text(x, y, 2, 0, 0xFFFFFF, buf);
+    for (i = 0; i < n; i++) {
+        if (s[i] == '-') rect(x + (float)i * adv + 1.5f, y + 7.5f, 6.5f, 2, 0xFFFFFFFF);
+        else if (s[i] == '^') { text(x + (float)i * adv - 0.5f, y, 2, 0, 0xFFFFFF, "O"); text(x + (float)i * adv + 2.4f, y + 4.2f, 1.1f, 0, 0xFFFFFF, "C"); }
+    }
+}
 
 static void scene_hud(void)
 {
     int i;
     if (demo == 9) return;
     if (demo == 8) {
+        /* placed from the original's pictures (en1_3700, en1_4100, en1_5300, en1_14000): the first picture 640 wide
+           from line 64 to 384 of the game's 448 (512 x 256 at 1.25); the lines at x 20, 24 of the 448 lines apart,
+           white; from counter 2700 the second picture (a faint field of stars) twice across the same band,
+           moving one picture width in 5120 frames and coming up slowly */
+        const float ys = 480.0f / 448.0f;
+        float w = demo_t - 120;
         rect(0, 0, 640, 480, 0x000000FF);
-        if (sc_pic[0]) {                        /* the first picture, later the second over it */
-            float a2 = clamp01((demo_t - 2700) / 180.0f);
-            blit(sc_pic[0], sc_pw[0], sc_ph[0], 0, 0, (float)sc_pw[0], (float)sc_ph[0], 64, 112, 512, 256, 0xFFFFFF00 | (uint32_t)(150.0f * (1.0f - a2)));
-            if (sc_pic[1] && a2 > 0)
-                blit(sc_pic[1], sc_pw[1], sc_ph[1], 0, 0, (float)sc_pw[1], (float)sc_ph[1], 192, 112, 256, 256, 0xFFFFFF00 | (uint32_t)(150.0f * a2));
+        if (sc_pic[0] && w < 900) {
+            float a1 = 1.0f - clamp01((w - 720) / 180.0f);
+            blit(sc_pic[0], sc_pw[0], sc_ph[0], 0, 0, (float)sc_pw[0], (float)sc_ph[0], 0, 64 * ys, 640, 320 * ys, 0xFFFFFF00 | (uint32_t)(255.0f * a1));
         }
-        for (i = 0; i < nstaff; i++) {
-            float y = 470 + 24.0f * (float)i - sc_roll;
+        if (sc_pic[1] && w >= 2700) {
+            float a2 = clamp01((w - 2700) / 9240.0f), u0 = (w - 2700) / 5120.0f;
+            glBindTexture(GL_TEXTURE_2D, sc_pic[1]);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+            glColor4f(1, 1, 1, a2);
+            glBegin(GL_QUADS);
+            glTexCoord2f(u0, 0); glVertex2f(0, 64 * ys); glTexCoord2f(u0 + 2, 0); glVertex2f(640, 64 * ys);
+            glTexCoord2f(u0 + 2, 1); glVertex2f(640, 384 * ys); glTexCoord2f(u0, 1); glVertex2f(0, 384 * ys);
+            glEnd();
+        }
+        /* the lines show only inside the pictures' band (lines 64 to 384 of 448: the original's text pictures
+           have nothing outside it, and a line first shows at about y 375) */
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0, (int)((float)H * (448.0f - 384.0f) / 448.0f), W, (int)((float)H * 320.0f / 448.0f));
+        for (i = 0; i < nstaff && w >= 240; i++) {
+            float y = 200 + 24.0f * (float)i - sc_roll;
             const char *s = staff[i];
-            if (y < 30 || y > 470 || !s[0]) continue;
-            text(20, y, 2, 0, s[0] == '^' || s[0] == '-' ? 0xFFE040 : 0xFFFFFF, s[0] == '^' ? s + 1 : s);
+            int n = 1000;
+            if (y <= 40 || y > 400 || !s[0]) continue;
+            if (i == 0 && w < 720) {                /* the dedication is typed out, a cursor after it */
+                n = w < 366 ? 0 : (int)((w - 366) / 3.0f);
+                if (w >= 366 && n < (int)strlen(s) + 1) text(20 + 9.8f * (float)(n < (int)strlen(s) ? n : (int)strlen(s)), y * ys, 2, 0, 0xFFFFFF, "_");
+                else if (w >= 366) text(20 + 9.8f * (float)strlen(s), y * ys, 2, 0, 0xFFFFFF, "_");
+            }
+            staff_line(20, y * ys, s, n);
         }
+        glDisable(GL_SCISSOR_TEST);
         return;
     }
-    rect(0, 0, 640, 56, 0x000000FF);
-    rect(0, 424, 640, 56, 0x000000FF);
+    rect(0, 0, 640, 68.6f, 0x000000FF);         /* the letterbox bars: 64 of the game's 448 lines each (the port had 56 of 480) */
+    rect(0, 480 - 68.6f, 640, 68.6f, 0x000000FF);
     if (demo == 4) {                            /* the stage's title, then its message */
         float a0 = clamp01((demo_t - 60) / 60.0f), a1 = clamp01((demo_t - 200) / 60.0f) * (1.0f - clamp01((demo_t - 840) / 60.0f));
         if (sc_pic[0] && a0 > 0) blit(sc_pic[0], sc_pw[0], sc_ph[0], 0, 0, (float)sc_pw[0], (float)sc_ph[0], 40, 411, 560, 54, 0xFFFFFF00 | (uint32_t)(255.0f * a0));

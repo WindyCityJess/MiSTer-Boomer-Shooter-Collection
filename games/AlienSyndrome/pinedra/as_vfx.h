@@ -15,7 +15,7 @@
  * turn, the other weapons' muzzle effects, pickups and rescue (those stay the port's own glows).
  */
 enum { VT_BLOOD0, VT_BLOOD1, VT_MINCE0, VT_MINCE1, VT_GLOW, VT_SMOKE, VT_SHOT, VT_MUZZLE, VT_EXP, VT_BALL };
-enum { VK_SPRITE, VK_STREAK, VK_CHUNK, VK_EMITTER, VK_FOUNTAIN, VK_SQUIRT };
+enum { VK_SPRITE, VK_STREAK, VK_CHUNK, VK_EMITTER, VK_FOUNTAIN, VK_SQUIRT, VK_FRAG };
 typedef struct {
     int on, tex, blend, kind, bounces, decal, tick;
     float pos[3], d[3], speed, loss, low, grav, floor, size, grow, rot, turn, alpha, astep, len, hw, t, T, scale;
@@ -444,10 +444,44 @@ static void vfx_fountain(const float *at, float frames, float s)
     p->kind = VK_FOUNTAIN; memcpy(p->pos, at, 12); p->T = frames; p->scale = s; p->alpha = 1;
 }
 
-/* Explode: 48 long rays (the rest of it - smoke, glow, rings, debris - is left to the caller's flash) */
-static void vfx_explode_rays(const float *at, float s)
+/* Explode (the game's effect kind 0x18, docs/logic_effects.md 3; seen in the original's escape scene, pictures
+ * e1y_390..e1y_720): 48 long rays for 30 frames, a glow burst, debris that flies apart, and eight smoke bursts
+ * one after another (vfx_explode_smoke, burst k of 8): a ball of fire that is white-yellow inside and orange at
+ * its rim for about 250 frames and then goes red-brown and thin by 350. The rings are left out.
+ * Counts: the game's are 32 glow sprites, 16 smoke sprites a burst and 640 debris triangles; here 12 / 6 / 96,
+ * and on the MiSTer (light blast) 6 / 3 / 40: every glow and smoke sprite is a blended layer over a third of
+ * the picture. */
+static void vfx_explode(const float *at, float s)
 {
+    int i, k, nfrag = vfx_light_blast ? 40 : 96;
     vfx_rays(at, vfx_light_blast ? 24 : 48, 1600 * s, 2400 * s, 32 * s, 30, 0xFFE0C0);
+    vp_scatter(VT_GLOW, 1, vfx_light_blast ? 6 : 12, at, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 1 * s, 2 * s, 1 * s, 3 * s, 0, 0, 0.5f, 0, -1e9f, 240, 300, 0xFFC080, 520, 0);
+    for (i = 0; i < nfrag; i++) {               /* debris: gray triangles that tumble outward for 480..600 frames */
+        VP *p = vp_new();
+        if (!p) return;
+        p->tex = VT_GLOW; p->blend = 0; p->kind = VK_FRAG;
+        for (k = 0; k < 3; k++) p->d[k] = rnd11();
+        norm(p->d);
+        for (k = 0; k < 3; k++) p->pos[k] = at[k] + p->d[k] * 512 * s * frand();
+        p->size = rr(16, 32) * s * 2; p->speed = rr(4, 24) * s; p->rot = frand() * 2 * PI; p->turn = RAD(4) * rnd11();
+        p->alpha = 255; p->astep = 255.0f / rr(480, 600); p->rgb = 0x707070; p->floor = -1e9f;
+    }
+}
+
+/* smoke burst k (0..7) of the explosion, all added as light: the game's four colors, the pale ones first and
+ * short-lived, the deep orange last and longest, so that the ball is white-yellow for its first 250 frames,
+ * orange after and red-brown at its end, as in the original's pictures (e1y_560, e1y_640, e1y_690). (Which burst
+ * has which color and life is not known from the code; with the pale ones blended and long-lived the ball ended
+ * as a pink-gray cloud.) */
+static void vfx_explode_smoke(const float *at, float s, int k)
+{
+    static const uint32_t col[8] = { 0xFFC0C0, 0xFFC0C0, 0xFFC080, 0xFFC080, 0xFF8020, 0xFF8020, 0xFF4010, 0xFF4010 };
+    float l0 = 240 + 6.0f * (float)k, l1 = l0 + 40;
+    /* an alpha above 255 holds a sprite at full strength for the first part of its life: the original's ball (16
+       sprites a burst, piled up) stays bright until about frame 380 and is gone by 470; with these few sprites and
+       a plain fade it reddened from 300 */
+    vp_scatter(VT_SMOKE, 1, vfx_light_blast ? 3 : 6, at, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 1 * s, 2 * s, 1 * s, 3 * s, 0, 0, 1, 0, -1e9f,
+        l0, l1, col[k & 7], k < 4 ? 400 : 560, 0);
 }
 
 /* an enemy's straight shot: the head and the 15 sprites it left behind, one a frame: each 80 across and shrinking,
@@ -602,6 +636,10 @@ static void vfx_draw(void)
                 for (k = 0; k < 3; k++) {
                     float ax = rgt[k] * cs + up[k] * sn, ay = -rgt[k] * sn + up[k] * cs;
                     c[0][k] = p->pos[k] - ax - ay; c[1][k] = p->pos[k] + ax - ay; c[2][k] = p->pos[k] + ax + ay; c[3][k] = p->pos[k] - ax + ay;
+                }
+                if (p->kind == VK_FRAG) {       /* a plain triangle: the glow's solid middle, two corners in one */
+                    r[0] += r[2] * 0.45f; r[1] += r[3] * 0.45f; r[2] *= 0.1f; r[3] *= 0.1f;
+                    memcpy(c[3], c[2], sizeof c[3]);
                 }
             }
             if (!begun) { glBegin(GL_QUADS); begun = 1; }

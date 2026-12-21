@@ -24,7 +24,10 @@
  * AS_CHAR=1 (player 1 as Marie), AS_SHIELD=1, AS_W6=1, AS_DECALS=n, AS_MEMLOG=1 (what is loaded and the
  * memory held, at each stage or room change), AS_LOADTEST=1 (loads every stage and boss room twice and ends),
  * AS_NOGC=1 (keeps everything loaded, as before), AS_FULLBLAST=1 (the game's count of blast layers), AS_SELOG=1 (which
- * sound effects were played), AS_SEVOL / AS_MUSVOL (of 256), AS_GRABTEST=1 (shows the screen copy the dissolves use).
+ * sound effects were played; 2: also every sound and music request with its logic frame, volume and pitch),
+ * AS_SEVOL / AS_MUSVOL (of 256), AS_GRABTEST=1 (shows the screen copy the dissolves use).
+ * Two-player tests: AS_2P=1 (player 2 in the game from the start), AS_SCRIPT2 (as AS_SCRIPT, for pad 2),
+ * AS_P2OUT=<frame> (player 2 out of lives from that frame), AS_LIVES=n (lives at the start).
  *
  * Built for the MiSTer with -DMISTER_PINEDRA (pad through the hybrid library's Pinedra bridge); without it,
  * a PC build with plain SDL2 for checking the picture.
@@ -964,9 +967,10 @@ static float seg_point_dist(const float *a, const float *b, const float *c)
 
 /* ================================================================ sound */
 #define NSOUND 160
-#define NVOICE 12
-typedef struct { int16_t *pcm; uint32_t n; } Sample;       /* 48 kHz mono */
-typedef struct { const Sample *s; uint32_t pos; int vol, loop; } Voice;
+#define NVOICE 16
+/* 48 kHz mono; a looping sample (the game's VAG loop flags, se_loops.txt) starts over at `loop` until it is stopped */
+typedef struct { int16_t *pcm; uint32_t n, loop; int looped; } Sample;
+typedef struct { const Sample *s; uint32_t pos, frac, step; int vol, loop, serial; } Voice;     /* step: 16.16 samples per output sample */
 static Sample sample[2][NSOUND];
 static int sound_bank;                                     /* 0 = the stages' bank, 1 = the boss rooms' */
 static Voice voice[NVOICE];
@@ -979,6 +983,7 @@ static long mus_start;
 static uint32_t mus_frames, mus_at;
 static int p1_char, opt_mono, opt_vib = 1;      /* the menus' choices: who player 1 is; sound in mono; vibration */
 static int sound_on, music_vol = 110, se_vol = 90;      /* of 256; AS_SEVOL, AS_MUSVOL (measured: little clipping) */
+static volatile int mus_gain = 256;             /* the music's fade, of 256 (music_fade) */
 static SDL_AudioDeviceID audio_dev;
 
 static int16_t *read_wav(FILE *f, uint32_t *frames, int *channels)
@@ -1014,14 +1019,21 @@ static void audio_cb(void *user, Uint8 *stream, int len)
         int l = 0, r = 0;
         if (mus_r != mus_w) {
             uint32_t at = mus_r & (MUSRING - 1);
-            l = mus_ring[at * 2] * music_vol >> 8; r = mus_ring[at * 2 + 1] * music_vol >> 8;
+            int mv = music_vol * mus_gain >> 8;
+            l = mus_ring[at * 2] * mv >> 8; r = mus_ring[at * 2 + 1] * mv >> 8;
             mus_r++;
         }
         for (k = 0; k < NVOICE; k++) {
             Voice *v = &voice[k];
+            int smp;
             if (!v->s) continue;
-            l += v->s->pcm[v->pos] * v->vol >> 8; r += v->s->pcm[v->pos] * v->vol >> 8;
-            if (++v->pos >= v->s->n) { if (v->loop) v->pos = 0; else v->s = NULL; }
+            smp = v->s->pcm[v->pos] * v->vol >> 8;
+            l += smp; r += smp;
+            v->frac += v->step; v->pos += v->frac >> 16; v->frac &= 0xFFFF;
+            if (v->pos >= v->s->n) {
+                if (v->loop && v->s->n > v->s->loop) v->pos = v->s->loop + (v->pos - v->s->n) % (v->s->n - v->s->loop);
+                else v->s = NULL;
+            }
         }
         if (opt_mono) l = r = (l + r) / 2;
         o[i * 2] = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
@@ -1043,40 +1055,121 @@ static void se_report(void)
     }
 }
 
-static void se_play(int id)
+/* The game's two calls: hdAsSePlay(id) is SePlayEx(id, 0xAFF, 0x1000). Volume is the sound chip's (0x3FFF full),
+ * pitch its rate word (0x1000 = the sample's own 48 kHz, 0x800 an octave down). Returns a handle for se_stop /
+ * se_volume (0 = nothing started). A sample with the game's loop flags goes round until it is stopped, as on the
+ * console (the boss death rumble 0x3F, the stage 1 boss's hum 0x33, the flame 0x25).
+ * AS_SELOG=2 prints every request with the logic frame (to set against the original's log, as-compare). */
+static int snd_frame, se_serial;
+
+/* loop: go round (only for a sample with loop flags, and only when the caller keeps the handle to stop it: the
+ * game's SeLoopStart; a plain request plays such a sample once through) */
+static int se_start(int id, int vol, int pitch, int loop)
 {
-    int k, best = 0;
+    int k, best = -1;
     uint32_t most = 0;
     const Sample *sm;
-    if (id < 0 || id >= NSOUND) return;
+    if (id < 0 || id >= NSOUND) return 0;
     if (se_log) {                                   /* AS_SELOG: which effects were asked for, and which have no sound */
         se_count[sound_bank][id]++;
         if (!sample[sound_bank][id].pcm) se_miss[sound_bank][id] = sample[!sound_bank][id].pcm ? 1 : 2;
+        if (se_log > 1) printf("as_view: se frame %d id %02X vol %04X pitch %04X%s\n", snd_frame, id, vol, pitch, loop ? " loop" : "");
     }
-    if (!sound_on) return;
+    if (!sound_on) return 0;
     /* an effect the room's bank does not have is taken from the other bank (the stages' shell landing 0x3D and
      * crow bite 0x3C are only in the boss rooms' bank) */
     sm = sample[sound_bank][id].pcm ? &sample[sound_bank][id] : &sample[!sound_bank][id];
-    if (!sm->pcm) return;
+    if (!sm->pcm) return 0;
     SDL_LockAudioDevice(audio_dev);
     for (k = 0; k < NVOICE; k++) {
         if (!voice[k].s) { best = k; break; }
-        if (voice[k].pos > most && !voice[k].loop) { most = voice[k].pos; best = k; }
+        if (voice[k].pos >= most && !voice[k].loop) { most = voice[k].pos; best = k; }
     }
-    voice[best].s = sm; voice[best].pos = 0; voice[best].vol = se_vol; voice[best].loop = 0;
+    if (best >= 0) {
+        Voice *v = &voice[best];
+        v->s = sm; v->pos = 0; v->frac = 0; v->step = (uint32_t)pitch << 4;
+        v->vol = se_vol * vol / 0xAFF; v->loop = loop && sm->looped;
+        v->serial = ++se_serial;
+    }
+    SDL_UnlockAudioDevice(audio_dev);
+    return best >= 0 ? (se_serial << 5) | best : 0;
+}
+
+static int se_play_ex(int id, int vol, int pitch) { return se_start(id, vol, pitch, 0); }
+static int se_loop_ex(int id, int vol, int pitch) { return se_start(id, vol, pitch, 1); }
+static void se_play(int id) { se_start(id, 0xAFF, 0x1000, 0); }
+
+/* stops the voice a handle names, if it still plays that request */
+static void se_stop(int *handle)
+{
+    int h = *handle;
+    *handle = 0;
+    if (se_log > 1 && h) printf("as_view: se frame %d stop\n", snd_frame);
+    if (!h || !sound_on) return;
+    SDL_LockAudioDevice(audio_dev);
+    if (voice[h & 31].serial == h >> 5) voice[h & 31].s = NULL;
     SDL_UnlockAudioDevice(audio_dev);
 }
 
-static void music_track(int track)
+static void se_volume(int handle, int vol)
 {
-    static int now = -1;
+    if (!handle || !sound_on) return;
+    SDL_LockAudioDevice(audio_dev);
+    if (voice[handle & 31].serial == handle >> 5) voice[handle & 31].vol = se_vol * (vol < 0 ? 0 : vol) / 0xAFF;
+    SDL_UnlockAudioDevice(audio_dev);
+}
+
+/* every looping voice off (a room change, a demo, the title) */
+static int flame_snd[2];                        /* the flame thrower's loop, per player (flame_sound) */
+static void se_stop_loops(void)
+{
+    int k;
+    flame_snd[0] = flame_snd[1] = 0;
+    if (!sound_on) return;
+    SDL_LockAudioDevice(audio_dev);
+    for (k = 0; k < NVOICE; k++) if (voice[k].s && voice[k].loop) voice[k].s = NULL;
+    SDL_UnlockAudioDevice(audio_dev);
+}
+
+/* the music's level: to `to` (0..1) over `frames` logic frames (the game's hdAsSoundFade); stepped in music_pump */
+static float mus_g = 256, mus_g_to = 256, mus_g_step;
+static int mus_now = -1, mus_loop_mode;
+static uint32_t mus_loop_start, mus_loop_end;
+
+static void music_fade(float frames, float to)
+{
+    if (se_log > 1) printf("as_view: music frame %d fade to %.2f over %.0f\n", snd_frame, to, frames);
+    mus_g_to = to * 256.0f;
+    if (frames <= 0) { mus_g = mus_g_to; mus_gain = (int)mus_g; mus_g_step = 0; }
+    else mus_g_step = fabsf(mus_g_to - mus_g) / frames;
+}
+
+/* a track from its start: at once (fade_in 0) or coming up over fade_in frames. The same track again is left
+ * playing, but its level is put back (a fade-out may have run). */
+static void music_track_in(int track, float fade_in)
+{
     char name[32];
     void music_play(const char *name);
-    if (track == now) return;
-    now = track;
+    /* the game's table (0x3A0820): how each track goes on at its end: 2 = from `end` back to `start` (sample
+       frames), 1 = the whole file again, 0 = once (the jingles, BGM12 of the first ending scene, BGM13 of the
+       staff roll) */
+    static const struct { int track, mode; uint32_t start, end; } loops[] = {
+        { 2, 2, 0, 4933985 }, { 3, 2, 61965, 4157476 }, { 4, 2, 0, 4352256 }, { 5, 2, 279308, 4106512 }, { 6, 2, 0, 3612325 },
+        { 7, 2, 0, 5087944 }, { 8, 2, 1219794, 3656905 }, { 9, 2, 547920, 3824975 }, { 10, 2, 1178713, 5187328 },
+        { 11, 2, 243360, 2171411 }, { 14, 2, 82934, 2187421 }, { 15, 1, 0, 0 } };
+    int i;
+    if (track == mus_now && mus_g_to >= 256.0f) return;     /* already playing (a track that was faded out starts again) */
+    mus_now = track;
+    if (se_log > 1) printf("as_view: music frame %d track %d fade-in %.0f\n", snd_frame, track, fade_in);
     snprintf(name, sizeof name, track >= 100 ? "jgl%02d.wav" : "bgm%02d.wav", track % 100);
+    mus_g = fade_in > 0 ? 0 : 256.0f; mus_gain = (int)mus_g; mus_g_to = 256.0f; mus_g_step = fade_in > 0 ? 256.0f / fade_in : 0;
+    mus_loop_mode = 0; mus_loop_start = mus_loop_end = 0;
+    for (i = 0; i < (int)(sizeof loops / sizeof loops[0]); i++)
+        if (loops[i].track == track) { mus_loop_mode = loops[i].mode; mus_loop_start = loops[i].start; mus_loop_end = loops[i].end; }
     music_play(name);
 }
+
+static void music_track(int track) { music_track_in(track, 0); }
 
 void music_play(const char *name)
 {
@@ -1102,14 +1195,30 @@ void music_play(const char *name)
 }
 
 /* keeps the music's buffer filled; called once a frame */
+/* once a logic frame: the music's fade */
+static void music_step(int frame)
+{
+    snd_frame = frame;
+    if (mus_g != mus_g_to) {
+        if (mus_g < mus_g_to) { if ((mus_g += mus_g_step) > mus_g_to || mus_g_step <= 0) mus_g = mus_g_to; }
+        else if ((mus_g -= mus_g_step) < mus_g_to || mus_g_step <= 0) mus_g = mus_g_to;
+        mus_gain = (int)mus_g;
+    }
+}
+
 static void music_pump(void)
 {
     while (mus_f && MUSRING - (mus_w - mus_r) > 4096) {
         uint32_t at = mus_w & (MUSRING - 1), n = 2048;
+        uint32_t end = mus_loop_mode == 2 && mus_loop_end > mus_loop_start && mus_loop_end <= mus_frames ? mus_loop_end : mus_frames;
+        uint32_t back = mus_loop_mode == 2 && mus_loop_start < end ? mus_loop_start : 0;
         if (n > MUSRING - at) n = MUSRING - at;
-        if (n > mus_frames - mus_at) n = mus_frames - mus_at;
-        if (n == 0) { fseek(mus_f, mus_start, SEEK_SET); mus_at = 0; continue; }      /* the track starts over */
-        if (fread(mus_ring + at * 2, 4, n, mus_f) != n) { fseek(mus_f, mus_start, SEEK_SET); mus_at = 0; continue; }
+        if (mus_at >= end) n = 0; else if (n > end - mus_at) n = end - mus_at;
+        if (n == 0 || fread(mus_ring + at * 2, 4, n, mus_f) != n) {
+            if (mus_loop_mode == 0) break;          /* a track that plays once: silence after it */
+            fseek(mus_f, mus_start + (long)back * 4, SEEK_SET); mus_at = back;     /* the track goes on from its loop point */
+            continue;
+        }
         mus_at += n; mus_w += n;
     }
 }
@@ -1124,7 +1233,7 @@ static int stage_track(int boss)
 static void sound_init(void)
 {
     SDL_AudioSpec want, have;
-    int id, loaded = 0;
+    int id, loaded = 0, nloop = 0;
     if (getenv("AS_NOSOUND")) return;
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) { printf("as_view: no sound: %s\n", SDL_GetError()); return; }
     memset(&want, 0, sizeof want);
@@ -1144,9 +1253,22 @@ static void sound_init(void)
         else loaded++;
         fclose(f);
     }
+    {   /* se_loops.txt (make_port_data.py): "<se|sb> <slot> <first sample of the loop>" for the samples that loop */
+        FILE *f = data_open("se_loops.txt", 0);
+        char pre[8];
+        int slot;
+        unsigned at;
+        while (f && fscanf(f, "%7s %d %u", pre, &slot, &at) == 3) {
+            Sample *sm;
+            if (slot < 0 || slot >= NSOUND) continue;
+            sm = &sample[pre[1] == 'b'][slot];
+            if (sm->pcm && at < sm->n) { sm->loop = at; sm->looped = 1; nloop++; }
+        }
+        if (f) fclose(f);
+    }
     sound_on = 1;
     SDL_PauseAudioDevice(audio_dev, 0);
-    printf("as_view: sound %d Hz, %d effects\n", have.freq, loaded);
+    printf("as_view: sound %d Hz, %d effects, %d of them looping\n", have.freq, loaded, nloop);
 }
 
 /* ================================================================ text and flat shapes */
@@ -1685,7 +1807,7 @@ static int trig_test(int id)
 /* ---------------------------------------------------------------- input */
 typedef struct { float mx, mz, fx, fz; int a, b, r, start, select; } Pad;
 static Pad pad[2], pad_prev[2];
-static const char *script;
+static const char *script, *script2;
 static int script_left;
 static float script_v[5], dmg_scale = 1.0f;
 
@@ -1753,6 +1875,23 @@ static void read_pads(int mh)
                 pad[0].a = bt & 1; pad[0].b = (bt >> 1) & 1; pad[0].r = (bt >> 2) & 1; pad[0].start = (bt >> 3) & 1;
             }
         } else script = NULL;
+    }
+    if (script2) {                  /* AS_SCRIPT2: the same for player 2's pad (two-player tests) */
+        static int left2;
+        static float v2[5];
+        while (left2 <= 0 && *script2) {
+            char *end;
+            int k;
+            left2 = (int)strtol(script2, &end, 10);
+            for (k = 0; k < 5; k++) v2[k] = (*end == ':' || *end == ',') ? strtof(end + 1, &end) : 0;
+            script2 = *end == ';' ? end + 1 : end;
+        }
+        if (left2 > 0) {
+            int bt = (int)v2[4];
+            left2--;
+            pad[1].mx = v2[0]; pad[1].mz = v2[1]; pad[1].fx = v2[2]; pad[1].fz = v2[3];
+            pad[1].a = bt & 1; pad[1].b = (bt >> 1) & 1; pad[1].r = (bt >> 2) & 1; pad[1].start = (bt >> 3) & 1;
+        } else script2 = NULL;
     }
     if (auto_on) autopilot();                       /* AS_AUTOPILOT: the test player (as_auto.h) */
     (void)i;
@@ -1830,7 +1969,7 @@ static void player_fire(Player *p, int owner)
         s->dir[0] = d[0] * cs + d[2] * sn; s->dir[2] = d[2] * cs - d[0] * sn;
         s->head[0] += s->dir[0] * 128; s->head[2] += s->dir[2] * 128;
         s->radius = 128;
-        se_play(0x1F + (int)(frand() * 3.99f));
+        se_play(0x1F);                              /* every shot the same sound (the original's log); 0x20..0x22 are its hits on a wall */
         if (fx_tex) vfx_muzzle(p->muzzle, d, 5, 255, 85);
         break;
     }
@@ -1996,6 +2135,24 @@ static void player_update(int n)
     }
 }
 
+/* The flame thrower's sound (the original's log): 0x24 when the stream starts, with it the looping 0x25 (the game's
+ * SeLoopStart keeps its handle), and when the stream ends the loop is stopped and 0x26 played. The port had no
+ * sound at all for this weapon. */
+static void flame_sound(int n)
+{
+    const Player *p = &pl[n];
+    int on = p->active && p->firing && p->weapon == 4 && gstate == GS_PLAY && !(p->flags & (PF_DEAD | PF_FALL | PF_OUT | PF_EXITED));
+    if (on && !flame_snd[n]) {
+        se_play(0x24);
+        flame_snd[n] = se_loop_ex(0x25, 0xAFF, 0x1000);
+        if (!flame_snd[n]) flame_snd[n] = -1;   /* no sound device: still one request a stream */
+    } else if (!on && flame_snd[n]) {
+        if (flame_snd[n] > 0) se_stop(&flame_snd[n]);
+        flame_snd[n] = 0;
+        se_play(0x26);
+    }
+}
+
 /* the options: at the player's sides, easing to their places; while he fires, each sends a weapon 0 shot every 30
  * frames in the direction its formation gives (HdAsOption_Proc, 0x198860) */
 static void options_update(int n)
@@ -2054,7 +2211,13 @@ static void shots_update(void)
             s->head[0] += s->dir[0] * s->speed; s->head[2] += s->dir[2] * s->speed;
             s->tail[0] = s->head[0] - s->dir[0] * len; s->tail[1] = s->head[1]; s->tail[2] = s->head[2] - s->dir[2] * len;
             if (enemies_hit_line(0, s->head, s->tail, s->owner, dmg, 0)) { shot_end(s, 0xFFE080); break; }
-            if (seg_hits_walls(old_tail, s->head, NULL) >= 0) { shot_end(s, 0xFFE080); break; }
+            if (seg_hits_walls(old_tail, s->head, NULL) >= 0) {
+                /* a shot that ends on a wall: one of three quiet ricochets (the original: SePlayEx(0x20..0x22,
+                   0x400, 0x1000) from the shot's end effect; none when it hits an enemy) */
+                se_play_ex(0x20 + (int)(frand() * 2.99f), 0x400, 0x1000);
+                shot_end(s, 0xFFE080);
+                break;
+            }
             if ((s->life -= 1) <= 0) s->state = 0;
             break;
         }
@@ -2163,17 +2326,19 @@ static void shots_update(void)
 static int item_pickup(int type, Player *p, int n)
 {
     int score = 200;
-    if (type <= 6) { set_weapon(p, type); se_play(0x16 + type); if (fx_tex) vfx_weapon_change(p->pos); }
-    else if (type == 7) { if (p->option_stock < 2) p->option_stock++; se_play(0x1C); }
+    /* the sounds are the game's (hdAsItemPickup 0x15FE10, and the original's log): a weapon's name and the pickup
+       jingle 0x52; the option 0x1C and 0x52; a bonus the jingle 0x53, or 0x1D and 0x54 with the extra life */
+    if (type <= 6) { set_weapon(p, type); if (type < 6) se_play(0x16 + type); se_play(0x52); if (fx_tex) vfx_weapon_change(p->pos); }
+    else if (type == 7) { if (p->option_stock < 2) p->option_stock++; se_play(0x1C); se_play(0x52); }
     else if (type == 8) {
         int s = p->score / 10;
-        if (s >= 10000 && s % 10000 == 0) { if (p->lives < 9) p->lives++; score = 500; }
+        if (s >= 10000 && s % 10000 == 0) { if (p->lives < 9) p->lives++; score = 500; se_play(0x1D); se_play(0x54); }
         else {
             int steps = ((int)(time_left / 60.0f) % 10) + p->prisoners, idx = 0;
             while (steps-- > 0) idx = (idx + 15) % 16;
             score = bonus_tab[idx];
+            se_play(0x53);
         }
-        se_play(0x1D);
     } else {                                        /* a prisoner */
         if (difficulty != 3) {
             if (type == 11) time_left += 30 * 60;
@@ -2184,8 +2349,18 @@ static int item_pickup(int type, Player *p, int n)
         p->chain++;
         score = p->chain <= 10 ? p->chain * 100 : (p->chain % 10 + 1) * 1000;
         p->prisoners++;
-        if (pl[0].prisoners + pl[1].prisoners >= quota && !quota_met) { quota_met = 1; se_play(0x43); }
-        se_play(type == 10 ? 0x15 : 0x14);
+        /* the prisoner's voice by his kind (two samples at three pitches), then the rescue jingle 0x53 */
+        switch (type) {
+        case 9: se_play(0x14); break;
+        case 10: se_play_ex(0x15, 0x10FF, 0x1000); break;
+        case 11: se_play_ex(0x14, 0xAFF, 0xD00); break;
+        case 12: se_play_ex(0x15, 0x10FF, 0x1300); break;
+        case 13: se_play_ex(0x14, 0xAFF, 0x1300); break;
+        default: se_play_ex(0x15, 0x10FF, 0xD00); break;
+        }
+        /* the quota: the voice 0x05 with GO TO THE EXIT (the exit's door gives its own 0x43 when it opens) */
+        if (pl[0].prisoners + pl[1].prisoners >= quota && !quota_met) { quota_met = 1; se_play(0x05); }
+        se_play(0x53);
     }
     (void)n;
     return score;
@@ -2418,8 +2593,10 @@ static void enter_boss_room(void)
     cam_dist = 1800; cam_pitch = 300; cam_timer = 0;
     cam_target[0] = boss_start[0]; cam_target[1] = PRADIUS; cam_target[2] = boss_start[1];
     enemies_reset();
+    se_stop_loops();
+    sound_bank = 1;
     boss_enter();
-    sound_bank = 1; music_track(stage_track(1));
+    music_track(stage_track(1));
     gstate = GS_PLAY; gstate_t = 0;
     mem_report("boss room");
     if (stage == 0 && !no_enemy) boss_update();     /* one step puts stage 1's slimes on their rings: the entry demo shows them */
@@ -2496,6 +2673,7 @@ static void stage_reset(int keep_players)
             pl[i].kills = keep[i].kills; pl[i].best_combo = keep[i].best_combo;
         }
         if ((e = getenv("AS_WEAPON"))) set_weapon(&pl[i], atoi(e) % 7);
+        if ((e = getenv("AS_LIVES")) && atoi(e) > 0) pl[i].lives = atoi(e);      /* a test: start with so many lives */
         if (getenv("AS_SHIELD")) pl[i].shield = 15 * 60;
         if (getenv("AS_W6")) { pl[i].w6_time = 15 * 60; set_weapon(&pl[i], 6); }
         if (getenv("AS_OPTIONS")) pl[i].option_stock = 2;
@@ -2516,7 +2694,10 @@ static void stage_reset(int keep_players)
 }
 
 #define CONT_T0 40          /* frames from the last life lost to the CONTINUE? prompt */
+#define CONT_T 570          /* frames the prompt stands: the count 9 to 0 from frame 6, a second each, the 0 for 24 frames */
 static int over_time;       /* the game over came from a time over */
+#define OUT_PRESS 450       /* frames a player who is out reads GAME OVER before PRESS START (while the other plays on) */
+static float out_t[2];      /* frames since a player went out of the game while the other plays on */
 
 static void rules_update(void)
 {
@@ -2534,9 +2715,36 @@ static void rules_update(void)
                     if (over_floor(q)) { memcpy(pos, q, 12); break; }
                 }
                 player_spawn(p, pos);
+                /* joining counts as a continue: the new player's score starts at 1 (seen in the original: pad 2's
+                   Start in a one-player game gave player 2 three lives, full hit points and the score 00000001) */
+                p->score = 1; no_continue[i] = 0;
             }
             continue;
         }
+        /* Out of lives while the other player goes on (seen in the original with two pads, pictures two_p2out_*):
+           his score field reads GAME OVER and his panel goes, from about 540 frames after his death PRESS START;
+           Start on his pad then puts him back beside the other player with three lives, full hit points and 120
+           frames of protection, his score cut to his count of continues, as the single player's continue does.
+           (Whether Start is taken while GAME OVER still shows was not tried; here it is not.) */
+        if ((p->flags & PF_OUT) && gstate == GS_PLAY && pl[1 - i].active && !(pl[1 - i].flags & PF_OUT)) {
+            out_t[i] += 1;
+            if (out_t[i] >= OUT_PRESS && pad[i].start && !pad_prev[i].start && !(pl[1 - i].flags & PF_EXITED)) {
+                float pos[3] = { pl[1 - i].pos[0], 0, pl[1 - i].pos[2] };
+                int k, sc = p->score % 10 + 1;
+                for (k = 0; k < 4; k++) {
+                    float q[3] = { pos[0] + (k == 0 ? 135.0f : k == 2 ? -135.0f : 0), 0, pos[2] + (k == 1 ? 135.0f : k == 3 ? -135.0f : 0) };
+                    if (over_floor(q)) { memcpy(pos, q, 12); break; }
+                }
+                hiscore_note(p->score); no_continue[i] = 0;
+                p->pos[0] = pos[0]; p->pos[1] = 0; p->pos[2] = pos[2];
+                memcpy(p->good, p->pos, 12);
+                p->lives = 3; p->hp = max_hp[difficulty]; p->inv = 120;
+                p->flags &= ~(PF_OUT | PF_HIDDEN | PF_DEAD | PF_FALL);
+                p->legs = 0; p->anim_t = 0; p->chain = 0; p->combo = 0; p->combo_t = 0; p->pend = 0;
+                p->score = sc > 9 ? 9 : sc;
+                out_t[i] = 0;
+            }
+        } else out_t[i] = 0;
         if (!(p->flags & (PF_EXITED | PF_OUT))) in_play++;
         if (p->lives > 0 || (p->flags & (PF_DEAD | PF_FALL))) alive++;
     }
@@ -2576,7 +2784,7 @@ static void rules_update(void)
         if (in_play == 0) {
             int out = 0, gone = 0;
             for (i = 0; i < 2; i++) if (pl[i].active) { gone += (pl[i].flags & PF_EXITED) != 0; out += (pl[i].flags & PF_OUT) != 0; }
-            if (gone && room == 0 && have_boss_room) { gstate = GS_TOBOSS; gstate_t = 0; }
+            if (gone && room == 0 && have_boss_room) { gstate = GS_TOBOSS; gstate_t = 0; music_fade(45, 0); }    /* the stage's music goes as the exit is entered */
             else if (gone) { gstate = GS_CLEAR; gstate_t = 0; music_track(103); }
             else if (out) { gstate = GS_GAMEOVER; gstate_t = 0; over_time = 0; }
         }
@@ -2586,9 +2794,23 @@ static void rules_update(void)
         if (gstate_t >= 45) enter_boss_room();
         break;
     case GS_TIMEOVER:
-        if (gstate_t > 180) {
-            if (alive) stage_reset(1);
-            else { gstate = GS_GAMEOVER; gstate_t = 0; over_time = 1; }
+        /* The time bomb goes off (seen in the original when a two-player test ran out of time: pictures two2_0 to
+           two2_930 of the first run, sheet m_timeover_keep; its first 236 frames after the clock's 0 were not
+           caught): eight blasts in 60 frames (sound 0x2C at volume 0x1FFF, each at a chance pitch 0x400..0x7FF)
+           while the picture goes white, then black, and the stage starts again from its approach scene, a life
+           less. The port showed TIME OVER for 180 frames and put the stage back at once. */
+        if (gstate_t == 236) music_fade(60, 0);
+        if (gstate_t > 236 && gstate_t <= 300) {
+            white_step = 0; white_a = (gstate_t - 236) / 60.0f;
+            if (gstate_t >= 238 && ((int)gstate_t - 238) % 8 == 0) se_play_ex(0x2C, 0x1FFF, 0x400 + (int)(frand() * 1023.0f));
+            shake = 10; rumble(200, 8);
+        }
+        if (gstate_t > 330) {
+            white_a = 0;
+            if (alive) {
+                sc_stage = stage; sc_keep = 1; sc_two = 0; sc_skip = 0;
+                if (!scene_begin(4, stage)) stage_reset(1);
+            } else { gstate = GS_GAMEOVER; gstate_t = 0; over_time = 1; }
         }
         break;
     case GS_CLEAR:
@@ -2622,10 +2844,21 @@ static void rules_update(void)
          * were), three lives again, and the score falls to its count of continues (its last digit, one more
          * each time, 9 at most). No answer: GAME OVER on black, then the title. After a time over there is
          * no clock left to go on with, so the stage starts again. */
-        int ok = 0;
+        int ok = 0, u = (int)gstate_t - CONT_T0;
         for (i = 0; i < 2; i++) ok |= (pad[i].start && !pad_prev[i].start) || (pad[i].a && !pad_prev[i].a);
-        if (gstate_t > CONT_T0 && gstate_t <= CONT_T0 + 600 && ok) {
+        /* the count is spoken (the original's log: sounds 0x09 "nine" to 0x12 "zero", 60 frames apart from 6 frames
+           into the prompt; the prompt ends 570 frames in; GAME OVER is spoken, 0x13, 65 frames after that and
+           stands for about 380 frames) */
+        if (u >= 6 && u < CONT_T + 0 && (u - 6) % 60 == 0 && (u - 6) / 60 <= 9) se_play(0x09 + (u - 6) / 60);
+        if (u == CONT_T + 65) se_play(0x13);
+        if (gstate_t > CONT_T0 && gstate_t <= CONT_T0 + CONT_T && ok) {
             int sc[2] = { pl[0].score % 10 + 1, pl[1].score % 10 + 1 }, act[2] = { pl[0].active, pl[1].active };
+            /* With two players only the one whose pad gave Start goes on (the original with both out: pad 2's
+               Start brought back player 2 alone, score 2 after his second continue; player 1 stayed out). After
+               a time over the stage starts again for both, as before. */
+            if (act[0] && act[1] && !over_time)
+                for (i = 0; i < 2; i++)
+                    if (!((pad[i].start && !pad_prev[i].start) || (pad[i].a && !pad_prev[i].a))) { act[i] = 0; out_t[i] = OUT_PRESS; }
             for (i = 0; i < 2; i++) if (act[i]) { hiscore_note(pl[i].score); no_continue[i] = 0; }
             if (over_time) {
                 for (i = 0; i < 2; i++) if (act[i]) pl[i].lives = 3;
@@ -2640,7 +2873,7 @@ static void rules_update(void)
                 gstate = GS_PLAY; gstate_t = 0;
             }
             for (i = 0; i < 2; i++) if (act[i]) pl[i].score = sc[i] > 9 ? 9 : sc[i];
-        } else if (gstate_t > CONT_T0 + 600 + 330) menu_to_title();
+        } else if (gstate_t > CONT_T0 + CONT_T + 380) menu_to_title();
         break;
     }
     case GS_ENDING:
@@ -2938,13 +3171,18 @@ static void draw_game_hud(void)
     blit(ui_tex, ui_w, ui_h, 33, 113, 30, 15, 57, 27, 30, 15, 0xFFFFFFFF);
     blit(ui_tex, ui_w, ui_h, 96, 113, 31, 15, 262, 27, 31, 15, 0xFFFFFFFF);
     blit(ui_tex, ui_w, ui_h, 64, 113, 31, 15, 465, 27, 31, 15, 0xFFFFFFFF);
-    snprintf(s, sizeof s, "%08d", pl[0].score); text(97, 28, 2, 0, 0xFFFFFF, gstate == GS_GAMEOVER ? "GAME OVER" : pl[0].active ? s : "PRESS START");
+    /* a player who is out while the other plays on: GAME OVER, later PRESS START, and no panel (the original, two_p2out_*) */
+    for (i = 0; i < 2; i++) {
+        int out = pl[i].active && (pl[i].flags & PF_OUT) && gstate == GS_PLAY;
+        snprintf(s, sizeof s, "%08d", i == 1 ? pl[1].score : pl[0].score);
+        text(i ? 503 : 97, 28, 2, 0, i == 0 || pl[1].active || gstate == GS_GAMEOVER ? 0xFFFFFF : 0x909090,
+            gstate == GS_GAMEOVER || (out && out_t[i] < OUT_PRESS) ? "GAME OVER" : pl[i].active && !out ? s : "PRESS START");
+    }
     snprintf(s, sizeof s, "%08d", top); text(300, 28, 2, 0, 0xFFFFFF, s);
-    snprintf(s, sizeof s, "%08d", pl[1].score); text(503, 28, 2, 0, pl[1].active || gstate == GS_GAMEOVER ? 0xFFFFFF : 0x909090, gstate == GS_GAMEOVER ? "GAME OVER" : pl[1].active ? s : "PRESS START");
     for (i = 0; i < 2; i++) {
         const Player *p = &pl[i];
         float frac = p->hp / max_hp[difficulty], bw;
-        if (!p->active) continue;
+        if (!p->active || ((p->flags & PF_OUT) && gstate == GS_PLAY)) continue;
         if (frac < 0) frac = 0;
         if (frac > 1) frac = 1;
         if (i == 0) {
@@ -3202,6 +3440,7 @@ static void logic_step(void)
 {
     int i;
     frame_no++;
+    music_step(frame_no);
     if (dissolve_a > 0) dissolve_a -= dissolve_step;
     if (rumble_t > 0) rumble_t -= 1;
     if (demo == 9) { demo_t += 1; rules_update(); return; }     /* the title over the opening scene */
@@ -3216,6 +3455,11 @@ static void logic_step(void)
     if (intro_t > 0) {
         Player *p = &pl[0];
         intro_t += 1;
+        /* the voice that goes with THE TIME BOMB IS SET ! (the original: sound 0x04, 57 frames after its intro flag falls) */
+        if (intro_t >= intro_hud_t + INTRO_TEXT && intro_t - 1 < intro_hud_t + INTRO_TEXT && room == 0) se_play(0x04);
+        /* the stage's music comes up over 60 frames from the end of the intro flag (the original's log: its fade-in
+           call 594 frames after the flag came up; the port started the track at the last shot's end, 60 frames early) */
+        if (intro_t >= intro_hud_t && intro_t - 1 < intro_hud_t) music_track_in(stage_track(room), 60);
         p->anim_t += 1.0f / 60.0f;
         p->legs = intro_t < intro_hud_t ? 40 : intro_t < intro_hud_t + INTRO_TEXT ? 41 : 0;
         if (fade > 0 && (fade -= 1.0f / 15.0f) < 0) fade = 0;      /* the original is at full brightness here */
@@ -3232,9 +3476,14 @@ static void logic_step(void)
         return;
     }
     if (pause_update()) return;                     /* Start: the pause menu */
+    {   /* AS_P2OUT=<frame>: a test - player 2 is out of lives from that frame (to see what the other player's game shows) */
+        static int p2out = -2;
+        if (p2out == -2) p2out = getenv("AS_P2OUT") ? atoi(getenv("AS_P2OUT")) : -1;
+        if (frame_no == p2out && pl[1].active) { pl[1].lives = 0; pl[1].hp = 0; pl[1].flags |= PF_OUT | PF_HIDDEN; }
+    }
     doors_update();
     doors_collision();
-    for (i = 0; i < 2; i++) { player_update(i); options_update(i); }
+    for (i = 0; i < 2; i++) { player_update(i); options_update(i); flame_sound(i); }
     shots_update();
     if (!no_enemy) enemies_update();
     if (room == 1 && !no_enemy) boss_update();
@@ -3273,6 +3522,7 @@ int main(int argc, char **argv)
     god = getenv("AS_GOD") != NULL;
     no_enemy = getenv("AS_NOENEMY") != NULL;
     script = getenv("AS_SCRIPT");
+    script2 = getenv("AS_SCRIPT2");
     if ((e = getenv("AS_CULL"))) cull_models = atoi(e);
     if ((e = getenv("AS_DMG"))) dmg_scale = (float)atof(e);
     setvbuf(stdout, NULL, _IOLBF, 0);
@@ -3336,7 +3586,7 @@ int main(int argc, char **argv)
 #else
     vfx_light_blast = getenv("AS_LIGHTBLAST") != NULL;
 #endif
-    se_log = getenv("AS_SELOG") != NULL;
+    se_log = getenv("AS_SELOG") ? atoi(getenv("AS_SELOG")) : 0;
     pad_log = getenv("AS_PADLOG") != NULL;
     tele_on = getenv("AS_TELE") != NULL;
     if (getenv("AS_SEVOL")) se_vol = atoi(getenv("AS_SEVOL"));
@@ -3369,13 +3619,17 @@ int main(int argc, char **argv)
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     projection();
     stage_reset(0);
+    if (getenv("AS_2P")) {                          /* a test: player 2 in the game from the start, 135 to player 1's right as the game places him */
+        float p1[3] = { pl[0].pos[0] + 135, 0, pl[0].pos[2] };
+        player_spawn(&pl[1], p1);
+    }
     for (menu_nstage = 1; menu_nstage < 8; menu_nstage++) {      /* the stages there is data for */
         if (!data_exists("stage%02d.bin", menu_nstage) && !data_exists("bstage%02d.bin", menu_nstage)) break;
     }
     menu_stage = stage;
     if (!script && !shot_prefix && !getenv("AS_NOTITLE") && !getenv("AS_BOSS")) { gstate = GS_TITLE; gstate_t = 0; }
     if (getenv("AS_TITLE")) { gstate = GS_TITLE; gstate_t = 0; }
-    if (gstate == GS_TITLE) menu_enter();
+    if (gstate == GS_TITLE) { menu_enter(); music_track(14); }
     if ((e = getenv("AS_FLOORMAP"))) {              /* a test: the floor around x,z as text ('#' floor, '.' none), 10 units a cell */
         float cx = 0, cz = 0, st = 10;
         int ix, iz;
@@ -3468,7 +3722,7 @@ int main(int argc, char **argv)
         glClearColor(0, 0, 0, 1);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
         /* under a demo's bars nothing needs drawing: the 3D view is cut to the band between them */
-        if (demo && demo != 8 && demo != 9 && !getenv("AS_NOSCISSOR")) { glEnable(GL_SCISSOR_TEST); glScissor(0, H * 56 / 480, W, H - 2 * (H * 56 / 480)); }
+        if (demo && demo != 8 && demo != 9 && !getenv("AS_NOSCISSOR")) { glEnable(GL_SCISSOR_TEST); glScissor(0, H * 68 / 480, W, H - 2 * (H * 68 / 480)); }      /* the bars are 64 of the game's 448 lines: 68.6 of 480 (measured in the original's pictures: 68) */
         look(cam, look_at);
         draw_world();
         glDisable(GL_SCISSOR_TEST);

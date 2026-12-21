@@ -271,13 +271,23 @@ def main():
         import fbc_list
         import vag2wav
         seen = {}
-        for bank, prefix in (("SE_BANK2.FBC", "se"), ("SE_BANK3.FBC", "sb")):
+        loops = []
+        # SE_BANK1 is the menus' bank: only what the stages' bank does not have (slot 79, the start jingle JGL01)
+        for bank, prefix in (("SE_BANK2.FBC", "se"), ("SE_BANK3.FBC", "sb"), ("SE_BANK1.FBC", "se")):
             n = 0
             for slot, name, blob in fbc_list.parse(open(os.path.join(snd, bank), "rb").read()):
                 if blob[:4] != b"VAGp" or seen.get(slot) == blob:
                     continue
+                if bank == "SE_BANK1.FBC" and slot in seen:
+                    continue
                 if prefix == "se":
                     seen[slot] = blob
+                # a looping sample (block flag 6 marks the loop's first block, 3 its last): the program lets it go
+                # round when the game keeps its handle (se_loops.txt: prefix, slot, first sample of the loop)
+                size = struct.unpack_from(">I", blob, 12)[0]
+                flags = [blob[q + 1] for q in range(48, min(len(blob), 48 + size) - 15, 16)]
+                if 3 in flags and 6 in flags:
+                    loops.append("%s %d %d" % (prefix, slot, flags.index(6) * 28))
                 rate, _, pcm = vag2wav.decode(blob)
                 if rate != 48000:               # the port's mixer plays 48 kHz
                     k = rate / 48000.0
@@ -289,10 +299,14 @@ def main():
                     w.writeframes(pcm.tobytes())
                 n += 1
             print("   %d sound effects of %s (%s_NNN.wav)" % (n, bank, prefix))
+        with open(o("se_loops.txt"), "w", newline="\n") as f:
+            f.write("\n".join(loops) + "\n")
+        print("   %d looping samples -> se_loops.txt" % len(loops))
         boss_track = (9, 8, 9, 8, 9, 8, 10)[st]
+        # BGM14 is the title's music (the program's track table index 0x11, played when the title comes)
         for src, dst in (("BGM%02d.WAV" % (st + 2), "bgm%02d.wav" % (st + 2)), ("BGM%02d.WAV" % boss_track, "bgm%02d.wav" % boss_track),
                          ("JGL03.WAV", "jgl03.wav"), ("JGL02.WAV", "jgl02.wav"), ("JGL07.WAV", "jgl07.wav"),
-                         ("BGM11.WAV", "bgm11.wav")) + ((("BGM12.WAV", "bgm12.wav"), ("BGM13.WAV", "bgm13.wav"), ("BGM15.WAV", "bgm15.wav")) if st == 6 else ()):
+                         ("BGM11.WAV", "bgm11.wav"), ("BGM14.WAV", "bgm14.wav")) + ((("BGM12.WAV", "bgm12.wav"), ("BGM13.WAV", "bgm13.wav"), ("BGM15.WAV", "bgm15.wav")) if st == 6 else ()):
             p = os.path.join(snd, "BGM", "ST", src)
             if os.path.exists(p) and not os.path.exists(o(dst)):
                 shutil.copyfile(p, o(dst))

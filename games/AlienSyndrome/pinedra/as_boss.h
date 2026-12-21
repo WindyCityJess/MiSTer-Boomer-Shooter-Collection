@@ -64,6 +64,12 @@ static void bpart_off(Enemy *e) { e->mode = PS_OFF; e->hp = 0; e->active = 0; e-
 
 static void boss_set_anim(int a) { b_anim = a; b_anim_t = 0; b_done_once = 0; }
 
+/* The boss's hum (sound 0x33, a looping sample): the game starts it with the boss's task and again whenever the
+ * boss walks, and stops it when an attack is chosen and at death (docs/logic_boss00.md; the original's log shows
+ * the start before the entry demo and the stop at the death). */
+static int b_hum;
+static void b_hum_on(void) { if (!b_hum) b_hum = se_loop_ex(0x33, 0xAFF, 0x1000); }
+
 static void boss_enter(void)
 {
     static const float origin[3] = { 0, 0, 0 };
@@ -89,6 +95,7 @@ static void boss_enter(void)
     b_state = BS_IDLE; b_timer = 120; b_toggle = 0; b_suicide = 0; b_target = -1;
     b_ring1 = b_ring2 = 0;
     boss_set_anim(0);
+    b_hum = 0; b_hum_on();
     b_node8[0] = b_node8[2] = b_node26[0] = b_node26[2] = 0; b_node8[1] = 100; b_node26[1] = 300;
 }
 
@@ -110,6 +117,7 @@ static void boss_child_killed(Enemy *e)
         for (i = 0; i < BPARTS; i++) bpart[i]->state = EN_FREE;
         memset(eshot, 0, sizeof eshot);
         b_dead = 1;
+        se_stop(&b_hum);
         return;
     }
     for (i = 12; i < BPARTS; i++)
@@ -222,7 +230,7 @@ static void boss_update(void)
         if (b_anim_t >= dur) { b_state = BS_IDLE; boss_set_anim(0); }
         break;
     case BS_CHANGE:
-        if (b_anim_t >= dur) { b_state = BS_WALK; boss_set_anim(6); }
+        if (b_anim_t >= dur) { b_state = BS_WALK; boss_set_anim(6); b_hum_on(); }
         break;
     case BS_WALK:
         if (!tp) { tp = nearest_player(b->pos, 1); b_target = tp ? (int)(tp - pl) : -1; }
@@ -245,7 +253,7 @@ static void boss_update(void)
             }
             if (t2) {
                 b_target = (int)(t2 - pl); b_aim[0] = t2->pos[0]; b_aim[1] = t2->pos[2];
-                b_next = b_toggle == 0 ? BS_SLAM : BS_THROW; b_toggle ^= 1; b_state = BS_TURN;
+                b_next = b_toggle == 0 ? BS_SLAM : BS_THROW; b_toggle ^= 1; b_state = BS_TURN; se_stop(&b_hum);
             }
         }
         break;
@@ -268,7 +276,7 @@ static void boss_update(void)
             se_play(0x2C);
         }
         if (b_done_once) boss_blast(b_slam, 450, 50);
-        if (b_anim_t >= dur) { b_state = BS_WALK; boss_set_anim(6); }
+        if (b_anim_t >= dur) { b_state = BS_WALK; boss_set_anim(6); b_hum_on(); }
         break;
     case BS_THROW:
         if (fr >= 20 && !b_done_once) {
@@ -282,7 +290,7 @@ static void boss_update(void)
                 e->mode = PS_WALK; e->hp = 5; e->alpha = 255; e->active = 1; e->flags &= ~4; e->gen = 60; e->shot_t = 0;
             }
         }
-        if (b_anim_t >= dur) { b_state = BS_WALK; boss_set_anim(6); }
+        if (b_anim_t >= dur) { b_state = BS_WALK; boss_set_anim(6); b_hum_on(); }
         break;
     }
     b->pos[1] = 110;
