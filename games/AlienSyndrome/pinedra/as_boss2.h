@@ -15,6 +15,7 @@ static Model *m_b2[9];                          /* A skeleton, B upper leg, C lo
 static Enemy *b2body, *b2armor[8][3], *b2eye[2], *b2egg0;
 static int b2_on, b2_dead, b2_state, b2_anim, b2_legs_alive, eye_state[2];
 static float b2_dead_t, b2_pos[3], b2_yaw, b2_t, b2_rate, b2_target, b2_frac, b2_yaw0, b2_yaw1, b2_maggot, b2_pause;
+static int b2_fall_hold;                     /* frames the collapse animation still stands at its start (the game's blend) */
 static float leg_hp[8], eye_delay[2], eye_t[2], b2_node1[3], b2_legmat[8][2][12], opa_scale;
 static int b2_mats_ok, b2_eggs_only;
 
@@ -170,8 +171,14 @@ static void b2_update(void)
         } else b2_legs_alive++;
     }
     if (b2_legs_alive == 0 && (b2_state == B2_WALK || b2_state == B2_TURN || b2_state == B2_EYES)) {
-        b2_state = B2_FALL; b2_set_anim(1, 0.5f); b2body->resist = 70;
-        loop_on(&b2_fall_snd, 0x3F, 0xAFF, 0x1000);     /* a loop from the collapse's start to the first frame it lies (60 frames) */
+        /* The collapse: 92 frames. The game changes animation through a blend (0x14C990 with rate 0.0333 a frame):
+           while the blend runs the new animation stands at its start (the per-frame step 0x14F9D0 blends the old
+           pose into it for as long as the progress, raised by the rate each frame, is not over 1, then switches):
+           31 frames of blend and one of switching, then the animation's own 60 at half speed. Logged in the
+           original (the legs' hit points written to 0 in the walk): loop 0x3F on 2 frames after the write, its
+           voice stopped 92 frames later, on the frame the first eye's loop 0x3C starts. The port had 60. */
+        b2_state = B2_FALL; b2_set_anim(1, 0.0f); b2_fall_hold = 32; b2body->resist = 70;
+        loop_on(&b2_fall_snd, 0x3F, 0xAFF, 0x1000);     /* a loop from the collapse's start to the first frame it lies (92 frames) */
     }
     if (b2_state != B2_FALL) loop_off(&b2_fall_snd);
     /* Maggots: the first after 240 frames, then one every 30 while fewer than 20 live */
@@ -214,6 +221,7 @@ static void b2_update(void)
         if (eye_state[0] == 0 && eye_state[1] == 0) { b2_state = B2_WALK; b2_set_anim(0, 0.1f); }
         break;
     case B2_FALL:
+        if (b2_fall_hold > 0 && --b2_fall_hold == 0) b2_rate = 0.5f;
         if (b2_t >= dur) {
             b2_t = dur; b2_rate = 0; b2_state = B2_DOWN; shake = 30;
             burst(b2body->pos, 32, 16, 40, 0x606060);

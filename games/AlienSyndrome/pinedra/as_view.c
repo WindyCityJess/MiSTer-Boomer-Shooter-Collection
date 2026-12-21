@@ -598,7 +598,14 @@ static void draw_model(const Model *c)
  * original's lamps under stage 2's floor, a 2 s animation, repeat every 96 frames: pictures o15_* every 8 frames, the
  * difference between pictures L frames apart is lowest at L = 96; the game steps a world's animation by half a
  * 24th of a second a frame):
- * u' = su * (u cos a - v sin a) + mu, v' = sv * (u sin a + v cos a) + mv, as the models' animations (as_matfx.h).
+ * the key's matrix as the game builds it (key apply 0x1CFDF8: rows (su, skew), (0, sv), move (mu, mv); then moved
+ * by (-0.5, -0.5), turned by the angle about z, moved back by (0.5, 0.5)): with p = (su u + mu - 0.5, sv v + mv - 0.5)
+ *   u' = p.u cos a - p.v sin a + 0.5,   v' = p.u sin a + p.v cos a + 0.5,
+ * so a turn is about the texture's middle, after scale and move (no key in the game's files has a skew). Between two
+ * keys the angle goes the short way round (interpolation 0x1CFFB8: a difference under -pi gets 2 pi added, one over
+ * pi 2 pi taken off): stage 4's dome, keyed 0, -pi, 0.042, 0, turns once in 50 s in one sense (plain interpolation
+ * swung it back). Without an angle this is u' = su u + mu, v' = sv v + mv, as the models' animations (as_matfx.h).
+ * The step: hdAsStageProc 0x15E140 calls 0x14C080(0.5, map) each frame = 0.5 * 0.04167 s.
  * The port drew all of them standing still. Costs nothing to speak of: a matrix load per animated run of triangles. */
 typedef struct { float t, angle, su, sv, mu, mv; } SceneKey;
 typedef struct { uint32_t slot, nk; float dur; SceneKey *key; } SceneAnim;
@@ -617,13 +624,21 @@ static void scene_anim_matrix(const SceneAnim *a, float t, float *m)
     for (i = 1; i < a->nk; i++) if (a->key[i].t >= t) break;
     if (i >= a->nk) k0 = k1 = &a->key[a->nk - 1];
     else { k0 = &a->key[i - 1]; k1 = &a->key[i]; if (k1->t > k0->t) f = (t - k0->t) / (k1->t - k0->t); }
-    ang = k0->angle + (k1->angle - k0->angle) * f;
+    ang = k1->angle - k0->angle;
+    if (ang < -3.14159265f) ang += 6.2831853f; else if (ang > 3.14159265f) ang -= 6.2831853f;
+    ang = k0->angle + ang * f;
     su = k0->su + (k1->su - k0->su) * f; sv = k0->sv + (k1->sv - k0->sv) * f;
     mu = k0->mu + (k1->mu - k0->mu) * f; mv = k0->mv + (k1->mv - k0->mv) * f;
-    mu -= floorf(mu); mv -= floorf(mv);         /* the textures repeat: keeps the numbers small */
-    c = cosf(ang); s = sinf(ang);
     memset(m, 0, 16 * sizeof(float));
-    m[0] = su * c; m[1] = sv * s; m[4] = -su * s; m[5] = sv * c; m[10] = 1; m[12] = mu; m[13] = mv; m[15] = 1;
+    m[10] = 1; m[15] = 1;
+    if (ang == 0.0f) {
+        mu -= floorf(mu); mv -= floorf(mv);     /* the textures repeat: keeps the numbers small */
+        m[0] = su; m[5] = sv; m[12] = mu; m[13] = mv;
+    } else {
+        c = cosf(ang); s = sinf(ang);
+        m[0] = c * su; m[4] = -s * sv; m[12] = c * (mu - 0.5f) - s * (mv - 0.5f) + 0.5f;
+        m[1] = s * su; m[5] = c * sv; m[13] = s * (mu - 0.5f) + c * (mv - 0.5f) + 0.5f;
+    }
 }
 
 static void load_scene(const char *name)
@@ -1152,7 +1167,12 @@ static FILE *mus_f;
 static long mus_start;
 static uint32_t mus_frames, mus_at;
 static int p1_char, opt_mono, opt_vib = 1;      /* the menus' choices: who player 1 is; sound in mono; vibration */
-static int sound_on, music_vol = 110, se_vol = 90;      /* of 256; AS_SEVOL, AS_MUSVOL (measured: little clipping) */
+/* The mix's two gains, of 256, as the game's sound chip has them (read from the chip's registers in save states of
+ * the running original, never played): the music is a PCM stream through the chip's core input at volume 0x3FFF of
+ * 0x8000 = half; an effect's voice plays its sample times its volume word / 0x4000 (0xAFF, the plain request: 0.172);
+ * the master volume is 0x3FFF (full). So music 128, effects 44 * word / 0xAFF. The port had 110 and 90: its effects
+ * were 2.4 times (7.6 dB) too loud against the music. AS_SEVOL, AS_MUSVOL change them. */
+static int sound_on, music_vol = 128, se_vol = 44;
 static volatile int mus_gain = 256;             /* the music's fade, of 256 (music_fade) */
 static SDL_AudioDeviceID audio_dev;
 

@@ -2,7 +2,8 @@
  *
  * The game's enemies, players, items and ships are not drawn with their texture alone: a material can have
  *   - an environment map: a small picture of highlights, looked up with the normal as the camera sees it and
- *     added to the first pass, times a coefficient (the players' armor, the bosses, the stage 3 and 6 enemies);
+ *     added to the first pass, times the first pass's vertex color and a coefficient (the players' armor, the
+ *     bosses, the stage 3 and 6 enemies);
  *   - a second texture drawn over the first with a blend (always one + one in this game: added), with its own
  *     texture coordinates that move by a RenderWare UV animation (the slimes' mottled glow, the items' shine);
  *   - a UV animation of the base texture alone (the stage 2 boss's body, the stage 3 boss's).
@@ -30,16 +31,19 @@ typedef struct {
 typedef struct { uint32_t first, count, fx; uint32_t *vert, nvert; } FxRun;   /* triangles first .. first + count - 1; the vertices they use */
 typedef struct MatFx {
     uint32_t ntex, nfx, nrun, flags;
+    uint32_t natom;             /* how many atomics the game renders for the model: its animations' steps a frame */
     GLuint *tex;
     FxEffect *fx;
     FxRun *run;
     float *normal;              /* per vertex, in the model's bind pose (flag 1) */
     float *uv2;                 /* per vertex: the second set of texture coordinates (flag 2) */
     float *uv;                  /* per vertex: the coordinates of the pass being drawn */
+    uint8_t *col;               /* per vertex: the colors of an environment pass whose coefficient is not 1 */
 } MatFx;
 
 static int matfx_state = -1;                    /* 1 on, 0 off (AS_NOMATFX) */
 static int matfx_leq;                           /* AS_MATFXLEQ */
+static int matfx_envhalf;                       /* AS_ENVHALF: the environment pass at the old fitted half strength */
 static unsigned long long matfx_tris;           /* triangles drawn by the effect passes */
 static unsigned long long matfx_all0, matfx_fx0, matfx_peak_all, matfx_peak_fx;     /* for the busiest frame */
 static int matfx_frame = -1, matfx_peak_frame;
@@ -48,7 +52,7 @@ static float rgt[3], up[3];                     /* as_view.c's camera: right and
 
 static int matfx_on(void)
 {
-    if (matfx_state < 0) { matfx_state = getenv("AS_NOMATFX") == NULL; matfx_leq = getenv("AS_MATFXLEQ") != NULL; }
+    if (matfx_state < 0) { matfx_state = getenv("AS_NOMATFX") == NULL; matfx_leq = getenv("AS_MATFXLEQ") != NULL; matfx_envhalf = getenv("AS_ENVHALF") != NULL; }
     return matfx_state;
 }
 
@@ -84,6 +88,7 @@ static MatFx *matfx_load(FILE *f, char *magic, uint32_t nv, uint32_t nt, const u
     x = calloc(1, sizeof *x);
     RD(hd, 16, f);
     x->ntex = hd[0]; x->nfx = hd[1]; x->nrun = hd[2]; x->flags = hd[3];
+    x->natom = (hd[3] >> 8) & 255; if (!x->natom) x->natom = 1;
     x->tex = calloc(x->ntex ? x->ntex : 1, sizeof(GLuint));
     glGenTextures((GLsizei)x->ntex, x->tex);
     for (i = 0; i < x->ntex; i++) {
@@ -119,6 +124,7 @@ static MatFx *matfx_load(FILE *f, char *magic, uint32_t nv, uint32_t nt, const u
     if (x->flags & 1) { x->normal = malloc(nv * 12); RD(x->normal, nv * 12, f); }
     if (x->flags & 2) { x->uv2 = malloc(nv * 8); RD(x->uv2, nv * 8, f); }
     x->uv = calloc(nv ? nv : 1, 8);
+    x->col = calloc(nv ? nv : 1, 4);
     return x;
 }
 
@@ -129,7 +135,7 @@ static void matfx_free(MatFx *x)
     glDeleteTextures((GLsizei)x->ntex, x->tex);
     for (i = 0; i < x->nfx; i++) { free(x->fx[i].kb); free(x->fx[i].kf); }
     for (i = 0; i < x->nrun; i++) free(x->run[i].vert);
-    free(x->tex); free(x->fx); free(x->run); free(x->normal); free(x->uv2); free(x->uv); free(x);
+    free(x->tex); free(x->fx); free(x->run); free(x->normal); free(x->uv2); free(x->uv); free(x->col); free(x);
 }
 
 /* the keys' transform at time t (seconds; the animation repeats): o = scale u, scale v, move u, move v */
@@ -148,21 +154,27 @@ static void matfx_keys(const FxKey *k, uint32_t n, float dur, float t, float *o)
 }
 
 /* Before the model's first pass: the base texture's coordinates of the runs whose base texture is animated. */
-/* How fast the models' UV animations run: 1/24 s of animation a game frame. Measured on the stage 6 boss's sac,
- * whose added green texture has a black middle and a 4 s animation that zooms into it and back: in the original
- * the sac is bright, dark and bright again every 96 frames (pictures o13ff_0..225 every 15 frames, and o13ff_720
- * dark, _765 bright, _900 dark, all at the same phase of 96). The port ran them at 1/60 (240 frames a cycle), and
- * its notes called the sac "bright early in the fight, dark later, rule not found". AS_UVRATE=<per second> for tests. */
-static float matfx_rate = 24.0f;
+/* How fast the models' UV animations run, read from the game: a model instance is set up with a step of 0.5 frames =
+ * 0.5 * 0.04167 s (0x14EE60, fields +0x11C / +0x120), and the instance's render callback (0x14FD60) sets every
+ * animated material to the instance's time and then adds the step - once for every atomic of the model that is
+ * rendered. So a model of one atomic gains 1/48 s a frame and a model of N atomics N/48 s (the model file's effect
+ * part carries N). Measured in the running original too (the instances' time word read through memory): 1/48 s a
+ * frame for two one-atomic models, 6/48 s for one of six atomics.
+ * The stage 6 boss's sac (one atomic, a 4 s animation that zooms into its added green texture and back) is bright,
+ * dark and bright again every 96 frames in the original (pictures o13ff_*): the texture is bright at both ends of the
+ * zoom and darkest halfway, so a bright-dark cycle is 2 s of animation = 96 frames at 1/48. (An earlier pass took the
+ * 96 frames for the whole 4 s and set 1/24: twice too fast.) AS_UVRATE=<per second> for tests. */
+static float matfx_rate = 48.0f;
 /* A demo's model runs its UV animation on the demo's clock: started at 0 with the scene and stepped by half a 24th of
  * a second a frame, like its skeleton and its camera (docs/logic_demos.md 2.5: the loader starts whatever the file
- * has, and 0x29F340 gives every layer the same step). demo_draw() sets the time (seconds); under 0 = the game's. */
+ * has, and 0x29F340 gives every layer the same step: layer 4 is this one), again once per rendered atomic.
+ * demo_draw() sets the time (seconds); under 0 = the game's. */
 static float matfx_time = -1.0f;
 static void matfx_begin(const Model *c)
 {
     const MatFx *x = c->fx;
     uint32_t i, k;
-    float t = matfx_time >= 0 ? matfx_time : (float)frame_no / matfx_rate, m[4];
+    float t = (matfx_time >= 0 ? matfx_time : (float)frame_no / matfx_rate) * (float)x->natom, m[4];
     for (i = 0; i < x->nrun; i++) {
         const FxRun *r = &x->run[i];
         const FxEffect *e = &x->fx[r->fx];
@@ -182,16 +194,9 @@ static GLenum matfx_blend(uint32_t rw)          /* RenderWare's blend numbers */
     return rw < 12 ? gl[rw] : GL_ONE;
 }
 
-/* Sets the strength of a model's added second textures (1 = as the file says). Used for the green sac on the stage 6
- * boss's back: in the original it shows its base texture almost alone (mean green of the sac 54.7 in the entry
- * demo, 52.4 in the port without the pass, 127 with it at full strength); why the game's pass is so weak there
- * was not found (the slimes' pass, of the same kind, matches at full strength). */
-static void matfx_dual_strength(Model *c, float s)
-{
-    uint32_t i;
-    if (!c || !c->fx) return;
-    for (i = 0; i < c->fx->nfx; i++) if (c->fx->fx[i].kind == FX_DUAL) c->fx->fx[i].coef = s;
-}
+/* (The stage 6 boss's sac shows its base texture alone in the entry demo: that demo model's atomic is skinned with a
+ * right-to-render of the plain skin pipeline, which draws no effect pass at all. build-tools/rwchar.py leaves the
+ * effects of such atomics out of the model file; the fitted strength 0.05 that stood here is gone.) */
 
 /* After the model's first pass, inside draw_model() (the model's matrix and vertex arrays are set): the second
  * passes. Leaves the GL state as draw_model() had it. */
@@ -199,7 +204,8 @@ static void matfx_draw(const Model *c)
 {
     const MatFx *x = c->fx;
     uint32_t i, k, drawn = 0;
-    float t = matfx_time >= 0 ? matfx_time : (float)frame_no / matfx_rate;
+    int colptr = 0;
+    float t = (matfx_time >= 0 ? matfx_time : (float)frame_no / matfx_rate) * (float)x->natom;
     if (matfx_room_off()) return;
     if (frame_no != matfx_frame) {              /* the busiest frame so far (from one frame's first pass here to the next's) */
         unsigned long long all = tris_drawn - matfx_all0, fx = matfx_tris - matfx_fx0;
@@ -250,10 +256,33 @@ static void matfx_draw(const Model *c)
                 x->uv[v * 2] = 0.5f + n[0] * q[0] + n[1] * q[1] + n[2] * q[2];
                 x->uv[v * 2 + 1] = 0.5f + n[0] * q[3] + n[1] * q[4] + n[2] * q[5];
             }
-            glDisableClientState(GL_COLOR_ARRAY);
-            /* half the coefficient: measured against the original in the stage 1 boss demo (the petals' mean red
-               is 55 without the pass, 131 with it at full strength, 94 in the original; the core 99 / 131 / 113) */
-            glColor4f(e->coef * 0.5f, e->coef * 0.5f, e->coef * 0.5f, 1.0f);
+            /* The pass's vertex color, read from the game's PS2 MatFX code: the VU1 program takes the color the first
+               pass left in the vertex buffer (the lit, prelit color), multiplies it by the coefficient (the w of the
+               matrix's third row), clamps at 255 and draws the map with it (0x303938 LQ.w, 0x303960 MUL, MINI 255,
+               FTOI0); the bridge sets ALPHA_2 = 0x8000000068: source times 1 plus destination (0x1C49E8; with
+               "frame buffer alpha" 0x58: source times destination alpha, used by no model here). So the map is
+               added times the same vertex colors as the first pass, times the coefficient. The half coefficient
+               that stood here was fitted to the stage 1 boss's demo, whose prelit colors are about half bright
+               (mean 164 of 255). AS_ENVHALF=1 draws the old way (for pictures of the difference). */
+            if (matfx_envhalf) {
+                glDisableClientState(GL_COLOR_ARRAY);
+                glColor4f(e->coef * 0.5f, e->coef * 0.5f, e->coef * 0.5f, 1.0f);
+            } else if (e->coef > 0.999f && e->coef < 1.001f) {
+                glEnableClientState(GL_COLOR_ARRAY);
+            } else {
+                for (k = 0; k < r->nvert; k++) {
+                    uint32_t v = r->vert[k];
+                    int j;
+                    for (j = 0; j < 3; j++) {
+                        float q2 = (float)(&c->out[v].r)[j] * e->coef;
+                        x->col[v * 4 + j] = (uint8_t)(q2 > 255.0f ? 255.0f : q2);
+                    }
+                    x->col[v * 4 + 3] = 255;
+                }
+                glEnableClientState(GL_COLOR_ARRAY);
+                glColorPointer(4, GL_UNSIGNED_BYTE, 0, x->col);
+                colptr = 1;
+            }
             glBlendFunc(GL_ONE, GL_ONE);
         } else {
             float m[4] = { 1, 1, 0, 0 };
@@ -263,14 +292,12 @@ static void matfx_draw(const Model *c)
                 float u0 = (e->uvset && x->uv2) ? x->uv2[v * 2] : c->v[v].u, v0 = (e->uvset && x->uv2) ? x->uv2[v * 2 + 1] : c->v[v].v;
                 x->uv[v * 2] = u0 * m[0] + m[2]; x->uv[v * 2 + 1] = v0 * m[1] + m[3];
             }
-            if (e->coef < 0.999f) {                  /* a pass turned down by matfx_dual_strength(): one plain strength */
-                glDisableClientState(GL_COLOR_ARRAY);
-                glColor4f(e->coef, e->coef, e->coef, 1.0f);
-            } else glEnableClientState(GL_COLOR_ARRAY);     /* times the vertex colors, as the first pass: measured against the original */
+            glEnableClientState(GL_COLOR_ARRAY);     /* times the vertex colors, as the first pass: measured against the original */
             glBlendFunc(matfx_blend(e->src), matfx_blend(e->dst));
         }
         glBindTexture(GL_TEXTURE_2D, x->tex[e->tex]);
         glDrawElements(GL_TRIANGLES, (GLsizei)(r->count * 3), GL_UNSIGNED_SHORT, c->idx + r->first * 3);
+        if (colptr) { glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vert), &c->out[0].r); colptr = 0; }
         tris_drawn += r->count; matfx_tris += r->count;
         batches_drawn++;
     }

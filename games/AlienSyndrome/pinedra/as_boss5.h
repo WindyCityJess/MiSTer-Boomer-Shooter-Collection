@@ -20,7 +20,6 @@ typedef struct { int on; float pos[3], vel[3], size, life, grow, ang, spin, alph
 #define MAXBLOB 96
 static Blob b5_blob[MAXBLOB];
 
-#define B5_SAC_FX 0.05f
 static int b5_load(void)
 {
     int k, ok = 1;
@@ -34,8 +33,8 @@ static int b5_load(void)
     }
     /* The back cover's green second texture stays at full strength in the fight. In the original the sac goes
        bright and dark every 96 frames (pictures o13ff_*): that is the texture's own UV animation (4 s, zooming
-       into the picture's black middle and back) running at 1/24 s a frame, see matfx_rate in as_matfx.h; the port
-       ran it at 1/60. In both boss demos it is dark (B5_SAC_FX, as_demo.h). */
+       into the picture's middle and back) running at 1/48 s a frame, see matfx_rate in as_matfx.h; the port
+       ran it at 1/60. In the entry demo it shows no added texture at all (the demo model draws no effects: as_matfx.h). */
     b5_on = ok;
     return 1;
 }
@@ -138,7 +137,11 @@ static void b5_update(void)
         for (k = 0; k < 3; k++) b5_pos[k] = b5_from[k] + (b5_to[k] - b5_from[k]) * b5_p;
         b5_pos[1] = 640.0f * sinf(PI * b5_p);
         b5->yaw = b5_yaw0 + (b5_yaw1 - b5_yaw0) * b5_p;
-        if (b5_p >= 1) { b5_pos[1] = 0; b5_set(J_LAND, 7); shake = 30; burst(b5_pos, 24, 16, 40, 0xA09080); se_play_ex(0x1F, 0x1FFF, 0x400); }     /* (the landing: volume 0x1FFF, pitch 0x400 in the original's log) */
+        if (b5_p >= 1) {
+            b5_pos[1] = 0; b5_set(J_LAND, 7); shake = 30; burst(b5_pos, 24, 16, 40, 0xA09080);
+            se_play_ex(0x1F, 0x1FFF, 0x400);    /* (the landing: volume 0x1FFF, pitch 0x400 in the original's log) */
+            if (getenv("AS_TELE")) printf("as_view: tele b5 land frame %d at %.0f %.0f\n", frame_no, b5_pos[0], b5_pos[2]);
+        }
         break;
     case J_LAND:
         if ((b5_p += sp) >= 24) b5_set(J_CHOOSE, 0);

@@ -78,6 +78,100 @@ static void b3_start(int state, int anim)
 
 /* the wide laser: 380 ahead of the body at height 164, 3000 long; players within about 348 of its line take 100 */
 
+/* The beam's picture, by the game's drawing (HdAsBoss03WideLaserProc 0x16DB10, read): a buffer of 128 free quads,
+ * added as light (source alpha, one), last pass; quad i starts at muzzle + (end - muzzle) * i / 128 and is 768 long
+ * and 1024 * width wide, flat in the boss's plane; texture sphere00 (the round glow) from 0.1 to 0.9 both ways,
+ * color (128, 32, 255, 255). The quads lie 23.4 apart, so about 33 of them cover every point of the beam: the blue
+ * of the sum is full almost to the rim, the red over most of the width and the green (an eighth a layer) only in
+ * the middle: a white core with a purple rim, and a beam that builds up over its first 768 and thins over its last.
+ * The sum is the same whatever it is added to (adding clamps once), so it is worked out here once, per channel,
+ * into a 64 x 64 picture and drawn as ONE added quad 3744 long: lighter than layers (the port drew six blended
+ * layers, four on the MiSTer, whose white and purple widths were fitted to the pictures).
+ * Each layer is added as the PS2's graphics chip adds it, in whole steps of 1/255 and cut off: color = (texel *
+ * vertex color) >> 7, added part = (color * alpha) >> 7, with the vertex color in the chip's scale (128 = 1: (64,
+ * 16, 128), alpha 128) and the texel's alpha in the same scale. Where one layer adds less than a step it adds
+ * nothing, which ends the purple rim where the original's ends. */
+#define B3_BEAM_LEN (3000.0f * 127.0f / 128.0f + 768.0f)
+static GLuint b3_beam_tex;
+static float b3_laser_w;                     /* the beam's drawn width this frame (1 = full), with the game's flicker */
+static void b3_beam_bake(void)
+{
+    static uint8_t out[64 * 64 * 4];
+    static const int col[3] = { 64, 16, 128 };
+    FILE *f = data_open("glow.bin", 0);
+    char magic[4];
+    uint32_t hd[2] = { 0, 0 };
+    uint8_t *px = NULL;
+    int i, j, q, c;
+    if (f) {
+        if (fread(magic, 1, 4, f) == 4 && !memcmp(magic, "ASI1", 4) && fread(hd, 4, 2, f) == 2 && hd[0] && hd[1] && hd[0] <= 256 && hd[1] <= 256
+            && (px = malloc(hd[0] * hd[1] * 4)) && fread(px, 4, hd[0] * hd[1], f) != hd[0] * hd[1]) { free(px); px = NULL; }
+        fclose(f);
+    }
+    for (j = 0; j < 64; j++) {
+        float s = ((float)j + 0.5f) / 64.0f * B3_BEAM_LEN;
+        for (i = 0; i < 64; i++) {
+            float u = 0.1f + 0.8f * ((float)i + 0.5f) / 64.0f, sum[3] = { 0, 0, 0 };
+            for (q = 0; q < 128; q++) {
+                float ds = s - (float)q * (3000.0f / 128.0f), v, fx, fy, t[4];
+                int x0, y0, x1, y1;
+                if (ds < 0 || ds > 768.0f) continue;
+                v = 0.1f + 0.8f * ds / 768.0f;
+                if (px) {                           /* the glow's texel, between its four neighbors */
+                    fx = u * (float)hd[0] - 0.5f; fy = v * (float)hd[1] - 0.5f;
+                    x0 = (int)floorf(fx); y0 = (int)floorf(fy); fx -= (float)x0; fy -= (float)y0;
+                    x1 = x0 + 1; y1 = y0 + 1;
+                    if (x0 < 0) x0 = 0;
+                    if (y0 < 0) y0 = 0;
+                    if (x1 >= (int)hd[0]) x1 = (int)hd[0] - 1;
+                    if (y1 >= (int)hd[1]) y1 = (int)hd[1] - 1;
+                    for (c = 0; c < 4; c++)
+                        t[c] = ((float)px[(y0 * hd[0] + x0) * 4 + c] * (1 - fx) + (float)px[(y0 * hd[0] + x1) * 4 + c] * fx) * (1 - fy)
+                             + ((float)px[(y1 * hd[0] + x0) * 4 + c] * (1 - fx) + (float)px[(y1 * hd[0] + x1) * 4 + c] * fx) * fy;
+                } else {                            /* no file: a plain round falloff */
+                    float dx = (u - 0.5f) * 2, dy = (v - 0.5f) * 2, d = 1.0f - sqrtf(dx * dx + dy * dy);
+                    if (d < 0) d = 0;
+                    t[0] = t[1] = t[2] = 255; t[3] = 255.0f * d;
+                }
+                {
+                    int a128 = (int)(t[3] * 128.0f / 255.0f + 0.5f);
+                    for (c = 0; c < 3; c++) sum[c] += (float)(((((int)(t[c] + 0.5f) * col[c]) >> 7) * a128) >> 7);
+                }
+            }
+            for (c = 0; c < 3; c++) out[(j * 64 + i) * 4 + c] = (uint8_t)(sum[c] > 255.0f ? 255.0f : sum[c]);
+            out[(j * 64 + i) * 4 + 3] = 255;
+        }
+    }
+    free(px);
+    glGenTextures(1, &b3_beam_tex);
+    glBindTexture(GL_TEXTURE_2D, b3_beam_tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 64, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, out);
+}
+
+/* the beam: one added quad from the muzzle along the beam, w across (called among the lights: glow bound, blend
+   source alpha + one; both are put back) */
+static void b3_beam_draw(const float *a, const float *b, float w)
+{
+    float d[3] = { b[0] - a[0], 0, b[2] - a[2] }, sx, sz, e[3];
+    if (!b3_beam_tex) b3_beam_bake();
+    norm(d);
+    sx = -d[2] * w * 0.5f; sz = d[0] * w * 0.5f;
+    e[0] = a[0] + d[0] * B3_BEAM_LEN; e[1] = a[1]; e[2] = a[2] + d[2] * B3_BEAM_LEN;
+    glBindTexture(GL_TEXTURE_2D, b3_beam_tex);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glColor4ub(255, 255, 255, 255);
+    glBegin(GL_QUADS);
+    glTexCoord2f(0, 0); glVertex3f(a[0] - sx, a[1], a[2] - sz); glTexCoord2f(1, 0); glVertex3f(a[0] + sx, a[1], a[2] + sz);
+    glTexCoord2f(1, 1); glVertex3f(e[0] + sx, e[1], e[2] + sz); glTexCoord2f(0, 1); glVertex3f(e[0] - sx, e[1], e[2] - sz);
+    glEnd();
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    glBindTexture(GL_TEXTURE_2D, glow_tex);
+}
+
 static void b3_laser(float charge)
 {
     float f[3];
@@ -98,7 +192,11 @@ static void b3_laser(float charge)
     if (b3_laser_t >= 0 && b3_laser_t < 1) { se_play_ex(0x29, 0xAFF, 0x200); loop_on(&b3_laser_snd, 0x3C, 0xAFF, 0x1000); shake = 10; trail(0.88f, 120); }
     if (b3_laser_t >= 180) loop_off(&b3_laser_snd);
     if (b3_laser_t >= 0 && b3_laser_t < 180) {
-        float w = b3_laser_t < 120 ? 1.0f : 1.0f - (b3_laser_t - 120) / 60.0f;
+        /* the drawn width, which is also the width that hurts: 1 with a flicker of a tenth either way while it fires,
+           falling over the 60 frames of the fade with a flicker of a twentieth (the game's states 2 and 3) */
+        float w = b3_laser_t < 120 ? 1.0f + rnd11() * 0.1f : 1.0f - (b3_laser_t - 120) / 60.0f + rnd11() * 0.05f;
+        if (w < 0) w = 0;
+        b3_laser_w = w;
         for (k = 0; k < 2; k++) {
             float c[3] = { pl[k].pos[0], PRADIUS, pl[k].pos[2] };
             if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && seg_point_dist(b3_muzzle, b3_end, c) < 512 * 0.6f * w + 0.3f * PRADIUS) player_hit(&pl[k], 100);
@@ -346,20 +444,10 @@ static void b3_lights(void)
             /* The beam: the game lays 128 overlapping quads of the round glow, each 1024 * width wide, in (128, 32, 255)
                along it; so many added layers go white over most of the width and stay purple at the rim. Seen in the
                original (pictures o23d_f540, o23d_f600): a white beam about 700 across with a purple rim, which is
-               also where it hurts (within about 350 of its middle line). The port drew two quads whose light fell
-               off from their middle line: a line about 100 across, a seventh of the deadly width.
-               Here: purple layers 1024 * width wide (three; two on the MiSTer) and white layers 620 wide (three; two),
-               each a blended layer over the beam's part of the picture for the 180 frames; the two widths' share is
-               fitted to the pictures (white about 190 of 640 pixels across, purple to about 330). The thin spiral ribbons the game
-               winds around the beam are left out. */
-            float w = b3_laser_t < 120 ? 1.0f : 1.0f - (b3_laser_t - 120) / 60.0f;
-            int layers = vfx_light_blast ? 2 : 3;
-            beam(b3_muzzle, b3_end, 1024 * w, 0x8020FFFF);
-            beam(b3_muzzle, b3_end, 1024 * w, 0x8020FFFF);
-            if (!vfx_light_blast) beam(b3_muzzle, b3_end, 1024 * w, 0x8020FFFF);
-            for (i = 0; i < layers; i++) beam(b3_muzzle, b3_end, 620 * w, 0xFFFFFFFF);
-            spark(b3_muzzle, 512 * w, 0x8020FFFF);
-            spark(b3_muzzle, 380 * w, 0xFFFFFFFF);
+               also where it hurts (within about 350 of its middle line). Drawn as the sum of the game's quads
+               (b3_beam_draw above): one added quad. The thin spiral ribbons the game winds around the beam are left
+               out. */
+            b3_beam_draw(b3_muzzle, b3_end, 1024 * b3_laser_w);
         }
     }
     for (i = 0; i < 6; i++) if (b3_beam[i].on) { spark(b3_beam[i].pos, 80, 0x40FFA0C0); spark(b3_beam[i].pos, 34, 0xC0FFC0FF); }

@@ -240,10 +240,13 @@ static void scene_step(void)
         if (t == 120) {
             se_play_ex(0x45, 0xAFF, 0x800);         /* the Explode effect's own sound, as the game asks for it */
             shake = 120; rumble(255, 120);
-            if (fx_tex) vfx_explode(sc_blast, 17.0f);
+            if (fx_tex) {                           /* the effect makes its eight smoke bursts in this same frame */
+                int kb;
+                vfx_explode(sc_blast, 17.0f);
+                for (kb = 0; kb < 8; kb++) vfx_explode_smoke(sc_blast, 17.0f, kb);
+            }
             flash_white(1.0f, 4);
         }
-        if (fx_tex && t >= 120 && t < 200 && ((int)t - 120) % 10 == 0) vfx_explode_smoke(sc_blast, 17.0f, ((int)t - 120) / 10);
         if (white_a > 0 && (white_a -= white_step) < 0) white_a = 0;
         vfx_update();
         if (t > 240 && t < 480 && ((int)t % 24) == 0) rumble(200 - (int)(t - 240) / 2, 6);     /* pulses that die away */

@@ -294,12 +294,35 @@ def read_clump(path):
                 frame_node.append(struct.unpack_from("<3i", d, h[0])[1] if h else None)
         geoms = [(gs, ge) for c2, gs, ge, _ in chunks(d, *find(d, cs, ce, GEOMLIST)) if c2 == GEOMETRY]
         atomics = [struct.unpack_from("<4I", d, find(d, s, e, STRUCT)[0]) for c2, s, e, _ in chunks(d, cs, ce) if c2 == ATOMIC]
+        # Which atomics the game draws with their material effects. An atomic's extension can carry "MatFX enabled"
+        # (chunk 0x120, a flag) and a right-to-render chunk (0x1F: plugin id, extra word). The game's atomic reader
+        # (0x1D3818) runs the plugins' "always" callbacks first (the skin plugin's, 0x1CBC50, picks the skin + effects
+        # pipeline when the flag is set) and the right-to-render callback after them (0x1CBD20 -> 0x1CC488): for a
+        # skinned atomic with (0x116, 1) that puts the plain skin pipeline 0x11002 back, which draws no effect pass.
+        # Only (0x116, 2) or no right-to-render chunk keeps the effects. Five boss demo models are of the first kind
+        # (B02DEnm00, B03DEnm01, B04DEnm00, B04DEnm01, B05DEnm00): their environment maps and the stage 6 sac's
+        # added texture do not show in the demos.
+        atomic_fx = []
+        for c2, s, e, _ in chunks(d, cs, ce):
+            if c2 != ATOMIC:
+                continue
+            ex = find(d, s, e, EXTENSION)
+            en = find(d, *ex, MATFX) if ex else None
+            rt = find(d, *ex, 0x1F) if ex else None
+            enabled = bool(en and en[1] - en[0] >= 4 and struct.unpack_from("<I", d, en[0])[0])
+            rights = struct.unpack_from("<II", d, rt[0]) if rt and rt[1] - rt[0] >= 8 else None
+            atomic_fx.append((enabled, rights))
         out = rwps2.Mesh(os.path.basename(path))
+        # The game steps a model's UV animation time once for every atomic it renders (the instance's render
+        # callback 0x14FD60: time += step, for each atomic of the model), so a model of N rendered atomics runs
+        # its texture animations N times as fast as a model of one. Measured in the running game too: instances
+        # of one atomic gain 1/48 s a frame, one of six atomics 6/48 s. The number goes into the "MFX1" flags.
+        out.natom = sum(1 for a in atomics if a[2] & 4) or 1
         idx, wts = [], []
         rigid_nodes = set()
         out.morph = []
         ident = (1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0)
-        for frame, geom, _, _ in atomics:
+        for (frame, geom, _, _), (fx_enabled, fx_rights) in zip(atomics, atomic_fx):
             m = rwps2.read_geometry(d, *geoms[geom], out.name)
             if len(m.tris) < 3:
                 continue
@@ -320,6 +343,10 @@ def read_clump(path):
             fx = read_matfx(d, *geoms[geom])
             if not m.normals:
                 fx = [None if e and e["kind"] == FX_ENV else e for e in fx]
+            if any(fx) and (not fx_enabled or (skin and fx_rights and fx_rights[0] == 0x116 and fx_rights[1] not in (0, 2))):
+                print("   atomic on frame %d: its material effects are not drawn by the game (enabled %d, right to render %s)"
+                      % (frame, fx_enabled, fx_rights))
+                fx = [None] * len(fx)
             out.fx = getattr(out, "fx", []) + (fx + [None] * len(m.mats))[:len(m.mats)]
             out.mats += m.mats
             out.tris += [(a + base, b + base, c + base, mat + mbase) for a, b, c, mat in m.tris]
@@ -596,7 +623,9 @@ def pack(out, model, texfiles, anms):
             print("   delta-morph: %d targets, %s vertices, %s frames"
                   % (len(m.morph), [len(t) for t in m.morph], [len(frames[i]) if i < len(frames) else 0 for i in range(len(m.morph))]))
         # the material effects, after the morph part (a loader that does not know them stops reading here):
-        #   "MFX1", u32 textures, effects, runs, flags (1: normals follow, 2: second texture coordinates follow)
+        #   "MFX1", u32 textures, effects, runs, flags (1: normals follow, 2: second texture coordinates follow;
+        #           bits 8..15: the number of atomics the game renders for this model = how many times a frame its
+        #           texture animations are stepped; 0 in older files = 1)
         #   per texture: u32 w, h, hasAlpha; w*h RGBA8
         #   per effect:  u32 kind (2 environment map, 4 second texture, 5 base coordinates animated), s32 texture,
         #                f32 coefficient, u32 source blend, destination blend (RenderWare's numbers; 2 = one),
@@ -607,7 +636,9 @@ def pack(out, model, texfiles, anms):
         if runs:
             want_n = any(e["kind"] == FX_ENV for e, _, _, _, _ in effects)
             want_uv2 = getattr(m, "has_uv2", False) and any(e["kind"] == FX_DUAL for e, _, _, _, _ in effects)
-            f.write(b"MFX1" + struct.pack("<4I", len(fxtexs), len(effects), len(runs), int(want_n) + 2 * int(want_uv2)))
+            natom = min(255, getattr(m, "natom", 1))
+            f.write(b"MFX1" + struct.pack("<4I", len(fxtexs), len(effects), len(runs),
+                                          int(want_n) + 2 * int(want_uv2) + (natom << 8)))
             for t in fxtexs:
                 has_alpha = any(t.rgba[i] < 255 for i in range(3, len(t.rgba), 4))
                 f.write(struct.pack("<3I", t.w, t.h, int(has_alpha)))

@@ -68,9 +68,7 @@ static void demo_load_boss(void)
         if (dm_boss[k]) { free_model(dm_boss[k]); dm_boss[k] = NULL; }
         snprintf(name, sizeof name, "bdemo%d_%d.bin", stage, k);
         dm_boss[k] = load_model(name, 0);
-        /* the stage 6 boss's sac: dark in the original's entry demo (three pictures), bright green in its death
-           demo and in most of the fight (see as_boss5.h) */
-        if (stage == 5 && k == 0) matfx_dual_strength(dm_boss[k], getenv("AS_SACFX") ? (float)atof(getenv("AS_SACFX")) : B5_SAC_FX);
+        /* (the stage 6 boss's sac is dark in the entry demo: that model file carries no effect, see as_matfx.h) */
     }
     demo3_played = 0; demo_dead_wait = 0;
 }
