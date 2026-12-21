@@ -85,7 +85,7 @@ static void demo_end(void)
 {
     int was = demo;
     demo = 0;
-    fov_half_deg = 20.0f;
+    fov_half_deg = game_fov;
     view_up[0] = 0; view_up[1] = 1; view_up[2] = 0;
     if (was == 1) {
         music_fade(30, 0);                          /* the jingle goes over 30 frames; the stage's music follows when the intro flag ends (logic_step) */
@@ -108,6 +108,10 @@ static int demo_start(int kind)
     int i;
     if (no_demo) return 0;
     for (i = 0; i < 2; i++) { if (flame_snd[i] > 0) se_stop(&flame_snd[i]); flame_snd[i] = 0; }     /* a flame stream's loop ends with the play */
+    if (alarm_on) { se_stop(&alarm_snd); alarm_on = 0; }   /* and so does the clock's siren (msg_update starts it again) */
+    /* a boss's death demo starts on a clean floor: the blood marks of the fight are gone (the original's stage 4,
+       picture s4k_240; the port's pictures showed red splashes around the boss) */
+    if (kind == 3) vfx_reset();                 /* (the blood in the air too: it would land as new marks) */
     if (kind == 1) {
         if (d->n < 6) return 0;
         demo_list[0] = rand() & 3;

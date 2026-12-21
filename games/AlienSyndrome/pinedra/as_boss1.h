@@ -75,13 +75,15 @@ static float b1_gauge(void)
 static int b1_camera(float *pos)
 {
     if (!b1_on || no_enemy || b1_dead) return 0;
-    if (b1fb) { pos[0] = b1fb->pos[0]; pos[2] = b1fb->pos[2]; }
-    else { pos[0] = b1p[A_BASE]->pos[0]; pos[2] = b1p[A_BASE]->pos[2]; }
-    pos[1] = 266;
+    /* the camera point is the base sphere's center, at its own height (the camera takes the point as it is) */
+    if (b1fb) memcpy(pos, b1fb->pos, 12);
+    else memcpy(pos, b1p[A_BASE]->pos, 12);
     return 1;
 }
 
 static int b1_done(void) { return (!b1_on || no_enemy) ? boss_wait > 600 : (b1_dead && b1_dead_t > 150); }
+
+static Loop b1_hum_a, b1_hum_b;              /* the loops of form A (0x33, then 0x3F) and of form B (0x33): see b1_form_a */
 
 static void b1_killed(Enemy *e)
 {
@@ -94,6 +96,7 @@ static void b1_killed(Enemy *e)
         for (i = 0; i < MAXENEMY; i++) enemy[i].state = EN_FREE;
         memset(eshot, 0, sizeof eshot);
         shell.on = 0; b1fb = b1fp = NULL;
+        loop_off(&b1_hum_b); loop_off(&b1_hum_a);
         b1_dead = 1;
         return;
     }
@@ -117,6 +120,11 @@ static void b1_bullet(const float *from, const float *dir, int target)
         }
 }
 
+/* The loops (docs/logic_boss01.md; the form A part seen in the original's sound log, as-compare/logs_open6_1.txt):
+ * 0x33 while form A glides (started again in mode 0 whenever it is off, stopped when the glides are done and a
+ * player is found), stopped for good and 0x3F started when form A is beaten, 0x3F stopped when it has sunk flat
+ * (180 frames); form B has its own 0x33 from its first frame, stopped when it has chosen an attack, started again
+ * in its glide, stopped at its death. */
 static void b1_form_a(void)
 {
     Player *tp;
@@ -140,21 +148,26 @@ static void b1_form_a(void)
                 fp_fuse = 120; fp_dir[0] = sinf(RAD(para_yaw)); fp_dir[1] = 0; fp_dir[2] = cosf(RAD(para_yaw));
             }
             b1p[A_PARA]->active = 0; b1p[A_PARA]->flags |= 4;
-            se_play(0x3F);
+            loop_off(&b1_hum_a); loop_on(&b1_hum_a, 0x3F, 0xAFF, 0x1000);
+            loop_on(&b1_hum_b, 0x33, 0xAFF, 0x1000);
         }
     }
     if (a_dying) {                              /* sinks flat over 180 frames, then fades */
         if (a_scale[1] > 0.1f) {
             a_scale[0] += 0.005f; a_scale[2] += 0.005f; a_scale[1] -= 0.005f;
             if ((frame_no % 6) == 0) burst(b1p[1 + (int)(frand() * 4.99f)]->pos, 10, 10, 24, 0xFF0000);
-        } else if ((a_fade -= 8) <= 0) {
-            for (i = 0; i < A_PARTS; i++) { b1p[i]->active = 0; b1p[i]->flags |= 4; b1p[i]->hp = 0; }
-            a_dying = 2;
+        } else {
+            loop_off(&b1_hum_a);
+            if ((a_fade -= 8) <= 0) {
+                for (i = 0; i < A_PARTS; i++) { b1p[i]->active = 0; b1p[i]->flags |= 4; b1p[i]->hp = 0; }
+                a_dying = 2;
+            }
         }
     } else {
         /* the body: three glides, aim at the nearest player, fire the mortar, turn away */
         switch (a_mode) {
         case 0:
+            loop_on(&b1_hum_a, 0x33, 0xAFF, 0x1000);
             if (a_rate == 0) {
                 float t[3] = { frand() * 1600 - 800, 0, frand() * 1600 - 800 };
                 a_phase = 0; a_rate = 0.05235988f;
@@ -167,7 +180,7 @@ static void b1_form_a(void)
             }
             if (a_count >= 3) {
                 a_count = 0; a_rate = 0;
-                if ((tp = nearest_player(b1p[A_BASE]->pos, 1))) { a_aim[0] = tp->pos[0]; a_aim[1] = tp->pos[2]; a_mode = 1; }
+                if ((tp = nearest_player(b1p[A_BASE]->pos, 1))) { a_aim[0] = tp->pos[0]; a_aim[1] = tp->pos[2]; a_mode = 1; loop_off(&b1_hum_a); }
             }
             break;
         case 1: {
@@ -294,6 +307,7 @@ static void b1_form_b(void)
         if (fb_anim_t >= dur) { fb_state = 0; fb_anim = 1; fb_anim_t = 0; b->flags &= ~(4 | 2); fb_step = 0; }
         break;
     case 0:
+        loop_on(&b1_hum_b, 0x33, 0xAFF, 0x1000);
         if (fb_step == 0) {
             float t[3] = { frand() * 2048 - 1024, 0, frand() * 2048 - 1024 };
             fb_phase = 0; fb_rate = 0.10471976f; fb_step = 1;
@@ -320,6 +334,7 @@ static void b1_form_b(void)
                     if (h > 1) { fb_aim[0] -= d[0] / h * 435; fb_aim[2] -= d[2] / h * 435; }
                 }
                 fb_state = 0xC;
+                loop_off(&b1_hum_b);
             }
         }
         break;

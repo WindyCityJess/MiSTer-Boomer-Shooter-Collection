@@ -5,7 +5,8 @@ A native MiSTer (SuperStation one) port of the 3D remake of Alien Syndrome from 
 
 **Status: all seven stages and their bosses are playable from the title to an ending; all seven stages, their
 bosses and the screens around them have been compared with the original running in an emulator and corrected
-(`docs/compare_original.md`); sound, two players and the ending scenes have not been compared yet.** On the MiSTer's Pinedra GPU core, at 640x480
+(`docs/compare_original.md`), as have the escape and ending scenes, the staff roll, two players, the opening and
+the sound (which sample is asked for when; nobody has listened to it yet).** On the MiSTer's Pinedra GPU core, at 640x480
 from the game's camera: the game's title and menus (PRESS START BUTTON; MAIN MENU with 1PLAYER, 2PLAYERS, OPTIONS,
 RANKING; the difficulty; PLAYER SELECT between Ricky and Marie; a pause menu; CONTINUE? with its count down;
 the result screen with name entry for the ranking; all of them rebuilt from pictures of the original and the
@@ -30,7 +31,8 @@ and clear rank (S to D) are the game's own rules. The
 shape changes of the models that have them (the first boss's pulse and its hatching blobs, the second boss's
 eyelid, mortar head and base, the stage 2 nests, the back of the stage 6 boss, the last boss's face) are played
 from the game's delta-morph data (`docs/format_dmorph.md`). The game's demos are played from its own cameras and
-models (`docs/logic_demos.md`): the opening scene behind the title, the approach to each stage in space with its
+models (`docs/logic_demos.md`): the opening scene with its story text before the title (and again when the title
+is left alone for three minutes; any button ends it), the approach to each stage in space with its
 title and message, the start of the stage (its shots dissolve into each other), the boss coming, the boss beaten,
 the escape as the ship blows up, and after the last boss the two ending scenes and the staff roll (the crowd shot of the ending runs at about 50 frames a second on the MiSTer,
 the rest at 60). The pad
@@ -68,8 +70,12 @@ bonuses were the same; eleven things differed and were changed, among them the r
 continue (the game goes on in place), the start of a stage (the player sets the time bomb; THE TIME BOMB IS
 SET !), the camera of the boss fight, and every menu. Stages 2 to 7 went through the same procedure: the
 see-through grating and glass floors, the timing of the stage start, several boss demo effects, two wrongly
-assembled models and the last stage's score screen were corrected. Nobody has yet played it by hand or listened
-to it; sound, two players and the ending scenes have not been compared.
+assembled models and the last stage's score screen were corrected. Then the escape and ending scenes, the staff
+roll, two players and the sound requests (the original's sound calls were logged; the emulator stayed muted), and
+last what was still listed as different: the rescue's gift word and glow, GO TO THE EXIT, CAUTION! and HURRY UP!
+with the siren and the spoken count, the time over, 2PLAYERS offered only with a second pad, NOW LOADING, the
+boss fights' camera rule and the game's view angle, the bosses' looping sounds and the opening. What still
+differs is listed in the document. Nobody has yet played it by hand or listened to it.
 
 You need your own copy of the game disc. No game data is in this repository.
 

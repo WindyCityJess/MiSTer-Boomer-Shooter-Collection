@@ -332,6 +332,10 @@ static void boss_update(void)
             e->pos[0] += e->vel[0]; e->pos[1] += e->vel[1]; e->pos[2] += e->vel[2];
             e->vel[1] -= 0.5f;
             en_wobble(e, 0.1f, 0.25f);
+            /* the launched balls leave the same pink haze as the bombs (seen in the original's first wave, pictures
+               ob_700 and ob_800; each slot has its effects in the game) */
+            if (fx_tex && (frame_no & 1))
+                vp_scatter(VT_BLOOD0, 1, 1, e->pos, vfx_up, 0.3f, 0, 150, 200, 2, 4, 0, 2, 0, 0, 1, 0, -10000, 20, 28, 0xFF30C0, 110, 0);
             if (e->pos[1] <= 0) {
                 e->pos[1] = 0;
                 e->vel[0] *= 0.25f; e->vel[1] *= -0.25f; e->vel[2] *= 0.25f;
@@ -371,6 +375,10 @@ static void boss_update(void)
             e->pos[0] += e->vel[0]; e->pos[1] += e->vel[1]; e->pos[2] += e->vel[2];
             e->vel[1] -= 0.5f;
             en_wobble(e, 0.25f, 0.25f);
+            /* the bomb's trail (the game: effect kind 0xC, the blood jet, in the bomb's color at half alpha; seen in
+               the original as a dim pink haze a ball or two long, pictures ob_700, ob_800): a puff every other frame */
+            if (fx_tex && (frame_no & 1))
+                vp_scatter(VT_BLOOD0, 1, 1, e->pos, vfx_up, 0.3f, 0, 150, 200, 2, 4, 0, 2, 0, 0, 1, 0, -10000, 20, 28, 0xFF30C0, 110, 0);
             l = sqrtf(dot3(e->vel, e->vel));
             to[0] = e->pos[0] + (l > 0 ? e->vel[0] / l : 0) * e->radius; to[1] = e->pos[1]; to[2] = e->pos[2] + (l > 0 ? e->vel[2] / l : 0) * e->radius;
             if ((t = seg_hits_walls(old, to, n)) >= 0) {

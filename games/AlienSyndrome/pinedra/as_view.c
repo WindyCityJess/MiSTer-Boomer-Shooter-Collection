@@ -62,7 +62,12 @@ static uint32_t ntex, nmesh;
 static int W = 640, H = 480, mips = 1;
 static const float znear = 20.0f;
 static float zfar = 30000.0f;
-static float fov_half_deg = 20.0f;
+/* The game view's vertical half angle. The game's camera has the view window (0.5, 0.375) (read in the running
+ * original: its RwCamera at 0x4FCF20, +0x68 / +0x6C; the boss fights' resting camera distances fit it to 0.1 %,
+ * as-compare/camsim.py): atan 0.375 = 20.556 degrees, the same as the demos' cameras. The port had 20 degrees: a
+ * picture 3 % too large (a stage picture's edges were 5 to 6 pixels out; with 20.556 they are within one).
+ * AS_FOV changes it for a test. */
+static float game_fov = 20.556f, fov_half_deg = 20.556f;
 static unsigned long long tris_drawn, batches_drawn;
 static double t_pose, t_draw, t_logic, t_scene, t_swap;        /* where a frame's time goes (seconds, per log period) */
 static unsigned n_pose, n_skin, n_skin_verts, n_keys;
@@ -1119,12 +1124,38 @@ static void se_volume(int handle, int vol)
     SDL_UnlockAudioDevice(audio_dev);
 }
 
+/* A looping sample that something keeps going: the game's SeLoopStart 0x18CFD0 / SeLoopRestart 0x18CF40 (start it
+ * if its handle is free) and SeLoopStop 0x18CEF0. `on` is the game's "handle is not -1", kept apart from the
+ * voice so that it also works with the sound off; se_stop_loops clears every one of them. */
+typedef struct { int on, h, id; } Loop;
+#define MAXLOOP 16
+static Loop *loop_reg[MAXLOOP];
+static int nloop_reg;
+
+static void loop_on(Loop *l, int id, int vol, int pitch)
+{
+    int k;
+    if (l->on) return;
+    for (k = 0; k < nloop_reg; k++) if (loop_reg[k] == l) break;
+    if (k == nloop_reg && nloop_reg < MAXLOOP) loop_reg[nloop_reg++] = l;
+    l->h = se_loop_ex(id, vol, pitch); l->on = 1; l->id = id;
+}
+
+static void loop_off(Loop *l)
+{
+    if (!l->on) return;
+    if (se_log > 1) printf("as_view: se frame %d id %02X loop stopped\n", snd_frame, l->id);
+    se_stop(&l->h);
+    l->on = 0;
+}
+
 /* every looping voice off (a room change, a demo, the title) */
 static int flame_snd[2];                        /* the flame thrower's loop, per player (flame_sound) */
 static void se_stop_loops(void)
 {
     int k;
     flame_snd[0] = flame_snd[1] = 0;
+    for (k = 0; k < nloop_reg; k++) { loop_reg[k]->on = 0; loop_reg[k]->h = 0; }
     if (!sound_on) return;
     SDL_LockAudioDevice(audio_dev);
     for (k = 0; k < NVOICE; k++) if (voice[k].s && voice[k].loop) voice[k].s = NULL;
@@ -1504,7 +1535,7 @@ typedef struct {
 } Shot;
 
 typedef struct { int kind; float pos[3], vel[3], life, life0, size; uint32_t rgb; } Fx;     /* a short-lived light */
-typedef struct { float pos[3], t; int value; } Popup;
+typedef struct { float pos[3], t; int value; const char *word; uint32_t rgb; } Popup;
 
 enum { EN_FREE = 0, EN_ALIVE, EN_DYING };
 typedef struct {
@@ -1617,11 +1648,25 @@ static void burst(const float *p, int n, float speed, float size, uint32_t rgb)
     }
 }
 
-static void add_popup(const float *p, int value)
+static int add_popup(const float *p, int value)
 {
     int i, best = 0;
     for (i = 0; i < MAXPOP; i++) { if (popup[i].t <= 0) { best = i; break; } if (popup[i].t < popup[best].t) best = i; }
-    memcpy(popup[best].pos, p, 12); popup[best].t = 60; popup[best].value = value;
+    memcpy(popup[best].pos, p, 12); popup[best].t = 60; popup[best].value = value; popup[best].word = NULL;
+    return best;
+}
+
+/* The game's popup kinds 1 to 5 (hdAsUiPopup 0x1B7070, table 0x2E4BA0): a word in its own color at the place of
+ * the pickup, 100 above the floor where the score stands at 200: 1UP (255, 192, 128; at 200), LIFE UP (255, 100,
+ * 255), TIME+30 (64, 255, 64), NO DAMAGE (255, 64, 64), SHOT! (100, 255, 255). Seen in the original (pictures
+ * open1_r12_*, open1_r11_*): the word comes up under the score and climbs past it in its first half second. */
+static void add_popup_word(const float *p, int kind)
+{
+    static const char *const word[6] = { "", "1UP", "LIFE UP", "TIME+30", "NO DAMAGE", "SHOT!" };
+    static const uint32_t rgb[6] = { 0xFFFFFF, 0xFFC080, 0xFF64FF, 0x40FF40, 0xFF4040, 0x64FFFF };
+    float q[3] = { p[0], kind == 1 ? 200.0f : 100.0f, p[2] };
+    int i = add_popup(q, 0);
+    popup[i].word = word[kind]; popup[i].rgb = rgb[kind];
 }
 
 static void add_score(Player *p, int points)
@@ -1812,6 +1857,7 @@ static int script_left;
 static float script_v[5], dmg_scale = 1.0f;
 
 static int auto_on, pad_log, tele_on;
+static int pad2_seen;                          /* something has come in on the second joystick word (pad2_present, below) */
 static void autopilot(void);
 
 static void read_pads(int mh)
@@ -1837,6 +1883,7 @@ static void read_pads(int mh)
             }
             p->r = (j & MH_JOY_BUTTON(0)) != 0; p->b = (j & MH_JOY_BUTTON(1)) != 0; p->a = (j & MH_JOY_BUTTON(2)) != 0;
             p->select = (j & MH_JOY_BUTTON(6)) != 0; p->start = (j & MH_JOY_BUTTON(7)) != 0;
+            if (i == 1 && (j || p->mx != 0 || p->mz != 0 || p->fx != 0 || p->fz != 0)) pad2_seen = 1;      /* (pad2_present) */
         }
     }
 #else
@@ -1895,6 +1942,66 @@ static void read_pads(int mh)
     }
     if (auto_on) autopilot();                       /* AS_AUTOPILOT: the test player (as_auto.h) */
     (void)i;
+}
+
+/* Is there a second pad? The original shows 2PLAYERS gray and steps over it while its second port is empty (seen:
+ * pictures open3_*, as-compare). The MiSTer's cores get two joystick words whatever is connected, and the library
+ * has no call for it, so the gamepads are counted where the library finds its own (mister_triggers.c): every
+ * /dev/input/event* with sticks or a hat and a joystick or gamepad button. Two or more, or anything ever seen on
+ * the second joystick word, and 2PLAYERS can be chosen. Looked at once a second, and only by the main menu.
+ * The PC build has the keyboard as its one pad. Tests: AS_2P and AS_SCRIPT2 count as a second pad, AS_PAD2=0 / 1
+ * says it outright. */
+static int pad2_seen;
+#ifdef MISTER_PINEDRA
+#include <dirent.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <sys/ioctl.h>
+#include <linux/input.h>
+static int count_gamepads(void)
+{
+    DIR *d = opendir("/dev/input");
+    struct dirent *de;
+    int n = 0;
+    if (!d) return -1;
+    while ((de = readdir(d))) {
+        char path[300];
+        unsigned long ev[1] = { 0 }, keys[(KEY_MAX + 1 + 8 * sizeof(unsigned long) - 1) / (8 * sizeof(unsigned long))];
+        int fd, k, pad_key = 0;
+        if (strncmp(de->d_name, "event", 5)) continue;
+        snprintf(path, sizeof path, "/dev/input/%s", de->d_name);
+        if ((fd = open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)) < 0) continue;
+        memset(keys, 0, sizeof keys);
+        if (ioctl(fd, EVIOCGBIT(0, sizeof ev), ev) >= 0 && (ev[0] >> EV_ABS & 1) && (ev[0] >> EV_KEY & 1) && ioctl(fd, EVIOCGBIT(EV_KEY, sizeof keys), keys) >= 0)
+            for (k = BTN_JOYSTICK; k < BTN_DIGI && !pad_key; k++) pad_key = (int)(keys[k / (8 * sizeof(unsigned long))] >> (k % (8 * sizeof(unsigned long))) & 1);
+        close(fd);
+        n += pad_key;
+    }
+    closedir(d);
+    return n;
+}
+#endif
+
+static int pad2_present(void)
+{
+    static int forced = -2, last = -1, last_frame = -100000;
+    if (forced == -2) {
+        const char *e = getenv("AS_PAD2");
+        forced = e ? atoi(e) != 0 : (getenv("AS_2P") || getenv("AS_SCRIPT2")) ? 1 : -1;
+    }
+    if (forced >= 0) return forced;
+    if (pad2_seen) return 1;
+#ifdef MISTER_PINEDRA
+    if (last < 0 || frame_no - last_frame >= 60 || frame_no < last_frame) {
+        int n = count_gamepads();
+        last = n < 0 ? 1 : n >= 2;                  /* the folder cannot be read: do not lock the choice away */
+        last_frame = frame_no;
+    }
+    return last;
+#else
+    (void)last; (void)last_frame;
+    return 0;
+#endif
 }
 
 /* ---------------------------------------------------------------- players */
@@ -2323,7 +2430,7 @@ static void shots_update(void)
 }
 
 /* ---------------------------------------------------------------- items, prisoners, doors */
-static int item_pickup(int type, Player *p, int n)
+static int item_pickup(int type, Player *p, int n, const float *at)
 {
     int score = 200;
     /* the sounds are the game's (hdAsItemPickup 0x15FE10, and the original's log): a weapon's name and the pickup
@@ -2332,7 +2439,7 @@ static int item_pickup(int type, Player *p, int n)
     else if (type == 7) { if (p->option_stock < 2) p->option_stock++; se_play(0x1C); se_play(0x52); }
     else if (type == 8) {
         int s = p->score / 10;
-        if (s >= 10000 && s % 10000 == 0) { if (p->lives < 9) p->lives++; score = 500; se_play(0x1D); se_play(0x54); }
+        if (s >= 10000 && s % 10000 == 0) { if (p->lives < 9) p->lives++; score = 500; add_popup_word(at, 1); se_play(0x1D); se_play(0x54); }
         else {
             int steps = ((int)(time_left / 60.0f) % 10) + p->prisoners, idx = 0;
             while (steps-- > 0) idx = (idx + 15) % 16;
@@ -2341,10 +2448,11 @@ static int item_pickup(int type, Player *p, int n)
         }
     } else {                                        /* a prisoner */
         if (difficulty != 3) {
-            if (type == 11) time_left += 30 * 60;
-            if (type == 12) { p->hp = max_hp[difficulty]; if (fx_tex) vfx_heal(p->pos); }
-            if (type == 13) { p->w6_time += 15 * 60; set_weapon(p, 6); }
-            if (type == 14) p->shield = 15 * 60;
+            /* the gift's word over the place (the game's popup kinds 3, 2, 5, 4) */
+            if (type == 11) { time_left += 30 * 60; add_popup_word(at, 3); }
+            if (type == 12) { p->hp = max_hp[difficulty]; add_popup_word(at, 2); if (fx_tex) { vfx_heal(p->pos); vfx_heal_ring(p->pos); } }
+            if (type == 13) { p->w6_time += 15 * 60; set_weapon(p, 6); add_popup_word(at, 5); }
+            if (type == 14) { p->shield = 15 * 60; add_popup_word(at, 4); }
         }
         p->chain++;
         score = p->chain <= 10 ? p->chain * 100 : (p->chain % 10 + 1) * 1000;
@@ -2359,7 +2467,7 @@ static int item_pickup(int type, Player *p, int n)
         default: se_play_ex(0x15, 0x10FF, 0xD00); break;
         }
         /* the quota: the voice 0x05 with GO TO THE EXIT (the exit's door gives its own 0x43 when it opens) */
-        if (pl[0].prisoners + pl[1].prisoners >= quota && !quota_met) { quota_met = 1; se_play(0x05); }
+        if (pl[0].prisoners + pl[1].prisoners >= quota && !quota_met) quota_met = 1;      /* (msg_update: the message and its voice) */
         se_play(0x53);
     }
     (void)n;
@@ -2393,7 +2501,7 @@ static void items_update(void)
         dx = p->pos[0] - it->pos[0]; dz = p->pos[2] - it->pos[2];
         if (sqrtf(dx * dx + dz * dz) > PRADIUS + 64.0f) continue;
         {
-            int score = item_pickup(it->type, p, (int)(p - pl));
+            int score = item_pickup(it->type, p, (int)(p - pl), it->pos);
             float pp[3] = { it->pos[0], 200, it->pos[2] };
             add_score(p, score);
             add_popup(pp, score);
@@ -2462,6 +2570,118 @@ static void doors_collision(void)
         ndyn += (uint32_t)door[i].ntri;
     }
     coll_bounds(nwall, ndyn);
+}
+
+/* ---------------------------------------------------------------- the large messages and the clock's last minute
+ * The game's message element (UI element 0x25: start 0x1A9D10, run 0x1AA120, table 0x2DE680 of 32-byte records:
+ * place, size, sprite, blink, repeat, voice) has two slots; the clock's element (0x1A8CC0) fills them:
+ *   slot 0: 2 GO TO THE EXIT (voice 0x05) when the quota is met (not in a boss room, not in the last stage)
+ *   slot 1: 4 CAUTION! (voice 0x06) while 1200 < clock <= 1800, 3 HURRY UP! (voice 0x07) at 1200 and below; taken
+ *           away again when the clock is put above 1800 (the TIME+30 prisoner)
+ * A message that is put in starts in the middle of the screen (320, 240): it fades in to 0.7 over 30 frames while
+ * a copy grows from 1.0 to 1.2 times and fades out, then it blinks: 60 frames down to nothing, 60 up, and so on.
+ * Whenever it is at nothing it moves to its place over the gauge, and the other slot's message, if there is one,
+ * takes its turn (the game does that on every frame the alpha is under 10 of 255: seven frames, so it changes).
+ * The two messages with the repeat mark say their voice again every 180 frames of their own turns.
+ * At 1800 and below a siren (the looping 0x44) runs, louder in four steps, and the picture pulses red (0 to 32
+ * of 255 and back, 30 frames each way); the clock's digits are yellow under a minute and red under half, its
+ * panel 1.2 and 1.5 times the size; from 11 seconds on the seconds left are shown large in mid-screen and spoken
+ * (voices 0x08 "ten" to 0x12 "zero": 0x12 - n, 36 frames after the second begins, as the continue count).
+ * Seen and timed in the original: pictures open1_q_*, open1_c_*, log logs_open1.txt (as-compare/open_notes.md). */
+static struct { int id[2], cur, down, mid; float t, rep; } msg;
+static int alarm_on, alarm_snd, alarm_vol, count_n = -1;
+static float count_t;
+static const struct { float w; int sheet_b, px, py, snd, repeat; } msg_tab[5] = {
+    { 0, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 0 }, { 208, 1, 304, 0, 0x05, 0 }, { 144, 0, 368, 440, 0x07, 1 }, { 144, 0, 368, 464, 0x06, 1 } };
+
+static void msg_show(int slot, int id)
+{
+    msg.id[slot] = id; msg.cur = slot; msg.down = 1; msg.mid = 1; msg.t = 0; msg.rep = 180;
+    se_play(msg_tab[id].snd);
+}
+
+static void msg_clear(void)
+{
+    memset(&msg, 0, sizeof msg);
+    if (alarm_on) se_stop(&alarm_snd);
+    alarm_on = 0; alarm_vol = 0; count_n = -1;
+}
+
+static float msg_alpha(void)                    /* 0 .. 0.7 */
+{
+    float u = msg.t - 30;
+    if (u < 0) return msg.down ? 0.7f * msg.t / 30.0f : 0;
+    u = fmodf(u, 120.0f);
+    u = u < 60 ? u / 60 : (120 - u) / 60;
+    return 0.7f * (msg.down ? 1 - u : u);
+}
+
+static int clock_caution(void) { return gstate == GS_PLAY && time_left <= 1800 && time_left > 0; }
+
+static void msg_update(void)
+{
+    if (gstate != GS_PLAY) {
+        if (alarm_on) { se_stop(&alarm_snd); alarm_on = 0; }
+        return;
+    }
+    if (quota_met && room == 0 && !boss_only && msg.id[0] != 2 && quota > 0) msg_show(0, 2);
+    if (time_left > 1800) msg.id[1] = 0;
+    else if (time_left > 1200) { if (msg.id[1] != 4) msg_show(1, 4); }
+    else if (msg.id[1] != 3) msg_show(1, 3);
+    if (clock_caution()) {                          /* the siren: the game's SePlay(0x44) and its volume by the time left */
+        int vol = time_left > 900 ? 0x57F : time_left > 600 ? 0xD72 : time_left > 300 ? 0x1565 : 0x1D59;
+        if (!alarm_on) { alarm_snd = se_loop_ex(0x44, 0xAFF, 0x1000); alarm_on = 1; alarm_vol = 0; }
+        if (vol != alarm_vol) { se_volume(alarm_snd, vol); alarm_vol = vol; }
+    } else if (alarm_on) { se_stop(&alarm_snd); alarm_on = 0; }
+    if (msg.id[0] || msg.id[1]) {
+        msg.t += 1;
+        if (msg.t > 29) {                           /* the element's run state begins when its start (30 frames) is over */
+            int id = msg.id[msg.cur];
+            if (id && msg_tab[id].repeat && msg.rep > 0 && (msg.rep -= 1) <= 0) { se_play(msg_tab[id].snd); msg.rep = 180; }
+            if (msg_alpha() * 255.0f < 10.0f) { msg.mid = 0; if (msg.id[msg.cur ^ 1]) msg.cur ^= 1; }
+        }
+    }
+    if (time_left < 660 && time_left > 0) {        /* the last seconds, counted aloud */
+        int n = (int)(time_left / 60.0f);
+        if (n != count_n) { count_n = n; count_t = 0; } else count_t += 1;
+        if (count_t == 36) se_play(0x12 - n);
+    } else count_n = -1;
+}
+
+/* NOW LOADING: the original shows a black screen with this strip (texture "nowroading", 512 x 64, drawn 640 x 96 of
+ * its 448 lines at the bottom: seen at 351..454 of 480, pictures open1_c_2353 and on) while it reads the next scene
+ * or stage from the disc: about 220 frames before an escape scene, 190 before a stage. The port reads its files in
+ * one go inside a logic step, so the strip is drawn and shown once, just before the reading starts, and stays up
+ * for exactly as long as the reading takes (a blink on a PC, longer from the MiSTer's card). Not at the program's
+ * start (nothing to draw with yet) and not behind the title. AS_NOLOADING=1 leaves it out. */
+static SDL_Window *the_win;
+static int the_mh, no_loading;
+static GLuint loading_tex;
+static void loading_screen(void)
+{
+    if (!the_win || !loading_tex || no_loading || gstate == GS_TITLE) return;
+    glDisable(GL_SCISSOR_TEST);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glMatrixMode(GL_PROJECTION); glLoadIdentity(); glOrtho(0, 640, 480, 0, -1, 1);
+    glMatrixMode(GL_MODELVIEW); glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    blit(loading_tex, 512, 64, 0, 0, 512, 64, 0, 351, 640, 103, 0xFFFFFFFF);
+    glDisable(GL_BLEND);
+    glEnable(GL_DEPTH_TEST);
+    glColor4ub(255, 255, 255, 255);
+    projection();
+    {   /* AS_LOADSHOT=<prefix>: a test - each loading screen written as a picture (numbered from 90000) and logged */
+        static int n;
+        const char *e = getenv("AS_LOADSHOT");
+        if (e) { glFinish(); write_ppm(e, 90000 + n); printf("as_view: loading screen %d at frame %d\n", n, frame_no); n++; }
+    }
+#ifdef MISTER_PINEDRA
+    if (the_mh) MH_PndOverlay(W, H);
+#endif
+    SDL_GL_SwapWindow(the_win);
 }
 
 /* ---------------------------------------------------------------- the stage's rules */
@@ -2533,6 +2753,7 @@ static void load_stage(int n)
 {
     char name[64];
     int i;
+    loading_screen();
     stage = n;
     /* what the stage before left loaded and this one does not use: every boss's models (each boss room loads its
      * own again) and the boss scenes' two models */
@@ -2571,8 +2792,10 @@ static void enter_boss_room(void)
 {
     static const float bonus[4] = { 60, 45, 30, 45 };
     int i;
+    loading_screen();
     load_room(1);
     vfx_reset();
+    msg_clear();
     /* only what a room needs is kept loaded: the stage's enemies go, the boss's models come */
     if (!getenv("AS_NOGC")) {
         int k;
@@ -2646,7 +2869,9 @@ static void stage_reset(int keep_players)
 {
     int i;
     vfx_reset();
+    msg_clear();
     stage_frames = 0;
+    fov_half_deg = game_fov;                    /* (the player select screen has its own angle) */
     if (!keep_players) no_continue[0] = no_continue[1] = 1;
     float p0[3] = { start_pos[0], 0, start_pos[1] }, p1[3] = { start_pos[0] + 135, 0, start_pos[1] };
     Player keep[2];
@@ -2681,6 +2906,7 @@ static void stage_reset(int keep_players)
     quota = (e = getenv("AS_QUOTA")) ? atoi(e) : quota_tab[difficulty];
     quota_met = quota <= 0; exits_open = 0;
     time_left = time_limit[difficulty] * 60;
+    if ((e = getenv("AS_CLOCK")) && atof(e) > 0) time_left = (float)atof(e);      /* a test: the clock starts at so many frames */
     gstate = GS_PLAY; gstate_t = 0;
     cam_dist = 1750; cam_pitch = 300; cam_timer = 0;
     cam_target[0] = p0[0]; cam_target[1] = PRADIUS; cam_target[2] = p0[2];
@@ -2696,6 +2922,7 @@ static void stage_reset(int keep_players)
 #define CONT_T0 40          /* frames from the last life lost to the CONTINUE? prompt */
 #define CONT_T 570          /* frames the prompt stands: the count 9 to 0 from frame 6, a second each, the 0 for 24 frames */
 static int over_time;       /* the game over came from a time over */
+static float timeover_next;  /* GS_TIMEOVER: the frame of the next blast */
 #define OUT_PRESS 450       /* frames a player who is out reads GAME OVER before PRESS START (while the other plays on) */
 static float out_t[2];      /* frames since a player went out of the game while the other plays on */
 
@@ -2758,7 +2985,7 @@ static void rules_update(void)
         }
         if (bomb_t >= 210) { bomb_owner = -1; enemy_scale = 1; for (i = 0; i < 2; i++) if (pl[i].active) pl[i].inv = 120; }
     }
-    if (gstate != GS_TOBOSS && fade > 0 && (fade -= 1.0f / 45.0f) < 0) fade = 0;
+    if (gstate != GS_TOBOSS && gstate != GS_TIMEOVER && fade > 0 && (fade -= 1.0f / 45.0f) < 0) fade = 0;
     /* the original starts the death demo 2 frames after the boss's last hit point (measured in the stage 2 fight:
        hit points gone at frame 981 of the fight, demo flag at 983); the port waited 40 */
     if (room == 1 && gstate == GS_PLAY && !demo3_played && !no_enemy && boss_is_dead() && ++demo_dead_wait > 2) {
@@ -2772,7 +2999,8 @@ static void rules_update(void)
     case GS_PLAY:
         if (bomb_owner < 0) { if (!no_timer) time_left -= 1; stage_frames += 1; }
         if (time_left <= 0) {                       /* time over: every player loses a life, the stage starts again */
-            time_left = 0; gstate = GS_TIMEOVER; gstate_t = 0;
+            time_left = 0; gstate = GS_TIMEOVER; gstate_t = 0; timeover_next = 1;
+            msg_clear();
             for (i = 0; i < 2; i++) if (pl[i].active && !(pl[i].flags & PF_OUT)) player_lose_life(&pl[i]);
             break;
         }
@@ -2794,19 +3022,41 @@ static void rules_update(void)
         if (gstate_t >= 45) enter_boss_room();
         break;
     case GS_TIMEOVER:
-        /* The time bomb goes off (seen in the original when a two-player test ran out of time: pictures two2_0 to
-           two2_930 of the first run, sheet m_timeover_keep; its first 236 frames after the clock's 0 were not
-           caught): eight blasts in 60 frames (sound 0x2C at volume 0x1FFF, each at a chance pitch 0x400..0x7FF)
-           while the picture goes white, then black, and the stage starts again from its approach scene, a life
-           less. The port showed TIME OVER for 180 frames and put the stage back at once. */
-        if (gstate_t == 236) music_fade(60, 0);
-        if (gstate_t > 236 && gstate_t <= 300) {
-            white_step = 0; white_a = (gstate_t - 236) / 60.0f;
-            if (gstate_t >= 238 && ((int)gstate_t - 238) % 8 == 0) se_play_ex(0x2C, 0x1FFF, 0x400 + (int)(frand() * 1023.0f));
-            shake = 10; rumble(200, 8);
+        /* The time bomb goes off (VFXND_TimeBomb 0x12ADB0; seen in the original from the clock's 0 on: pictures
+           open1_c_1904..2397, log logs_open1.txt). No text. For 300 frames a blast every 5 to 10 frames at a chance
+           place within 1,000 of the view's middle and 100 to 420 above the floor (sound 0x2C at volume 0x1FFF and
+           a chance pitch 0x400..0x7FF, a shake, the pad's motors); the HUD is gone after about 40 frames; the
+           picture smears and goes white (measured: 9 % at 100 frames, 22 % at 150, 40 % at 200, 65 % at 250, white
+           at 300: the square of the time); from 302 it goes black within 26 frames; the music fades at 349. Then the
+           stage starts again from its approach scene, a life less. (The port showed TIME OVER and held the blasts
+           back to the last 60 frames, as the earlier comparison had caught only the end.) */
+        if (gstate_t <= 300) {
+            float u = gstate_t / 300.0f, wv = u * u;
+            const float sm = 0.6f;                  /* the smear's strength */
+            /* the white is drawn over the picture that the smear then lays over the next one, so it piles up:
+               to show wv of white the overlay's own alpha is wv (1 - sm) / (1 - sm wv) */
+            white_step = 0; white_a = grab_ok == 1 ? wv * (1 - sm) / (1 - sm * wv) : wv;
+            if (gstate_t >= timeover_next) {
+                float wait = 5.0f + 5.0f * frand();
+                float at[3] = { cam_target[0] + 1000.0f * (frand() * 2 - 1), 100.0f + 320.0f * frand(), cam_target[2] + 1000.0f * (frand() * 2 - 1) };
+                timeover_next = gstate_t + wait;
+                se_play_ex(0x2C, 0x1FFF, 0x400 + (int)(frand() * 1023.0f));
+                if (fx_tex) vfx_timebomb_blast(at);
+                shake = wait; rumble(127, wait * 0.5f);
+            }
+            /* the smear: each finished picture laid over the next (the demos' means) */
+            if (gstate_t <= 1 && grab_ok != 0) grab_request = 1;
+            else if (grab_ok == 1) { dissolve_a = sm; dissolve_step = 0; grab_late = 1; }
+        } else {
+            dissolve_a = 0;
+            white_step = 0; white_a = 1;
+            fade = (gstate_t - 302) / 26.0f;
+            if (fade < 0) fade = 0;
+            if (fade > 1) fade = 1;
         }
-        if (gstate_t > 330) {
-            white_a = 0;
+        if (gstate_t == 349) music_fade(60, 0);
+        if (gstate_t > 350) {
+            white_a = 0; fade = 0;
             if (alive) {
                 sc_stage = stage; sc_keep = 1; sc_two = 0; sc_skip = 0;
                 if (!scene_begin(4, stage)) stage_reset(1);
@@ -2899,8 +3149,8 @@ static void camera_update(float *cam, float *look_at)
             goal[0] += pl[i].pos[0]; goal[2] += pl[i].pos[2]; n++;
         }
     if (room == 1 && boss_camera(sub[2])) {
-        if (n == 0) { sub[0][0] = sub[2][0]; sub[0][2] = sub[2][2]; }
-        else if (n == 1) { sub[1][0] = sub[2][0]; sub[1][2] = sub[2][2]; }
+        if (n == 0) memcpy(sub[0], sub[2], 12);
+        else if (n == 1) memcpy(sub[1], sub[2], 12);
         goal[0] += sub[2][0]; goal[2] += sub[2][2]; n++;
     }
     if (n == 0) memcpy(goal, cam_target, 12);
@@ -2909,13 +3159,31 @@ static void camera_update(float *cam, float *look_at)
         cam_timer += 1;
         if (cam_timer > 300) err = 1750 - cam_dist;
     } else if (n >= 2) {
-        /* each subject against the screen shrunk by 128 pixels left and right and 96 top and bottom */
-        float over = 0, sx, sy, bx = 1.0f - 128.0f / 320.0f, by = 1.0f - 96.0f / 224.0f;
+        /* Two or three subjects (hdAsCameraProc 0x18C1D0, the branch for more than one): each one's place on the
+           screen (the players at their own height, the boss at its camera point's) against the screen shrunk by 128
+           pixels left and right and 96 top and bottom; what sticks out, as the length of the overshoot, pushes the
+           camera back, and 90 frames with all of them inside let it come closer by 20 a step. The camera's target
+           is not the middle of their places in the world: it is the floor (y = 0) under the middle of their places
+           on the screen. Read from the original in the last boss's fight: target (-84.4, 0, 107.8) for the player
+           at (-150, 135, 600) and the boss point (0, 130, -350), distance 2,037 and standing still (the subjects sit
+           on the margin). With the world's middle at the players' height the port stood at 2,215. */
+        float over = 0, sx, sy, ax = 0, ay = 0, bx = 1.0f - 128.0f / 320.0f, by = 1.0f - 96.0f / 224.0f;
+        int seen = 0;
         for (i = 0; i < n; i++) {
-            float c[3] = { sub[i][0], PRADIUS, sub[i][2] };
-            if (!to_screen(c, &sx, &sy)) { over += 200; continue; }
-            if (fabsf(sx) > bx) over += (fabsf(sx) - bx) * 320.0f;
-            if (fabsf(sy) > by) over += (fabsf(sy) - by) * 224.0f;
+            float ox, oy;
+            if (!to_screen(sub[i], &sx, &sy)) { over += 200; continue; }
+            ox = fabsf(sx) > bx ? (fabsf(sx) - bx) * 320.0f : 0; oy = fabsf(sy) > by ? (fabsf(sy) - by) * 224.0f : 0;
+            if (ox > 0 || oy > 0) over += sqrtf(ox * ox + oy * oy);
+            ax += sx; ay += sy; seen++;
+        }
+        if (seen == n) {
+            float ky = tanf(RAD(fov_half_deg)), kx = ky * (float)W / (float)H, dir[3];
+            ax /= (float)n; ay /= (float)n;
+            for (i = 0; i < 3; i++) dir[i] = fwd[i] + rgt[i] * ax * kx + up[i] * ay * ky;
+            if (dir[1] < -1e-4f) {
+                float t = -eye[1] / dir[1];
+                goal[0] = eye[0] + dir[0] * t; goal[1] = 0; goal[2] = eye[2] + dir[2] * t;
+            }
         }
         if (over > 0) { err = over; cam_timer = 0; }
         else if ((cam_timer += 1) > 90) err = -20;
@@ -3156,6 +3424,35 @@ static void ui_bar(float px, float py, float pw, float ph, float cap, float x, f
     blit(ui_tex, ui_w, ui_h, px + pw - cap, py, cap, ph, x + w - cap, y, cap, ph, 0xFFFFFFFF);
 }
 
+/* the message whose turn it is (msg_update), and the last seconds' number */
+static void msg_draw(void)
+{
+    int id = msg.id[msg.cur];
+    if (id && uib_tex && ui_tex) {
+        GLuint tex = msg_tab[id].sheet_b ? uib_tex : ui_tex;
+        int tw = msg_tab[id].sheet_b ? 512 : ui_w, th = msg_tab[id].sheet_b ? 64 : ui_h;
+        /* 1.5 times the sprite (24 lines of the game's 448 are 38 here); its middle at 240, later at 393 (the
+           original's GO TO THE EXIT: 375 to 411) */
+        float a = msg_alpha(), w = msg_tab[id].w * 1.5f, h = 38, cy = msg.mid ? 240.0f : 393.0f;
+        blit(tex, tw, th, (float)msg_tab[id].px, (float)msg_tab[id].py, msg_tab[id].w, 24, 320 - w * 0.5f, cy - h * 0.5f, w, h, 0xFFFFFF00 | (uint32_t)(a * 255));
+        if (msg.down && msg.t < 30) {              /* the copy that grows and goes while the message comes in */
+            float g = 1.0f + 0.2f * msg.t / 30.0f, a2 = 0.7f * (1.0f - msg.t / 30.0f);
+            blit(tex, tw, th, (float)msg_tab[id].px, (float)msg_tab[id].py, msg_tab[id].w, 24, 320 - w * g * 0.5f, cy - h * g * 0.5f, w * g, h * g, 0xFFFFFF00 | (uint32_t)(a2 * 255));
+        }
+    }
+    if (count_n >= 0 && count_t < 57 && ui_tex) {
+        /* the number: the sheet's light blue digits, 20 apart and 24 high, growing from 0.7 to 3 times over 36
+           frames while it goes from half to full strength, then fading over 21 (0x1AAA20) */
+        float sc = count_t < 36 ? 0.7f + 2.3f * count_t / 36.0f : 3.0f, a = count_t < 36 ? 0.5f + 0.5f * count_t / 36.0f : 1.0f - (count_t - 36) / 21.0f;
+        int nd = count_n >= 10 ? 2 : 1, k;
+        float dw = 20 * sc, dh = 24 * sc * 480.0f / 448.0f, x0 = 320 - dw * (float)nd * 0.5f;
+        for (k = 0; k < nd; k++) {
+            int dg = nd == 2 ? (k ? count_n % 10 : count_n / 10) : count_n;
+            blit(ui_tex, ui_w, ui_h, (float)dg * 18 + 1, 448, 18, 24, x0 + dw * (float)k, 240 - dh * 0.5f, dw * 0.9f, dh, 0xFFFFFF00 | (uint32_t)(a * 255));
+        }
+    }
+}
+
 static void draw_game_hud(void)
 {
     static const float icon[7][2] = { { 161, 11 }, { 161, 107 }, { 209, 11 }, { 161, 155 }, { 161, 59 }, { 209, 59 }, { 209, 107 } };
@@ -3221,11 +3518,18 @@ static void draw_game_hud(void)
             if (s[0]) text(x, 168, 2, i ? 2 : 0, 0x60F0C0, s);
         }
     }
-    {   /* the timer: minutes ' seconds " hundredths, in the sheet's slanted digits, green (red in the last 30 s) */
-        uint32_t col = time_left < 30 * 60 ? 0xFF5040FF : 0x30FF50FF;
+    {   /* the timer: minutes ' seconds " hundredths, in the sheet's slanted digits. Seen in the original (pictures
+           open2_clk_3660 / 3540 / 1860 / 1740): green, yellow under a minute and red under half a minute, and the
+           panel 1.2 and 1.5 times its size then (widths 136 / 160 / 200 of 640), about its middle */
+        static float ts = 1;
+        uint32_t col = time_left < 30 * 60 ? 0xFF3028FF : time_left < 60 * 60 ? 0xF0E020FF : 0x30FF50FF;
         int t = time_left > 0 ? (int)time_left : 0, m = t / 3600, sec = t / 60 % 60, cc = t % 60 * 100 / 60;
         int d[4] = { m / 10 % 10, m % 10, sec / 10, sec % 10 };
-        float x = 264;
+        float x = 264, want = time_left < 30 * 60 ? 1.5f : time_left < 60 * 60 ? 1.2f : 1.0f;
+        ts += (want - ts) * 0.2f;
+        if (fabsf(want - ts) < 0.01f) ts = want;
+        glPushMatrix();
+        glTranslatef(320.5f, 68.0f, 0); glScalef(ts, ts, 1); glTranslatef(-320.5f, -68.0f, 0);
         ui_bar(364, 4, 50, 34, 18, 253, 51, 135);
         for (k = 0; k < 4; k++) {
             blit(ui_tex, ui_w, ui_h, (float)d[k] * 24, 488, 24, 24, x, 57, 24, 24, col); x += 19;
@@ -3234,6 +3538,7 @@ static void draw_game_hud(void)
         blit(ui_tex, ui_w, ui_h, 160, 472, 12, 16, x + 4, 60, 12, 16, col); x += 12;
         blit(ui_tex, ui_w, ui_h, (float)(cc / 10) * 16, 472, 16, 16, x, 66, 16, 16, col);
         blit(ui_tex, ui_w, ui_h, (float)(cc % 10) * 16, 472, 16, 16, x + 11, 66, 16, 16, col);
+        glPopMatrix();
     }
     if (room == 1 || boss_only) {                   /* the boss's gauge */
         float g = boss_gauge();
@@ -3260,11 +3565,9 @@ static void draw_game_hud(void)
             blit(ui_tex, ui_w, ui_h, 149, 112, 10, 16, 446, 429, 10, 16, 0xFFFFFFFF);
         }
         for (k = 0; k < left; k++) blit(ui_tex, ui_w, ui_h, 145, 97, 14, 14, 199 + (float)k * 16, 430, 14, 14, 0xFFFFFFFF);
-        if (quota_met && gstate == GS_PLAY) {       /* the game's large see-through "GO TO THE EXIT" over the gauge */
-            if (uib_tex) blit(uib_tex, 512, 64, 304, 0, 208, 24, 166, 375, 305, 36, 0xFFFFFF00 | (uint32_t)(70 + 40 * sinf((float)frame_no * 0.08f)));
-            else if (frame_no & 32) text(320, 402, 2, 1, 0x60FF60, "GO TO THE EXIT");
-        }
+        if (quota_met && gstate == GS_PLAY && !uib_tex && (frame_no & 32)) text(320, 402, 2, 1, 0x60FF60, "GO TO THE EXIT");
     }
+    if (gstate == GS_PLAY) msg_draw();
 }
 
 #include "as_menu.h"
@@ -3284,6 +3587,11 @@ static void draw_hud(void)
     for (i = 0; i < MAXPOP; i++) {                  /* score popups over the place they belong to */
         float sx, sy;
         if (popup[i].t <= 0 || !to_screen(popup[i].pos, &sx, &sy)) continue;
+        if (popup[i].word) {                        /* a gift's word: climbs past the score, then keeps its place */
+            float u = 60 - popup[i].t;
+            text(320 + sx * 320, 240 - sy * 240 - (u < 30 ? u : 30) * 1.5f, 2, 1, popup[i].rgb, popup[i].word);
+            continue;
+        }
         snprintf(s, sizeof s, "%d", popup[i].value);
         text(320 + sx * 320, 240 - sy * 240 - (60 - popup[i].t) * 0.6f, 2, 1, 0xFFFFFF, s);
     }
@@ -3297,7 +3605,14 @@ static void draw_hud(void)
     else if (gstate == GS_CLEAR) ;                  /* the result screen stands alone */
     else if (gstate == GS_GAMEOVER && gstate_t > CONT_T0) ;     /* and so does the continue prompt */
     else if (intro_t > 0 && intro_t < intro_hud_t + INTRO_HUD) ;        /* at the bomb: no HUD yet */
-    else if (ui_tex && !old_hud && gstate != GS_TITLE) draw_game_hud();
+    else if (gstate == GS_TIMEOVER && gstate_t > 40) ;           /* the bomb has gone off: the HUD is gone (the original: after about 40 frames) */
+    else if (ui_tex && !old_hud && gstate != GS_TITLE) {
+        if (clock_caution()) {                      /* the last half minute: the picture pulses red, 0 to 32 of 255 and back in 60 frames */
+            float u = fmodf((float)frame_no, 60.0f) / 30.0f;
+            rect(0, 0, 640, 480, 0xFF000000 | (uint32_t)(32.0f * (u < 1 ? u : 2 - u)));
+        }
+        draw_game_hud();
+    }
     else {
     for (i = 0; i < 2 && gstate != GS_TITLE; i++) {
         const Player *p = &pl[i];
@@ -3353,7 +3668,6 @@ static void draw_hud(void)
                 rect(mx0 + 60 + 1.25f * (t[6] * (pl[i].pos[0] - t[0]) / t[2] + t[4]) - 2, my0 + 64 + 1.34f * (t[7] * (pl[i].pos[2] - t[1]) / t[3] + t[5]) - 2, 5, 5, 0xFF2020FF);
     }
     if (gstate == GS_CLEAR) result_draw();          /* as_menu.h */
-    else if (gstate == GS_TIMEOVER) text(320, 210, 5, 1, 0xFF5040, "TIME OVER");
     else if (gstate == GS_GAMEOVER) continue_draw(gstate_t - CONT_T0);
     else if (gstate == GS_ENDING) {
         rect(0, 0, 640, 480, 0x000000C0);
@@ -3489,6 +3803,7 @@ static void logic_step(void)
     if (room == 1 && !no_enemy) boss_update();
     items_update();
     rules_update();
+    msg_update();
     for (i = 0; i < MAXFX; i++)
         if (fx[i].life > 0) {
             fx[i].life -= 1;
@@ -3572,6 +3887,9 @@ int main(int argc, char **argv)
     ui_tex = load_image("ui.bin", &ui_w, &ui_h);
     uib_tex = load_image("ui_b.bin", NULL, NULL);    /* UI_001B: the large messages */
     uic_tex = load_image("ui_c.bin", NULL, NULL);    /* UI_002: the rank letters */
+    loading_tex = load_image("loading.bin", NULL, NULL);     /* the NOW LOADING strip (loading_screen) */
+    no_loading = getenv("AS_NOLOADING") != NULL;
+    the_win = win; the_mh = mh;
     no_morph = getenv("AS_NOMORPH") != NULL;
     morph_log = getenv("AS_MORPHLOG") != NULL;
     grab_test = getenv("AS_GRABTEST") != NULL;
@@ -3579,6 +3897,8 @@ int main(int argc, char **argv)
     auto_on = getenv("AS_AUTOPILOT") != NULL;
     auto_dodge = getenv("AS_AUTODODGE") != NULL;
     no_timer = getenv("AS_NOTIMER") != NULL;
+    if (getenv("AS_FOV")) game_fov = fov_half_deg = (float)atof(getenv("AS_FOV"));
+    if (getenv("AS_SEED")) rng = (uint32_t)strtoul(getenv("AS_SEED"), NULL, 0);     /* a test: another run of the chance numbers */
     if (getenv("AS_DECALS")) { decal_max = atoi(getenv("AS_DECALS")); if (decal_max > MAXDECAL) decal_max = MAXDECAL; }
     if (getenv("AS_CHAR")) p1_char = atoi(getenv("AS_CHAR")) & 1;
 #ifdef MISTER_PINEDRA
@@ -3629,7 +3949,12 @@ int main(int argc, char **argv)
     menu_stage = stage;
     if (!script && !shot_prefix && !getenv("AS_NOTITLE") && !getenv("AS_BOSS")) { gstate = GS_TITLE; gstate_t = 0; }
     if (getenv("AS_TITLE")) { gstate = GS_TITLE; gstate_t = 0; }
-    if (gstate == GS_TITLE) { menu_enter(); music_track(14); }
+    if (gstate == GS_TITLE) {
+        menu_enter(); music_track(14);
+        /* the program starts with the opening story, as the original does after its logos (not in a scripted
+           test, unless AS_INTRO asks for it; AS_NOINTRO leaves it out) */
+        if ((!script || getenv("AS_INTRO")) && !getenv("AS_NOINTRO")) scene_begin(9, 0);
+    }
     if ((e = getenv("AS_FLOORMAP"))) {              /* a test: the floor around x,z as text ('#' floor, '.' none), 10 units a cell */
         float cx = 0, cz = 0, st = 10;
         int ix, iz;

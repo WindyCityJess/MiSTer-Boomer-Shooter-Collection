@@ -15,13 +15,13 @@
  * turn, the other weapons' muzzle effects, pickups and rescue (those stay the port's own glows).
  */
 enum { VT_BLOOD0, VT_BLOOD1, VT_MINCE0, VT_MINCE1, VT_GLOW, VT_SMOKE, VT_SHOT, VT_MUZZLE, VT_EXP, VT_BALL };
-enum { VK_SPRITE, VK_STREAK, VK_CHUNK, VK_EMITTER, VK_FOUNTAIN, VK_SQUIRT, VK_FRAG };
+enum { VK_SPRITE, VK_STREAK, VK_CHUNK, VK_EMITTER, VK_FOUNTAIN, VK_SQUIRT, VK_FRAG, VK_RESCUE, VK_HEAL };
 typedef struct {
     int on, tex, blend, kind, bounces, decal, tick;
     float pos[3], d[3], speed, loss, low, grav, floor, size, grow, rot, turn, alpha, astep, len, hw, t, T, scale;
     uint32_t rgb;
 } VP;
-#define MAXVP 400
+#define MAXVP 700
 #define MAXDECAL 128
 static VP vp[MAXVP];
 static struct { float x, z, hs, rot, alpha; } decal[MAXDECAL];
@@ -215,26 +215,36 @@ static void vfx_missile_end(const float *at)       /* 16 balls that shrink fast 
     vp_scatter(VT_BALL, 1, 16, at, vfx_any, 1.0f, 32, 256, 320, -10, -10, 2, 4, 0, 0, 0, 0, -10000, 26, 32, 0xFFC080, 255, 0);
 }
 
-/* a prisoner is rescued: a blue beam for about a second - two tall glows and 32 streaks that rise
- * (the game's "Forward" effect; its exact motion was not read, these numbers are the port's) */
+/* A prisoner is rescued (the game's "Forward" effect; its code was not read, the look and the times are from the
+ * original's pictures open1_r9_*, open1_r12_*: frames from the pickup): a round blue glow on the prisoner that
+ * stands for about 85 frames and is gone by 95, and blue streaks that rise from around him all the time, about
+ * ten in sight, thinning from 95 and gone by 120. (The port had two tall glows and 32 streaks for 60 frames.)
+ * An emitter (VK_RESCUE) starts one streak a frame; the glow is two sprites whose alpha above 255 holds them. */
 static void vfx_rescue(const float *at)
 {
     int i;
-    for (i = 0; i < 2; i++) {
-        VP *p = vp_new();
-        if (!p) return;
-        p->tex = VT_GLOW; p->blend = 1; p->kind = VK_STREAK;
-        p->pos[0] = at[0]; p->pos[1] = 0; p->pos[2] = at[2]; p->d[1] = 1;
-        p->len = 420; p->hw = i ? 34 : 70; p->alpha = i ? 255 : 150; p->astep = p->alpha / 60.0f; p->rgb = i ? 0xC0E0FF : 0x4080FF;
+    VP *p;
+    for (i = 0; i < 3; i++) {
+        if (!(p = vp_new())) return;
+        p->tex = VT_GLOW; p->blend = 1; p->kind = VK_SPRITE;
+        p->pos[0] = at[0]; p->pos[1] = 90; p->pos[2] = at[2];
+        p->size = i == 2 ? 190 : i ? 300 : 560; p->alpha = i ? 700 : 560; p->astep = p->alpha / 95.0f; p->rgb = i == 2 ? 0xC0F0FF : i ? 0x70D0FF : 0x2868FF;
     }
-    for (i = 0; i < 32; i++) {
-        VP *p = vp_new();
-        float a = frand() * 2 * PI, r = frand() * 70;
-        if (!p) return;
-        p->tex = VT_SHOT; p->blend = 1; p->kind = VK_STREAK;
-        p->pos[0] = at[0] + cosf(a) * r; p->pos[1] = frand() * 200; p->pos[2] = at[2] + sinf(a) * r; p->d[1] = 1;
-        p->len = rr(40, 70); p->hw = rr(5, 9); p->speed = rr(6, 14); p->alpha = 255; p->astep = 255.0f / rr(40, 60); p->rgb = 0x4080FF;
-    }
+    if (!(p = vp_new())) return;
+    p->kind = VK_RESCUE; p->pos[0] = at[0]; p->pos[1] = 0; p->pos[2] = at[2]; p->T = 95; p->alpha = 1;
+}
+
+/* LIFE UP (the prisoner of kind 12; open1_r12_*): thin green-white lines that circle the player for about 70
+ * frames while the glow turns green, then green sparks that drift away until about 110 */
+static void vfx_heal_ring(const float *at)
+{
+    VP *p = vp_new();
+    if (!p) return;
+    p->kind = VK_HEAL; p->pos[0] = at[0]; p->pos[1] = 0; p->pos[2] = at[2]; p->T = 95; p->alpha = 1;
+    if (!(p = vp_new())) return;
+    p->tex = VT_GLOW; p->blend = 1; p->kind = VK_SPRITE;
+    p->pos[0] = at[0]; p->pos[1] = 90; p->pos[2] = at[2];
+    p->size = 380; p->alpha = 480; p->astep = p->alpha / 80.0f; p->rgb = 0x30FFA0;
 }
 
 /* a flame puff, drawn where the shot is (the game: the explosion's third frame, 64 across and 16 more each
@@ -416,13 +426,23 @@ static void vfx_demo_blood(const float *at, float s, float life)
     /* additive and long-lived: in the original's stage 5 death demo the burst of frame 480 raises the picture's
        mean red from 91 to 121 with a pink-white core (maximum green 115) and is seen for about 200 frames in the
        slow motion (pictures s5k_480..s5k_720); alpha-blended and 30..40 frames long it was a dull, short curtain */
+    /* Each sprite comes up over 90 frames (a sprite's `len` is its fade-in time): in the original the picture's
+       mean red is no higher at the burst's frame than before it (96 in the picture's band), 127 sixty frames later,
+       then 121, 119 and 100 at 60-frame steps; with every sprite at full strength from its first frame the port
+       read 178 at the burst's frame. */
+    int i;
     vp_scatter(VT_BLOOD0, 1, vfx_light_blast ? 8 : 16, at, upv, 0.5f, 320 * s, 320 * s, 480 * s, 2 * s, 4 * s, 4 * s, 8 * s, 0, 0, 1, 0.05f, 0, life * 0.8f, life, 0xFF3030, 100, 0);
+    for (i = 0; i < MAXVP; i++)
+        if (vp[i].on && vp[i].kind == VK_SPRITE && vp[i].tex == VT_BLOOD0 && vp[i].blend == 1 && vp[i].t == 0 && vp[i].len == 0) vp[i].len = 90;
 }
 
 /* Boss06Death: rays, then smoke at random places around the boss and blood (the white flash is the caller's) */
 static void vfx_boss_death(const float *at, float s)
 {
-    vfx_rays(at, vfx_light_blast ? 16 : 32, 256 * s, 512 * s, 10 * s, 30, 0xFFE0C0);
+    /* In the original's stage 4 death demo (picture s4k_240) about forty white-yellow rays reach the picture's edges
+       from the boss, each 8 to 15 pixels wide; the port's were a third as long and thin (256..512 and 10 times s).
+       On the MiSTer (light blast) 20 of them: thin additive quads for 30 frames. */
+    vfx_rays(at, vfx_light_blast ? 20 : 40, 900 * s, 1600 * s, 16 * s, 30, 0xFFE0C0);
 }
 
 static void vfx_boss_death_more(const float *at, float s)
@@ -448,12 +468,13 @@ static void vfx_fountain(const float *at, float frames, float s)
  * e1y_390..e1y_720): 48 long rays for 30 frames, a glow burst, debris that flies apart, and eight smoke bursts
  * one after another (vfx_explode_smoke, burst k of 8): a ball of fire that is white-yellow inside and orange at
  * its rim for about 250 frames and then goes red-brown and thin by 350. The rings are left out.
- * Counts: the game's are 32 glow sprites, 16 smoke sprites a burst and 640 debris triangles; here 12 / 6 / 96,
- * and on the MiSTer (light blast) 6 / 3 / 40: every glow and smoke sprite is a blended layer over a third of
+ * Counts: the game's are 32 glow sprites, 16 smoke sprites a burst and 640 debris triangles; here 12 / 6 / 360,
+ * and on the MiSTer (light blast) 6 / 3 / 160 (the debris pieces are small and cheap, drawn last so that they
+ * stand dark against the fire): every glow and smoke sprite is a blended layer over a third of
  * the picture. */
 static void vfx_explode(const float *at, float s)
 {
-    int i, k, nfrag = vfx_light_blast ? 40 : 96;
+    int i, k, nfrag = vfx_light_blast ? 160 : 360;
     vfx_rays(at, vfx_light_blast ? 24 : 48, 1600 * s, 2400 * s, 32 * s, 30, 0xFFE0C0);
     vp_scatter(VT_GLOW, 1, vfx_light_blast ? 6 : 12, at, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 1 * s, 2 * s, 1 * s, 3 * s, 0, 0, 0.5f, 0, -1e9f, 240, 300, 0xFFC080, 520, 0);
     for (i = 0; i < nfrag; i++) {               /* debris: gray triangles that tumble outward for 480..600 frames */
@@ -466,6 +487,32 @@ static void vfx_explode(const float *at, float s)
         p->size = rr(16, 32) * s * 2; p->speed = rr(4, 24) * s; p->rot = frand() * 2 * PI; p->turn = RAD(4) * rnd11();
         p->alpha = 255; p->astep = 255.0f / rr(480, 600); p->rgb = 0x707070; p->floor = -1e9f;
     }
+}
+
+/* One blast of the time bomb (VFXND_TimeBomb 0x12ADB0, one every 5 to 10 frames for 300 frames; seen in the
+ * original, pictures open1_c_1904..open1_c_2209): the explosion picture growing from 640..896 to twice that over
+ * 30 to 60 frames, 8 puffs of black smoke (960..1280 across, 30..40 frames), 16 dark pieces of debris and a
+ * scorch mark on the floor (not drawn here). On the MiSTer (light blast): 3 puffs and 6 pieces. */
+static void vfx_timebomb_blast(const float *at)
+{
+    int i, k, nfrag = vfx_light_blast ? 6 : 16;
+    VP *p = vp_new();
+    if (!p) return;
+    p->tex = VT_EXP; p->blend = 1; p->kind = VK_SPRITE;
+    memcpy(p->pos, at, 12);
+    p->T = rr(30, 60); p->size = rr(640, 896); p->grow = p->size / p->T; p->rot = frand() * 2 * PI;
+    p->alpha = 255; p->astep = 0; p->rgb = 0xFFFFFF;
+    vp_scatter(VT_SMOKE, 0, vfx_light_blast ? 3 : 8, at, vfx_any, 1.0f, 320, 960, 1280, 2, 4, 4, 8, 0, 0, 2, 0, -10000, 30, 40, 0x000000, 255, 0);
+    for (i = 0; i < nfrag; i++) {
+        if (!(p = vp_new())) return;
+        p->tex = VT_GLOW; p->blend = 0; p->kind = VK_FRAG;
+        for (k = 0; k < 3; k++) { p->d[k] = rnd11(); p->pos[k] = at[k]; }
+        p->d[1] = fabsf(p->d[1]) + 0.3f;
+        norm(p->d);
+        p->size = rr(16, 24) * 2; p->speed = rr(16, 96) * 0.25f; p->rot = frand() * 2 * PI; p->turn = RAD(16) * rnd11();
+        p->grav = 0.05f; p->alpha = 255; p->astep = 255.0f / rr(30, 60); p->rgb = 0x202020; p->floor = -1e9f;
+    }
+    /* (the scorch mark is left out: the port's decals are the blood picture in red) */
 }
 
 /* smoke burst k (0..7) of the explosion, all added as light: the game's four colors, the pale ones first and
@@ -526,6 +573,34 @@ static void vfx_update(void)
             if (p->t >= p->T) p->on = 0;
             continue;
         case VK_SQUIRT:
+            if (p->t >= p->T) p->on = 0;
+            continue;
+        case VK_RESCUE: {                       /* one rising blue streak a frame around the place */
+            VP *q = vp_new();
+            float a = frand() * 2 * PI, r = 20 + frand() * 75;
+            if (q) {
+                q->tex = VT_SHOT; q->blend = 1; q->kind = VK_STREAK;
+                q->pos[0] = p->pos[0] + cosf(a) * r; q->pos[1] = frand() * 160; q->pos[2] = p->pos[2] + sinf(a) * r; q->d[1] = 1;
+                q->len = rr(150, 260); q->hw = rr(11, 17); q->speed = rr(8, 15); q->alpha = 255; q->astep = 255.0f / rr(24, 32); q->rgb = 0x4080FF;
+            }
+            if (p->t >= p->T) p->on = 0;
+            continue;
+        }
+        case VK_HEAL:
+            if (p->t < 70) {                    /* two lines circling, each a chain of short streaks */
+                for (k = 0; k < 2; k++) {
+                    VP *q = vp_new();
+                    float a = p->t * 0.21f + (float)k * PI, r = 78 + 14 * sinf(p->t * 0.13f + (float)k);
+                    if (!q) break;
+                    q->tex = VT_SHOT; q->blend = 1; q->kind = VK_STREAK;
+                    q->pos[0] = p->pos[0] + cosf(a) * r; q->pos[1] = 60 + 50 * sinf(p->t * 0.09f + (float)k * 2); q->pos[2] = p->pos[2] + sinf(a) * r;
+                    q->d[0] = -sinf(a); q->d[1] = 0.1f; q->d[2] = cosf(a);
+                    q->len = 44; q->hw = 6; q->alpha = 255; q->astep = 255.0f / 12.0f; q->rgb = 0x90FFC0;
+                }
+            } else if (((int)p->t & 1) == 0) {     /* the green sparks at its end */
+                float c[3] = { p->pos[0], 90, p->pos[2] };
+                vp_scatter(VT_GLOW, 1, 1, c, vfx_up, 1.0f, 60, 26, 34, -0.3f, -0.2f, 2, 5, 0, 0, 0, 0, -10000, 28, 38, 0x40FF70, 200, 0);
+            }
             if (p->t >= p->T) p->on = 0;
             continue;
         case VK_EMITTER:
@@ -612,13 +687,19 @@ static void vfx_draw(void)
         vfx_quad(c[0], c[1], c[2], c[3], vt_rect[VT_BLOOD0]);
     }
     glEnd();
-    for (pass = 0; pass < 2; pass++) {
-        glBlendFunc(GL_SRC_ALPHA, pass ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+    /* pass 0 normal blending, pass 1 added as light, pass 2 the debris pieces (normal blending again): they are
+       drawn last so that they stand dark against a fire ball, as in the original's escape scene (drawn with the
+       other blended sprites they were washed out by the fire added over them). A sprite whose alpha has fallen
+       under 3 of 255 is not drawn: nothing of it shows, and the large ones cost a screen's worth of blending. */
+    for (pass = 0; pass < 3; pass++) {
+        glBlendFunc(GL_SRC_ALPHA, pass == 1 ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
         begun = 0;
         for (i = 0; i < MAXVP; i++) {
             const VP *p = &vp[i];
             float c[4][3], r[4], a = p->alpha > 255 ? 255 : p->alpha;
-            if (!p->on || p->blend != pass || p->kind == VK_EMITTER || p->kind == VK_FOUNTAIN) continue;
+            if (!p->on || p->kind == VK_EMITTER || p->kind == VK_FOUNTAIN || p->kind == VK_RESCUE || p->kind == VK_HEAL) continue;
+            if (p->kind == VK_SPRITE && p->len > 0 && p->t < p->len) a *= p->t / p->len;       /* a sprite that fades in */
+            if ((p->kind == VK_FRAG ? 2 : p->blend) != pass || a < 3) continue;
             memcpy(r, vt_rect[p->tex], sizeof r);
             if (p->tex == VT_EXP) { int fr = (int)(p->t * 16.0f / (p->T > 0 ? p->T : 1)); if (fr > 15) fr = 15; r[0] = (float)(fr % 8) * 64; r[1] = (float)(fr / 8) * 64; }
             if (p->kind == VK_STREAK || p->kind == VK_SQUIRT) {

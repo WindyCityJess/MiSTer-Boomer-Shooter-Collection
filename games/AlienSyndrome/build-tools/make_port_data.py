@@ -217,7 +217,11 @@ def main():
                             (os.path.join(U, "TITLEDAT.FBC", "Title.txd"), "title_patternBG_1", "title_bg.bin"),
                             (os.path.join(U, "TITLEDAT.FBC", "Title.txd"), "title_patternBG_2", "title_bg2.bin"),
                             (os.path.join(U, "TITLEDAT.FBC", "Title.txd"), "title_logo_02", "title_ages.bin"),
-                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:9 if st < 6 else 8]:
+                            # the opening's story, three text pictures
+                            (os.path.join(U, "OP.FBC", "Title.txd"), "op_txt_01", "op_txt1.bin"),
+                            (os.path.join(U, "OP.FBC", "Title.txd"), "op_txt_02", "op_txt2.bin"),
+                            (os.path.join(U, "OP.FBC", "Title.txd"), "op_txt_03", "op_txt3.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:12 if st < 6 else 11]:
         if os.path.exists(src):
             for t in rwps2.textures(open(src, "rb").read()):
                 if t.name == tname:
@@ -258,6 +262,11 @@ def main():
         with open(o("fx.bin"), "wb") as f:
             f.write(b"ASI1" + struct.pack("<2I", 512, 256) + bytes(sheet))
         print("   effect pictures -> fx.bin")
+        if "nowroading" in pics:                   # the NOW LOADING strip (512 x 64) of the black screens between scenes
+            t = pics["nowroading"]
+            with open(o("loading.bin"), "wb") as f:
+                f.write(b"ASI1" + struct.pack("<2I", t.w, t.h) + bytes(t.rgba))
+            print("   nowroading -> loading.bin (%dx%d)" % (t.w, t.h))
 
     # sound effects: the game's sound id is the slot number in the loaded bank: SE_BANK2.FBC in the stages (se_NNN.wav),
     # SE_BANK3.FBC in the boss rooms (sb_NNN.wav, only where it differs). Music: the program's track table (0x3A0820):
@@ -306,7 +315,7 @@ def main():
         # BGM14 is the title's music (the program's track table index 0x11, played when the title comes)
         for src, dst in (("BGM%02d.WAV" % (st + 2), "bgm%02d.wav" % (st + 2)), ("BGM%02d.WAV" % boss_track, "bgm%02d.wav" % boss_track),
                          ("JGL03.WAV", "jgl03.wav"), ("JGL02.WAV", "jgl02.wav"), ("JGL07.WAV", "jgl07.wav"),
-                         ("BGM11.WAV", "bgm11.wav"), ("BGM14.WAV", "bgm14.wav")) + ((("BGM12.WAV", "bgm12.wav"), ("BGM13.WAV", "bgm13.wav"), ("BGM15.WAV", "bgm15.wav")) if st == 6 else ()):
+                         ("BGM11.WAV", "bgm11.wav"), ("BGM14.WAV", "bgm14.wav"), ("BGM01.WAV", "bgm01.wav")) + ((("BGM12.WAV", "bgm12.wav"), ("BGM13.WAV", "bgm13.wav"), ("BGM15.WAV", "bgm15.wav")) if st == 6 else ()):
             p = os.path.join(snd, "BGM", "ST", src)
             if os.path.exists(p) and not os.path.exists(o(dst)):
                 shutil.copyfile(p, o(dst))

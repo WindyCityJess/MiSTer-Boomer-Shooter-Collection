@@ -64,7 +64,10 @@ static int b5_done(void) { return (!b5_on || no_enemy) ? boss_wait > 600 : (b5_d
 static int b5_camera(float *pos)
 {
     if (!b5_on || no_enemy || b5_dead) return 0;
-    pos[0] = b5_pos[0]; pos[1] = 266; pos[2] = b5_pos[2];
+    /* the game's point is skeleton node 1 in the world: 31 above the floor at rest (read from the original:
+       (0, 31.4, -320)), up to about 910 in a jump, when the camera pulls back */
+    if (b5_nodes_ok) memcpy(pos, &b5_n1[9], 12);
+    else { pos[0] = b5_pos[0]; pos[1] = b5_pos[1] + 31; pos[2] = b5_pos[2]; }
     return 1;
 }
 

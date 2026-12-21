@@ -38,9 +38,12 @@ static char (*staff)[72];
 static void load_stage(int n);
 static void stage_reset(int keep_players);
 
+static GLuint op_txt[3];                     /* the opening's story text (scene 9) */
+
 static void scene_free(void)
 {
     int k;
+    for (k = 0; k < 3; k++) if (op_txt[k]) { glDeleteTextures(1, &op_txt[k]); op_txt[k] = 0; }
     for (k = 0; k < SC_MAXM; k++) if (sc_m[k]) { free_model(sc_m[k]); sc_m[k] = NULL; }
     for (k = 0; k < 2; k++) if (sc_pic[k]) { glDeleteTextures(1, &sc_pic[k]); sc_pic[k] = 0; }
     cams_free(&sc_cams);
@@ -59,6 +62,7 @@ static void scene_models(const char *fmt, int n, int count)
 
 static void scene_world(const char *name)
 {
+    loading_screen();                           /* NOW LOADING while the scene's files are read */
     free_scene();
     scene_split = strncmp(name, "end", 3) == 0;  /* the ending's rooms: drawn in parts, only those in view */
     scene_cull = scene_split ? (getenv("AS_SCULL") ? atoi(getenv("AS_SCULL")) : 1) : 0;
@@ -121,7 +125,10 @@ static int scene_begin(int kind, int st)
         zfar = 2000000.0f;
         demo = 9; demo_t = 0;
         fov_half_deg = 20.56f;
-        fade = 0;
+        fade = 1;
+        /* the story's three text pictures and the scene's music (the original: track 0x0E = BGM11) */
+        for (k = 0; k < 3; k++) { snprintf(name, sizeof name, "op_txt%d.bin", k + 1); if (!op_txt[k]) op_txt[k] = load_image(name, NULL, NULL); }
+        music_track_in(11, 30);
         return 1;
     default:
         if (!(f = data_open("staff.txt", 0))) return 0;
@@ -164,7 +171,7 @@ static void scene_finish(void)
         snprintf(path, sizeof path, "%s/unlock.txt", datadir);
         if ((f = fopen(path, "w"))) { fputs("1\n", f); fclose(f); }
     }
-    fov_half_deg = 20.0f; zfar = 30000.0f;
+    fov_half_deg = game_fov; zfar = 30000.0f;
     view_up[0] = 0; view_up[1] = 1; view_up[2] = 0;
     fade = 0; white_a = 0; shake = 0;
     scene_cull = 0;

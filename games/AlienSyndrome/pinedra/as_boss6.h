@@ -27,7 +27,8 @@ static int b6_load(void)
     return 1;
 }
 
-static void b6_set(int state, int anim) { b6_state = state; b6_anim = anim; b6_anim_t = 0; b6_t = 0; }
+static Loop b6_flame_snd;                    /* the flame's loop 0x3E */
+static void b6_set(int state, int anim) { b6_state = state; b6_anim = anim; b6_anim_t = 0; b6_t = 0; loop_off(&b6_flame_snd); }
 
 static void b6_enter(void)
 {
@@ -65,6 +66,7 @@ static void b6_killed(Enemy *e)
     shake = 60;
     for (i = 0; i < MAXENEMY; i++) enemy[i].state = EN_FREE;
     memset(b6_fire, 0, sizeof b6_fire);
+    loop_off(&b6_flame_snd);
     b6_dead = 1;
 }
 
@@ -128,9 +130,10 @@ static void b6_update(void)
                     q->speed = 20 + frand() * 4; q->low = 1; q->life = 128; q->size = 256 + frand() * 64;
                     break;
                 }
-            if (b6_t < 122) { se_play(0x3E); flash_white(0.5f, 180); }
+            if (b6_t < 122) { loop_on(&b6_flame_snd, 0x3E, 0x15FE, 0x1000); flash_white(0.5f, 180); }   /* a loop while the flame is on */
             shake = 3;
         }
+        if (b6_t >= 300) loop_off(&b6_flame_snd);
         if (b6_t >= 512) b6_set(F_DOWN, 6);
         break;
     case F_DOWN:

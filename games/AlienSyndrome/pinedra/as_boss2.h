@@ -89,10 +89,12 @@ static float b2_gauge(void)
     return (s + b2body->hp) / 100.0f;
 }
 
+static Loop b2_eye_snd[2], b2_fall_snd;      /* the eyes' flight loops (0x3C) and the collapse's (0x3F) */
+
 static int b2_camera(float *pos)
 {
     if (!b2_on || no_enemy || b2_dead) return 0;
-    pos[0] = b2body->pos[0]; pos[1] = 266; pos[2] = b2body->pos[2];
+    memcpy(pos, b2body->pos, 12);                /* the body node, 250..275 above the floor */
     return 1;
 }
 
@@ -107,7 +109,8 @@ static void b2_killed(Enemy *e)
         burst(c, 40, 14, 40, 0xFFE080);
         shake = 40;
         for (i = 0; i < MAXENEMY; i++) if (enemy[i].state != EN_FREE && enemy[i].type != K_B2EGG) enemy[i].state = EN_FREE;
-        b2_dead = 1;
+        loop_off(&b2_eye_snd[0]); loop_off(&b2_eye_snd[1]); loop_off(&b2_fall_snd);
+    b2_dead = 1;
         return;
     }
     if (e->type == K_B2MAGGOT || e->type == K_B2EGG) { e->mode = EM_FADE; e->flags |= 4; if (e->type == K_B2EGG) se_play(0x2F); }
@@ -168,8 +171,9 @@ static void b2_update(void)
     }
     if (b2_legs_alive == 0 && (b2_state == B2_WALK || b2_state == B2_TURN || b2_state == B2_EYES)) {
         b2_state = B2_FALL; b2_set_anim(1, 0.5f); b2body->resist = 70;
-        se_play(0x3F);
+        loop_on(&b2_fall_snd, 0x3F, 0xAFF, 0x1000);     /* a loop from the collapse's start to the first frame it lies (60 frames) */
     }
+    if (b2_state != B2_FALL) loop_off(&b2_fall_snd);
     /* Maggots: the first after 240 frames, then one every 30 while fewer than 20 live */
     if ((b2_maggot -= 1) <= 0) {
         b2_maggot = 30;
@@ -224,11 +228,14 @@ static void b2_update(void)
     }
     /* the eyes */
     for (i = 0; i < 2; i++) {
-        if (eye_state[i] == 1 && (eye_delay[i] -= 1) <= 0) { eye_state[i] = 8; eye_t[i] = 0; se_play(0x3C); }
+        /* an eye's flight has its own looping 0x3C (the game's record: volume 0x8CC, pitch 0xCCC) from its launch
+           until it is back at rest */
+        if (eye_state[i] == 1 && (eye_delay[i] -= 1) <= 0) { eye_state[i] = 8; eye_t[i] = 0; loop_on(&b2_eye_snd[i], 0x3C, 0x8CC, 0xCCC); }
         else if (eye_state[i] == 8) {
             eye_t[i] += 0.1f + 0.25f * sinf(PI * eye_t[i] / 96.0f);
             if (eye_t[i] >= 96) eye_state[i] = 0;
         }
+        if (eye_state[i] == 0) loop_off(&b2_eye_snd[i]);
         b2_eye_place(i);
         b2eye[i]->onscreen = on_screen(b2eye[i]->pos, 0.3f);
         en_touch(b2eye[i], 40);

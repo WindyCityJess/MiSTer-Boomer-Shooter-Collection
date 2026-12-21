@@ -29,6 +29,7 @@
 #include <stdarg.h>
 enum { M_PRESS, M_MAIN, M_DIFF, M_MODE, M_PSEL, M_OPTIONS, M_RANKING };
 static int msub, mrow, mdiff = 1, mmode, mchar, mopt, mplayers = 1, m_idle, bgm_n = 2, paused, pause_row;
+static int m_logo_t;                            /* the logo on black after the opening scene: its frame, 0 = not running */
 static int mrank, m_unlock, m_go, m_fx, m_fx_to;
 static GLuint titlebg_tex, titlebg2_tex, ages_tex;
 static Model *m_psel[2];                        /* PLAYER SELECT's own two models (psel1.bin, psel2.bin), loaded while it shows */
@@ -138,7 +139,7 @@ static void menu_load(void)
 
 static void menu_enter(void)
 {
-    msub = M_PRESS; mrow = 0; m_idle = 0; paused = 0; m_go = 0; m_fx = 0;
+    msub = M_PRESS; mrow = 0; m_idle = 0; paused = 0; m_go = 0; m_fx = 0; m_logo_t = 0;
     m_unlock = menu_unlocked();
     if (!m_unlock) { if (mdiff > 2) mdiff = 1; mmode = 0; }
 }
@@ -222,12 +223,38 @@ static void menu_update(void)
         }
     switch (msub) {
     case M_PRESS:
-        if (demo == 9) { if (any) { demo = 0; fov_half_deg = 20.0f; zfar = 30000.0f; view_up[0] = 0; view_up[1] = 1; view_up[2] = 0; m_idle = 0; } break; }
+        /* The attract sequence as the original runs it (seen from its logos on, pictures op4_*, frames from its
+           mode 2): the opening scene from 870 to 2440 between black bars (BGM11; the story in three text pictures
+           that come in at about 1060, 1480 and 1900 and go at 2110..2200; the music fades from 2232), then the
+           logo on black from 2480 (BGM01 at 2590), the picture white from 3160 to 3300, then the title, which
+           goes back to the logos after 180 seconds alone. The port leaves the two company logos out, starts with
+           the opening (not in scripted tests) and shows it again after 180 idle seconds; any button ends it. The
+           logo's build-up out of white pieces is not rebuilt: it fades in. (The port used to run the scene behind
+           the title's logo and PRESS START after 20 idle seconds, without text, bars or music, for good.) */
+        if (demo == 9) {
+            fade = demo_t < 120 ? 1.0f - demo_t / 120.0f : demo_t > 1530 ? (demo_t - 1530) / 60.0f : 0;
+            if (demo_t == 1380) music_fade(120, 0);
+            if (any || demo_t >= 1595) {
+                demo = 0; fov_half_deg = game_fov; zfar = 30000.0f; view_up[0] = 0; view_up[1] = 1; view_up[2] = 0; m_idle = 0; fade = 0;
+                if (any) { flash_white(1.0f, 30); music_track(14); }
+                else m_logo_t = 1;
+            }
+            break;
+        }
+        if (m_logo_t > 0) {                         /* the logo on black, then white, then the title */
+            m_logo_t += 1;
+            if (m_logo_t == 145) music_track(1);
+            if (any || m_logo_t >= 850) { m_logo_t = 0; flash_white(1.0f, 40); music_track(14); m_idle = 0; }
+            break;
+        }
         if (ok) { msub = M_MAIN; mrow = 0; }
-        else if (++m_idle > 1200) scene_begin(9, 0);        /* the opening scene, until a button */
+        else if (++m_idle > 10800) scene_begin(9, 0);       /* 180 seconds alone: the opening again */
         break;
     case M_MAIN:
         mrow = (mrow + down + 3 * up) & 3;
+        /* without a second pad 2PLAYERS is gray and the cursor steps over it (the original: down from 1PLAYER
+           lands on OPTIONS, up from OPTIONS on 1PLAYER) */
+        if (mrow == 1 && !pad2_present()) mrow = up ? 0 : 2;
         if (back) msub = M_PRESS, m_idle = 0;
         else if (ok) {
             if (mrow < 2) { mplayers = mrow + 1; msub = M_DIFF; if (mdiff >= nd) mdiff = 1; }
@@ -471,10 +498,33 @@ static void menu_draw(void)
     static const char *const main_item[4] = { "1PLAYER", "2PLAYERS", "OPTIONS", "RANKING" }, *const diff_item[4] = { "EASY", "NORMAL", "HARD", "RETRO" };
     char s[64];
     int i, nd = m_unlock ? 4 : 3;
+    if (demo == 9) {                                /* the opening: black bars and the story's text (places and times from op4_*) */
+        /* the three pictures are layers of one text block: all at the same place, 539 x 219 at (40, 132) (measured: lines
+           26.3 apart from 138 down, the first line from x 46 to 555) */
+        static const float top[3] = { 132, 132, 132 }, in0[3] = { 200, 620, 1040 }, in1[3] = { 280, 660, 1080 };
+        float out = demo_t > 1260 ? 1.0f - (demo_t - 1260) / 90.0f : 1.0f;
+        demo_bars();
+        for (i = 0; i < 3; i++) {
+            float a = (demo_t - in0[i]) / (in1[i] - in0[i]);
+            a = (a < 0 ? 0 : a > 1 ? 1 : a) * (out < 0 ? 0 : out);
+            if (a > 0 && op_txt[i]) blit(op_txt[i], 512, 128, 0, 0, 512, 128, 40, top[i], 539, 219, 0xFFFFFF00 | (uint32_t)(a * 255));
+        }
+        return;
+    }
+    if (m_logo_t > 0) {
+        float u = (float)m_logo_t, b = (u - 35) / 565.0f, w = (u - 640) / 60.0f;
+        uint32_t c;
+        b = b < 0 ? 0 : b > 1 ? 1 : b; w = w < 0 ? 0 : w > 1 ? 1 : w;
+        c = (uint32_t)(b * 255);
+        rect(0, 0, 640, 480, 0x000000FF);
+        if (logo_tex) blit(logo_tex, logo_w, logo_h, 0, 0, (float)logo_w, (float)logo_h, 56, 86.0f, 530, 213, c << 24 | c << 16 | c << 8 | 0xFF);
+        if (w > 0) rect(0, 0, 640, 480, 0xFFFFFF00 | (uint32_t)(w * 255));
+        return;
+    }
     if (msub != M_PSEL) menu_backdrop();
     switch (msub) {
     case M_PRESS:
-        if (uib_tex) blit(uib_tex, 512, 64, 0, 0, 302, 24, 168, 318, 302, 27.4f, MA(demo == 9 ? 1.0f : 0.55f + 0.45f * cosf((float)frame_no * 0.07f)));
+        if (uib_tex) blit(uib_tex, 512, 64, 0, 0, 302, 24, 168, 318, 302, 27.4f, MA(0.55f + 0.45f * cosf((float)frame_no * 0.07f)));
         else text(320, 320, 3, 1, 0x60FF60, "PRESS START BUTTON");
         break;
     case M_MAIN: case M_DIFF: case M_MODE:
@@ -483,7 +533,7 @@ static void menu_draw(void)
         mh3(P_RUNR, 18, 0, 282, 59, 271, 0xFFFFFFFF);                  /* the long bar right of the header */
         mq(336, 4, 22, 18, 553, 59, 22, 18, 0xFFFFFFFF);
         for (i = 0; i < 4; i++)
-            mitem(74, 83 + (float)i * 40, 131, main_item[i], msub == M_MAIN ? (i == mrow ? 2 : 1) : i == mplayers - 1 ? 3 : 0);
+            mitem(74, 83 + (float)i * 40, 131, main_item[i], msub == M_MAIN ? (i == mrow ? 2 : i == 1 && !pad2_present() ? 0 : 1) : i == mplayers - 1 ? 3 : 0);
         if (msub == M_DIFF || msub == M_MODE)
             for (i = 0; i < nd; i++) mitem(194, 103 + (float)i * 40, 110, diff_item[i], msub == M_DIFF ? (i == mdiff ? 2 : 1) : i == mdiff ? 3 : 0);
         if (msub == M_MODE) {
@@ -598,7 +648,7 @@ static void psel_draw3d(void)
     glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST);
     glColor4ub(255, 255, 255, 255);
-    fov_half_deg = 20.0f;
+    fov_half_deg = 20.0f;                       /* (this screen's figures were placed from the reference pictures with this angle) */
     projection();
     view_up[0] = 0; view_up[1] = 1; view_up[2] = 0;
     look(eyep, at);

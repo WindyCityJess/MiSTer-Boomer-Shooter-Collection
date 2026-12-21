@@ -48,10 +48,13 @@ static void b3_enter(void)
 static float b3_gauge(void) { return (b3_on && !no_enemy && !b3_dead) ? b3->hp / 100.0f : -1.0f; }
 static int b3_done(void) { return (!b3_on || no_enemy) ? boss_wait > 600 : (b3_dead && b3_dead_t > 150); }
 
+static Loop b3_laser_snd;                    /* the wide laser's loop 0x3C */
+static int b3_laser_frame;                   /* the last frame the laser ran (its loop ends when it no longer does) */
+
 static int b3_camera(float *pos)
 {
     if (!b3_on || no_enemy || b3_dead) return 0;
-    pos[0] = b3->pos[0]; pos[1] = 266; pos[2] = b3->pos[2];
+    pos[0] = b3->pos[0]; pos[1] = 100; pos[2] = b3->pos[2];      /* the node: the model's place at y = 100 */
     return 1;
 }
 
@@ -63,6 +66,7 @@ static void b3_killed(Enemy *e)
     shake = 40;
     e->state = EN_FREE;
     memset(eshot, 0, sizeof eshot);
+    loop_off(&b3_laser_snd);
     b3_dead = 1;
 }
 
@@ -73,18 +77,26 @@ static void b3_start(int state, int anim)
 }
 
 /* the wide laser: 380 ahead of the body at height 164, 3000 long; players within about 348 of its line take 100 */
+
 static void b3_laser(float charge)
 {
     float f[3];
     Player *tp = nearest_player(b3->pos, 1);
     int k;
-    if (b3_t == 0) { b3_laser_charge = charge; se_play(0x23); }
+    /* The first frame of the laser: its charge time and the charge sound, 0x23 at pitch 0x200 (the original's log:
+       SePlayEx(0x23, 0xAFF, 0x200) 120 frames before the firing). b3_t is 1 here on the state's first frame (it is
+       stepped before the states run), so the old test for 0 never held: the laser fired at once, with no charge
+       and none of its sounds. */
+    if (b3_t <= 1) { b3_laser_charge = charge; se_play_ex(0x23, 0xAFF, 0x200); }
     if (tp) b3->yaw = turn_toward(b3->yaw, atan2f(tp->pos[0] - b3->pos[0], tp->pos[2] - b3->pos[2]) * 180.0f / PI, 0.0125f);
     en_forward(b3, f);
     b3_muzzle[0] = b3->pos[0] + f[0] * 380; b3_muzzle[1] = 164; b3_muzzle[2] = b3->pos[2] + f[2] * 380;
     b3_end[0] = b3_muzzle[0] + f[0] * 3000; b3_end[1] = 164; b3_end[2] = b3_muzzle[2] + f[2] * 3000;
     b3_laser_t = b3_t - b3_laser_charge;                         /* < 0 charging, 0..120 firing, 120..180 fading */
-    if (b3_laser_t >= 0 && b3_laser_t < 1) { se_play(0x29); se_play(0x3C); shake = 10; flash_white(0.88f, 120); }
+    b3_laser_frame = frame_no;
+    /* the laser's 0x3C is a loop from the firing to the end of the fade (180 frames) */
+    if (b3_laser_t >= 0 && b3_laser_t < 1) { se_play_ex(0x29, 0xAFF, 0x200); loop_on(&b3_laser_snd, 0x3C, 0xAFF, 0x1000); shake = 10; flash_white(0.88f, 120); }
+    if (b3_laser_t >= 180) loop_off(&b3_laser_snd);
     if (b3_laser_t >= 0 && b3_laser_t < 180) {
         float w = b3_laser_t < 120 ? 1.0f : 1.0f - (b3_laser_t - 120) / 60.0f;
         for (k = 0; k < 2; k++) {
@@ -98,6 +110,7 @@ static void b3_update(void)
 {
     const Model *m = m_kind[K_B3BODY];
     float want = 0, top, f[3];
+    if (b3_laser_snd.on && frame_no - b3_laser_frame > 1) loop_off(&b3_laser_snd);
     int i, k, slow = 0;
     if (!b3_on) { if (gstate == GS_PLAY) boss_wait += 1; return; }
     if (b3_dead) { b3_dead_t += 1; return; }
@@ -113,9 +126,11 @@ static void b3_update(void)
             break;
         }
         if (b3_phase == 1) {
-            float c = fmodf(b3_clock, 840);
-            if (c >= 180 && c < 181) { b3_start(B3_SMG, -1); b3_bolts = 0; b3_bolt_t = 0; }
-            else if (c >= 360 && c < 361) b3_start(B3_LASER, -1);
+            /* the original's fight (its sound log): the SMG 160 frames in, the laser's charge 180 after that, its
+               firing 120 later, the next SMG 842 after the first (the port had 180 / 360 / 840) */
+            float c = fmodf(b3_clock, 842);
+            if (c >= 160 && c < 161) { b3_start(B3_SMG, -1); b3_bolts = 0; b3_bolt_t = 0; }
+            else if (c >= 340 && c < 341) b3_start(B3_LASER, -1);
         } else {
             float c = fmodf(b3_clock, 1360);
             if (c >= 240 && c < 241) { b3_start(B3_BEAMS, 3); b3_volleys = 0; b3_volley_t = 0; }
@@ -140,7 +155,7 @@ static void b3_update(void)
                         s->dir[0] = f[0] * cosf(a) + f[2] * sinf(a); s->dir[1] = 0; s->dir[2] = f[2] * cosf(a) - f[0] * sinf(a);
                         break;
                     }
-            se_play(0x4B);
+            se_play(0x4B); se_play(0x4B);               /* each of the two guns asks for its shot's sound */
         }
         if (b3_t >= 60) b3_start(B3_IDLE, -1);
         break;

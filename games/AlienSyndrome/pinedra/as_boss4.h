@@ -58,10 +58,12 @@ static void b4_enter(void)
 static float b4_gauge(void) { return (b4_on && !no_enemy && !b4_dead) ? b4->hp / 100.0f : -1.0f; }
 static int b4_done(void) { return (!b4_on || no_enemy) ? boss_wait > 600 : (b4_dead && b4_dead_t > 150); }
 
+static Loop b4_flame_snd;                    /* the flame's loop 0x3E */
+
 static int b4_camera(float *pos)
 {
     if (!b4_on || no_enemy || b4_dead) return 0;
-    pos[0] = 0; pos[1] = 266; pos[2] = 0;
+    pos[0] = 0; pos[1] = 0; pos[2] = 0;         /* the game's point is (0, 0, 0), constant */
     return 1;
 }
 
@@ -75,6 +77,7 @@ static void b4_killed(Enemy *e)
         shake = 40;
         for (i = 0; i < MAXENEMY; i++) enemy[i].state = EN_FREE;
         memset(eshot, 0, sizeof eshot); memset(b4_fire, 0, sizeof b4_fire);
+        loop_off(&b4_flame_snd);
         b4_dead = 1;
         return;
     }
@@ -104,6 +107,7 @@ static void b4_update(void)
     sp = b4->hp > 50 ? 1.0f : 1.5f - b4->hp / 100.0f;
     b4_t += sp;
     if (b4_state != H_HIDDEN) b4_anim_t += 0.5f / 24.0f * sp;
+    if (b4_state != H_FLAME || b4_t >= 460) loop_off(&b4_flame_snd);
 
     switch (b4_state) {
     case H_HIDDEN:
@@ -130,7 +134,7 @@ static void b4_update(void)
             float u = (b4_t - 100) / 360.0f, ease = u * u * (3 - 2 * u);
             Fire *p;
             b4->yaw = b4_yaw0 + (float)b4_turn_dir * 360.0f * ease;
-            if (!b4_fired) { b4_fired = 1; se_play(0x3E); }
+            if (!b4_fired) { b4_fired = 1; loop_on(&b4_flame_snd, 0x3E, 0x15FE, 0x1000); }      /* a loop while the flame is on */
             shake = 3;
             if ((p = b4_new_fire())) {
                 en_forward(b4, f);
