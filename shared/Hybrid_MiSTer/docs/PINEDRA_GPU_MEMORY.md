@@ -246,3 +246,18 @@ approval, and whether to carry a local patch or propose it upstream is a separat
 
 **Not worth doing:** a general garbage collector or reference counting. Lifetimes are explicit in GL (delete,
 re-upload) and the fence-based deferred free already retires every block exactly when the core is through with it.
+
+## 8. Done: local patch b1221 (2026-12-21)
+
+Ideas 2 and 4 are built as a local patch, installed on the SS1 on 2026-12-21. Jess approved them as a patch the
+collection carries; it is not sent upstream. The patch, its build script, checks and measurements are in
+`../pinedra/driver-patches/` (README.md). In short:
+- The `PND_STATS=N` line now shows the texture heap's free memory, largest block, blocks waiting on fences, upload MB
+  (whole images, sub-images copied whole, sub-images in place) and waits for room. The end-of-run summary prints for
+  any N.
+- `glTexSubImage2D` changes are written in place when no frame in flight reads the texture's block.
+  - In Half-Life's c1a2, half of the lightmap updates qualify, at a quarter of the bytes each. The other half are
+    textures bound earlier in the same frame, which keep copy-on-write.
+  - The game is vsync-bound at 100 fps, so frame time and driver-thread time did not change measurably.
+  - Ion Fury makes no sub-image uploads.
+- Switches: `PND_SUB_INPLACE=0` turns in-place writes off; `PND_SUB_COW_FILE=PATH` turns them off while PATH exists.

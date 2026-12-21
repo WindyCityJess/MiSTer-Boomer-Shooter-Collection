@@ -1,0 +1,77 @@
+# Local patches to the Pinedra driver (libGL.so.1)
+
+Patches the collection carries on Pinedra's OpenGL 1.x driver (pinedra-gpu, LGPL-3.0, driver 0.5.82 of Pinedra GPU
+release 20261218). They are not sent upstream. Background: `../../docs/PINEDRA_GPU_MEMORY.md`.
+
+| Patch | What |
+|---|---|
+| `b1221-texture-heap.patch` | The texture heap's statistics in `PND_STATS=N`'s line, and `glTexSubImage2D` updates written in place |
+
+## b1221-texture-heap.patch (2026-12-21)
+
+**Statistics.** Each `PND_STATS=N` line gets, after "N textures, X MB on the CPU, Y MB in the core's memory":
+
+    ; texture heap 122.6 MB free (largest block 122.6 MB, 1 free blocks), 0 blocks (0.0 MB) waiting for frames in
+    flight; uploads 0.00 MB whole, sub-images 0.06 MB copied whole (1) and 0.02 MB in place (1); 0 waits for room
+
+The upload figures and the waits are for the interval since the last line. `[in place off]` follows the in-place
+figures while the in-place path is off. The end-of-run summary (texture heap high-water mark, waits for room) now
+prints with any `PND_STATS=N`; before, it printed only when the value started with `1`.
+
+**Sub-images in place.** Before, each change made with `glTexSubImage2D` allocated a new block in the texture heap
+and copied the whole image into it (`upload_sub`). That is copy-on-write, because a frame still on the core may read
+the old block. Now, when no frame still in flight reads the block, only the rows of 4 x 4 or 8 x 4 texel blocks that
+the changed rectangles touch are written into the existing block. "No frame in flight reads it" means the fence after
+the last frame that bound the texture has passed; a texture bound in the frame being built is excluded. The
+descriptor stays the same, and the core's texture cache starts every frame empty (SPEC section 4.3). Changed areas
+come from both places that change the kept image:
+- the rectangles `upload_sub` encodes;
+- the RGBA/BGRA rectangles `glTexSubImage2D` stores straight into the image, which `sub_rect` never recorded. A new
+  field `ip_rect` per level tracks both.
+
+Copy-on-write is kept in these cases:
+- a padded non-power-of-two image;
+- the canonical log (`PND_CANON`), whose packets name the new block;
+- a block still in flight;
+- `PND_SUB_INPLACE=0`.
+
+`PND_SUB_COW_FILE=PATH` turns in-place writes off while PATH exists. It is checked every 30 frames, so the two paths
+can be compared within one run.
+
+**Checks.**
+- `tests/host_check.sh` runs on the PC with the emulated device:
+  - texseq's canonical log is unchanged (sha1 `0e358afda47844485766e6a2a63510e2dd454ed4`);
+  - `tests/subcheck.c` compares each kept image with its block in the core's memory after every swap. Over 20,000
+    random sub-images, parameter changes and swaps: 2,387 checks, 0 mismatches, both ways;
+  - `PND_TEX_CHECK=1` reported no block changed while bound;
+  - ASan and UBSan were clean on 4,000 steps.
+- An earlier version missed the direct RGBA path: the check caught 431 mismatches, now fixed by `ip_rect`.
+- The same check found an upstream bug in `restore`: reading back a released `GL_LUMINANCE` 512 x 512 texture reads
+  one byte past its buffer. It exists without the patch too, and is not fixed here.
+
+**Measured on the SS1 (2026-12-21), before installing**, with the patched library loaded through `LD_LIBRARY_PATH`:
+
+| Game | Sub-image uploads | Effect |
+|---|---|---|
+| Half-Life, `+map c1a2`, standing still, 100 fps, vsync-bound | about half of them (391 of 784) written in place, about 15.6 KB each instead of 64 KB each. In the copy-whole phase, 46.5 MB over 9,900 frames; in place, 30.1 MB over 10,440 | Frame time 10.02 ms in both phases (vsync), driver thread 1.23-1.24 ms in both: no difference measurable at this load. Screenshots identical across the phases |
+| Ion Fury, E1L1 | none (Polymost here makes no sub-image uploads) | The new statistics only |
+
+**After installing, each game from its menu entry:**
+- Quake: the attract demo, 11 screenshots over 50 s at 60 fps, with dynamic lights, muzzle flashes and lightstyles.
+  No lightmap garbage or flicker in any of them. The statistics are not available here: Quake's `run.sh` has no
+  hook for test variables.
+- Half-Life: the main menu, normal.
+- Ion Fury: the main menu, normal.
+
+**Installed 2026-12-21:**
+- `/media/fat/pinedra/lib/libGL.so.1`, md5 `c2e2474388625a04553b61066912e163`.
+- The release's library is kept as `libGL.so.1.b1221` (md5 `75fd67afbad7b91a5a8738bc6be2116e`).
+- To go back: `cp /media/fat/pinedra/lib/libGL.so.1.b1221 /media/fat/pinedra/lib/libGL.so.1` while no Pinedra game
+  runs.
+- A Pinedra Collection update replaces the library; apply the patch again after one.
+
+## Building
+
+`build_driver.sh SRC WORK` builds the release's library and the patched one in the `pinedra-arm` docker image, the
+same way `ports/runtime/build.sh` builds the `gl` step. The unpatched rebuild must match the installed release
+byte for byte; it did, md5 `75fd67afbad7b91a5a8738bc6be2116e`, so the toolchain is the release's.
