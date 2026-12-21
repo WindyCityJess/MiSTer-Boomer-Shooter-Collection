@@ -8,7 +8,7 @@ never here.
 |---|---:|---|---|
 | `games/AWOL/games/dnk/EDuke32_AWOL/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
 | `games/AgeofEvil/games/dnk/EDuke32_AGEOFEVIL/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
-| `games/AlienSyndrome/games/dnk/AlienSyndrome_PND/as_view` | 778,632 | `c61eddb47b405a80` | 53939779a 2026-12-21 |
+| `games/AlienSyndrome/games/dnk/AlienSyndrome_PND/as_view` | 783,088 | `82e669afee312630` | da9340621 2026-12-21 |
 | `games/AlienTrilogy/games/dnk/jfSW_ALIENTRI/alientrilogy` | 3,769,340 | `762a69d76f549970` | 9e52d9ec5 2026-12-17 |
 | `games/Blood/_Other/dnk/dnk-NBloodD_20261102.rbf` | 3,992,108 | `50b968361f8ee6cd` | 84ca83cd5 2026-12-06 |
 | `games/Blood/games/dnk/NBloodD/NBlood` | 619,876 | `f7cf9a5555be2e96` | 84ca83cd5 2026-12-06 |
