@@ -212,9 +212,66 @@ static inline void direct_row_of(uint32_t dst, uint32_t n, uint32_t table) {
     uint32_t row = offset >> 10, column = (offset & 1023) >> 1;
     if (row < (uint32_t)direct_height && column + n <= (uint32_t)direct_width) direct_row = direct_picture + row * (uint32_t)direct_width + column;
 }
+// 16 pixels' places in the colour table (idx) and the table pieces they use (USES_BIT of each). On the MiSTer the
+// byte swap, the mask and the 16 bits are vector work: what is left for each pixel is one table read and one store.
+static inline uint32_t indices16(const uint8_t* sp, uint32_t mask, uint16_t* idx) {
+#ifdef __ARM_NEON
+    const uint16x8_t m = vdupq_n_u16((uint16_t)mask), five = vdupq_n_u16(31);
+    const uint16x8_t a = vandq_u16(vreinterpretq_u16_u8(vrev16q_u8(vld1q_u8(sp))), m);
+    const uint16x8_t b = vandq_u16(vreinterpretq_u16_u8(vrev16q_u8(vld1q_u8(sp + 16))), m);
+    vst1q_u16(idx, a);
+    vst1q_u16(idx + 8, b);
+    const uint16x8_t pa = vandq_u16(vshrq_n_u16(a, 6), five), pb = vandq_u16(vshrq_n_u16(b, 6), five);
+    const uint32x4_t one = vdupq_n_u32(1);
+    uint32x4_t u = vshlq_u32(one, vreinterpretq_s32_u32(vmovl_u16(vget_low_u16(pa))));
+    u = vorrq_u32(u, vshlq_u32(one, vreinterpretq_s32_u32(vmovl_u16(vget_high_u16(pa)))));
+    u = vorrq_u32(u, vshlq_u32(one, vreinterpretq_s32_u32(vmovl_u16(vget_low_u16(pb)))));
+    u = vorrq_u32(u, vshlq_u32(one, vreinterpretq_s32_u32(vmovl_u16(vget_high_u16(pb)))));
+    const uint32x2_t h = vorr_u32(vget_low_u32(u), vget_high_u32(u));
+#ifdef RT_CONV_SELFTEST     // (a test build: the vector work against the plain loop below, a line for the first difference and every million pieces)
+    {
+        static unsigned pieces, wrong;
+        uint32_t plain = 0;
+        int differ = 0;
+        for (int k = 0; k < 16; k++) {
+            uint16_t v;
+            __builtin_memcpy(&v, sp + k * 2, 2);
+            const uint16_t index = (uint16_t)(__builtin_bswap16(v) & mask);
+            differ |= index != idx[k];
+            plain |= USES_BIT(index);
+        }
+        differ |= plain != (vget_lane_u32(h, 0) | vget_lane_u32(h, 1));
+        if (differ && !wrong++) fprintf(stderr, "conv check: the vector work differs at piece %u\n", pieces);
+        if (++pieces % 1000000 == 0) fprintf(stderr, "conv check: %u pieces, %u differ\n", pieces, wrong);
+    }
+#endif
+    return vget_lane_u32(h, 0) | vget_lane_u32(h, 1);
+#else
+    uint32_t uses = 0;
+    for (int k = 0; k < 16; k++) {
+        uint16_t v;
+        __builtin_memcpy(&v, sp + k * 2, 2);
+        idx[k] = (uint16_t)(__builtin_bswap16(v) & mask);
+        uses |= USES_BIT(idx[k]);
+    }
+    return uses;
+#endif
+}
 // (returns the table pieces the pixels use: USES_BIT of each)
 static inline uint32_t pixels(const uint8_t* sp, uint8_t* dp, const uint8_t* tp, uint32_t mask, uint32_t first, uint32_t end) {
     uint32_t uses = 0;
+    if (end - first == 16) {                    // a whole piece
+        uint16_t idx[16];
+        uses = indices16(sp + first * 2, mask, idx);
+        if (direct_row) {
+            uint32_t* out = direct_row + first;
+            for (int k = 0; k < 16; k++) out[k] = argb_table[idx[k]];
+            if (!rt_conv_direct_both) return uses;
+        }
+        uint8_t* out = dp + first * 2;
+        for (int k = 0; k < 16; k++) __builtin_memcpy(out + k * 2, tp + idx[k] * 2u, 2);
+        return uses;
+    }
     if (direct_row) {                           // the front end's picture: one table read a pixel, the texture left alone
         for (uint32_t i = first; i < end; i++) {
             uint16_t v;

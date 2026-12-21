@@ -30,6 +30,31 @@ static int video_log;
 typedef struct { uint32_t base, width, height, format, tiled, endian, uses, last_frame, pitch; } Texture;
 void rt_texture_dump(const char* path, uint32_t base, uint32_t width, uint32_t height, uint32_t format, int tiled, uint32_t endian, uint32_t pitch);
 unsigned rt_frames;                     // swaps so far, for the others (the scripted pad)
+
+// RT_PACE_LOG=<swap> (a study): from that swap on, the times of the next 900 events of the frame pacing, written
+// when the program ends: S a swap, W the command stream begins to wait, w it waits again, E the wait is over,
+// B a vertical blank on its grid, b an early one.
+static struct { char what; uint32_t us; } pace_event[900];
+static unsigned pace_events;
+static void pace_note(char what) {
+    static unsigned from = ~0u;
+    static uint64_t start;
+    if (from == ~0u) { const char* e = getenv("RT_PACE_LOG"); from = e ? (unsigned)atoi(e) : 0; }
+    if (!from || rt_frames < from || pace_events == 900) return;
+    uint64_t now = rt_now_ns();
+    if (!start) start = now;
+    pace_event[pace_events].what = what;
+    pace_event[pace_events++].us = (uint32_t)((now - start) / 1000);
+}
+void rt_pace_report(void) {
+    if (!pace_events) return;
+    fprintf(stderr, "pace: (milliseconds since the first; the time since the event before in brackets)");
+    for (unsigned i = 0; i < pace_events; i++) {
+        if (pace_event[i].what == 'S') fprintf(stderr, "\npace:");
+        fprintf(stderr, " %c %.1f (%.1f)", pace_event[i].what, pace_event[i].us / 1000.0, i ? (pace_event[i].us - pace_event[i - 1].us) / 1000.0 : 0.0);
+    }
+    fprintf(stderr, "\n");
+}
 void (*rt_frame_hook)(void);            // called at every swap, in the GPU stand-in's thread, rt_gil held
 void rt_state_test(void);
 static uint64_t frame_ns = 16666667ull;    // the recent frames' length, smoothed
@@ -140,12 +165,50 @@ static int compare(unsigned how, uint32_t value, uint32_t ref) {
 uint64_t rt_next_vblank;                // (read without the lock by rt_main.c's ticker: a stale value costs one early look)
 #define next_vblank rt_next_vblank
 static uint64_t last_blank;             // when the last vertical blank interrupt went out
+uint64_t rt_wait_ns[2];                 // a thread's waits for the vertical blank (here) and for the stand-in (ppc_spin), for the report
+// When the machine is behind, the blank a waiting thread wants comes early (below). "Behind": the recent frames'
+// smoothed length is over behind_ns; "early": no sooner than gap_ns after the blank before.
+// RT_BEHIND_US and RT_BLANK_GAP_US set the two (microseconds).
+static uint64_t behind_ns = 17500000, gap_ns = 8000000;
+static int grid_on, overrun_on = 1;
+static unsigned blanks_out, blanks_seen;
+static void pacing(void) {
+    static int asked;
+    if (asked) return;
+    asked = 1;
+    const char* e = getenv("RT_BEHIND_US");
+    if (e && atoi(e) > 0) behind_ns = (uint64_t)atoi(e) * 1000;
+    e = getenv("RT_BLANK_GAP_US");
+    if (e && atoi(e) > 0) gap_ns = (uint64_t)atoi(e) * 1000;
+    e = getenv("RT_BLANK_GRID");
+    if (e && *e == '0') grid_on = 0;
+    e = getenv("RT_OVERRUN");
+    if (e && *e == '0') overrun_on = 0;
+}
+// The early blank does not move the blanks after it: they stay on their 60 Hz grid, so a frame that was late is
+// followed by a shorter wait and the lost time comes back when the next frames are quick (an early blank that
+// set a new grid from its own time lost every lateness for good: the SS1 stood at 57 frames a second with a
+// tenth of its processor time unused). RT_BLANK_GRID=0: as before.
+static int grid_on = 1;
+static uint64_t grid_next;              // the grid's next blank, kept across an early one (0: none is kept)
+static void early_blank(uint64_t now) {
+    if (grid_on && !grid_next) grid_next = next_vblank;
+    next_vblank = now;
+}
 static void vertical_blank_if_due(void) {
     uint64_t now = rt_now_ns();
     if (now < next_vblank) return;
     last_blank = now;
+    ++blanks_out;
+    pace_note(grid_next ? 'b' : 'B');
     next_vblank += rt_video_field_ns;
     if (next_vblank < now) next_vblank = now + rt_video_field_ns;
+    if (grid_next) {                    // this was an early blank: the next one is the grid's, when that is not too soon
+        uint64_t next = grid_next;
+        grid_next = 0;
+        while (next < now + gap_ns) next += rt_video_field_ns;
+        if (next < now + 2 * rt_video_field_ns) next_vblank = next;
+    }
     guest_interrupt(0);
 }
 
@@ -163,10 +226,11 @@ int rt_video_spin(void) {
     if (!gpu_thread.id || !interrupt_callback || !ring_ptr) return 0;
     if (read_index != M32(MMIO(REG_CP_RB_WPTR)) % ring_dwords) return 0;
     uint64_t now = rt_now_ns();
+    pacing();
     if (now < next_vblank) {
         uint64_t until = next_vblank;
-        if (frame_ns > 17500000) {
-            uint64_t soonest = last_blank + 8000000;
+        if (frame_ns > behind_ns) {
+            uint64_t soonest = last_blank + gap_ns;
             if (soonest < until) until = soonest;
         }
         if (until > now) {
@@ -176,9 +240,10 @@ int rt_video_spin(void) {
             ts.tv_sec += (time_t)(n / 1000000000ull);
             ts.tv_nsec = (long)(n % 1000000000ull);
             pthread_cond_timedwait(&rt_spin_wake, &rt_gil, &ts);
+            rt_wait_ns[0] += rt_now_ns() - now;
             now = rt_now_ns();
         }
-        if (now < next_vblank && frame_ns > 17500000 && now >= last_blank + 8000000) next_vblank = now;   // behind: the blank now
+        if (now < next_vblank && frame_ns > behind_ns && now >= last_blank + gap_ns) early_blank(now);   // behind: the blank now
     }
     if (now >= next_vblank) rt_video_tick();
     return 1;
@@ -209,12 +274,20 @@ static void gpu_sleep(uint64_t ns) {
 // due, not a millisecond at a time. When the machine is behind (the recent frames took longer than a field) the
 // blank comes early, though never sooner than 8 ms after the one before: a frame that took 20 ms is followed by
 // the next after 20 ms, not after two whole fields.
-static void wait_a_moment(void) {
+// A frame that ran over its blank (one went out since the swap before, while the program was still working on
+// the frame: `first` wait of a WAIT_REG_MEM only) gets its blank 2 ms after that one, whatever the
+// recent frames' length: one slow frame among quick ones costs its own lateness, not a whole field more. The
+// blanks after it stay on the grid (early_blank), so the pace never passes 60. RT_OVERRUN=0: without.
+static unsigned blanks_out, blanks_seen;    // blanks so far; and at the last swap
+static void wait_a_moment(int first) {
     uint64_t now = rt_now_ns(), until = next_vblank;
-    int behind = frame_ns > 17500000;
-    if (behind && last_blank + 8000000 < until) until = last_blank + 8000000;
+    pacing();
+    const int overrun = first && overrun_on && grid_on && blanks_out != blanks_seen;
+    const int behind = overrun || frame_ns > behind_ns;
+    const uint64_t gap = overrun && gap_ns > 2000000 ? 2000000 : gap_ns;
+    if (behind && last_blank + gap < until) until = last_blank + gap;
     if (until > now) { gpu_sleep(until - now); now = rt_now_ns(); }
-    if (behind && now < next_vblank && now >= last_blank + 8000000) next_vblank = now;
+    if (behind && now < next_vblank && now >= last_blank + gap) early_blank(now);
 }
 
 static void execute(uint32_t address, uint32_t dwords);
@@ -287,6 +360,8 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
             }
         }
         ++frames;
+        pace_note('S');
+        blanks_seen = blanks_out;               // (the next frame's work begins: a blank from here on is one it ran over)
         if (video_log || frames <= 3 || frames % 300 == 0) {
             static uint64_t before;
             uint64_t now = rt_now_ns();
@@ -299,6 +374,18 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
                 fprintf(stderr, "gpu:   conversion over the last 300: %u of %u row pieces, %u table pieces\n", rt_conv_row_pieces_done - was[0],
                         rt_conv_row_pieces - was[1], rt_conv_table_pieces - was[2]);
                 was[0] = rt_conv_row_pieces_done; was[1] = rt_conv_row_pieces; was[2] = rt_conv_table_pieces;
+                {   // and the processor time all threads used in that time (100 %: one processor, busy all the time)
+                    static uint64_t cpu_before;
+                    struct timespec ts;
+                    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+                    uint64_t cpu = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
+                    static uint64_t wait_before[2];
+                    if (before) fprintf(stderr, "gpu:   processor time over the last 300: %.0f %%; waits for the blank %.0f %%, for the stand-in %.0f %%\n",
+                                        100.0 * (double)(cpu - cpu_before) / (double)(now - before),
+                                        100.0 * (double)(rt_wait_ns[0] - wait_before[0]) / (double)(now - before),
+                                        100.0 * (double)(rt_wait_ns[1] - wait_before[1]) / (double)(now - before));
+                    cpu_before = cpu; wait_before[0] = rt_wait_ns[0]; wait_before[1] = rt_wait_ns[1];
+                }
                 before = now;
             }
         }
@@ -323,8 +410,9 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
         unsigned spins = 0;
         for (;;) {
             uint32_t value = (info & 0x10) ? gpu_load(poll) : regs[poll % REG_COUNT];
-            if (compare(info, value & mask, ref)) break;
-            wait_a_moment();
+            if (compare(info, value & mask, ref)) { if (spins) pace_note('E'); break; }
+            pace_note(spins ? 'w' : 'W');
+            wait_a_moment(spins == 0);
             vertical_blank_if_due();        // what the stream waits for may be the interrupt's doing
             if (++spins == 600) {
                 fprintf(stderr, "gpu: a WAIT_REG_MEM has waited 3 s (info %x, at %08x, wants %08x of mask %08x; it reads %08x)\n", info, poll, ref, mask, value);

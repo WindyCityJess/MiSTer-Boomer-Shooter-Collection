@@ -106,6 +106,21 @@ rt_conv_bank((uint32_t)s->r[5], (uint32_t)s->r[6], (uint32_t)s->r[10], (uint32_t
 rt_conv_row_written((uint32_t)s->r[3], (uint32_t)s->r[4]);
 """),
 
+    # The program's memcpy(r3 = destination, r4 = source, r5 = bytes): the whole function at 82271000, which goes
+    # on into the block loops behind it (8227106c..: 8 bytes and 128 bytes at a time, each 64-bit word turned
+    # around twice by the translation). Here the host's copy. The instructions copy forward, so a destination that
+    # lies inside the source's bytes behind its start gets the forward byte copy; everything else is memmove.
+    # Left different: r4..r11, ctr, cr and the 8 bytes under the stack pointer (scratch: the function kept its r3
+    # there); r3 stays the destination, as the function returns it.
+    0x82271000: (None, """
+{
+    const uint32_t to = (uint32_t)(s)->r[3], from = (uint32_t)(s)->r[4], bytes = (uint32_t)(s)->r[5];
+    if (to - from < bytes && to != from) { for (uint32_t i = 0; i < bytes; i++) *HOSTP(to + i) = *HOSTP(from + i); }
+    else memmove(HOSTP(to), HOSTP(from), bytes);
+    return;
+}
+"""),
+
     # The emulator's main loop: the whole function at 820a5b90. The emulator keeps the arcade machine's program
     # as a list of records (a routine's address and two arguments) and this loop runs them: four records, then
     # the count of instructions left (at 8231CDF8) goes down by four; when it is below zero, 820a3c38 (the end of
@@ -129,6 +144,9 @@ rt_conv_row_written((uint32_t)s->r[3], (uint32_t)s->r[4]);
             uint32_t routine = M32(p);
             (s)->ctr = routine;
             (s)->lr = 0x820a5bccu;
+#ifdef RT_PAIRS
+            { extern void rt_pairs_note(uint32_t routine, uint32_t record); rt_pairs_note(routine, p); }
+#endif
             PPC_CALLI(s, routine);
         }
         int32_t left = (int32_t)M32(0x8231CDF8u) - 4;

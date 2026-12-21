@@ -75,9 +75,68 @@ static void imports_who(const Import* i, PPC* s) {
     if (who_count < 64) { who[who_count].lr = (uint32_t)s->lr; who[who_count].first = A(0); who[who_count++].calls = 1; }
 }
 
+// RT_PAIRS=<swap> (a study; only in a build with -DRT_PAIRS, where the emulator's main loop calls this for every
+// record it runs): from that swap on, how often each of the emulator's routines runs and which routine follows
+// which, with the share of the followers that are the next record in memory (only those could be run as one).
+#define PAIR_ROUTINES 1024
+#define PAIR_SLOTS (1u << 17)
+static unsigned pairs_from = ~0u;
+static uint32_t pair_routine[PAIR_ROUTINES];
+static uint64_t pair_runs[PAIR_ROUTINES], pair_total;
+static unsigned pair_routines;
+static struct { uint32_t key; uint64_t runs, next; } pair_slot[PAIR_SLOTS];     // key: (first + 1) << 10 | second
+void rt_pairs_note(uint32_t routine, uint32_t record) {
+    static unsigned before = ~0u;
+    static uint32_t record_before;
+    if (pairs_from == ~0u) { const char* e = getenv("RT_PAIRS"); pairs_from = e ? (unsigned)atoi(e) : 0; }
+    if (!pairs_from || rt_frames < pairs_from || !rt_thread || rt_thread->id != 1) return;
+    unsigned n = 0;
+    while (n < pair_routines && pair_routine[n] != routine) n++;
+    if (n == pair_routines) { if (n == PAIR_ROUTINES) return; pair_routine[pair_routines++] = routine; }
+    ++pair_runs[n];
+    ++pair_total;
+    if (before != ~0u) {
+        const uint32_t key = (before + 1) << 10 | n;
+        uint32_t slot = (key * 2654435761u) >> 15;
+        while (pair_slot[slot].key && pair_slot[slot].key != key) slot = (slot + 1) & (PAIR_SLOTS - 1);
+        pair_slot[slot].key = key;
+        ++pair_slot[slot].runs;
+        if (record == record_before + 12) ++pair_slot[slot].next;
+    }
+    before = n;
+    record_before = record;
+}
+static void pairs_report(void) {
+    if (!pair_total) return;
+    fprintf(stderr, "rt: the emulator's records from swap %u to swap %u: %llu run, %u routines\n", pairs_from, rt_frames,
+            (unsigned long long)pair_total, pair_routines);
+    double sum = 0;
+    for (int line = 0; line < 40; line++) {
+        unsigned best = 0;
+        for (unsigned n = 1; n < pair_routines; n++) if (pair_runs[n] > pair_runs[best]) best = n;
+        if (!pair_runs[best]) break;
+        sum += 100.0 * (double)pair_runs[best] / (double)pair_total;
+        fprintf(stderr, "rt:   routine %08x: %5.2f %% (%5.1f %% so far)\n", pair_routine[best], 100.0 * (double)pair_runs[best] / (double)pair_total, sum);
+        pair_runs[best] = 0;
+    }
+    sum = 0;
+    for (int line = 0; line < 40; line++) {
+        unsigned best = 0;
+        for (unsigned n = 1; n < PAIR_SLOTS; n++) if (pair_slot[n].runs > pair_slot[best].runs) best = n;
+        if (!pair_slot[best].runs) break;
+        sum += 100.0 * (double)pair_slot[best].runs / (double)pair_total;
+        fprintf(stderr, "rt:   pair %08x then %08x: %5.2f %% (%5.1f %% so far), %5.1f %% of them the next record\n",
+                pair_routine[(pair_slot[best].key >> 10) - 1], pair_routine[pair_slot[best].key & 1023],
+                100.0 * (double)pair_slot[best].runs / (double)pair_total, sum, 100.0 * (double)pair_slot[best].next / (double)pair_slot[best].runs);
+        pair_slot[best].runs = 0;
+    }
+}
+
 void rt_fatal(const char* why) {
     PPC* s = rt_thread ? &rt_thread->state : NULL;
     imports_report();
+    pairs_report();
+    { void rt_pace_report(void); rt_pace_report(); }
     fprintf(stderr, "rt: stopped: %s (thread %u, lr %08x, r1 %08x, r3 %08x) after %.1f s\n", why, rt_thread ? rt_thread->id : 0,
             s ? (uint32_t)s->lr : 0, s ? (uint32_t)s->r[1] : 0, s ? (uint32_t)s->r[3] : 0, (double)(rt_now_ns() - start_ns) / 1e9);
     unsigned used = 0, missing = 0;
@@ -198,6 +257,7 @@ void ppc_spin(void) {
     if (first) rt_main_spin_site = (uint32_t)(uintptr_t)__builtin_return_address(0) | 1;   // (rt_state.c)
     pthread_cond_timedwait(&rt_spin_wake, &rt_gil, &ts);
     if (first) rt_main_spin_site = 0;
+    { extern uint64_t rt_wait_ns[2]; rt_wait_ns[1] += rt_now_ns() - before; }
     rt_spin_ns += rt_now_ns() - before;
     ++rt_spin_count;
 }
