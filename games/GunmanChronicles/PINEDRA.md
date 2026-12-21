@@ -153,8 +153,18 @@ counting monsters near each map's start) and `rebar0a`, at 640x480 on the SS1:
   The remaining 30-40 ms frames come from a 20-25 ms part of a search on top of a frame's own work. Played with the
   limit: rust6a 3 min (`developer 2`), rebar2a and west2: no crash. The installed library (md5 6e9d7877), once
   more in rust6a: calls at most 22 ms, no stall over 43 ms in the fight (seconds 9-60).
-  Left: in one run, from 87 s on, 60-75 ms frames every ~2.3 s from another route search (`BuildRoute` ->
-  `FTriangulate` for a monster's move, not `FindCover`); the next candidate if it shows up in play.
+- **The 60-75 ms frames every ~2.3 s (seen once, from 87 s on): not a game cost to fix.** Tracked down with a
+  timing log of every route the game plans (`GUNMAN_ROUTELOG=MS`, a test build) and five more 200 s runs of rust6a:
+  the 2.3 s rhythm is one rustbit on its `RustbitHunt` schedule whose `TASK_GET_PATH_TO_ENEMY` fails (direct
+  route, then `BuildNearestRoute`) and is tried again after the fail schedule's wait, for minutes. That task costs
+  **2.5-4 ms a think** (once 18 ms), and in play (seconds 9-190 of all five runs) it never made a frame over
+  52 ms. The 60-80 ms frames came only in a run's last seconds, when the test's own screenshot tool (Python
+  starting on the SS1) and then the core switch back to the menu load the ARM on top of it; w2/rebar2a runs show
+  the same end-of-run stall with no route work at all. Tried anyway: the nearest-node route built at the next think
+  when the direct one fails (`GUNMAN_PATHSPLIT`, with an in-run on/off switch): the task's thinks stayed at
+  2.4-3.9 ms with or without it, the stalls the same (20 / 17 over 30 ms, longest 45 / 52 ms in the split-on /
+  split-off runs, within the first 40 s when the cover searches run). No gain, so not committed or installed; the cover-limit
+  library stays. Patches kept outside the repo for reference.
 
 ### Suggested improvements, by what the measurements show
 
