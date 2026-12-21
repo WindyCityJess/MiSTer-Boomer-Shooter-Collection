@@ -10,6 +10,7 @@ Kept current as sources are added (started 2026-11-16).
 | Hybrid core framework (FPGA host, ARM library `mister_hybrid`, SDL2 MiSTer drivers, launcher `danik_hybrid_ports.sh`) | https://github.com/ItsDanik/Hybrid_MiSTer | GPL-3.0 (hps/ GPL-2.0-or-later) |
 | EDuke32 MiSTer port (the `shared/EDuke32` core; the base of Ion Fury, NAM, WWII GI, Zombie Crisis, DukePlus, AWOL) | https://github.com/ItsDanik/EDuke32_MiSTer and its eduke32 fork https://github.com/ItsDanik/eduke32 | GPL-2.0 (EDuke32), Build license |
 | EDuke32 upstream | https://voidpoint.io/terminx/eduke32 | GPL-2.0, Build license |
+| Pinedra GPU driver (`libGL.so.1`, driver 0.5.82; the local patch in `shared/Hybrid_MiSTer/pinedra/driver-patches`, built from it) | https://pinedra.ai (pinedra-gpu sources, release 20261218) | LGPL-3.0 |
 | jfSW MiSTer port (the `jfSW` core; its jfbuild/jfaudiolib "mister" branches are the engine under TekWar, Witchaven, Witchaven II, Corridor 8) | https://github.com/ItsDanik/jfSW_MiSTer | GPL-2.0, Build license |
 | JonoF's Build engine, audio library and ports | https://github.com/jonof/jfbuild, https://github.com/jonof/jfaudiolib, https://github.com/jonof/jftekwar, https://github.com/jonof/jfwhaven, https://www.jonof.id.au/capstone/ | Build license (BUILDLIC.TXT), JonoF's terms |
 | Build engine (Ken Silverman) | http://www.advsys.net/ken/buildsrc | BUILDLIC.TXT |

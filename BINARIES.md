@@ -70,7 +70,7 @@ never here.
 | `games/IonFury/games/dnk/EDuke32_FURY/eduke32` | 5,188,384 | `a540e2ad447a7347` | ba92bf9e2 2026-12-09 |
 | `games/IonFury/games/dnk/EDuke32_FURY/fury` | 5,819,688 | `1ba23249b502e9fe` | ba92bf9e2 2026-12-09 |
 | `games/IonFury/games/dnk/EDuke32_FURY/mh_message` | 546,024 | `3fb0b8e6817ca1f1` | ba92bf9e2 2026-12-09 |
-| `games/IonFury/pinedra/fury` | 3,936,396 | `86e22ba1de055ddb` | 1719dc0aa 2026-12-19 |
+| `games/IonFury/pinedra/fury` | 3,940,492 | `4a9c4d32091242e0` | b0e111f77 2026-12-20 |
 | `games/Liquidator/games/dnk/EDuke32_LIQUIDATOR/eduke32` | 5,221,728 | `17d55b017c3db762` | d63769b1c 2026-12-16 |
 | `games/MotoRacer/_Other/dnk/dnk-OpenMotoRacer_20261104.rbf` | 2,981,364 | `8a3122548652a410` | 84ca83cd5 2026-12-06 |
 | `games/MotoRacer/games/dnk/OpenMotoRacer/OpenMotoRacer` | 1,486,284 | `d001cd26382795e2` | 84ca83cd5 2026-12-06 |
@@ -136,6 +136,7 @@ never here.
 | `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261218/pinedra-config` | 514,320 | `5400f944428f6a6b` | d0aa4c864 2026-12-19 |
 | `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261219/pinedra-config` | 526,624 | `102814779e5e428e` | d0aa4c864 2026-12-19 |
 | `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261220/pinedra-config` | 543,032 | `5ed291a6cced40f1` | 7e5397c6a 2026-12-20 |
+| `shared/Hybrid_MiSTer/pinedra/driver-patches/bin/libGL.so.1` | 783,408 | `1ced6755026b3239` | 1ae013d6f 2026-12-21 |
 | `shared/Hybrid_MiSTer/pinedra/out/guard_test_hybrid` | 234,872 | `f24bbecf87d92e54` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/guard_test_pinedra` | 416,624 | `1115fde4b876a8e3` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/mister_hybrid_hybrid.o` | 127,628 | `ede91d50b1f6dcf0` | 5d4df29a4 2026-12-14 |
@@ -143,7 +144,7 @@ never here.
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe` | 267,084 | `6008739e8efb7f95` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe_hybrid` | 242,360 | `b9da934f6a85c7f3` | 5d4df29a4 2026-12-14 |
 
-136 files.
+137 files.
 
 ---
 
