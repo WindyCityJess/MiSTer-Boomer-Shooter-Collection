@@ -89,8 +89,8 @@
   100
  ],
  "save_globs": [
-  "/media/fat/games/dnk/EDuke32_FURY/pinedra/save*.esv",
-  "/media/fat/games/dnk/EDuke32_FURY/save*.esv"
+  "/media/fat/games/dnk/EDuke32_FURY/pinedra/save*.esv*",
+  "/media/fat/games/dnk/EDuke32_FURY/save*.esv*"
  ],
  "walk_first_ms": 0,
  "fire_on_lost": true,
