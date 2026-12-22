@@ -94,11 +94,15 @@ static int auto_path(int from, int to)
 
 /* is there floor all the way along a step from p in direction (mx, mz)? (a pit's corner can lie between the
  * player and a far point that is over the floor again) */
+static float auto_look = 130;                    /* how far ahead a step is checked: no farther than the point walked to */
 static int auto_step_ok(const float *p, float mx, float mz)
 {
     static const float at[5] = { 8, 16, 40, 80, 130 };
     int k;
-    for (k = 0; k < 5; k++) { float q[3] = { p[0] + mx * at[k], 100, p[2] + mz * at[k] }; if (!over_floor(q)) return 0; }
+    for (k = 0; k < 5; k++) {
+        float s = at[k] < auto_look ? at[k] : auto_look, q[3] = { p[0] + mx * s, 100, p[2] + mz * s };
+        if (!over_floor(q)) return 0;
+    }
     return 1;
 }
 
@@ -181,18 +185,35 @@ static void autopilot(void)
                    for good: the flow check's "stage 3 stays in the stage"). The middle only when no cell is reached. */
                 float x0 = trig[i].mn[0] < trig[i].mx[0] ? trig[i].mn[0] : trig[i].mx[0], x1 = trig[i].mn[0] < trig[i].mx[0] ? trig[i].mx[0] : trig[i].mn[0];
                 float z0 = trig[i].mn[2] < trig[i].mx[2] ? trig[i].mn[2] : trig[i].mx[2], z1 = trig[i].mn[2] < trig[i].mx[2] ? trig[i].mx[2] : trig[i].mn[2];
-                int cx, cz, bd = 0x7FFFFFFF;
+                int cx, cz, bd = 0x7FFFFFFF, tier, found = 0;
                 goal[0] = (x0 + x1) * 0.5f; goal[2] = (z0 + z1) * 0.5f; have = 1;
                 auto_flood(auto_cell(p->pos));
-                for (cz = 0; cz < AG; cz++)
-                    for (cx = 0; cx < AG; cx++) {
-                        float c[3];
-                        int dd = auto_dist[cz * AG + cx];
-                        if (dd < 0 || dd >= bd) continue;
-                        auto_center(cz * AG + cx, c);
-                        if (c[0] < x0 + 30 || c[0] > x1 - 30 || c[2] < z0 + 30 || c[2] > z1 - 30) continue;     /* well inside the box */
-                        bd = dd; goal[0] = c[0]; goal[2] = c[2];
-                    }
+                /* Stage 2's floor ends 60 inside its exit box (z -3,860; the box -4,000 to -3,800), so the only cells of
+                   the box with floor have their middles 25 from its edge: "well inside" by 30 found none, the goal fell
+                   back to the box's middle, which has no floor, the search gave no way, and the autopilot walked straight
+                   at it from wherever the tenth prisoner was (it stood against the wall at z -1,665 for good, on the
+                   MiSTer and on the PC). So: a cell well inside the box, else any cell whose middle is in the box, else
+                   the reached cell nearest to the box. */
+                for (tier = 0; tier < 3 && !found; tier++) {
+                    float m = tier == 0 ? 30.0f : 1.0f, bn = 1e30f;
+                    for (cz = 0; cz < AG; cz++)
+                        for (cx = 0; cx < AG; cx++) {
+                            float c[3], ox, oz, near;
+                            int dd = auto_dist[cz * AG + cx];
+                            if (dd < 0) continue;
+                            auto_center(cz * AG + cx, c);
+                            if (tier < 2) {
+                                if (dd >= bd || c[0] < x0 + m || c[0] > x1 - m || c[2] < z0 + m || c[2] > z1 - m) continue;
+                                bd = dd;
+                            } else {
+                                ox = c[0] < x0 ? x0 - c[0] : c[0] > x1 ? c[0] - x1 : 0; oz = c[2] < z0 ? z0 - c[2] : c[2] > z1 ? c[2] - z1 : 0;
+                                near = ox * ox + oz * oz;
+                                if (near > bn || (near == bn && dd >= bd)) continue;
+                                bn = near; bd = dd;
+                            }
+                            goal[0] = c[0]; goal[2] = c[2]; found = 1;
+                        }
+                }
                 break;
             }
     } else {
@@ -224,6 +245,7 @@ static void autopilot(void)
         memcpy(auto_last, p->pos, 12);
     }
     if (auto_stuck) { auto_wander = 70; auto_stuck = 0; if (!quota_met && auto_goal_item >= 0 && auto_goal_item < MAXITEM) auto_skip[auto_goal_item] = 1800; }
+    auto_look = 130;
     if (auto_wander > 0) {
         float a = (float)(frame_no / 45) * 2.4f;
         auto_wander--;
@@ -231,9 +253,16 @@ static void autopilot(void)
         return;
     }
     next = auto_path(auto_cell(p->pos), auto_cell(goal));
+    auto_look = 130;
     if (next < 0 || next == auto_cell(goal)) { d[0] = goal[0] - p->pos[0]; d[2] = goal[2] - p->pos[2]; }
     else { float c[3]; auto_center(next, c); d[0] = c[0] - p->pos[0]; d[2] = c[2] - p->pos[2]; }
-    { float l = sqrtf(d[0] * d[0] + d[2] * d[2]); if (l > 1) { in->mx = d[0] / l; in->mz = d[2] / l; } }
+    {
+        float l = sqrtf(d[0] * d[0] + d[2] * d[2]);
+        if (l > 1) { in->mx = d[0] / l; in->mz = d[2] / l; }
+        /* the last steps to the exit's cell: the floor may end right behind it (stage 2: 35 behind the cell's middle),
+           so the step is checked as far as that cell's middle, which has floor, and no farther */
+        if (quota_met && next >= 0 && next == auto_cell(goal)) auto_look = l > 8 ? l : 8;
+    }
     if (auto_trace == 1 && next < 0) {              /* once: what the search reaches from here ('o'), floor it does not reach ('#'), 100 a cell */
         int x, z;
         auto_trace = 2;

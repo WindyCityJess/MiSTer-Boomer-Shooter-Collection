@@ -10,7 +10,8 @@
  * Pad (MISTER_HYBRID_JN="R,B,A,L,Y,X,Select,Start"): left stick or d-pad moves (the d-pad always runs), right
  * stick fires in its direction, A fires the way the player faces, B fires and keeps the facing, R starts the
  * option attack, Start on the second pad joins player 2, Start in the game pauses; Start + Select held for 2 s
- * ends the program. In the menus A, R or Start is OK and B is back. AS_PADLOG=1 prints what the game reads from pad 1 twice a second.
+ * ends the program. In the menus A, R or Start is OK and B is back. AS_PADLOG=1 prints what the game reads from pad 1 twice a second;
+ * AS_PADLOG=2 also both pads' joystick words and sticks as the library hands them over (which MiSTer player a pad came in as).
  * PC build: arrows move, W A S D fire, Space = A, left Shift = B, E = R, Enter = Start, Escape ends.
  *
  * Environment: AS_W, AS_H (640x480), AS_SECS (time limit of the run), AS_VSYNC (0/1), AS_NOMIPS=1, AS_NOMH=1,
@@ -2123,6 +2124,40 @@ static void read_pads(int mh)
             p->select = (j & MH_JOY_BUTTON(6)) != 0; p->start = (j & MH_JOY_BUTTON(7)) != 0;
             p->l = (j & MH_JOY_BUTTON(3)) != 0;
             if (i == 1 && (j || p->mx != 0 || p->mz != 0 || p->fx != 0 || p->fz != 0)) pad2_seen = 1;      /* (pad2_present) */
+        }
+        /* AS_PADLOG=2: both pads as the library hands them over, twice a second: each joystick word now and every bit
+           seen since the last line (a short tap shows), the sticks now and their farthest since the last line. Word 1
+           is MiSTer's player 1 (the core's input events 3 and 4), word 2 its player 2 (events 5 and 6; with
+           MISTER_HYBRID_PND_ANYPAD=1 also the buttons and sticks of players 3 to 6). MiSTer's main program gives a pad
+           its player number at its first button press. MISTER_HYBRID_PND_LOG=1 adds the library's line for every
+           event with its type. */
+        if (pad_log >= 2) {
+            static uint32_t seen[2];
+            static int far[2][4], calls, first = 1;
+            int k;
+            if (first) {
+                char version[32] = "";
+                int level = MH_PndCoreVersion(version, sizeof version);
+                first = 0;
+                printf("as_view: padlog2: Pinedra core %s, identity level %d (players 2 to 6 reach a program from level 20, core 1.6.0); "
+                    "ANYPAD %s; word bits: 1 right 2 left 4 down 8 up, 10 R 20 B 40 A 80 L 100 Y 200 X 400 Select 800 Start\n",
+                    version[0] ? version : "?", level, getenv("MISTER_HYBRID_PND_ANYPAD") ? getenv("MISTER_HYBRID_PND_ANYPAD") : "not set");
+            }
+            for (i = 0; i < 2; i++) {
+                int v[4] = { in.analog_lx[i], in.analog_ly[i], in.analog_rx[i], in.analog_ry[i] };
+                seen[i] |= in.joystick[i];
+                for (k = 0; k < 4; k++) if (abs(v[k]) > abs(far[i][k])) far[i][k] = v[k];
+            }
+            if (++calls % 30 == 0) {
+                printf("as_view: padlog2: frame %d", frame_no);
+                for (i = 0; i < 2; i++)
+                    printf(" | word %d now %08x seen %08x, sticks L %d %d R %d %d, farthest L %d %d R %d %d", i + 1, (unsigned)in.joystick[i], (unsigned)seen[i],
+                        in.analog_lx[i], in.analog_ly[i], in.analog_rx[i], in.analog_ry[i], far[i][0], far[i][1], far[i][2], far[i][3]);
+                printf(" | pad2_seen %d, player 1 %s at %.0f %.0f, player 2 %s at %.0f %.0f\n", pad2_seen, pl[0].active ? "in" : "out", pl[0].pos[0], pl[0].pos[2],
+                    pl[1].active ? "in" : "out", pl[1].pos[0], pl[1].pos[2]);
+                fflush(stdout);
+                memset(seen, 0, sizeof seen); memset(far, 0, sizeof far);
+            }
         }
     }
 #else
@@ -4287,7 +4322,7 @@ int main(int argc, char **argv)
        Tried against the original's escape pictures and refuted: the ball goes dark and torn (mean red 74 against 148). */
     vfx_exp_depth = vfx_light_blast ? 0 : getenv("AS_EXPDEPTH") ? atoi(getenv("AS_EXPDEPTH")) : 1;
     se_log = getenv("AS_SELOG") ? atoi(getenv("AS_SELOG")) : 0;
-    pad_log = getenv("AS_PADLOG") != NULL;
+    pad_log = getenv("AS_PADLOG") ? (atoi(getenv("AS_PADLOG")) > 1 ? atoi(getenv("AS_PADLOG")) : 1) : 0;      /* 2: both pads' words too (read_pads) */
 #ifdef MISTER_PINEDRA
     if (pad_log) {                                  /* once at the start: what count_gamepads() finds (every input device by name, and whether it counts) */
         padlog_now = 1;
