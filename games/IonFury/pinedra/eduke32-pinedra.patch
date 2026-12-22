@@ -78,10 +78,10 @@ index 624e3cf..0e21544 100644
  #endif
      }
 diff --git a/source/build/include/build.h b/source/build/include/build.h
-index 576fdc5..d50eb2e 100644
+index 576fdc5..07dfdb8 100644
 --- a/source/build/include/build.h
 +++ b/source/build/include/build.h
-@@ -1479,9 +1479,27 @@ static FORCE_INLINE void getcorrectzsofslope(int16_t sectnum, int32_t dax, int32
+@@ -1479,9 +1479,28 @@ static FORCE_INLINE void getcorrectzsofslope(int16_t sectnum, int32_t dax, int32
      getzsofslopeptr((usectorptr_t)&sector[sectnum], closest.x, closest.y, ceilz, florz);
  }
  
@@ -90,11 +90,12 @@ index 576fdc5..d50eb2e 100644
 +// ceiling and floor the height is the same everywhere, so the clamp is skipped - the same result, ~7 % of a game tic
 +// in E1L1 (the scripts' getflorzofslope, getzrange, clipmove).
 +#ifdef MISTER_PINEDRA
-+// pndFastPaths (engine.cpp): 1, or flipped every 64 tics by MISTER_PND_ABTEST=1 (actors.cpp) to time the shortcut
++// pndFastPaths (engine.cpp): bit 0 the shortcuts of 2026-12-20, bits 1 and 2 those of 2026-12-22; MISTER_PND_ABTEST=1
++// (actors.cpp) flips the bits of MISTER_PND_ABMASK (default 7: all) every 64 tics to time them
 +extern int pndFastPaths;
 +// MISTER_PND_CHECKFAST=1: the shortcuts that skip work do it anyway and log where they would have been wrong
 +extern int pndCheckFast, pndCheckSkips;
-+# define PND_SECTOR_SLOPED(s) (!pndFastPaths || ((sector[s].ceilingstat | sector[s].floorstat) & 2))
++# define PND_SECTOR_SLOPED(s) (!(pndFastPaths & 1) || ((sector[s].ceilingstat | sector[s].floorstat) & 2))
 +#else
 +# define PND_SECTOR_SLOPED(s) 1
 +#endif
@@ -103,18 +104,18 @@ index 576fdc5..d50eb2e 100644
  {
      vec2_t closest = { dax, day };
 +#ifdef MISTER_PINEDRA
-+    if (pndFastPaths && !(sector[sectnum].ceilingstat & 2))
++    if ((pndFastPaths & 1) && !(sector[sectnum].ceilingstat & 2))
 +        return sector[sectnum].ceilingz;
 +#endif
      getsectordist(closest, sectnum, &closest);
      return getceilzofslopeptr((usectorptr_t)&sector[sectnum], closest.x, closest.y);
  }
-@@ -1489,6 +1507,10 @@ static FORCE_INLINE int32_t getcorrectceilzofslope(int16_t sectnum, int32_t dax,
+@@ -1489,6 +1508,10 @@ static FORCE_INLINE int32_t getcorrectceilzofslope(int16_t sectnum, int32_t dax,
  static FORCE_INLINE int32_t getcorrectflorzofslope(int16_t sectnum, int32_t dax, int32_t day)
  {
      vec2_t closest = { dax, day };
 +#ifdef MISTER_PINEDRA
-+    if (pndFastPaths && !(sector[sectnum].floorstat & 2))
++    if ((pndFastPaths & 1) && !(sector[sectnum].floorstat & 2))
 +        return sector[sectnum].floorz;
 +#endif
      getsectordist(closest, sectnum, &closest);
@@ -287,10 +288,34 @@ index 711f60e..18b5c70 100644
  #endif
  
 diff --git a/source/build/src/clip.cpp b/source/build/src/clip.cpp
-index c7ce570..e69c880 100644
+index c7ce570..80bf194 100644
 --- a/source/build/src/clip.cpp
 +++ b/source/build/src/clip.cpp
-@@ -2021,7 +2021,7 @@ void getzrange(const vec3_t *pos, int16_t sectnum,
+@@ -629,6 +629,14 @@ static inline void addclipsect(int const sectnum)
+ }
+ 
+ #ifdef HAVE_CLIPSHAPE_FEATURE
++#ifdef MISTER_PINEDRA
++// MiSTer Pinedra (2026-12-22): a sprite whose tile has no clip shape (pictoidx -1: every tile in Ion Fury) makes
++// clipsprite_try return 0 at once; its callers test that first instead of calling it for each blocking sprite near
++// each getzrange / clipmove (~18 of them a getzrange in levels 2 and 21). pndFastPaths bit 2.
++# define PND_CLIPSPRITE_TRY(spr, ...) ((!(pndFastPaths & 4) || pictoidx[(spr)->picnum] >= 0) && clipsprite_try(spr, __VA_ARGS__))
++#else
++# define PND_CLIPSPRITE_TRY(spr, ...) clipsprite_try(spr, __VA_ARGS__)
++#endif
+ int32_t clipsprite_try(uspriteptr_t const spr, int32_t xmin, int32_t ymin, int32_t xmax, int32_t ymax)
+ {
+     // try and see whether this sprite's picnum has sector-like clipping data
+@@ -1171,7 +1179,7 @@ static void clipmove_sprite(vec3_t * const pos, int32_t const spriteClipSector,
+             continue;
+ 
+ #ifdef HAVE_CLIPSHAPE_FEATURE
+-        if (clipsprite_try(spr, clipMin.x, clipMin.y, clipMax.x, clipMax.y))
++        if (PND_CLIPSPRITE_TRY(spr, clipMin.x, clipMin.y, clipMax.x, clipMax.y))
+             continue;
+ #endif
+         vec2_t p1 = spr->xy;
+@@ -2021,7 +2029,7 @@ void getzrange(const vec3_t *pos, int16_t sectnum,
      const int32_t dasprclipmask = (cliptype>>16);
  
      vec2_t closest = pos->xy;
@@ -299,7 +324,7 @@ index c7ce570..e69c880 100644
          getsectordist(closest, sectnum, &closest);
      if (enginecompatibilitymode == ENGINE_19950829)
      {
-@@ -2085,13 +2085,13 @@ restart_grand:
+@@ -2085,13 +2093,13 @@ restart_grand:
  
                  int32_t daz, daz2;
                  closest = pos->xy;
@@ -315,7 +340,7 @@ index c7ce570..e69c880 100644
                      getsectordist(closest, sectq[clipinfo[curidx].qend], &closest);
                  getzsofslope(sectq[clipinfo[curidx].qend],closest.x,closest.y,&cz,&fz);
  
-@@ -2184,7 +2184,7 @@ restart_grand:
+@@ -2184,7 +2192,7 @@ restart_grand:
                  //It actually got here, through all the continue's!!!
                  int32_t daz, daz2;
                  closest = pos->xy;
@@ -324,7 +349,7 @@ index c7ce570..e69c880 100644
                      getsectordist(closest, k, &closest);
                  if (enginecompatibilitymode == ENGINE_19950829)
                  {
-@@ -2200,7 +2200,7 @@ restart_grand:
+@@ -2200,7 +2208,7 @@ restart_grand:
                      int32_t fz,cz, hitwhat=(curspr-(uspritetype *)sprite)+49152;
  
                      closest = pos->xy;
@@ -333,7 +358,7 @@ index c7ce570..e69c880 100644
                          getsectordist(closest, sectq[clipinfo[curidx].qend], &closest);
                      getzsofslope(sectq[clipinfo[curidx].qend],closest.x,closest.y,&cz,&fz);
  
-@@ -2257,6 +2257,9 @@ restart_grand:
+@@ -2257,13 +2265,16 @@ restart_grand:
          {
              const int32_t cstat = sprite[j].cstat;
              int32_t daz = 0, daz2 = 0;
@@ -343,7 +368,15 @@ index c7ce570..e69c880 100644
  
              if (cstat&dasprclipmask)
              {
-@@ -2300,6 +2303,28 @@ restart_grand:
+                 int32_t clipyou = 0;
+ 
+ #ifdef HAVE_CLIPSHAPE_FEATURE
+-                if (clipsprite_try((uspriteptr_t)&sprite[j], xmin,ymin, xmax,ymax))
++                if (PND_CLIPSPRITE_TRY((uspriteptr_t)&sprite[j], xmin,ymin, xmax,ymax))
+                     continue;
+ #endif
+                 vec2_t v1 = sprite[j].xy;
+@@ -2300,6 +2311,28 @@ restart_grand:
                      case CSTAT_SPRITE_ALIGNMENT_FLOOR:
                      case CSTAT_SPRITE_ALIGNMENT_SLOPE:
                      {
@@ -354,7 +387,7 @@ index c7ce570..e69c880 100644
 +                        // shrinks them), the push below adds walldist + 4, and get_floorspr_clipyou (a ray from pos) is 0
 +                        // for a pos outside the corners' box: the same result, without the work for the ~16 floor
 +                        // sprites around each falling actor in E1L1.
-+                        if (pndFastPaths)
++                        if (pndFastPaths & 1)
 +                        {
 +                            auto const fd = get_floorspr_dims((uspriteptr_t)&sprite[j], spriteGetSlope(j) != 0);
 +                            int32_t const reach = ((klabs((fd.span.x >> 1) + fd.adjofs.x) * fd.repeat.x
@@ -372,7 +405,7 @@ index c7ce570..e69c880 100644
                          daz = daz2 = spriteGetZOfSlope(j, pos->xy);
  
                          vec2_t v2, v3, v4;
-@@ -2348,6 +2373,15 @@ restart_grand:
+@@ -2348,6 +2381,15 @@ restart_grand:
                          v1.y += da.y; v2.y += da.x; v3.y -= da.y; v4.y -= da.x;
  
                          clipyou = get_floorspr_clipyou(v1, v2, v3, v4);
@@ -388,7 +421,7 @@ index c7ce570..e69c880 100644
                          break;
                      }
                  }
-@@ -2424,7 +2458,7 @@ restart_grand:
+@@ -2424,7 +2466,7 @@ restart_grand:
                              addclipsect(j);
  
                              closest = pos->xy;
@@ -397,7 +430,7 @@ index c7ce570..e69c880 100644
                                  getsectordist(closest, j, &closest);
                              int const daz = getceilzofslope(j, closest.x, closest.y);
  
-@@ -2480,7 +2514,7 @@ restart_grand:
+@@ -2480,7 +2522,7 @@ restart_grand:
                              addclipsect(j);
  
                              closest = pos->xy;
@@ -407,7 +440,7 @@ index c7ce570..e69c880 100644
                              int const daz = getflorzofslope(j, closest.x,closest.y);
  
 diff --git a/source/build/src/engine.cpp b/source/build/src/engine.cpp
-index 1aa149f..9534960 100644
+index 1aa149f..746a9f1 100644
 --- a/source/build/src/engine.cpp
 +++ b/source/build/src/engine.cpp
 @@ -8003,7 +8003,7 @@ void dorotspr_handle_bit2(int32_t *sxptr, int32_t *syptr, int32_t *z, int32_t da
@@ -550,7 +583,7 @@ index 1aa149f..9534960 100644
  // updatesector[z]
  //
 +#ifdef MISTER_PINEDRA
-+int pndFastPaths = 1; // build.h: PND_SECTOR_SLOPED
++int pndFastPaths = 7; // build.h: PND_SECTOR_SLOPED
 +int pndCheckFast, pndCheckSkips;
 +#endif
  int16_t updatesectorneighborlist[MAXSECTORS];
@@ -2060,50 +2093,85 @@ index c97a96a..d1911e9 100644
          misterFieldBase = MH_FieldCounter(), misterLastTick = 0;
  }
 diff --git a/source/duke3d/src/actors.cpp b/source/duke3d/src/actors.cpp
-index 9cbb279..7d10209 100644
+index 9cbb279..18e9fb7 100644
 --- a/source/duke3d/src/actors.cpp
 +++ b/source/duke3d/src/actors.cpp
-@@ -36,6 +36,8 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+@@ -36,7 +36,19 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
  extern double misterWorldMs[16];
  static double misterWorldT;
  static int    misterWorldOn;
+-#define MISTER_WORLD_STAMP(i) do { if (misterWorldOn) { double const t_ = timerGetFractionalTicks(); misterWorldMs[i] += t_ - misterWorldT; misterWorldT = t_; } } while (0)
++// each actor's script timed (the CON profiler's "aexec"): not for the phase log, whose clock reads are system calls on
++// the SS1 and cost more than a millisecond a tic (2026-12-22)
++static int    misterAexecOn;
 +// a frame drawn inside the tic (the CON VM's preemption) is not the tic's time (MISTER_PND_PHASELOG)
 +void MiSTer_WorldSkip(double ms) { if (misterWorldOn) misterWorldT += ms; }
- #define MISTER_WORLD_STAMP(i) do { if (misterWorldOn) { double const t_ = timerGetFractionalTicks(); misterWorldMs[i] += t_ - misterWorldT; misterWorldT = t_; } } while (0)
++#ifdef MISTER_PINEDRA
++extern int pndWorldPhase;
++extern void MiSTer_ConSampleStart(void);
++# define PND_WORLD_PHASE(i) (pndWorldPhase = (i))
++#else
++# define PND_WORLD_PHASE(i) ((void)0)
++#endif
++#define MISTER_WORLD_STAMP(i) do { PND_WORLD_PHASE((i) + 1); if (misterWorldOn) { double const t_ = timerGetFractionalTicks(); misterWorldMs[i] += t_ - misterWorldT; misterWorldT = t_; } } while (0)
  #endif
  
-@@ -9349,7 +9351,7 @@ static void G_DoEventGame(int const nEventID, bool const allowDrawing = true)
+ #if KRANDDEBUG
+@@ -5636,11 +5648,11 @@ DETONATEB:
+             int32_t playerDist;
+             int const playerNum = A_FindPlayer(pSprite, &playerDist);
+ #ifdef MISTER_HYBRID
+-            double const misterTa = misterWorldOn ? timerGetFractionalTicks() : 0;
++            double const misterTa = misterAexecOn ? timerGetFractionalTicks() : 0;
+ #endif
+             A_Execute(spriteNum, playerNum, playerDist);
+ #ifdef MISTER_HYBRID
+-            if (misterWorldOn) misterWorldMs[13] += timerGetFractionalTicks() - misterTa;
++            if (misterAexecOn) misterWorldMs[13] += timerGetFractionalTicks() - misterTa;
+ #endif
+         }
+ next_sprite:
+@@ -9349,8 +9361,13 @@ static void G_DoEventGame(int const nEventID, bool const allowDrawing = true)
  void G_MoveWorld(void)
  {
  #ifdef MISTER_HYBRID
 -    misterWorldOn = getenv("MISTER_HYBRID_CONPROFILE") && atoi(getenv("MISTER_HYBRID_CONPROFILE"));
-+    misterWorldOn = (getenv("MISTER_HYBRID_CONPROFILE") && atoi(getenv("MISTER_HYBRID_CONPROFILE"))) || getenv("MISTER_PND_PHASELOG");
++    misterAexecOn = getenv("MISTER_HYBRID_CONPROFILE") && atoi(getenv("MISTER_HYBRID_CONPROFILE"));
++    misterWorldOn = misterAexecOn || getenv("MISTER_PND_PHASELOG");
      if (misterWorldOn) misterWorldT = timerGetFractionalTicks();
++#endif
++#ifdef MISTER_PINEDRA
++    MiSTer_ConSampleStart();
++    pndWorldPhase = 0;
  #endif
      //Bassert(mco_running() != co_drawframe);
-@@ -9500,4 +9502,32 @@ void G_MoveWorld(void)
+ 
+@@ -9500,4 +9517,35 @@ void G_MoveWorld(void)
          worldTime -= (double)g_lastFrameDuration2 * (g_frameCounter - framecnt) * 1000.0 / (double)timerGetNanoTickRate();
  
      g_moveWorldTime = (1-0.033)*g_moveWorldTime + 0.033*worldTime;
 +#ifdef MISTER_PINEDRA
++    pndWorldPhase = 255;
 +    // MISTER_PND_ABTEST=1 (2026-12-20): the engine's shortcuts (pndFastPaths, build.h) on and off by turns of 64 tics,
 +    // each tic's time (frames drawn inside it taken out) summed for each; one line every 512 tics. The same run, the
 +    // same part of the level for both: a fair comparison where two runs differ by more than the gain.
 +    {
-+        static int abOn = -1, abTic, abN[2];
++        static int abOn = -1, abTic, abN[2], abMask = 7;
 +        static double abMs[2];
 +        if (abOn < 0)
 +        {
 +            abOn = getenv("MISTER_PND_ABTEST") && atoi(getenv("MISTER_PND_ABTEST"));
 +            pndCheckFast = getenv("MISTER_PND_CHECKFAST") && atoi(getenv("MISTER_PND_CHECKFAST"));
 +            abOn |= pndCheckFast;
++            if (getenv("MISTER_PND_ABMASK"))
++                abMask = atoi(getenv("MISTER_PND_ABMASK")) & 7;
 +        }
 +        if (abOn)
 +        {
-+            int const mode = pndFastPaths ? 1 : 0;
++            int const mode = (pndFastPaths & abMask) ? 1 : 0;
 +            abMs[mode] += worldTime, abN[mode]++;
 +            if (++abTic % 64 == 0 && !pndCheckFast)
-+                pndFastPaths ^= 1;
++                pndFastPaths ^= abMask;
 +            if (abTic % 512 == 0)
 +            {
 +                fprintf(stderr, "abtest: shortcuts on %.2f ms a tic (%d tics), off %.2f ms a tic (%d tics); checked skips %d\n",
@@ -2132,7 +2200,7 @@ index 7466c6f..066019b 100644
          { CONTROLLER_BUTTON_DPAD_DOWN, gamefunc_Move_Backward },
          { CONTROLLER_BUTTON_DPAD_LEFT, gamefunc_Strafe_Left },     // MiSTer: the d-pad strafes (Jess, 2026-11-19)
 diff --git a/source/duke3d/src/game.cpp b/source/duke3d/src/game.cpp
-index 4e3b720..f2c6a94 100644
+index 4e3b720..4938141 100644
 --- a/source/duke3d/src/game.cpp
 +++ b/source/duke3d/src/game.cpp
 @@ -859,13 +859,70 @@ static void G_ReadGLFrame(void)
@@ -2393,7 +2461,7 @@ index 4e3b720..f2c6a94 100644
                  // dirty hack... char 127 in last position indicates an auto-filled name
                  if (sv.name[MAXSAVEGAMENAME] == 127)
                  {
-@@ -6662,11 +6798,198 @@ void Net_DedicatedServerStdin(void)
+@@ -6662,11 +6798,199 @@ void Net_DedicatedServerStdin(void)
  }
  #endif
  
@@ -2541,6 +2609,7 @@ index 4e3b720..f2c6a94 100644
 +    if (pndPhaseOn <= 0) return;
 +    if (!last) { last = pndNow(); clock0 = (int32_t)totalclock; }
 +    if (++frames < 300) return;
++    { extern void MiSTer_ConSampleDump(void); MiSTer_ConSampleDump(); }
 +    uint64_t now = pndNow();
 +    double f = 1e-6 / frames;
 +    fprintf(stderr, "phases: game clock %.1f units a second (120 = real time), %.1f tics a second (30 = the game's real speed), %.1f frames a second\n",
@@ -2592,7 +2661,7 @@ index 4e3b720..f2c6a94 100644
  
  #ifdef MISTER_HYBRID
      MiSTer_UpdateConScreen();
-@@ -6675,16 +6998,33 @@ void drawframe_do(void)
+@@ -6675,16 +6999,33 @@ void drawframe_do(void)
      // and is shown with the next frame.
      if (G_MiSTerViewPending())
      {
@@ -2628,7 +2697,7 @@ index 4e3b720..f2c6a94 100644
      }
  #endif
  
-@@ -6708,10 +7048,47 @@ void drawframe_do(void)
+@@ -6708,10 +7049,47 @@ void drawframe_do(void)
  
  #ifdef MISTER_HYBRID
      misterDrawRoomsThreadable = (g_player[myconnectindex].ps->gm & MODE_GAME) && !g_saveRequested;
@@ -2676,7 +2745,7 @@ index 4e3b720..f2c6a94 100644
      if (G_MiSTerViewPending())
      {
          // being drawn on the other CPU: shown with the next frame
-@@ -6725,6 +7102,7 @@ void drawframe_do(void)
+@@ -6725,6 +7103,7 @@ void drawframe_do(void)
          G_DrawBackground();
  
      G_DisplayRest(smoothratio);
@@ -2684,7 +2753,7 @@ index 4e3b720..f2c6a94 100644
  
      g_frameJustDrawn = true;
      g_lastFrameEndTime = timerGetNanoTicks();
-@@ -6732,9 +7110,22 @@ void drawframe_do(void)
+@@ -6732,9 +7111,22 @@ void drawframe_do(void)
      g_frameCounter++;
  
      videoNextPage();
@@ -2707,7 +2776,7 @@ index 4e3b720..f2c6a94 100644
  }
  
  //static void drawframe_entry(mco_coro *co)
-@@ -7176,7 +7567,7 @@ int app_main(int argc, char const* const* argv)
+@@ -7176,7 +7568,7 @@ int app_main(int argc, char const* const* argv)
      if (quitevent) app_exit(4);
  
  #ifdef MISTER_HYBRID
@@ -2716,7 +2785,7 @@ index 4e3b720..f2c6a94 100644
      {
          MiSTer_ScreenSize(&ud.setup.xdim, &ud.setup.ydim);
          ud.setup.bpp = 8;
-@@ -7358,11 +7749,13 @@ MAIN_LOOP_RESTART:
+@@ -7358,11 +7750,13 @@ MAIN_LOOP_RESTART:
  
      do //main loop
      {
@@ -2730,7 +2799,7 @@ index 4e3b720..f2c6a94 100644
  
          //if (g_restartFrameRoutine)
          //{
-@@ -7380,6 +7773,9 @@ MAIN_LOOP_RESTART:
+@@ -7380,6 +7774,9 @@ MAIN_LOOP_RESTART:
  #endif
          if (((g_netClient || g_netServer) || (myplayer.gm & (MODE_MENU|MODE_DEMO)) == 0) && (int32_t)(totalclock - ototalclock) >= TICSPERFRAME)
          {
@@ -2740,7 +2809,7 @@ index 4e3b720..f2c6a94 100644
              do
              {
                  do
-@@ -7400,7 +7796,22 @@ MAIN_LOOP_RESTART:
+@@ -7400,7 +7797,22 @@ MAIN_LOOP_RESTART:
                      {
                          g_frameJustDrawn = false;
                          Net_GetPackets();
@@ -2764,7 +2833,7 @@ index 4e3b720..f2c6a94 100644
                      }
  
                  }
-@@ -7413,7 +7824,12 @@ MAIN_LOOP_RESTART:
+@@ -7413,7 +7825,12 @@ MAIN_LOOP_RESTART:
  #ifdef MISTER_HYBRID
                  // the ticks still owed are dropped: slower than real time, but a frame now
                  if (misterMaxTics() && !g_netClient && !g_netServer && (int32_t)(totalclock - ototalclock) >= TICSPERFRAME)
@@ -2777,7 +2846,7 @@ index 4e3b720..f2c6a94 100644
  #endif
  
                  g_gameUpdateTime = timerGetFractionalTicks() - gameUpdateStartTime;
-@@ -7461,6 +7877,22 @@ MAIN_LOOP_RESTART:
+@@ -7461,6 +7878,22 @@ MAIN_LOOP_RESTART:
          {
              idle();
          }
@@ -2800,7 +2869,7 @@ index 4e3b720..f2c6a94 100644
          else if (engineFPSLimit((myplayer.gm & MODE_MENU) == MODE_MENU) || g_saveRequested)
          {
              if (!g_saveRequested)
-@@ -7473,11 +7905,19 @@ MAIN_LOOP_RESTART:
+@@ -7473,11 +7906,19 @@ MAIN_LOOP_RESTART:
              }
  
              //g_switchRoutine(co_drawframe);
@@ -2850,7 +2919,7 @@ index 8a7f9a3..2c4659f 100644
      // it isn't cleared until the next game tic is processed.
      auto ticks = timerGetNanoTicks();
 diff --git a/source/duke3d/src/gameexec.cpp b/source/duke3d/src/gameexec.cpp
-index f0ff6d8..c028b83 100644
+index f0ff6d8..482218d 100644
 --- a/source/duke3d/src/gameexec.cpp
 +++ b/source/duke3d/src/gameexec.cpp
 @@ -25,6 +25,7 @@ Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
@@ -2861,7 +2930,165 @@ index f0ff6d8..c028b83 100644
  #include "duke3d.h"
  #include "gamestructures.h"
  #include "input.h"
-@@ -249,7 +250,9 @@ void MiSTer_ConProfileLog(double updateMs, double frameMs)
+@@ -174,6 +175,17 @@ static inline int MiSTer_ConProfile(void)
+     return misterConProfile;
+ }
+ 
++// the tile's name from the script's defines. Not g_tileLabels: it points into the label table that the compiler
++// reallocates (shrinks) when it ends, so its strings were freed memory - garbage in the log, and on the SS1 a crash
++// (MISTER_HYBRID_CONPROFILE=1 crashed the Pinedra build; 2026-12-22)
++static const char *MiSTer_TileName(int const tile)
++{
++    for (int i = 0; i < g_labelCnt; i++)
++        if (labelcode[i] == tile && (labeltype[i] & LABEL_DEFINE))
++            return label + (i << 6);
++    return "?";
++}
++
+ void MiSTer_ConProfileLog(double updateMs, double frameMs)
+ {
+     if (!MiSTer_ConProfile())
+@@ -198,7 +210,7 @@ void MiSTer_ConProfileLog(double updateMs, double frameMs)
+                 best = i;
+         if (best < 0)
+             break;
+-        len += Bsnprintf(buf + len, sizeof(buf) - len, " %s(%d) %.0f ms/%d", g_tileLabels[best] ? g_tileLabels[best] : "?",
++        len += Bsnprintf(buf + len, sizeof(buf) - len, " %s(%d) %.0f ms/%d", MiSTer_TileName(best),
+                          best, misterActorMs[best], misterActorCalls[best]);
+         misterActorMs[best] = 0;
+     }
+@@ -245,11 +257,140 @@ void MiSTer_ConProfileLog(double updateMs, double frameMs)
+ }
+ #endif
+ 
++
++#ifdef MISTER_PINEDRA
++// MISTER_PND_CONSAMPLE=<microseconds> (2026-12-22): a profile of the game's thread by its own CPU time. Each tick of a
++// CPU-time timer (SIGPROF to the game's thread only) notes where the thread is: the program counter, the CON
++// instruction being run (its offset in the compiled script and its source line), whose code it is (an event, or an
++// actor's tile) and the phase of G_MoveWorld. A sample inside an engine call made by the script keeps the script's
++// line, so the samples say which script lines cost what, engine calls included. Appended to /tmp/fury_consample.bin
++// every 300 frames (pndPhaseFrame, game.cpp; with MISTER_PND_PHASELOG=1); the script's file table and the event names
++// go to /tmp/fury_consample.txt. tools: consample.py. Nothing of this runs without the switch.
++#include <signal.h>
++#include <time.h>
++#include <ucontext.h>
++#include <sys/syscall.h>
++#include <unistd.h>
++struct PndConSample { uint64_t pc; int32_t off, ctx, line, phase; };
++static PndConSample *pndCS;
++static volatile uint32_t pndCSn;
++static uint32_t pndCSmax, pndCSdumped;
++int pndCtx = -1;          // the event running, or 0x10000 + the tile of the actor whose code runs; -1 none
++int pndVmDepth;           // > 0 while a script runs (insptr is the instruction)
++int pndWorldPhase = 255;  // G_MoveWorld's phase (actors.cpp, MISTER_WORLD_STAMP's numbers), 255 outside it
++static void pndCSHandler(int, siginfo_t *, void *ucv)
++{
++    uint32_t const n = pndCSn;
++    if (n >= pndCSmax)
++        return;
++    auto const uc = (ucontext_t *)ucv;
++    PndConSample &s = pndCS[n];
++#if defined __arm__
++    s.pc = uc->uc_mcontext.arm_pc;
++#elif defined __x86_64__
++    s.pc = uc->uc_mcontext.gregs[REG_RIP];
++#else
++    s.pc = 0;
++#endif
++    s.off   = pndVmDepth > 0 && insptr ? (int32_t)(insptr - apScript) : -1;
++    s.line  = pndVmDepth > 0 ? VM_DECODE_LINE_NUMBER(g_tw) : -1;
++    s.ctx   = pndCtx;
++    s.phase = pndWorldPhase;
++    pndCSn  = n + 1;
++}
++void MiSTer_ConSampleStart(void)
++{
++    static int started;
++    if (started)
++        return;
++    started = 1;
++    char const *e = getenv("MISTER_PND_CONSAMPLE");
++    int const us = e ? atoi(e) : 0;
++    if (us <= 0)
++        return;
++    pndCSmax = 600000;
++    pndCS = (PndConSample *)Xcalloc(pndCSmax, sizeof(PndConSample));
++    struct sigaction sa = {};
++    sa.sa_sigaction = pndCSHandler;
++    sa.sa_flags = SA_SIGINFO | SA_RESTART;
++    sigemptyset(&sa.sa_mask);
++    sigaction(SIGPROF, &sa, NULL);
++    struct sigevent sev = {};
++    sev.sigev_notify = SIGEV_THREAD_ID;
++    sev.sigev_signo = SIGPROF;
++    sev._sigev_un._tid = (pid_t)syscall(SYS_gettid);
++    timer_t t;
++    if (timer_create(CLOCK_THREAD_CPUTIME_ID, &sev, &t) != 0)
++        return;
++    struct itimerspec its = {};
++    its.it_interval.tv_sec = us / 1000000, its.it_interval.tv_nsec = (us % 1000000) * 1000;
++    its.it_value = its.it_interval;
++    timer_settime(t, 0, &its, NULL);
++    FILE *f = fopen("/tmp/fury_consample.txt", "w");
++    if (f)
++    {
++        fprintf(f, "G_MoveWorld %p\nVM_Execute %p\ninterval_us %d\n", (void *)&G_MoveWorld, (void *)&VM_Execute, us);
++        for (auto o = vmoffset; o; o = o->next)
++            fprintf(f, "file %d %s\n", o->offset, o->fn);
++        for (int i = 0; i < MAXEVENTS; i++)
++            fprintf(f, "event %d %s\n", i, EventNames[i]);
++        for (int i = 0; i < CON_OPCODE_END; i++)
++            fprintf(f, "op %d %s\n", i, VM_GetKeywordForID(i));
++        for (int i = 0; i < g_gameVarCount; i++)
++            fprintf(f, "var %d %s %x\n", i, aGameVars[i].szLabel, (unsigned)aGameVars[i].flags);
++        for (int i = 0; i < g_gameArrayCount; i++)
++            fprintf(f, "array %d %s %x\n", i, aGameArrays[i].szLabel, (unsigned)aGameArrays[i].flags);
++        fprintf(f, "script %p %d structvars %d thisactor %d\n", (void *)apScript, g_scriptSize, g_structVarIDs, g_thisActorVarID);
++        fclose(f);
++    }
++    if ((f = fopen("/tmp/fury_script.bin", "wb")))   // the compiled script, for reading the bytecode of hot lines
++    {
++        fwrite(apScript, sizeof(intptr_t), g_scriptSize, f);
++        fclose(f);
++    }
++    remove("/tmp/fury_consample.bin");
++    LOG_F(INFO, "MISTER_PND_CONSAMPLE: every %d us of the game's thread's CPU time", us);
++}
++void MiSTer_ConSampleDump(void)
++{
++    if (!pndCS)
++        return;
++    uint32_t const n = pndCSn;
++    if (n == pndCSdumped)
++        return;
++    static int mapsDone;
++    if (!mapsDone)
++    {
++        // the libraries' places, for the samples outside the program
++        mapsDone = 1;
++        FILE *m = fopen("/proc/self/maps", "r"), *o = fopen("/tmp/fury_consample.txt", "a");
++        char l[512];
++        while (m && o && fgets(l, sizeof l, m))
++            fprintf(o, "map %s", l);
++        if (m) fclose(m);
++        if (o) fclose(o);
++    }
++    FILE *f = fopen("/tmp/fury_consample.bin", "ab");
++    if (!f)
++        return;
++    fwrite(pndCS + pndCSdumped, sizeof(PndConSample), n - pndCSdumped, f);
++    fclose(f);
++    pndCSdumped = n;
++}
++# define PND_CTX_ENTER(c) int const pndCtxSaved = pndCtx; pndCtx = (c); pndVmDepth++
++# define PND_CTX_LEAVE() pndVmDepth--; pndCtx = pndCtxSaved
++#else
++# define PND_CTX_ENTER(c)
++# define PND_CTX_LEAVE()
++#endif
++
+ // verification that the event actually exists happens elsewhere
  static FORCE_INLINE int32_t VM_EventInlineInternal__(int const eventNum, int const spriteNum, int const playerNum,
                                                         int const playerDist = -1, int32_t returnValue = 0)
  {
@@ -2871,7 +3098,17 @@ index f0ff6d8..c028b83 100644
      MICROPROFILE_SCOPE_TOKEN(g_eventTokens[eventNum]);
      MicroProfileCounterAdd(g_eventCounterTokens[eventNum], 1);
  
-@@ -1361,6 +1364,47 @@ static int G_StartTrackSlotWrap(int const volumeNum, int const levelNum)
+@@ -283,7 +424,9 @@ static FORCE_INLINE int32_t VM_EventInlineInternal__(int const eventNum, int con
+ #ifdef MISTER_HYBRID
+     double const misterT0 = MiSTer_ConProfile() ? timerGetFractionalTicks() : 0;
+ #endif
++    PND_CTX_ENTER(eventNum);
+     VM_Execute(true);
++    PND_CTX_LEAVE();
+ #ifdef MISTER_HYBRID
+     if (MiSTer_ConProfile())
+     {
+@@ -1361,6 +1504,47 @@ static int G_StartTrackSlotWrap(int const volumeNum, int const levelNum)
      return 0;
  }
  
@@ -2919,7 +3156,7 @@ index f0ff6d8..c028b83 100644
  static void G_ShowView(vec3_t vec, fix16_t a, fix16_t horiz, int sect, int ix1, int iy1, int ix2, int iy2, int unbiasedp)
  {
      int x1 = min(ix1, ix2);
-@@ -1390,6 +1434,16 @@ static void G_ShowView(vec3_t vec, fix16_t a, fix16_t horiz, int sect, int ix1,
+@@ -1390,6 +1574,16 @@ static void G_ShowView(vec3_t vec, fix16_t a, fix16_t horiz, int sect, int ix1,
  
      horiz = fix16_clamp(horiz, F16(HORIZ_MIN), F16(HORIZ_MAX));
  
@@ -2936,7 +3173,264 @@ index f0ff6d8..c028b83 100644
      int const viewingRange = viewingrange;
      int const yxAspect = yxaspect;
  
-@@ -7094,12 +7148,14 @@ void A_Execute(int const spriteNum, int const playerNum, int const playerDist)
+@@ -1556,6 +1750,158 @@ static void ResizeArray(int const arrayNum, int const newSize)
+ #endif
+ 
+ 
++#ifdef MISTER_PINEDRA
++// MiSTer Pinedra (2026-12-22): the scripts' scans of every wall or sector for one tag. Ion Fury's sliding-wall
++// effectors (sectors.con: "for temp6 allwalls { ife wall[temp6].hitag se_hitag { ... } }") run the interpreter
++// over all ~16,000 walls for each effector, each tic: 3.4 ms of a 28 ms tic in level 21 on the SS1. When a loop's
++// body is exactly "{ ife <wall or sector>[<the loop's variable>].<member> <variable> { ... } }", the walls whose
++// member differs are passed over here: for them the interpreter would only set the loop's variable, read the two
++// values and jump to the closing brace. The others run through the interpreter as before, which sets the variable
++// and tests again. The loop's variable ends as the interpreter leaves it (pndScanTail). MISTER_PND_CHECKFAST=1
++// works every passed-over wall out the interpreter's way too and logs a disagreement.
++struct PndScan { intptr_t const *cond; uint8_t *base; int stride, flags, var2, returnVar; };
++static int pndScanMatch(PndScan &s, intptr_t const *pNext, intptr_t const *pEnd, int const returnVar, int const iterType)
++{
++    if (!(pndFastPaths & 2) || VM_DECODE_INST(pNext[0]) != CON_LEFTBRACE || VM_DECODE_INST(pNext[1]) != CON_IFVARVARE)
++        return 0;
++    if ((pNext[2] & ~(MAXGAMEVARS-1)) != GV_FLAG_STRUCT || pNext[3] != returnVar || returnVar == g_thisActorVarID
++        || (returnVar & ~(MAXGAMEVARS-1)) || (aGameVars[returnVar].flags & GAMEVAR_PTR_MASK))
++        return 0;
++    int const sv = (pNext[2] & (MAXGAMEVARS-1)) - g_structVarIDs, label = pNext[4], var2 = pNext[5];
++    if (var2 & (GV_FLAG_CONSTANT|GV_FLAG_ARRAY|GV_FLAG_STRUCT))
++        return 0;
++    // the jump past the condition's block lands on the loop body's closing brace
++    auto const target = (intptr_t const *)pNext[6];
++    if (VM_DECODE_INST(*target) != CON_RIGHTBRACE || target + 1 != pEnd)
++        return 0;
++    if (iterType == ITER_ALLWALLS && sv == STRUCT_WALL_INTERNAL__)
++        s.base = (uint8_t *)wall + WallLabels[label].offset, s.stride = sizeof(walltype), s.flags = WallLabels[label].flags;
++    else if (iterType == ITER_ALLSECTORS && sv == STRUCT_SECTOR_INTERNAL__)
++        s.base = (uint8_t *)sector + SectorLabels[label].offset, s.stride = sizeof(sectortype), s.flags = SectorLabels[label].flags;
++    else
++        return 0;
++    s.cond = &pNext[2], s.var2 = var2, s.returnVar = returnVar;
++    return 1;
++}
++// the first index from jj on whose member equals the variable (end if none)
++static int pndScanNext(PndScan const &s, int jj, int const end)
++{
++    int const want = Gv_GetVar(s.var2);
++    for (; jj < end; jj++)
++    {
++        int const have = VM_GetStruct(s.flags, (intptr_t *)(s.base + (size_t)jj * s.stride));
++        if (EDUKE32_PREDICT_FALSE(pndCheckFast))
++        {
++            Gv_SetVar(s.returnVar, jj);
++            insptr = s.cond;
++            int const a = Gv_GetVar(*insptr++);
++            int const b = Gv_GetVar(*insptr++);
++            pndCheckSkips++;
++            if ((a == b) != (have == want))
++                LOG_F(ERROR, "CHECKFAST: scan index %d: the script says %d == %d, the shortcut %d == %d", jj, a, b, have, want);
++        }
++        if (have == want)
++            break;
++    }
++    return jj;
++}
++// the loop ended with indexes passed over: the variable holds the last one, as after the interpreter's loop
++static void pndScanTail(PndScan const &s, int const end) { Gv_SetVar(s.returnVar, end - 1); }
++#endif
++
++#ifdef MISTER_PINEDRA
++// MiSTer Pinedra (2026-12-22): Ion Fury's EVENT_PREWORLD counts down half of an array every tic (main.con, line 748:
++// "for temp range 3072 { set temp3 temp  ifand sound_buffer_slice 1 add temp3 3072  set temp2 sound_enemy_buffer[temp3]
++// ifg temp2 0 { sub temp2 1  setarray sound_enemy_buffer[temp3] temp2 } }"): 15,000 interpreted instructions, 1.3-1.8
++// ms of every tic on the SS1. A range loop whose compiled body is exactly this shape (any variables, array and
++// constants; the variables plain global ones, all different) is run here instead: the same reads and writes of the
++// array, the variables left as the interpreter leaves them. Anything else, or an index the array does not have, goes
++// to the interpreter. MISTER_PND_CHECKFAST=1 works the loop out here, puts everything back, lets the interpreter run
++// it and compares.
++struct PndRange { int I, A, B, T, arr, c, k, g, d; };
++static int pndPlainGlobal(intptr_t const v)
++{
++    return (uintptr_t)v < (uintptr_t)g_gameVarCount && v != g_thisActorVarID
++           && !(aGameVars[v].flags & (GAMEVAR_USER_MASK | GAMEVAR_PTR_MASK));
++}
++static int pndRangeMatch(PndRange &r, intptr_t const *p, intptr_t const *pEnd, int const returnVar)
++{
++#define PND_OP(i, a, b) (VM_DECODE_INST(p[i]) == (a) || VM_DECODE_INST(p[i]) == (b))
++    if (!(pndFastPaths & 2) || &p[29] != pEnd)
++        return 0;
++    if (!PND_OP(0, CON_LEFTBRACE, CON_LEFTBRACE) || !PND_OP(1, CON_SETVARVAR, CON_SETVARVAR) || p[3] != returnVar
++        || !PND_OP(4, CON_IFVARAND, CON_IFVARAND) || p[7] != (intptr_t)&p[11]
++        || !PND_OP(8, CON_ADDVAR, CON_ADDVAR) || p[9] != p[2]
++        || !PND_OP(11, CON_SETVARVAR, CON_SETVARVAR) || (p[13] & ~(intptr_t)(MAXGAMEVARS-1)) != GV_FLAG_ARRAY || p[14] != p[2]
++        || !PND_OP(15, CON_IFVARG, CON_IFVARG) || p[16] != p[12] || p[18] != (intptr_t)&p[28]
++        || !PND_OP(19, CON_LEFTBRACE, CON_LEFTBRACE) || !PND_OP(20, CON_SUBVAR, CON_SUBVAR) || p[21] != p[12]
++        || !PND_OP(23, CON_SETARRAY, CON_SETARRAY) || p[24] != (p[13] & (MAXGAMEVARS-1)) || p[25] != p[2] || p[26] != p[12]
++        || !PND_OP(27, CON_RIGHTBRACE, CON_RIGHTBRACE) || !PND_OP(28, CON_RIGHTBRACE, CON_RIGHTBRACE))
++        return 0;
++#undef PND_OP
++    r.I = returnVar, r.A = p[2], r.B = p[5], r.T = p[12], r.arr = p[13] & (MAXGAMEVARS-1);
++    r.c = p[6], r.k = p[10], r.g = p[17], r.d = p[22];
++    if (!pndPlainGlobal(r.I) || !pndPlainGlobal(r.A) || !pndPlainGlobal(r.B) || !pndPlainGlobal(r.T)
++        || r.I == r.A || r.I == r.B || r.I == r.T || r.A == r.B || r.A == r.T || r.B == r.T || r.arr >= g_gameArrayCount)
++        return 0;
++    return 1;
++}
++// 1: done here; 0: the interpreter must run it (an index outside the array: it logs the error)
++static int pndRangeRun(PndRange const &r, int const n)
++{
++    int const off = (aGameVars[r.B].global & r.c) ? r.k : 0;
++    if (n <= 0 || off < 0 || (int64_t)off + n > aGameArrays[r.arr].size)
++        return 0;
++    int t = 0;
++    for (int jj = 0; jj < n; jj++)
++    {
++        t = Gv_GetArrayValue(r.arr, jj + off);
++        if (t > r.g)
++        {
++            t -= r.d;
++            SetArray(r.arr, jj + off, t);
++        }
++    }
++    aGameVars[r.I].global = n - 1;
++    aGameVars[r.A].global = n - 1 + off;
++    aGameVars[r.T].global = t;
++    return 1;
++}
++static int *pndRangeSaved, *pndRangeMine;
++// MISTER_PND_CHECKFAST: the loop worked out here, its results kept, everything put back for the interpreter
++static int pndRangeCheckBegin(PndRange const &r, int const n)
++{
++    int const size = aGameArrays[r.arr].size;
++    pndRangeSaved = (int *)Xrealloc(pndRangeSaved, (size + 3) * sizeof(int));
++    pndRangeMine = (int *)Xrealloc(pndRangeMine, (size + 3) * sizeof(int));
++    for (int i = 0; i < size; i++)
++        pndRangeSaved[i] = Gv_GetArrayValue(r.arr, i);
++    pndRangeSaved[size] = aGameVars[r.I].global, pndRangeSaved[size + 1] = aGameVars[r.A].global, pndRangeSaved[size + 2] = aGameVars[r.T].global;
++    if (!pndRangeRun(r, n))
++        return 0;
++    for (int i = 0; i < size; i++)
++    {
++        pndRangeMine[i] = Gv_GetArrayValue(r.arr, i);
++        SetArray(r.arr, i, pndRangeSaved[i]);
++    }
++    pndRangeMine[size] = aGameVars[r.I].global, pndRangeMine[size + 1] = aGameVars[r.A].global, pndRangeMine[size + 2] = aGameVars[r.T].global;
++    aGameVars[r.I].global = pndRangeSaved[size], aGameVars[r.A].global = pndRangeSaved[size + 1], aGameVars[r.T].global = pndRangeSaved[size + 2];
++    return 1;
++}
++static void pndRangeCheckEnd(PndRange const &r)
++{
++    int const size = aGameArrays[r.arr].size;
++    int bad = 0;
++    for (int i = 0; i < size; i++)
++        bad += Gv_GetArrayValue(r.arr, i) != pndRangeMine[i];
++    bad += (aGameVars[r.I].global != pndRangeMine[size]) + (aGameVars[r.A].global != pndRangeMine[size + 1])
++           + (aGameVars[r.T].global != pndRangeMine[size + 2]);
++    pndCheckSkips++;
++    if (bad)
++        LOG_F(ERROR, "CHECKFAST: range loop over array %s: %d values differ from the script's", aGameArrays[r.arr].szLabel, bad);
++}
++#endif
++
+ GAMEEXEC_STATIC void VM_Execute(int vm_execution_depth /*= false*/)
+ {
+     auto branch = [&](int const x)
+@@ -3162,8 +3508,25 @@ GAMEEXEC_STATIC void VM_Execute(int vm_execution_depth /*= false*/)
+                             break;
+ 
+                         case ITER_ALLSECTORS:
++                        {
++#ifdef MISTER_PINEDRA
++                            PndScan scan;
++                            int const scanOn = pndScanMatch(scan, pNext, pEnd, returnVar, iterType);
++#endif
+                             for (native_t jj = 0; jj < numsectors; ++jj)
+                             {
++#ifdef MISTER_PINEDRA
++                                if (scanOn)
++                                {
++                                    int const k = pndScanNext(scan, jj, numsectors);
++                                    if (k >= numsectors)
++                                    {
++                                        pndScanTail(scan, numsectors);
++                                        break;
++                                    }
++                                    jj = k;
++                                }
++#endif
+                                 auto const flags = execute(jj);
+                                 if (flags.doBreak)
+                                     goto breakfor;
+@@ -3171,10 +3534,28 @@ GAMEEXEC_STATIC void VM_Execute(int vm_execution_depth /*= false*/)
+                                     return;
+                             }
+                             break;
++                        }
+ 
+                         case ITER_ALLWALLS:
++                        {
++#ifdef MISTER_PINEDRA
++                            PndScan scan;
++                            int const scanOn = pndScanMatch(scan, pNext, pEnd, returnVar, iterType);
++#endif
+                             for (native_t jj = 0; jj < numwalls; ++jj)
+                             {
++#ifdef MISTER_PINEDRA
++                                if (scanOn)
++                                {
++                                    int const k = pndScanNext(scan, jj, numwalls);
++                                    if (k >= numwalls)
++                                    {
++                                        pndScanTail(scan, numwalls);
++                                        break;
++                                    }
++                                    jj = k;
++                                }
++#endif
+                                 auto const flags = execute(jj);
+                                 if (flags.doBreak)
+                                     goto breakfor;
+@@ -3182,6 +3563,7 @@ GAMEEXEC_STATIC void VM_Execute(int vm_execution_depth /*= false*/)
+                                     return;
+                             }
+                             break;
++                        }
+ 
+                         case ITER_ACTIVELIGHTS:
+ #ifdef POLYMER
+@@ -3271,6 +3653,21 @@ GAMEEXEC_STATIC void VM_Execute(int vm_execution_depth /*= false*/)
+                             break;
+ 
+                         case ITER_RANGE:
++                        {
++#ifdef MISTER_PINEDRA
++                            PndRange range;
++                            int rangeCheck = 0;
++                            if (pndRangeMatch(range, pNext, pEnd, returnVar))
++                            {
++                                if (!pndCheckFast)
++                                {
++                                    if (pndRangeRun(range, nIndex))
++                                        break;
++                                }
++                                else
++                                    rangeCheck = pndRangeCheckBegin(range, nIndex);
++                            }
++#endif
+                             for (native_t jj = 0; jj < nIndex; jj++)
+                             {
+                                 auto const flags = execute(jj);
+@@ -3279,7 +3676,12 @@ GAMEEXEC_STATIC void VM_Execute(int vm_execution_depth /*= false*/)
+                                 if (flags.doReturn)
+                                     return;
+                             }
++#ifdef MISTER_PINEDRA
++                            if (rangeCheck)
++                                pndRangeCheckEnd(range);
++#endif
+                             break;
++                        }
+ badindex:
+                             VLOG_F(LOG_VM, "%s:%d: for %s: index %d out of range!", VM_FILENAME(insptr), VM_DECODE_LINE_NUMBER(g_tw), iter_tokens[iterType].token, nIndex);
+                             vm.flags |= VM_RETURN;
+@@ -7094,12 +7496,14 @@ void A_Execute(int const spriteNum, int const playerNum, int const playerDist)
  
      MICROPROFILE_SCOPE_TOKEN(g_actorTokens[picnum]);
  
@@ -2951,6 +3445,16 @@ index f0ff6d8..c028b83 100644
  
      //    Bsprintf(tempbuf, "%s (%d)", g_tileLabels[picnum], picnum);
      //else
+@@ -7137,7 +7541,9 @@ void A_Execute(int const spriteNum, int const playerNum, int const playerDist)
+     int const    misterPic = vm.pSprite->picnum;
+     double const misterT0  = MiSTer_ConProfile() ? timerGetFractionalTicks() : 0;
+ #endif
++    PND_CTX_ENTER(0x10000 + vm.pSprite->picnum);
+     VM_Execute(true);
++    PND_CTX_LEAVE();
+ #ifdef MISTER_HYBRID
+     if (MiSTer_ConProfile())
+     {
 diff --git a/source/duke3d/src/mister_port.cpp b/source/duke3d/src/mister_port.cpp
 index 5d51839..eedd271 100644
 --- a/source/duke3d/src/mister_port.cpp

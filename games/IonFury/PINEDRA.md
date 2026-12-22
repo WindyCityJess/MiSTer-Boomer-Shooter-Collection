@@ -344,6 +344,78 @@ geometry. A shortcut for the rain's sprites would save at most 0.5 %, below what
 `SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/dev/null` for E1L1: its intro screen waits for the intro sound to end,
 which SDL's dummy driver never plays.
 
+## The scripts' time: a profile by script line, three shortcuts (2026-12-22)
+
+**Result** (SS1, `MISTER_PND_ABTEST=1`: the new shortcuts on and off by turns inside one run, 12 pairs of 256-tic
+halves each, from the level's start with no input; installed `fury` md5 79bb79ae):
+
+| | new shortcuts on | off | gain |
+|---|---|---|---|
+| level 21 "Inhospitable Hospitality", a tic | 21.6 ms | 25.7 ms | -4.1 ms (-16 %) |
+| level 2 "Trouble in Paradise", a tic | 21.9 ms | 23.0 ms | -1.1 ms (-5 %) |
+
+The phase log now shows level 21 at 21.9 ms a tic and 30 frames a second (22.5 before), level 2 at 22.3 ms and 11.4
+frames a second (10.8). Part of that drop is the phase log's own cost, now gone (below); the table is the real gain.
+
+**The profiler** (`MISTER_PND_CONSAMPLE=<microseconds>`, with `MISTER_PND_PHASELOG=1`; `gameexec.cpp`): a CPU-time
+timer of the game's thread (`timer_create(CLOCK_THREAD_CPUTIME_ID)`, `SIGPROF` to that thread only) notes at each tick
+the program counter, the script instruction being run (`insptr`, and its source line from the instruction word), whose
+script it is (the event, or the actor's tile) and `G_MoveWorld`'s phase. A sample inside an engine call keeps the
+script line that made it. Written to `/tmp/fury_consample.bin` every 300 frames; `/tmp/fury_consample.txt` has the
+script's file table, the event, opcode, variable and array names and `/proc/self/maps`, and `/tmp/fury_script.bin`
+the compiled script. `pinedra/tools/consample.py` prints the tables below (with the scripts unpacked from `fury.grp`
+for the source lines, a `-g` build's `fury.debug` for the engine's lines: `-g` in `OPTOPT` gives the same `.text`, and
+copies of the SS1's libc for samples there). Costs nothing without the switch. 1 kHz on the SS1, 200 s a level.
+
+`MISTER_HYBRID_CONPROFILE=1` works again: it crashed because it printed tile names through `g_tileLabels`, which
+points into the label table the script compiler shrinks (reallocates) when it ends; the names now come from the
+script's defines (`MiSTer_TileName`).
+
+**The profile before** (SS1, ms of a tic; "own" = the interpreter and its variables, the rest engine calls):
+- Level 2 (25.4 ms): `EVENT_WORLD` 9.0 (the items lying about: `fall` in `pickups.con` line 165 for each, 3.6 ms,
+  nearly all `getzrange`; the rain: `updatesectorz` in `sectors.con` 5479 1.5 ms, its `fall` and `movesprite` 1.1),
+  `EVENT_PREWORLD` 3.8 (all own; its countdown loop, `main.con` 748-759, 1.8), no script 4.5 (`G_RecordOldSpritePos`
+  1.2; the phase log's clock 1.2), actors `A_CULTIST` 1.2, `APLAYER` 1.1, `A_ROACH` 0.8, `I_SHOTGUN_AMMO` 0.6.
+  By function: `VM_Execute` 8.1, `getzrange` 4.0, `Gv_GetVar` 2.1, `Gv_GetArrayOrStruct` 1.3, `inside` 1.0,
+  `getzsofslopeptr` 0.9, `tabledivide64` 0.5.
+- Level 21 (27.7 ms): `EVENT_WORLD` 9.6 (the items' `fall` 4.4; the sliding-wall effectors' scan of every wall,
+  `sectors.con` 7204-7217, 3.4, all own), `EVENT_PREWORLD` 3.9, no script 4.1 (the phase log's clock 1.5,
+  `G_RecordOldSpritePos` 0.7), actors `I_MEDPACK` 0.8, `A_DRONE` 0.7, `APLAYER` 0.7, `I_BOWLINGBOMB` 0.5,
+  `A_CRACKSWITCH_1` 0.4 (`findnearspritezvar` in `switches.con` 2452). By function: `VM_Execute` 10.9, `getzrange`
+  3.9, `Gv_GetVar` 3.4, `Gv_GetArrayOrStruct` 2.4.
+- `getzrange` (PC counts): ~440 calls a tic, each ~3 sectors, ~40 walls and ~37 sprites, half of them blocking. On the
+  ARM the walk over the sectors' sprites (a cache miss each) is the largest part, then the wall loop.
+
+**What changed** (`eduke32-pinedra.patch`; `pndFastPaths` bit 1 = the scan and the loop, bit 2 = the clip shapes;
+`MISTER_PND_ABMASK` picks the bits `MISTER_PND_ABTEST` flips, default all; `MISTER_PND_CHECKFAST=1` checks them):
+- **Scans of every wall or sector for one tag** (`gameexec.cpp` `pndScanMatch` / `pndScanNext`): a `for ... allwalls`
+  or `allsectors` loop whose compiled body is exactly `{ ife wall[<loop variable>].<member> <variable> { ... } }`
+  passes over the walls whose member differs (for them the interpreter only sets the loop variable, reads two values
+  and jumps to the closing brace); the others run through the interpreter as before; the variable ends as the
+  interpreter leaves it. Level 21: -2.8 ms a tic. Checked: 20.8 million passed-over walls, no disagreement.
+- **The countdown loop** (`pndRangeMatch` / `pndRangeRun`): `EVENT_PREWORLD`'s `for temp range 3072 { ... }` that
+  counts down half of `sound_enemy_buffer` each tic (15,000 interpreted instructions) runs natively when its compiled
+  body has exactly that shape (any plain global variables, all different; any array and constants), with the same
+  array reads and writes and the variables left as the interpreter leaves them; an index outside the array goes to
+  the interpreter. Level 2: -1.1 ms, level 21 -1.3 ms. Checked each tic: worked out natively, everything put back, the
+  interpreter's run compared.
+- **Clip shapes** (`clip.cpp` `PND_CLIPSPRITE_TRY`): no tile in Ion Fury has one, so `clipsprite_try` is not called
+  for each blocking sprite in `getzrange` and `clipmove` when the tile's `pictoidx` is -1 (it returns 0 then).
+  0.1-0.2 ms, at the edge of what the SS1 can measure; kept for its size (one test).
+- **The phase log's cost** (`actors.cpp`): it timed each actor's script with two clock reads; on the SS1
+  `clock_gettime` is a system call (no vDSO: the samples sat on libc's `svc`), ~920 actors a tic, 1.2-1.5 ms a tic
+  counted as the actors'. Only the CON profiler times them now. Normal play never had this cost.
+
+**Tried and not kept:** prefetching the next sprite in `getzrange`'s sprite walk and in `G_RecordOldSpritePos`
+(`__builtin_prefetch`): level 2 A/B -0.05 ms on average, inside the noise; removed.
+
+**Left, by the numbers** (after): the items' `fall` (3.6-4.4 ms: `getzrange` for each item every tic; Ion Fury's
+`VM_Fall` asks for it every tic, unlike the original game's every few tics, and a cache of its result would need
+every write to sectors, walls and sprites tracked, which go through generic pointers); the interpreter itself
+(~11 ms of `VM_Execute` and the variable helpers, spread over all opcodes: the taken branches' jumps through the
+bytecode, the dispatch); `EVENT_PREWORLD`'s loop over the actors (~2 ms, all interpreted); the rain's `updatesectorz`
+(1.5 ms in level 2: each raindrop point outside the map tries every sector's heights and walls).
+
 ## Open
 
 - Checked 2026-12-13 (Unreal Tournament's Pinedra build found that Main_MiSTer sends R as Tab and Start as Enter
