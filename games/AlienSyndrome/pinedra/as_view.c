@@ -23,7 +23,9 @@
  * approach, escape, ending 1, ending 2, staff roll), AS_NOMORPH=1, AS_MORPHLOG=1, AS_OLDHUD=1, AS_AUTOPILOT=1 (a test player, as_auto.h), AS_NOTIMER=1,
  * AS_CHAR=1 (player 1 as Marie), AS_SHIELD=1, AS_W6=1, AS_DECALS=n, AS_MEMLOG=1 (what is loaded and the
  * memory held, at each stage or room change), AS_LOADTEST=1 (loads every stage and boss room twice and ends),
- * AS_NOGC=1 (keeps everything loaded, as before), AS_FULLBLAST=1 (the game's count of blast layers), AS_SELOG=1 (which
+ * AS_NOGC=1 (keeps everything loaded, as before), AS_FULLBLAST=1 (the game's count of blast layers), AS_FULLFX=1 (MiSTer
+ * build: every effect as the PC build draws it; 2: the death demos at the "light blast" level), AS_LIGHTFX=1 (PC build:
+ * the effects as the MiSTer build draws them), AS_FILLSTAT=1 (the effects' summed screen area a frame), AS_SELOG=1 (which
  * sound effects were played; 2: also every sound and music request with its logic frame, volume and pitch),
  * AS_SEVOL / AS_MUSVOL (of 256), AS_GRABTEST=1 (shows the screen copy the dissolves use).
  * Two-player tests: AS_2P=1 (player 2 in the game from the start), AS_SCRIPT2 (as AS_SCRIPT, for pad 2),
@@ -3544,6 +3546,11 @@ static void draw_lights(void)
     if (demo == 2) demo_strands();
     if (demo == 0) vfx_auras();
     vfx_draw();
+    if (vfx_fillstat) {                             /* AS_FILLSTAT=1 (a test): what vfx_draw sent this frame, in screens */
+        fprintf(stderr, "fill frame %d demo %d t %.0f: marks %.2f blended %.2f added %.2f sum %.2f screens, %d quads\n", frame_no, demo, demo_t,
+            vfx_fill[0], vfx_fill[1], vfx_fill[2], vfx_fill[0] + vfx_fill[1] + vfx_fill[2], vfx_fill_n);
+        vfx_fill[0] = vfx_fill[1] = vfx_fill[2] = 0; vfx_fill_n = 0;
+    }
     if (0) {                                        /* (the port's first muzzle flash; as_vfx.h has the game's) */
         glBindTexture(GL_TEXTURE_2D, fx_tex);
         for (i = 0; i < 2; i++) {
@@ -4130,9 +4137,18 @@ int main(int argc, char **argv)
     if (getenv("AS_CHAR")) p1_char = atoi(getenv("AS_CHAR")) & 1;
 #ifdef MISTER_PINEDRA
     vfx_light_blast = getenv("AS_FULLBLAST") == NULL;
+    /* the death demos are lighter again (as_vfx.h); AS_FULLFX=1: every effect as the PC build draws it, for a
+       comparison (all the particle slots too); AS_FULLFX=2: the level before, "light blast" alone */
+    vfx_light_fx = vfx_light_blast;
+    if (getenv("AS_FULLFX")) {
+        vfx_light_fx = 0;
+        if (atoi(getenv("AS_FULLFX")) != 2) { vfx_light_blast = 0; vp_max = MAXVP; }
+    }
 #else
     vfx_light_blast = getenv("AS_LIGHTBLAST") != NULL;
+    if (getenv("AS_LIGHTFX")) vfx_light_blast = vfx_light_fx = 1;      /* a test: what the MiSTer build draws */
 #endif
+    vfx_fillstat = getenv("AS_FILLSTAT") != NULL;
     se_log = getenv("AS_SELOG") ? atoi(getenv("AS_SELOG")) : 0;
     pad_log = getenv("AS_PADLOG") != NULL;
 #ifdef MISTER_PINEDRA

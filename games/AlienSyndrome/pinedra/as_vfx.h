@@ -22,14 +22,75 @@ typedef struct {
     float lgrow;                /* a streak's far end moves out by this much a frame (the game's Flash3D rays) */
     uint32_t rgb, rgb2;         /* rgb2: with far0, the color of a streak's far end (its alpha there is 0) */
     int far0;
+    float smax, amin;           /* the lighter death demos (vfx_lfx): the sprite grows no larger than smax; it is not drawn under the alpha amin */
 } VP;
-#ifdef MISTER_PINEDRA
-#define MAXVP 700
-#else
 #define MAXVP 1400              /* the PC build draws the boss death's 768 blood sprites in full */
+#ifdef MISTER_PINEDRA
+#define MAXVP_USED 700          /* the MiSTer build uses 700 of them (all 1400 with AS_FULLFX=1: main) */
+#else
+#define MAXVP_USED MAXVP
 #endif
 #define MAXDECAL 128
 static VP vp[MAXVP];
+static int vp_max = MAXVP_USED;
+
+/* The death demos drawn lighter (the MiSTer build's default; AS_FULLFX=1 there gives the PC build's full effects,
+ * AS_FULLFX=2 the level before this one; on the PC AS_LIGHTFX=1 draws what the MiSTer draws). Layers that fill the
+ * screen are what the Pinedra GPU is slow at: the boss death scenes ran at 42 to 44 frames a second with the
+ * "light blast" counts alone. vfx_lfx is up while a death demo is stepped (demo_step) and the effects made then are:
+ *   boss death of stages 3, 4, 6, 7 (vfx_boss_death_burst): 2 smoke sprites in place of 12 (one in the first and
+ *     one in the third burst) and three sprites of the round glow at the point for the white ball and its orange
+ *     light (5 screen-filling layers for 12; the glow is not the game's picture there: the ball is rounder and
+ *     smoother than the smoke's); 6 blood sprites a jet in place of 10 (96 for 160) at alpha 230 in place of 192,
+ *     not drawn once under alpha 20 (their last 10 frames, when they are largest); every second one leaves a floor
+ *     mark, and none that lands under alpha 48 (the marks are large and stay to the demo's end: about 120 of them
+ *     were 6 to 13 screens of blending a frame);
+ *   the gray "big burst" (vfx_demo_bigburst2, death demos of stages 1 and 3): 10 sprites in place of 16 at alpha 255
+ *     in place of 240, growing to 1.5 times the largest start size at most (720; the game's reach about 1200), not
+ *     drawn under alpha 20;
+ *   the blood jet (vfx_demo_jet, stage 5's death demo): 6 sprites in place of 10 with more green and blue each to
+ *     keep the foot pale, not drawn under alpha 16.
+ * Start times and lives are unchanged. The entry demos and the fights keep the "light blast" level.
+ * Measured on the PC build (AS_FILLSTAT=1, in screens of blending a frame while the ball stands, "light blast" ->
+ * this): stage 6's death 15.1 -> 7.9 (highest frame 16.8 -> 8.6), stage 4's 17.7 -> 8.4 (19.8 -> 8.5); the PC
+ * build's full effect is 52 and 41. Not yet measured on the hardware. */
+static int vfx_light_fx, vfx_lfx;
+static float vp_smax, vp_amin;  /* given to the sprites vp_scatter makes */
+
+/* AS_FILLSTAT=1 (a test): the screen area of every quad vfx_draw sends, summed over a frame, in screens (the part
+ * inside the picture; what the depth test then rejects is still counted): [0] floor marks, [1] blended, [2] added */
+static int vfx_fillstat, vfx_fill_n;
+static float vfx_fill[3];
+static void vfx_fill_add(int what, float c[4][3])
+{
+    float ky = tanf(RAD(fov_half_deg)), kx = ky * (float)W / (float)H, a[10][3], b[10][3], area = 0;
+    int n = 4, m, i, cut;
+    for (i = 0; i < 4; i++) {
+        float d[3] = { c[i][0] - eye[0], c[i][1] - eye[1], c[i][2] - eye[2] };
+        a[i][0] = d[0] * rgt[0] + d[1] * rgt[1] + d[2] * rgt[2];
+        a[i][1] = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
+        a[i][2] = d[0] * fwd[0] + d[1] * fwd[1] + d[2] * fwd[2];
+    }
+    for (cut = 0; cut < 5 && n > 2; cut++) {       /* cut by the near plane and the picture's four edges */
+        m = 0;
+#define FILL_D(v) (cut == 0 ? (v)[2] - znear : cut == 1 ? kx * (v)[2] - (v)[0] : cut == 2 ? kx * (v)[2] + (v)[0] : cut == 3 ? ky * (v)[2] - (v)[1] : ky * (v)[2] + (v)[1])
+        for (i = 0; i < n; i++) {
+            const float *p = a[i], *q = a[(i + 1) % n];
+            float dp = FILL_D(p), dq = FILL_D(q);
+            if (dp >= 0) { memcpy(b[m], p, 12); m++; }
+            if ((dp >= 0) != (dq >= 0)) { float t = dp / (dp - dq); int k; for (k = 0; k < 3; k++) b[m][k] = p[k] + (q[k] - p[k]) * t; m++; }
+        }
+#undef FILL_D
+        memcpy(a, b, sizeof a); n = m;
+    }
+    if (n < 3) return;
+    for (i = 0; i < n; i++) {
+        const float *p = a[i], *q = a[(i + 1) % n];
+        area += p[0] / (kx * p[2]) * (q[1] / (ky * q[2])) - q[0] / (kx * q[2]) * (p[1] / (ky * p[2]));
+    }
+    vfx_fill[what] += fabsf(area) * 0.125f;      /* (the picture is 2 x 2 in these units) */
+    vfx_fill_n++;
+}
 static struct { float x, z, hs, rot, alpha; int dark; } decal[MAXDECAL];     /* dark: a scorch mark (black) instead of blood */
 static int decal_at;
 static const float vt_rect[10][4] = { { 256, 128, 64, 64 }, { 320, 128, 64, 64 }, { 384, 128, 32, 32 }, { 416, 128, 32, 32 }, { 0, 128, 64, 64 },
@@ -42,7 +103,7 @@ static float rr(float a, float b) { return a + (b - a) * frand(); }
 static VP *vp_new(void)
 {
     int i;
-    for (i = 0; i < MAXVP; i++) if (!vp[i].on) { memset(&vp[i], 0, sizeof vp[i]); vp[i].on = 1; vp[i].floor = -10000; vp[i].scale = 1; return &vp[i]; }
+    for (i = 0; i < vp_max; i++) if (!vp[i].on) { memset(&vp[i], 0, sizeof vp[i]); vp[i].on = 1; vp[i].floor = -10000; vp[i].scale = 1; return &vp[i]; }
     return NULL;
 }
 
@@ -72,6 +133,7 @@ static void vp_scatter(int tex, int blend, int n, const float *c, const float *d
         p->size = rr(s0, s1); p->grow = rr(g0, g1); p->speed = rr(v0, v1); p->loss = loss; p->low = low;
         p->rot = frand() * 2 * PI; p->turn = RAD(turn) * rnd11(); p->grav = grav; p->floor = floor;
         p->alpha = alpha; p->astep = alpha / (life > 1 ? life : 1); p->rgb = rgb; p->decal = leave;
+        p->smax = vp_smax; p->amin = vp_amin;
     }
 }
 
@@ -413,11 +475,13 @@ static void vfx_demo_burst(const float *at)
  * growing 2..4 a frame, speed 8..16 losing 1 a frame down to 2 (3), start spread s0, floor at 0, life l0..l1 (150..180;
  * 110..120), everything times the scale (1; 1.5 in stage 3's entry, 2 in stage 6's). The port's cloud lived 30 to
  * 44 frames at 200..360 across: the "thinner" dust of the stage 3 demos. On the MiSTer a quarter of the sprites,
- * stronger. */
+ * stronger; in a death demo there (vfx_lfx, see the top) 10 of 64 at full alpha that grow to 720 at most. */
 static void vfx_demo_bigburst2(const float *at, int alpha, int n, float s0, float l0, float l1, float low, float sc)
 {
-    if (vfx_light_blast) { n /= 4; alpha = alpha * 3 / 2; if (alpha > 255) alpha = 255; }
+    if (vfx_lfx) { n = n * 10 / 64; alpha = 255; vp_smax = 720 * sc; vp_amin = 20; }
+    else if (vfx_light_blast) { n /= 4; alpha = alpha * 3 / 2; if (alpha > 255) alpha = 255; }
     vp_scatter(VT_SMOKE, 0, n, at, vfx_any, 1.0f, s0 * sc, s0 * sc, 480 * sc, 2 * sc, 4 * sc, 8 * sc, 16 * sc, 1 * sc, low * sc, 2, 0, 0, l0, l1, 0x606060, (float)alpha, 0);
+    vp_smax = vp_amin = 0;
 }
 
 /* The demos' "blood burst" of size s (stage 5's boss scenes; the game's VfxBloodBurst 0x142460, read from the
@@ -432,10 +496,11 @@ static void vfx_demo_bigburst2(const float *at, int alpha, int n, float s0, floa
  * The MiSTer (light blast) gets 10 sprites, each three times as strong in green and blue to keep the foot pale. */
 static void vfx_demo_jet(const float *at, float s, uint32_t rgb, float alpha, int blend)
 {
-    int i, k, n = vfx_light_blast ? 10 : 32;
+    int i, k, n = vfx_lfx ? 6 : vfx_light_blast ? 10 : 32;
     for (i = 0; i < n; i++) {
         VP *p = vp_new();
         if (!p) return;
+        if (vfx_lfx) p->amin = 16;
         p->tex = VT_BLOOD0; p->blend = blend; p->kind = VK_SPRITE;
         p->pos[0] = at[0]; p->pos[1] = 10; p->pos[2] = at[2];
         for (k = 0; k < 3; k++) p->d[k] = (k == 1 ? 1.0f : 0.0f) + 0.1f * rnd11();
@@ -446,7 +511,8 @@ static void vfx_demo_jet(const float *at, float s, uint32_t rgb, float alpha, in
     }
 }
 
-static void vfx_demo_blood(const float *at, float s) { vfx_demo_jet(at, s, vfx_light_blast ? 0xFF3030 : 0xFF1010, 255, 1); }
+/* (in a death demo on the MiSTer, vfx_lfx: 6 sprites, five times as strong in green and blue) */
+static void vfx_demo_blood(const float *at, float s) { vfx_demo_jet(at, s, vfx_lfx ? 0xFF5050 : vfx_light_blast ? 0xFF3030 : 0xFF1010, 255, 1); }
 
 /* The game's boss death of stages 3, 4, 6 and 7 (VFXND_Boss06Death 0x129380 with S = 2, read from the program; its
  * rays are a VFXND_Flash3D 0x13D290). At the point 256 above the model's place (160 in stage 3):
@@ -466,7 +532,9 @@ static void vfx_demo_blood(const float *at, float s) { vfx_demo_jet(at, s, vfx_l
  * by about 600. The port had fitted rays, a smoke burst every 20 frames for 200 frames and, for stage 6 only, a
  * blood cloud made from the pictures.
  * On the MiSTer (light blast): 24 rays, 3 smoke sprites a burst (held at full strength for most of their life: the
- * game's 64 piled-up sprites stay white that long) and 10 sprites a jet. */
+ * game's 64 piled-up sprites stay white that long) and 10 sprites a jet. That still cost a third of the frame rate
+ * there, so the MiSTer's default is lighter again (vfx_lfx, see the top: 2 smoke sprites and 3 of the round glow, 6
+ * blood sprites a jet, fewer floor marks). */
 static void vfx_boss_death(const float *at, float s)
 {
     int i, k, n = vfx_light_blast ? 24 : 48;
@@ -491,11 +559,26 @@ static void vfx_boss_death_burst(const float *at, float s)
        (pictures s3k_480, s3k_540), 300 frames after the burst */
     vfx_decal_hold = 1;
     static const uint32_t col[4] = { 0xFFC0C0, 0xFFC080, 0xFF8020, 0xFF4010 };
-    int i, j, k, per = vfx_light_blast ? 10 : 48;
+    int i, j, k, per = vfx_lfx ? 6 : vfx_light_blast ? 10 : 48;
+    /* the lighter death demo: one smoke sprite in the first and the third burst, and for the white middle and the
+       orange light around it that the piled-up smoke gave, three sprites of the round glow that stay near the point:
+       two pale ones and a wider orange one (the glow picture is solid where the smoke picture is thin: one layer of
+       it is as bright as several of smoke) */
+    if (vfx_lfx) {      /* (they grow to their size in the first second) */
+        vp_smax = 1200 * s;
+        vp_scatter(VT_GLOW, 1, 2, at, vfx_any, 1.0f, 160 * s, 700 * s, 800 * s, 5 * s, 5 * s, 0, 0, 0, 0, 0, 0, -1e6f, 300, 330, 0xFFE8B8, 1300, 0);
+        vp_smax = 1600 * s;
+        vp_scatter(VT_GLOW, 1, 1, at, vfx_any, 1.0f, 0, 800 * s, 800 * s, 12 * s, 12 * s, 0, 0, 0, 0, 0, 0, -1e6f, 330, 360, 0xFF9040, 1300, 0);
+        vp_smax = 0;
+    }
     for (i = 0; i < 4; i++) {
         float d[3] = { rnd11(), rnd11(), rnd11() }, p[3];
         norm(d);
         for (k = 0; k < 3; k++) p[k] = at[k] + d[k] * 128 * s;
+        if (vfx_lfx) {
+            if (!(i & 1)) vp_scatter(VT_SMOKE, 1, 1, p, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 0.5f * s, 1 * s, 1 * s, 4 * s, 1 * s, 1 * s, 0.5f, 0, -1e6f,
+                300, 360, col[i], 1300, 0);
+        } else
         vp_scatter(VT_SMOKE, 1, vfx_light_blast ? 3 : 16, p, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 0.5f * s, 1 * s, 1 * s, 4 * s, 1 * s, 1 * s, 0.5f, 0, -1e6f,
             300, 360, col[i], vfx_light_blast ? 1300 : 255, 0);
     }
@@ -513,6 +596,7 @@ static void vfx_boss_death_burst(const float *at, float s)
             p->size = 128 * s; p->grow = s; p->speed = v0 + (float)i * (v1 - v0) / (float)per;
             p->rot = frand() * 2 * PI; p->turn = RAD(4) * rnd11(); p->grav = 0.025f; p->floor = 0;
             p->alpha = 192; p->astep = 192.0f / 120.0f; p->rgb = 0xFF0000; p->decal = 4;
+            if (vfx_lfx) { p->alpha = 230; p->astep = 230.0f / 120.0f; p->amin = 20; p->tick = i & 1; }     /* (tick: leaves no mark) */
         }
     }
 }
@@ -629,14 +713,14 @@ static void vfx_update(void)
     static const float upv[3] = { 0, 1, 0 };
     int i, k;
     if (!vfx_decal_hold) for (i = 0; i < MAXDECAL; i++) if (decal[i].alpha > 0) decal[i].alpha -= 1;
-    for (i = 0; i < MAXVP; i++) {
+    for (i = 0; i < vp_max; i++) {
         VP *p = &vp[i];
         if (!p->on) continue;
         p->t += 1;
         switch (p->kind) {
         case VK_FOUNTAIN:
             if (p->bounces) {                   /* a boss's death demo: 32 drops of 50..60 frames, 16 squirts of 60..90 */
-                float k = vfx_light_blast ? 0.5f : 1.0f;
+                float k = vfx_light_blast ? 0.5f : 1.0f;         /* (not lighter again in vfx_lfx: its pieces are small and short-lived) */
                 if (frand() < 0.58f * k) {
                     float dir[3] = { rnd11(), 1, rnd11() };
                     norm(dir);
@@ -740,7 +824,9 @@ static void vfx_update(void)
         p->len += p->lgrow;
         p->size += p->grow;
         if (p->size < 0) p->size = 0;
+        if (p->smax > 0 && p->size > p->smax) p->size = p->smax;
         if (p->pos[1] <= p->floor) {
+            if (p->decal == 4 && p->amin > 0 && (p->tick || p->alpha < 48)) { p->on = 0; continue; }     /* (the lighter death demo: half the marks, no faint ones) */
             if (p->decal) {                     /* blood that reaches the floor stays there as a decal */
                 decal_add(p->pos[0], p->pos[2], p->decal == 4 ? p->size * 2 : p->decal >= 2 ? p->size * 1.5f : p->size);
                 /* a boss death's jet (4): the mark has the sprite's own alpha at that moment */
@@ -791,6 +877,7 @@ static void vfx_draw(void)
         }
         glColor4ub(decal[i].dark ? 0 : 255, 0, 0, (uint8_t)decal[i].alpha);
         vfx_quad(c[0], c[1], c[2], c[3], vt_rect[VT_BLOOD0]);
+        if (vfx_fillstat) vfx_fill_add(0, c);
     }
     glEnd();
     /* pass 0 normal blending, pass 1 added as light, pass 2 the debris pieces (normal blending again): they are
@@ -800,7 +887,7 @@ static void vfx_draw(void)
     for (pass = 0; pass < 3; pass++) {
         glBlendFunc(GL_SRC_ALPHA, pass == 1 ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
         begun = 0;
-        for (i = 0; i < MAXVP; i++) {
+        for (i = 0; i < vp_max; i++) {
             const VP *p = &vp[i];
             float c[4][3], r[4], a = p->alpha > 255 ? 255 : p->alpha;
             if (!p->on || p->kind == VK_EMITTER || p->kind == VK_FOUNTAIN || p->kind == VK_RESCUE || p->kind == VK_HEAL) continue;
@@ -812,7 +899,7 @@ static void vfx_draw(void)
                added smoke, nearer blood after it. */
             if (p->decal == 4 && p->kind == VK_SPRITE)
                 in_pass = (p->pos[0] - vfx_b6c[0]) * fwd[0] + (p->pos[1] - vfx_b6c[1]) * fwd[1] + (p->pos[2] - vfx_b6c[2]) * fwd[2] > 0 ? 0 : 2;
-            if (in_pass != pass || a < 3) continue;
+            if (in_pass != pass || a < 3 || a < p->amin) continue;
             memcpy(r, vt_rect[p->tex], sizeof r);
             if (p->tex == VT_EXP) { int fr = (int)(p->t * 16.0f / (p->T > 0 ? p->T : 1)); if (fr > 15) fr = 15; r[0] = (float)(fr % 8) * 64; r[1] = (float)(fr / 8) * 64; }
             if (p->kind == VK_STREAK || p->kind == VK_SQUIRT) {
@@ -836,6 +923,7 @@ static void vfx_draw(void)
                     memcpy(c[3], c[2], sizeof c[3]);
                 }
             }
+            if (vfx_fillstat) vfx_fill_add(pass == 1 ? 2 : 1, c);
             if (!begun) { glBegin(GL_QUADS); begun = 1; }
             glColor4ub((uint8_t)(p->rgb >> 16), (uint8_t)(p->rgb >> 8), (uint8_t)p->rgb, (uint8_t)(a < 0 ? 0 : a));
             if (p->far0) {                      /* a ray: its far end in the second color with no alpha; a band that is solid

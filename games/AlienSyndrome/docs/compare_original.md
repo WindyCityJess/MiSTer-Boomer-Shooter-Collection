@@ -204,6 +204,7 @@ Left as it is in stages 2 to 7, with the reason:
   against 104). The original's pictures there are 60 frames apart, which does not settle where the difference
   begins; the effect is the same code as in stages 3, 4 and 6, where the courses agree.
 - The death demos of stages 1, 2 and 5: the blood fountain's strength (180 of 255) is fitted to the pictures.
+- MiSTer only: the death demos' effects are drawn lighter than on the PC build (the scenes ran at 42 to 44 frames a second): the boss death of stages 3, 4, 6 and 7 with 2 smoke sprites and 3 round glows for the white ball (the PC build: 64 smoke sprites), 96 blood sprites (768) and half of their floor marks; the gray cloud with 10 sprites (64), the blood jet with 6 (32). About half the blended area a frame of the MiSTer's level before (stage 6: 15.1 to 7.9 screens, stage 4: 17.7 to 8.4; the PC build's full effect 52 and 41). The ball is rounder and smoother, the floor's red patchier. `AS_FULLFX=1` draws the full effects there; `AS_LIGHTFX=1` shows the MiSTer's on the PC build. The frame rate with it was not yet measured on the hardware.
 - The port's stage 3 boss was at first only seen through test switches: in the flow check the test autopilot
   never left stage 3. Cause (sixth pass): it walked toward the middle of the exit's box, which in stage 3 lies
   behind a wall across the exit passage, so its search found no way and it stood at the nearest pit's edge. The

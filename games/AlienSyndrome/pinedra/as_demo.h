@@ -187,6 +187,7 @@ static void demo_step(void)
     float prev = demo_t;
     int i;
     if (demo >= 4) { scene_step(); return; }
+    vfx_lfx = vfx_light_fx && demo == 3;        /* a death demo's effects are made lighter on the MiSTer (as_vfx.h) */
     demo_t += demo_rate;
 #define AT(x) (prev < (x) && demo_t >= (x))
     if (demo == 1 && AT(80)) music_track(102);   /* the stage start's jingle (see demo_start) */
@@ -303,6 +304,7 @@ static void demo_step(void)
     if (white_a > 0 && (white_a -= white_step) < 0) white_a = 0;     /* a flash fades here too: the game stands still */
     if (AT(demo_end_t - 1)) grab_request = 1;   /* the way out is a dissolve too */
     if (demo_t >= demo_end_t) { demo_end(); dissolve(1.0f, 30); }
+    vfx_lfx = 0;
 #undef AT
 }
 

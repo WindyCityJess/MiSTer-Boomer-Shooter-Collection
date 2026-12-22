@@ -44,7 +44,8 @@ game's effect code (`docs/logic_effects.md`) and use its pictures: the muzzle fl
 the blood of a hit, the three ways an enemy dies (a fountain, trails, or bursting into chunks that bounce and
 bleed), the blood decals left on the floor, the explosion, a player's hit. The grenade's blue blast and smoke, the
 laser's and the missile's own effects are in too (on the MiSTer the blast is drawn with fewer layers than the
-game's eight, because screen-filling layers are what its GPU is slow at). The flame's puffs, the fireball's arc and
+game's eight, because screen-filling layers are what its GPU is slow at; the bosses' death demos are drawn lighter
+there too, with fewer and smaller smoke and blood sprites, `AS_FULLFX=1` for the full effects). The flame's puffs, the fireball's arc and
 trail, a rescue's blue beam, the weapon change, the healing and the two timed pickups use the game's pictures,
 counts and colors too; where the game draws line strands whose motion was not read (the last four), the paths are
 the port's. Of the bosses' effect kinds the port has the rays, the blood
