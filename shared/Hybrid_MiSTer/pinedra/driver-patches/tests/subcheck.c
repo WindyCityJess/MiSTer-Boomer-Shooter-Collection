@@ -39,7 +39,7 @@ int main(int argc, char **argv)
     GLuint id[8];
     glGenTextures(8, id);
     int sz[8] = { 64, 32, 128, 16, 48, 64, 256, 512 }, mips[8] = { 0, 1, 0, 1, 0, 1, 0, 0 };
-    GLint ifmt[8] = { GL_RGBA, GL_RGBA, GL_RGBA4, GL_RGBA, GL_RGBA, GL_RGB5, GL_RGBA, GL_RGBA };
+    GLint ifmt[8] = { GL_RGBA, GL_RGBA, GL_RGBA4, GL_RGBA, GL_RGBA, GL_RGB5, GL_RGBA, GL_LUMINANCE };
     for (int k = 0; k < 8; k++) {
         glBindTexture(GL_TEXTURE_2D, id[k]);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mips[k] ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);

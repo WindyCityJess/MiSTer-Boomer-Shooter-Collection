@@ -5,7 +5,7 @@ release 20261218). They are not sent upstream. Background: `../../docs/PINEDRA_G
 
 | Patch | What |
 |---|---|
-| `b1221-texture-heap.patch` | The texture heap's statistics in `PND_STATS=N`'s line, and `glTexSubImage2D` updates written in place |
+| `b1221-texture-heap.patch` | The texture heap's statistics in `PND_STATS=N`'s line, `glTexSubImage2D` updates written in place, and a one-byte overread in `decode_texel` fixed |
 
 ## b1221-texture-heap.patch (2026-12-21)
 
@@ -46,8 +46,23 @@ can be compared within one run.
   - `PND_TEX_CHECK=1` reported no block changed while bound;
   - ASan and UBSan were clean on 4,000 steps.
 - An earlier version missed the direct RGBA path: the check caught 431 mismatches, now fixed by `ip_rect`.
-- The same check found an upstream bug in `restore`: reading back a released `GL_LUMINANCE` 512 x 512 texture reads
-  one byte past its buffer. It exists without the patch too, and is not fixed here.
+- `tests/pc_checks.sh` runs the same checks with a plain Linux gcc, without docker, plus `tests/lumrepro.c` (below).
+
+**The `decode_texel` overread (fixed 2026-12-21, the same patch).** `decode_texel` read the second byte of every
+texel, even in the 8-bit formats L8 and A8. When `restore` read back a released `GL_LUMINANCE` or `GL_ALPHA` texture,
+the level's last texel is the image's last byte, so it read one byte past the `malloc`ed buffer. The value was never
+used. The fix reads the second byte only for the 16-bit formats (`fmt_bpp(fmt) == 16`). Proof with
+`tests/lumrepro.c` (a 512 x 512 texture defined, then a sub-image, under ASan) and `subcheck` (its last texture is
+`GL_LUMINANCE` again):
+
+| Build | lumrepro L8 / A8 / LA88 / RGBA8888 | subcheck under ASan (both ways) |
+|---|---|---|
+| release 0.5.82 | 2 / 2 / 0 / 0 overread reports (`decode_texel` <- `restore`) | (no in-place path) |
+| b1221 before the fix | 2 / 2 / 0 / 0 | aborts in `decode_texel` <- `restore` |
+| b1221 with the fix | 0 / 0 / 0 / 0 | clean, 0 mismatches |
+
+texseq's sha1 and the -O2 subcheck (2,387 checks, 0 mismatches, no block changed while bound) are the same with the
+fix.
 
 **Measured on the SS1 (2026-12-21), before installing**, with the patched library loaded through `LD_LIBRARY_PATH`:
 
@@ -64,7 +79,10 @@ can be compared within one run.
 - Ion Fury: the main menu, normal.
 
 **Installed 2026-12-21:**
-- `/media/fat/pinedra/lib/libGL.so.1`, md5 `c2e2474388625a04553b61066912e163`.
+- `/media/fat/pinedra/lib/libGL.so.1`, md5 `c2e2474388625a04553b61066912e163`: the first b1221 build, without the
+  overread fix.
+- `bin/libGL.so.1` is the build with the fix, md5 `ba6537f8822e881cb2807972062a4ea4`. It is not installed yet:
+  the SS1 rebooted during the install attempt on 2026-12-21, before anything was copied.
 - The release's library is kept as `libGL.so.1.b1221` (md5 `75fd67afbad7b91a5a8738bc6be2116e`).
 - To go back: `cp /media/fat/pinedra/lib/libGL.so.1.b1221 /media/fat/pinedra/lib/libGL.so.1` while no Pinedra game
   runs.
@@ -75,3 +93,8 @@ can be compared within one run.
 `build_driver.sh SRC WORK` builds the release's library and the patched one in the `pinedra-arm` docker image, the
 same way `ports/runtime/build.sh` builds the `gl` step. The unpatched rebuild must match the installed release
 byte for byte; it did, md5 `75fd67afbad7b91a5a8738bc6be2116e`, so the toolchain is the release's.
+
+Tested from a clean state on 2026-12-21 in the `pinedra-build` WSL distro. The script starts docker's daemon if it is
+down (it does not start with the distro) and applies the patches inside the image (the distro has no `patch`).
+Results: the release's build `75fd67afbad7b91a5a8738bc6be2116e`; b1221 without the overread fix
+`c2e2474388625a04553b61066912e163`, the same as the first install; b1221 with it `ba6537f8822e881cb2807972062a4ea4`.
