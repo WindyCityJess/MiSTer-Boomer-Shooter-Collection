@@ -7,6 +7,7 @@ Idempotent: run it as often as you like.
   - src/hw/sio.c: pad_get_motors(), the DualShock motor values the game set (rumble on the MiSTer pad)
   - src/hw/cdrom.c: every sector read goes past mister_cd_sector() of the front end (the logo films cut short)
   - src/runtime/memcard.c: no SDL3 (mkdir instead of SDL_CreateDirectory) when MISTER_HYBRID is defined
+  - src/hw/mdec.c: the films' inverse DCT with NEON (build-tools/mdec_idct_neon.h), 2026-12-22
 WindyCityJess, 2026-12-12, developed with the assistance of AI.
 """
 import sys
@@ -67,6 +68,22 @@ def main():
           "    int32_t a = (int32_t)S.rev_cur + off - (int32_t)base; /* MiSTer port: no 64-bit modulo */\n"
           "    while (a < 0) a += (int32_t)size;\n    while (a >= (int32_t)size) a -= (int32_t)size;",
           "MiSTer port: no 64-bit modulo")
+    # the films' inverse DCT with NEON (build-tools/mdec_idct_neon.h: the same numbers, test_idct.sh); the original
+    # stays for every other build
+    mdec = tree / "src/hw/mdec.c"
+    patch(mdec,
+          "static void idct(int16_t blk[64]) {\n    int32_t tmp[64];",
+          "#if defined(MISTER_HYBRID) && defined(__ARM_NEON)\n"
+          "#include \"mdec_idct_neon.h\" /* MiSTer port: NEON idct */\n"
+          "static void idct(int16_t blk[64]) { mdec_idct_neon(blk, M.scale); }\n"
+          "#else\n"
+          "static void idct(int16_t blk[64]) {\n    int32_t tmp[64];",
+          "MiSTer port: NEON idct")
+    patch(mdec,
+          "            blk[x + y * 8] = (int16_t)(v < -32768 ? -32768 : (v > 32767 ? 32767 : v));\n        }\n}\n",
+          "            blk[x + y * 8] = (int16_t)(v < -32768 ? -32768 : (v > 32767 ? 32767 : v));\n        }\n}\n"
+          "#endif /* MiSTer port: NEON idct end */\n",
+          "MiSTer port: NEON idct end")
 
 
 if __name__ == "__main__":

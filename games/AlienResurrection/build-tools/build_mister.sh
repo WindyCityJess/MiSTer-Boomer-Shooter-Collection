@@ -29,7 +29,7 @@ DEFS="-DMISTER_HYBRID"
 python3 -I "$HERE/gen_overrides.py" "$ARR" "$OUT/overrides_table.c" $([ "$MODE" = interpreted ] && echo --interpreted)
 
 CFLAGS="$ARM -std=gnu11 -O2 -g -funwind-tables -fno-strict-aliasing -Wall -Wno-unused-parameter -Wno-unused-function $DEFS"
-INC="-I$ARR/src/runtime -I$ARR/src/hw -I$ARR/src/platform -I$HYB/hps"
+INC="-I$ARR/src/runtime -I$ARR/src/hw -I$ARR/src/platform -I$HYB/hps -I$HERE"   # build-tools/: mdec_idct_neon.h for hw/mdec.c
 
 RT="runtime/cpu.c runtime/bus.c runtime/bios.c runtime/gte.c runtime/interp.c runtime/verify.c
  runtime/widescreen.c runtime/automap.c runtime/native.c runtime/region.c runtime/pgxp.c runtime/disc.c
