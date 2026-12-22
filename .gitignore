@@ -207,6 +207,9 @@ games/Wolf3D/ecwolf_MiSTer/build/
 games/AlienTrilogy/EnhancedVersion_*/
 # ...and its import (game data from your own disc: never committed)
 games/AlienTrilogy/game/
+# Alien Resurrection: the MiSTer front end's own source (mister_main.c, gpu_fast.c, gpu_thread.c); until
+# 2026-12-22 it was only on the PC it was written on. The recompiled game code (the port's src/gen) is not here.
+!games/AlienResurrection/mister/**
 
 # build output and caches inside the whitelisted trees above (2026-12-17)
 **/__pycache__/
