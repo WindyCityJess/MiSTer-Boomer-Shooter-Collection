@@ -2024,6 +2024,28 @@ index a2db71c..e333b59 100644
      {
          sdl_surface = SDL_GetWindowSurface(sdl_window);
          if (!sdl_surface || !sdl_surface->format->palette)
+diff --git a/source/build/src/tiles.cpp b/source/build/src/tiles.cpp
+index 4083af8..039b985 100644
+--- a/source/build/src/tiles.cpp
++++ b/source/build/src/tiles.cpp
+@@ -685,8 +685,17 @@ bool tileLoad(int16_t tileNum)
+     tileLoadData(tileNum, dasiz, (char *) waloff[tileNum]);
+ 
+ #ifdef USE_OPENGL
++    // POLYMOST_GL1 (MiSTer Pinedra, 2026-12-21): not the two indexed-colour textures (masked and clamped) made here
++    // for each tile loaded. Fixed-function Polymost draws true-colour textures only (r_useindexedcolortextures is 0
++    // there, polymost_glinit), so they were never drawn; their 8-bit GL_RED images, which Pinedra's driver cannot
++    // hold exactly in the core's memory, were kept as RGBA copies on the ARM - 630 textures, 48 MB, in E1L1, plus
++    // ~300 in the core's memory (PND_TEXDUMP; uploadtextureindexed from here).
++# ifdef POLYMOST_GL1
++    if (0)
++# else
+     if (videoGetRenderMode() >= REND_POLYMOST &&
+         in3dmode())
++# endif
+     {
+         //POGOTODO: this type stuff won't be necessary down the line -- review this
+         int type;
 diff --git a/source/build/src/timer.cpp b/source/build/src/timer.cpp
 index c97a96a..d1911e9 100644
 --- a/source/build/src/timer.cpp

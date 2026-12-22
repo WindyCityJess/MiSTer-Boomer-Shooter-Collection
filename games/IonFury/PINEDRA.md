@@ -322,6 +322,24 @@ single script in this view; Ion Fury has no setting for it.
   (~5,800). Copying the sprites in one `memcpy` up to the highest in use was no quicker: the rain's sprites take
   ever higher numbers (11,400 to 14,500 of 16,384 within two minutes), so the copy grows to nearly the whole array.
 
+**Textures that were never drawn (2026-12-21):** half of the textures were indexed-colour copies nobody used.
+- The Pinedra driver's texture dump (`PND_TEXDUMP`, with `PND_STATS`) showed 975 of 1,661 textures never drawn,
+  969 of them created at the level's start, kept as RGBA copies on the ARM (48 MB) or uploaded to the core (~43 MB).
+- Not Polymost's true-colour uploads: those all reach the driver with a filter without mipmaps and go straight
+  into the core's memory (setting the filter before the image changed nothing measurable, so it was not kept).
+  A wrapper around `glTexImage2D` logging the caller found them: `uploadtextureindexed`, 8-bit `GL_RED` images,
+  two for every tile read (`tiles.cpp` `tileLoad`: a masked and a clamped indexed texture, whatever the renderer).
+  Fixed-function Polymost never draws indexed textures (`polymost_glinit` sets `r_useindexedcolortextures` 0),
+  and the driver keeps an RGBA copy of a `GL_RED` image on the ARM.
+- Now not made under `POLYMOST_GL1`. E1L1 at 150 s: 739 textures instead of 1,661; on the ARM 13.3 MB instead of
+  78.2 MB; in the core 60.9 MB instead of 104.3 MB; the ARM's available memory 89 MB instead of 58 MB; the game's
+  resident memory 191 MB instead of 223 MB. Frame rate and game speed the same.
+
+**`getzrange` once more (2026-12-21):** line-level costs (callgrind on a `FORCEDEBUG=1` PC build): the sprite loop's
+walk over the sector lists and the `cstat` test that turns away non-blocking sprites (all the rain's) is about
+0.5 % of a tic, the clip-shape check on blocking ones 0.4 %; most of `getzrange`'s own time is its wall loop, exact
+geometry. A shortcut for the rain's sprites would save at most 0.5 %, below what the SS1 can measure: not made.
+
 **Test switches** (off by default): `MISTER_PND_ABTEST=1`, `MISTER_PND_CHECKFAST=1` (above). The PC test bed needs
 `SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/dev/null` for E1L1: its intro screen waits for the intro sound to end,
 which SDL's dummy driver never plays.
