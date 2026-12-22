@@ -329,3 +329,98 @@ scan that reads each row once, and batched `mprotect()`: live race 18.2-21.2 ms 
 the old paths in the same binary), same picture on the PC. Installed 26ff7385 (`.prev` b0a3ac32). The optional
 low-res HUD (`DETHRACE_GL1_HUD_LOWRES=1`, 320 x 200 2D art over the 640 x 480 3D) reaches 60 fps (16.9 ms); on in
 run.sh since 2026-12-10 (Jess's choice). games/Carmageddon/PINEDRA.md.
+
+## Sweep of every hybrid port at 1000 MHz (2026-12-21)
+
+Since 2026-12-21 the SS1 runs its ARM at 1000 MHz for everything (`ss1_cpu.sh` at start-up, WindyCityJess's
+instruction; before, hybrid ports ran at 800 MHz and only Pinedra programs at 1000). Every hybrid menu entry
+(82, without Unreal Tournament and the MIDI player) was started from its `.mgl` for about 57 s at its title or
+attract mode and its pace lines summed (`hyb_sweep.sh`). All 82 started. "Late" counts frames that reached the
+core later than the next field; the first line of most ports has 17 or 18 late frames from the start-up. Titles
+and attract modes only: this says a port runs at the new clock, not how it plays. Games that run at 35 frames a
+second by design (Doom family, Rise of the Triad) show a third to two thirds late for that reason.
+
+| Entry | Set | Frames | Late | Late share | Worst of 300 |
+|---|---|---|---|---|---|
+| AWOL | EDuke32_AWOL | 2700 | 17 | 1 % | 17 |
+| Age of Evil | EDuke32_AGEOFEVIL | 2700 | 27 | 1 % | 18 |
+| Alien Trilogy | jfSW_ALIENTRI | 600 | 598 | 100 % | 299 |
+| AlienResurrection | jfSW_ALIENRES | 3000 | 365 | 12 % | 54 |
+| Blood Cryptic Passage | NBloodD_CP | 2700 | 1 | 0 % | 1 |
+| Blood | NBloodD_BLOOD | 2700 | 3 | 0 % | 2 |
+| Borg Nukem | EDuke32_BORGNUKEM | 2700 | 26 | 1 % | 18 |
+| Carmageddon Splat Pack | Dethrace_SPLAT | 2100 | 539 | 26 % | 79 |
+| Carmageddon | Dethrace_CARMA | 2100 | 539 | 26 % | 80 |
+| Corridor 7 | ECWolf_CORR7 | 900 | 10 | 1 % | 4 |
+| Corridor 8 | jfSW_CORR8 | 0 | 0 | no pace line | 0 |
+| DN3D Duke It Out in D.C. | EDuke32_DC | 2700 | 26 | 1 % | 18 |
+| DN3D Duke!ZONE II | EDuke32_DZ2 | 2700 | 26 | 1 % | 18 |
+| DN3D DukePlus | EDuke32_DUKEPLUS | 2700 | 17 | 1 % | 17 |
+| DN3D Life's a Beach | EDuke32_VACA | 2700 | 27 | 1 % | 18 |
+| DN3D Nuclear Winter | EDuke32_NW | 2700 | 26 | 1 % | 18 |
+| DN3D Penthouse Paradise | EDuke32_PP | 2700 | 26 | 1 % | 18 |
+| Dark Forces | none | 2700 | 1 | 0 % | 1 |
+| Descent II | DXXRebirth_d2 | 600 | 442 | 74 % | 300 |
+| Descent | DXXRebirth_d1 | 2700 | 1 | 0 % | 1 |
+| Doom - SIGIL II | CrispyDoom_sigil2 | 2400 | 146 | 6 % | 145 |
+| Doom - SIGIL | CrispyDoom_sigil | 2400 | 146 | 6 % | 146 |
+| Doom II - Master Levels | CrispyDoom_master | 2400 | 298 | 12 % | 210 |
+| Doom II - No Rest for the Living | CrispyDoom_nerve | 2400 | 296 | 12 % | 209 |
+| Doom II | CrispyDoom_doom2 | 2400 | 296 | 12 % | 209 |
+| Doom | CrispyDoom_doom | 2400 | 146 | 6 % | 146 |
+| Duke Nukem 3D | EDuke32_DN3D | 2700 | 26 | 1 % | 18 |
+| Dune II | ECWolf_DUNE2 | 300 | 272 | 91 % | 272 |
+| Electric Highways | EDuke32_EHIGHWAYS | 2700 | 121 | 4 % | 22 |
+| Extreme Paintbrawl | EDuke32_PAINTBRAWL | 2700 | 26 | 1 % | 18 |
+| Fate | jfSW_FATE | 2700 | 0 | 0 % | 0 |
+| Final Doom - Plutonia Experiment | CrispyDoom_plutonia | 2400 | 297 | 12 % | 209 |
+| Final Doom - TNT Evilution | CrispyDoom_tnt | 2400 | 298 | 12 % | 210 |
+| Freedoom - Phase 1 | CrispyDoom_freedoom1 | 2400 | 145 | 6 % | 145 |
+| Freedoom - Phase 2 | CrispyDoom_freedoom2 | 2400 | 297 | 12 % | 210 |
+| HL Blue Shift | Xash3D_BS | 2700 | 0 | 0 % | 0 |
+| HL Opposing Force | Xash3D_OF | 2700 | 0 | 0 % | 0 |
+| Half-Life | Xash3D_HL | 2700 | 2 | 0 % | 2 |
+| Heretic | CrispyDoom_heretic | 2400 | 387 | 16 % | 210 |
+| Hexen - Deathkings | CrispyDoom_hexdd | 2400 | 345 | 14 % | 209 |
+| Hexen | CrispyDoom_hexen | 2400 | 345 | 14 % | 209 |
+| Ion Fury | EDuke32_FURY | 2700 | 1 | 0 % | 1 |
+| Liquidator | EDuke32_LIQUIDATOR | 2700 | 26 | 1 % | 18 |
+| Moto Racer | none | 2700 | 2 | 0 % | 2 |
+| NAM | EDuke32_NAM | 2700 | 17 | 1 % | 17 |
+| Need for Speed SE | none | 2700 | 54 | 2 % | 9 |
+| OutRun | ReNFS_OUTRUN | 2700 | 0 | 0 % | 0 |
+| Plunder and Pillage | EDuke32_PLUNDER | 2700 | 26 | 1 % | 18 |
+| PowerSlave (Exhumed) | NBloodD_EX | 300 | 107 | 36 % | 107 |
+| Q2 Ground Zero | YQuake2_GZ | 2400 | 2 | 0 % | 1 |
+| Q2 The Reckoning | YQuake2_RK | 2400 | 3 | 0 % | 1 |
+| Quake - Dissolution of Eternity | ChocolateQuake_ROGUE | 2700 | 2 | 0 % | 2 |
+| Quake - Scourge of Armagon | ChocolateQuake_HIPNOTIC | 2700 | 1 | 0 % | 1 |
+| Quake II | YQuake2_Q2 | 2700 | 1 | 0 % | 1 |
+| Quake | ChocolateQuake_QUAKE | 2700 | 1 | 0 % | 1 |
+| Redneck Rampage Rides Again | NBloodD_RRRA | 2700 | 18 | 1 % | 18 |
+| Redneck Rampage | NBloodD_RR | 1500 | 334 | 22 % | 290 |
+| Rise of the Triad (Taradino) | jfSW_ROTTTARA | 900 | 640 | 71 % | 217 |
+| Rise of the Triad (rottexpr) | jfSW_ROTT | 900 | 634 | 70 % | 218 |
+| Rock'n Shaolin | jfSW_SHAOLIN | 2700 | 0 | 0 % | 0 |
+| SW Twin Dragon | jfSW_TD | 2700 | 1 | 0 % | 1 |
+| SW Wanton Destruction | jfSW_WT | 2700 | 0 | 0 % | 0 |
+| Screamer 2 | OpenScreamer_S2 | 2700 | 44 | 2 % | 17 |
+| Screamer | OpenScreamer_S1 | 2700 | 0 | 0 % | 0 |
+| Shadow Warrior | jfSW_SW | 2700 | 0 | 0 % | 0 |
+| SiN | none | 2700 | 1 | 0 % | 1 |
+| Skilander | jfSW_SKILANDER | 2700 | 0 | 0 % | 0 |
+| Smash TV | jfSW_SMASHTV | 2400 | 230 | 10 % | 30 |
+| SoD Return to Danger | ECWolf_SD2 | 300 | 7 | 2 % | 7 |
+| SoD Ultimate Challenge | ECWolf_SD3 | 300 | 7 | 2 % | 7 |
+| Spear of Destiny | ECWolf_SOD | 300 | 8 | 3 % | 8 |
+| Strife | CrispyDoom_strife | 1500 | 1060 | 71 % | 218 |
+| TekWar | jfSW_TEKWAR | 0 | 0 | no pace line | 0 |
+| Terminator Future Shock | jfSW_FSHOCK | 2700 | 0 | 0 % | 0 |
+| Terminator SkyNET | jfSW_SKYNET | 2700 | 0 | 0 % | 0 |
+| Turok | jfSW_TUROK | 1200 | 1199 | 100 % | 300 |
+| WWII GI Platoon Leader | EDuke32_PLATOONL | 2700 | 26 | 1 % | 18 |
+| WWII GI | EDuke32_WW2GI | 2700 | 26 | 1 % | 18 |
+| Witchaven | jfSW_WHAVEN | 0 | 0 | no pace line | 0 |
+| Witchaven2 | jfSW_WHAVEN2 | 0 | 0 | no pace line | 0 |
+| Wolfenstein 3D | ECWolf_WL | 300 | 6 | 2 % | 6 |
+| Zombie Crisis | EDuke32_ZOMBIECRISIS | 2700 | 17 | 1 % | 17 |
