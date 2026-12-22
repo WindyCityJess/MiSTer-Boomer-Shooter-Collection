@@ -39,3 +39,21 @@ mouse is), at 0,0 on the SS1, which has no mouse. Found by logging every 2D pict
 and a preloaded library that kept SDL's cursor hidden (no change). `patch_pinedra.py` now draws it only once the
 mouse has moved. Checked on the SS1: Half-Life's and Gunman Chronicles' main menus without it (`libxash.so` md5
 42102750; the one before kept as `Xash3D_PND/libxash.so.b1219`).
+
+## Speed: the world in batches, the bridge's thread on CPU1 (2026-12-22)
+
+Measured on Gunman Chronicles' heavy maps (`games/GunmanChronicles/PINEDRA.md`, "Speed on the heavy maps"); the
+engine is this build's, so Half-Life, Opposing Force and Blue Shift get both:
+
+- `patch_perf.py` (run by `build.sh` after `patch_pinedra.py`): ref_gl drew each world polygon with its own
+  `glBegin(GL_POLYGON)`; the plain polygons of a texture chain, of a brush entity and of a lightmap chain now go into
+  one indexed `GL_TRIANGLES` draw per texture, with the very triangles the driver makes of a `GL_POLYGON`, in the
+  same order: the same picture, a third less work for the driver thread (city3a 18.5 -> 12.5 ms a frame).
+  `PND_WORLD_BATCH=0` draws as before; `PND_WORLD_BATCH_AB=S` switches every S seconds (an A/B in one run).
+- The hybrid library's bridge thread on CPU1 (`shared/Hybrid_MiSTer/hps/mister_pinedra.c`): it woke every
+  millisecond on CPU0, the game's. `MISTER_HYBRID_PND_BRIDGE_CPU=any`, `MISTER_HYBRID_PND_BRIDGE_AB=S`.
+
+Installed: `libref_gl.so` md5 53bacb26, `libmh_pnd.so` fcc9d390 (the ones before kept as `Xash3D_PND/*.b1222`); the
+other four files are unchanged (`libxash.so` 42102750, `xash3d` 7e2473e6, `libmenu.so` 0d31af46,
+`filesystem_stdio.so` c1aca442). The build's six files are in `games/HalfLife/games/dnk/Xash3D_PND/`. Half-Life's
+own `c1a0` with batching on and off: see the Gunman notes (checked after the install).

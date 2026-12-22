@@ -26,6 +26,8 @@ $X-gcc -O2 -g -shared -fPIC -mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -DMISTER
     -I"$W/hybrid/hps" -I"$R/include" "$W"/hybrid/hps/*.c "$W/hybrid/pinedra/mister_pinedra_gl.c" \
     -Wl,--allow-shlib-undefined -Wl,-soname,libmh_pnd.so -o "$W/mh/libmh_pnd.so" -lpthread -lrt -lm
 python3 "$HERE/patch_pinedra.py" "$W/xash3d"
+# speed (patch_perf.py: the world's polygons in batches; PND_WORLD_BATCH=0 draws as before)
+python3 "$HERE/patch_perf.py" "$W/xash3d"
 FLAGS="-mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-pie -marm -idirafter $GLINC -DMISTER_PINEDRA -I$W/hybrid/hps"
 LINK="-no-pie -static-libstdc++ -shared-libgcc -Wl,--allow-shlib-undefined -L$R/lib -Wl,-rpath-link,$R/sdl2/lib -L$W/mh -Wl,--no-as-needed -lmh_pnd -Wl,--as-needed"
 cd "$W/xash3d"

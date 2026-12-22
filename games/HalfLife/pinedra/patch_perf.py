@@ -1,0 +1,257 @@
+"""Xash3D on Pinedra, speed: the world's polygons drawn in batches. Applied by build.sh after patch_pinedra.py.
+
+ref_gl draws each world polygon with its own glBegin(GL_POLYGON) ... glEnd(): a vertex call and a texture coordinate
+call per corner, and on Pinedra a draw (its setup, its vertex calls replayed one by one) for the driver thread. Here
+the plain ones (no water, sky, conveyor or tiled fog) of a texture chain, of a brush entity drawn normally, and of a
+lightmap's chain in the lightmap pass, go into one indexed GL_TRIANGLES draw per texture instead (each corner once,
+the triangles as indices). The triangles are the ones the driver makes of a GL_POLYGON (corners i, i+1, 0 for
+i = 1 .. n-2, gl_fast.c assemble()), in the same order, with the same state, so the picture is the same pixel for
+pixel.
+
+Switches (environment): PND_WORLD_BATCH=0 draws as before; PND_WORLD_BATCH_AB=S switches batching on and off every
+S seconds of CLOCK_MONOTONIC (on in even periods: the driver's PND_FRAMELOG has the same clock) for an A/B in one run.
+WindyCityJess, 2026-12-22; written with the assistance of AI.
+
+usage: patch_perf.py <xash3d tree>"""
+import pathlib, sys
+root = pathlib.Path(sys.argv[1])
+
+
+def rep(rel, old, new):
+    p = root / rel
+    t = p.read_bytes().decode("latin-1")
+    nl = "\r\n" if "\r\n" in t else "\n"
+    old, new = old.replace("\n", nl), new.replace("\n", nl)
+    if new in t:
+        print("already", rel); return
+    assert t.count(old) == 1, (rel, t.count(old), old[:50])
+    p.write_bytes(t.replace(old, new).encode("latin-1"))
+    print("ok", rel)
+
+
+R = "ref/gl/gl_rsurf.c"
+
+# the batch: each polygon's corners once (x y z s t) and its triangles as 16-bit indices, drawn as one client-array
+# draw (the driver transforms each corner once, as for a GL_POLYGON)
+rep(R, "static void DrawGLPoly( glpoly2_t *p, float xScale, float yScale )\n{",
+    r"""#ifdef MISTER_PINEDRA
+#include <time.h>
+#define WB_MAXV 4096 // corners
+#define WB_MAXI 12288 // indices
+static float wb_v[WB_MAXV * 5];
+static unsigned short wb_i[WB_MAXI];
+static int wb_nv, wb_ni;
+static int wb_mode = -1; // -1 not read yet, 0 off, 1 on, 2 A/B
+static double wb_ab;
+static qboolean wb_cur; // this frame's choice (WB_On at the start of the world's texture pass)
+
+// batching or not (the environment read once; with the A/B switch, by the clock)
+static qboolean WB_On( void )
+{
+	if( wb_mode < 0 )
+	{
+		const char *ab = getenv( "PND_WORLD_BATCH_AB" ), *on = getenv( "PND_WORLD_BATCH" );
+		wb_ab = ab ? atof( ab ) : 0.0;
+		wb_mode = wb_ab > 0.0 ? 2 : ( on && on[0] == '0' ) ? 0 : 1;
+		gEngfuncs.Con_Printf( "pinedra: world polygons in batches %s\n", wb_mode == 2 ? "switched on and off (A/B)" : wb_mode ? "on" : "off" );
+	}
+	if( wb_mode == 2 )
+	{
+		struct timespec ts;
+		clock_gettime( CLOCK_MONOTONIC, &ts );
+		return ((long)(( ts.tv_sec + ts.tv_nsec * 1e-9 ) / wb_ab ) & 1 ) == 0;
+	}
+	return wb_mode;
+}
+
+static void WB_Flush( void )
+{
+	if( !wb_ni )
+		return;
+	pglEnableClientState( GL_VERTEX_ARRAY );
+	pglVertexPointer( 3, GL_FLOAT, 5 * sizeof( float ), wb_v );
+	pglEnableClientState( GL_TEXTURE_COORD_ARRAY );
+	pglTexCoordPointer( 2, GL_FLOAT, 5 * sizeof( float ), wb_v + 3 );
+	GL_DrawRangeElements( GL_TRIANGLES, 0, wb_nv - 1, wb_ni, GL_UNSIGNED_SHORT, wb_i );
+	pglDisableClientState( GL_TEXTURE_COORD_ARRAY );
+	pglDisableClientState( GL_VERTEX_ARRAY );
+	wb_nv = wb_ni = 0;
+}
+
+// a polygon's triangles as the driver splits a GL_POLYGON: corners (i, i + 1, 0), i = 1 .. n - 2;
+// st = where the texture coordinate pair is in each corner (3 the texture's, 5 the lightmap's)
+static void WB_AddPoly( const glpoly2_t *p, int st )
+{
+	const int n = p->numverts;
+	if( n < 3 )
+		return;
+	if( n > WB_MAXV || ( n - 2 ) * 3 > WB_MAXI )
+	{
+		// too big for a batch (never seen): as DrawGLPoly / DrawGLPolyChain draw it
+		WB_Flush();
+		pglBegin( GL_POLYGON );
+		for( int i = 0; i < n; i++ )
+		{
+			pglTexCoord2f( p->verts[i][st], p->verts[i][st + 1] );
+			pglVertex3fv( p->verts[i] );
+		}
+		pglEnd();
+		return;
+	}
+	if( wb_nv + n > WB_MAXV || wb_ni + ( n - 2 ) * 3 > WB_MAXI )
+		WB_Flush();
+	float *o = wb_v + wb_nv * 5;
+	for( int i = 0; i < n; i++, o += 5 )
+	{
+		const float *v = p->verts[i];
+		o[0] = v[0]; o[1] = v[1]; o[2] = v[2]; o[3] = v[st]; o[4] = v[st + 1];
+	}
+	unsigned short *x = wb_i + wb_ni;
+	const unsigned short b = wb_nv;
+	for( int i = 1; i < n - 1; i++, x += 3 )
+	{
+		x[0] = b + i; x[1] = b + i + 1; x[2] = b;
+	}
+	wb_nv += n;
+	wb_ni += ( n - 2 ) * 3;
+}
+
+// a world surface DrawGLPoly( fa->polys, 0, 0 ) would draw with nothing but its texture
+static qboolean WB_Plain( const msurface_t *s )
+{
+	const glpoly2_t *p = s->polys;
+	return p && !FBitSet( s->flags, SURF_DRAWSKY | SURF_DRAWTURB ) && !FBitSet( p->flags, SURF_DRAWTILED | SURF_CONVEYOR )
+		&& RI.currententity->curstate.rendermode == kRenderNormal;
+}
+#endif
+
+static void DrawGLPoly( glpoly2_t *p, float xScale, float yScale )
+{""")
+
+# the lightmap pass: a lightmap's static surfaces in one draw
+rep(R, """			GL_Bind( XASH_TEXTURE0, tr.lightmapTextures[i] );
+
+			for( msurface_t *surf = gl_lms.lightmap_surfaces[i]; surf != NULL; surf = surf->info->lightmapchain )
+			{
+				DrawGLPolyChain( surf->polys, 0.0f, 0.0f, surf );
+			}
+""", """			GL_Bind( XASH_TEXTURE0, tr.lightmapTextures[i] );
+
+#ifdef MISTER_PINEDRA
+			if( wb_cur )
+			{
+				for( msurface_t *surf = gl_lms.lightmap_surfaces[i]; surf != NULL; surf = surf->info->lightmapchain )
+				{
+					if( FBitSet( surf->flags, SURF_DRAWTURB ))
+					{
+						WB_Flush();
+						DrawGLPolyChain( surf->polys, 0.0f, 0.0f, surf );
+						continue;
+					}
+					for( glpoly2_t *p = surf->polys; p != NULL; p = p->chain )
+						WB_AddPoly( p, 5 );
+				}
+				WB_Flush();
+				continue;
+			}
+#endif
+			for( msurface_t *surf = gl_lms.lightmap_surfaces[i]; surf != NULL; surf = surf->info->lightmapchain )
+			{
+				DrawGLPolyChain( surf->polys, 0.0f, 0.0f, surf );
+			}
+""")
+
+# the choice made once a frame, where the world's texture pass starts
+rep(R, """	R_DrawVBO( !r_fullbright->value && !!WORLDMODEL->lightdata, true );
+
+	for( int i = 0; i < WORLDMODEL->numtextures; i++ )""", """	R_DrawVBO( !r_fullbright->value && !!WORLDMODEL->lightdata, true );
+
+#ifdef MISTER_PINEDRA
+	wb_cur = WB_On();
+#endif
+	for( int i = 0; i < WORLDMODEL->numtextures; i++ )""")
+
+# R_RenderBrushPoly's steps with the polygon batched (a surface that is not plain: flushed and drawn as before);
+# *bound: the texture the batch is drawn with (-1: none yet)
+rep(R, """/*
+================
+R_DrawTextureChains
+================
+*/""", """#ifdef MISTER_PINEDRA
+static void WB_BrushPoly( msurface_t *s, int cull_type, int *bound )
+{
+	if( !WB_Plain( s ))
+	{
+		WB_Flush();
+		*bound = -1;
+		R_RenderBrushPoly( s, cull_type );
+		return;
+	}
+	texture_t *t = R_TextureAnimation( s );
+	if( t->gl_texturenum != *bound )
+	{
+		WB_Flush();
+		GL_Bind( XASH_TEXTURE0, t->gl_texturenum );
+		*bound = t->gl_texturenum;
+	}
+	r_stats.c_world_polys++;
+	R_RenderFullbrightForSurface( s, t );
+	R_RenderDetailsForSurface( s, t );
+	WB_AddPoly( s->polys, 3 );
+	R_RenderDecalsForSurface( s, cull_type );
+	R_RenderLightmapForSurface( s );
+}
+#endif
+
+/*
+================
+R_DrawTextureChains
+================
+*/""")
+
+# the world's texture pass: a texture chain's plain surfaces in one draw
+rep(R, """		for( ; s != NULL; s = s->texturechain )
+			R_RenderBrushPoly( s, CULL_VISIBLE );
+		t->texturechain = NULL;
+	}
+}
+""", """#ifdef MISTER_PINEDRA
+		if( wb_cur )
+		{
+			int bound = -1;
+			for( ; s != NULL; s = s->texturechain )
+				WB_BrushPoly( s, CULL_VISIBLE, &bound );
+			WB_Flush();
+			t->texturechain = NULL;
+			continue;
+		}
+#endif
+		for( ; s != NULL; s = s->texturechain )
+			R_RenderBrushPoly( s, CULL_VISIBLE );
+		t->texturechain = NULL;
+	}
+}
+""")
+
+# a brush entity's surfaces (doors, walls, fans) the same way, in their sorted order
+rep(R, """	for( int i = 0; i < num_sorted; i++ )
+	{
+		if( !allow_vbo || !R_AddSurfToVBO( gpGlobals->draw_surfaces[i].surf, drawlightmap ))
+			R_RenderBrushPoly( gpGlobals->draw_surfaces[i].surf, gpGlobals->draw_surfaces[i].cull );
+	}
+""", """#ifdef MISTER_PINEDRA
+	if( wb_cur && !allow_vbo )
+	{
+		int bound = -1;
+		for( int i = 0; i < num_sorted; i++ )
+			WB_BrushPoly( gpGlobals->draw_surfaces[i].surf, gpGlobals->draw_surfaces[i].cull, &bound );
+		WB_Flush();
+	}
+	else
+#endif
+	for( int i = 0; i < num_sorted; i++ )
+	{
+		if( !allow_vbo || !R_AddSurfToVBO( gpGlobals->draw_surfaces[i].surf, drawlightmap ))
+			R_RenderBrushPoly( gpGlobals->draw_surfaces[i].surf, gpGlobals->draw_surfaces[i].cull );
+	}
+""")
