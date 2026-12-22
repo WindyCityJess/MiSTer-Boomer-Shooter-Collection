@@ -94,7 +94,7 @@ static int scene_begin(int kind, int st)
             music_track_in(11, 10);                 /* BGM11 comes up over 10 frames; it goes over 30 after the scene */
         } else {
             sc_end_t = sc_cam1_t + 480;
-            music_fade(45, 0);                      /* the escape has no music: the result's jingle is faded out */
+            music_fade(20, 0);                      /* the escape has no music: the result's jingle is faded out over 20 frames (0x1455A0) */
         }
         zfar = 2000000.0f;
         break;
@@ -128,7 +128,7 @@ static int scene_begin(int kind, int st)
         fade = 1;
         /* the story's three text pictures and the scene's music (the original: track 0x0E = BGM11) */
         for (k = 0; k < 3; k++) { snprintf(name, sizeof name, "op_txt%d.bin", k + 1); if (!op_txt[k]) op_txt[k] = load_image(name, NULL, NULL); }
-        music_track_in(11, 30);
+        music_track_in(11, 0);                      /* at full level from its start (the UI's BgmPlay) */
         return 1;
     default:
         if (!(f = data_open("staff.txt", 0))) return 0;
@@ -220,12 +220,16 @@ static void scene_step(void)
             if (200 + 24.0f * (float)(nstaff - 1) - sc_roll < 224) sc_roll = 200 + 24.0f * (float)(nstaff - 1) - 224;
         }
         white_a = w < 0 ? 1.0f : w < 120 ? 1.0f - w / 120.0f : 0;
-        if (sc_end_t > 1e8f && (w >= 10800 || (start && w > 720))) { sc_end_t = t + 120; music_fade(120, 0); }
-        if (sc_end_t < 1e8f) { fade = 1.0f - (sc_end_t - t) / 120.0f; if (t >= sc_end_t) scene_finish(); }
+        if (sc_end_t > 1e8f && (w >= 10800 || (start && w > 720))) sc_end_t = t + 120;
+        /* the music plays on at full level through the 120-frame fade and is cut after it (the original's log:
+           BgmStop 122 frames after Start; no fade request) */
+        if (sc_end_t < 1e8f) { fade = 1.0f - (sc_end_t - t) / 120.0f; if (t >= sc_end_t) { music_fade(0, 0); scene_finish(); } }
         return;
     }
     if ((demo == 4 || demo == 5) && start && t > 30) { if (demo == 5) sc_skip = 1; dissolve_a = 0; white_a = 0; scene_finish(); return; }
     if (demo != 7) fade = t < 10 ? 1.0f - t / 10.0f : 0;
+    /* the first ending scene's clock runs 24 frames before its picture comes up (seen in the original): black till then */
+    if (demo == 6) fade = t < 24 ? 1.0f : t < 34 ? 1.0f - (t - 24) / 10.0f : 0;
     if (demo == 5) {
         /* The stage's ship blows up at frame 120 (the original, pictures e1y_380..e1y_730 with the scene's frame 0 at
            its +260): rays and a white flash, then a ball of fire that stands until about 400 and is gone by 470,
@@ -250,8 +254,11 @@ static void scene_step(void)
         if (t > 240 && t < 480 && ((int)t % 24) == 0) rumble(200 - (int)(t - 240) / 2, 6);     /* pulses that die away */
     }
     if (demo == 4 || demo == 5) {
-        if (t > sc_end_t - 10) fade = 1.0f - (sc_end_t - t) / 10.0f;
-        if (t >= sc_end_t) { dissolve_a = 0; scene_finish(); }
+        if (t > sc_end_t - 10) { fade = 1.0f - (sc_end_t - t) / 10.0f; if (fade > 1) fade = 1; }
+        /* after the approach its music goes over 30 frames, which the game waits for on black before it reads the
+           stage (hdAsSoundFade 30.0 at 0x143DA0); the escape has no music */
+        if (demo == 4 && t >= sc_end_t && t - 1 < sc_end_t) music_fade(30, 0);
+        if (t >= sc_end_t + (demo == 4 ? 30 : 0)) { dissolve_a = 0; scene_finish(); }
     }
     else if (demo == 6) {
         if (t > sc_end_t && t - 1 <= sc_end_t) music_fade(60, 0);
@@ -395,21 +402,20 @@ static void scene_draw(void)
     }
 }
 
-/* a staff roll line: the game's font has no usable '-' and no copyright sign in the port's sheet, so those two are
- * drawn by hand ('^' in the text file stands for the copyright sign) */
+/* A staff roll line in the game's staff roll font: font id 1 of the game's table (0x2D9980) is the UI sheet
+ * UI_001A's top left corner: 16 columns of 10 x 16 cells, advance 10; a character's cell is its place in the game's
+ * character list (0x2D9380): the ASCII order from the space on, but '.' in cell 13 and '-' in cell 14, and the
+ * copyright sign in the cell of '^' (62: the staff text writes it as '^'); the cursor is '_' (63). (The port had
+ * drawn the roll with the other font, FONT.TXD's, and the hyphen and the copyright sign by hand.) */
 static void staff_line(float x, float y, const char *s, int nchar)
 {
-    char buf[80];
     int i, n = (int)strlen(s);
-    const float adv = 9.8f;
+    const float ys = 480.0f / 448.0f;
     if (n > nchar) n = nchar;
-    if (n > 78) n = 78;
-    for (i = 0; i < n; i++) buf[i] = (s[i] == '-' || s[i] == '^') ? ' ' : s[i];
-    buf[n] = 0;
-    text(x, y, 2, 0, 0xFFFFFF, buf);
     for (i = 0; i < n; i++) {
-        if (s[i] == '-') rect(x + (float)i * adv + 1.5f, y + 7.5f, 6.5f, 2, 0xFFFFFFFF);
-        else if (s[i] == '^') { text(x + (float)i * adv - 0.5f, y, 2, 0, 0xFFFFFF, "O"); text(x + (float)i * adv + 2.4f, y + 4.2f, 1.1f, 0, 0xFFFFFF, "C"); }
+        int c = (unsigned char)s[i], g = c == '.' ? 13 : c == '-' ? 14 : c - 32;
+        if (g <= 0 || g >= 96) continue;
+        blit(ui_tex, ui_w, ui_h, 10.0f * (float)(g % 16), 16.0f * (float)(g / 16), 10, 16, x + 10.0f * (float)i, y - 1.4f, 10, 16 * ys, 0xFFFFFFFF);
     }
 }
 
@@ -450,8 +456,8 @@ static void scene_hud(void)
             if (y <= 40 || y > 400 || !s[0]) continue;
             if (i == 0 && w < 720) {                /* the dedication is typed out, a cursor after it */
                 n = w < 366 ? 0 : (int)((w - 366) / 3.0f);
-                if (w >= 366 && n < (int)strlen(s) + 1) text(20 + 9.8f * (float)(n < (int)strlen(s) ? n : (int)strlen(s)), y * ys, 2, 0, 0xFFFFFF, "_");
-                else if (w >= 366) text(20 + 9.8f * (float)strlen(s), y * ys, 2, 0, 0xFFFFFF, "_");
+                if (w >= 366 && n < (int)strlen(s) + 1) staff_line(20 + 10.0f * (float)(n < (int)strlen(s) ? n : (int)strlen(s)), y * ys, "_", 1);
+                else if (w >= 366) staff_line(20 + 10.0f * (float)strlen(s), y * ys, "_", 1);
             }
             staff_line(20, y * ys, s, n);
         }

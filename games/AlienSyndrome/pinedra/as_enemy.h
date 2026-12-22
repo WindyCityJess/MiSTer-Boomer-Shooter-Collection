@@ -259,6 +259,9 @@ static void en_die(Enemy *e)
 {
     if (kind[e->type].behave == B_NEST || kind[e->type].behave == B_CGEN) { e->mode = EM_FADE; return; }    /* no death animation */
     e->mode = EM_DYING; e->anim = kind[e->type].die_anim; e->anim_t = 0; e->gen = 0;
+    /* these kinds' death animation comes through a blend of rate 1.0 in the game (0x186B20, 0x1839C8, 0x17FB04,
+       0x18A868, 0x189BE8): it stands at its start for 3 frames; the other kinds' is set at once */
+    if (e->type == K_PINK || e->type == K_HPINK || e->type == K_SPITA || e->type == K_TWA || e->type == K_TWB) e->anim_t = -3 * kind[e->type].anim_step;
 }
 
 static void enemy_killed(Enemy *e, Player *p)
@@ -418,7 +421,7 @@ static int twist_spit(Enemy *e)
         float want = atan2f(e->vel[0] - e->pos[0], e->vel[2] - e->pos[2]) * 180.0f / PI, df;
         e->yaw = turn_toward(e->yaw, want, 0.2f);
         df = wrap360(want - e->yaw); if (df > 180) df -= 360;
-        if (fabsf(df) < 1) { e->mode = EM_SHOOT; e->anim = 1; e->anim_t = 0; e->gen = 30; }
+        if (fabsf(df) < 1) { e->mode = EM_SHOOT; e->anim = 1; e->anim_t = -3 * 0.5f / 24.0f; e->gen = 30; }      /* (a blend of rate 1.0: 3 frames before the animation runs) */
         return 1;
     }
     if (e->mode == EM_SHOOT) {
@@ -1058,7 +1061,7 @@ static void enemies_draw(void)
         if (e->flash > 0 && ((int)e->flash & 2) && e->mode != EM_DYING) continue;
         a = m->na ? &m->anim[(uint32_t)e->anim < m->na ? e->anim : 0] : NULL;
         /* the walk animation runs on one clock for all of a kind: they share a pose, which is skinned once */
-        t = a ? ((e->anim == kd->walk_anim) ? fmodf((float)frame_no * kd->anim_step, a->dur > 0 ? a->dur : 1) : (e->anim_t < a->dur ? e->anim_t : a->dur)) : 0;
+        t = a ? ((e->anim == kd->walk_anim) ? fmodf((float)frame_no * kd->anim_step, a->dur > 0 ? a->dur : 1) : (e->anim_t < 0 ? 0 : e->anim_t < a->dur ? e->anim_t : a->dur)) : 0;
         if (e->mode == EM_FADE && a && kd->behave != B_NEST) t = a->dur;
         fade = e->mode == EM_FADE ? e->alpha / 255.0f : 1.0f;      /* the fade is shown as sinking into the floor */
         sc[0] = e->scale[0] * e->wob[0] * (0.4f + 0.6f * fade);

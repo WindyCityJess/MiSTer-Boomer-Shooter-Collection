@@ -1601,6 +1601,8 @@ static void font_init(void)
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 128, 32, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
 }
 
+static int text_alpha = 255;        /* the alpha of the game font's text (the popups fade) */
+
 /* text at x, y (pixels of a 640x480 screen, y down), s = pixel size of one font dot; align 0 left, 1 center, 2 right */
 static void text(float x, float y, float s, int align, uint32_t rgb, const char *str)
 {
@@ -1610,10 +1612,11 @@ static void text(float x, float y, float s, int align, uint32_t rgb, const char 
         float h = 9.5f * s, cw = h * 0.75f, adv = 4.9f * s;
         if (align) x -= (float)n * adv * (align == 1 ? 0.5f : 1.0f);
         glBindTexture(GL_TEXTURE_2D, gfont_tex);
-        glColor4ub((uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 255);
+        glColor4ub((uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, (uint8_t)text_alpha);
         glBegin(GL_QUADS);
         for (i = 0; i < n; i++) {
             int g = (unsigned char)str[i] == '*' ? 'x' - 32 : (unsigned char)str[i] - 32;
+            if (g == 13 || g == 14) g = 27 - g;     /* the game's fonts hold '.' in cell 13 and '-' in cell 14 (its character list 0x2D9680) */
             float u, v, px = x + (float)i * adv - (cw - adv) * 0.5f, py = y - 1.2f * s;
             if (g <= 0 || g >= 96) continue;
             u = (float)(g % 16) / 16.0f; v = (float)(g / 16) / 6.0f;
@@ -1731,7 +1734,7 @@ typedef struct {
 } Shot;
 
 typedef struct { int kind; float pos[3], vel[3], life, life0, size; uint32_t rgb; } Fx;     /* a short-lived light */
-typedef struct { float pos[3], t; int value; const char *word; uint32_t rgb; } Popup;
+typedef struct { float pos[3], t; int value; const char *word; uint32_t rgb; const float *src; } Popup;
 
 enum { EN_FREE = 0, EN_ALIVE, EN_DYING };
 typedef struct {
@@ -1849,26 +1852,31 @@ static int add_popup(const float *p, int value)
 {
     int i, best = 0;
     for (i = 0; i < MAXPOP; i++) { if (popup[i].t <= 0) { best = i; break; } if (popup[i].t < popup[best].t) best = i; }
-    memcpy(popup[best].pos, p, 12); popup[best].t = 60; popup[best].value = value; popup[best].word = NULL;
+    memcpy(popup[best].pos, p, 12); popup[best].t = 50; popup[best].value = value; popup[best].word = NULL; popup[best].src = NULL;
     return best;
 }
 
-/* The game's popup kinds 1 to 5 (hdAsUiPopup 0x1B7070, table 0x2E4BA0): a word in its own color at the place of
- * the pickup, 100 above the floor where the score stands at 200: 1UP (255, 192, 128; at 200), LIFE UP (255, 100,
- * 255), TIME+30 (64, 255, 64), NO DAMAGE (255, 64, 64), SHOT! (100, 255, 255). Seen in the original (pictures
- * open1_r12_*, open1_r11_*): the word comes up under the score and climbs past it in its first half second. */
+/* The game's popup kinds 1 to 5 (hdAsUiPopup 0x1B7070, table 0x2E4BA0): a word in its own color: 1UP (255, 192,
+ * 128), LIFE UP (255, 100, 255), TIME+30 (64, 255, 64), NO DAMAGE (255, 64, 64), SHOT! (100, 255, 255). The game's
+ * popup widget (class 0x28, per frame 0x1AD660) keeps a pointer to a place and draws its text centered on that
+ * place raised by an offset in world units: 150 at first, then +45, +27, +16.2 ... (a step of 45 times 0.6 a
+ * frame) to 257 when its fade-in ends; alpha up by 42.5 a frame for 6 frames, full to frame 44 (seen in the original; the code read as 37), down by 42.5: 50
+ * frames in all. The points hang on the item's place, the word on the PLAYER (p is his position, read every
+ * frame): the word stands over the player, the points over the prisoner (original: pictures o6pop_*). */
 static void add_popup_word(const float *p, int kind)
 {
     static const char *const word[6] = { "", "1UP", "LIFE UP", "TIME+30", "NO DAMAGE", "SHOT!" };
     static const uint32_t rgb[6] = { 0xFFFFFF, 0xFFC080, 0xFF64FF, 0x40FF40, 0xFF4040, 0x64FFFF };
-    float q[3] = { p[0], kind == 1 ? 200.0f : 100.0f, p[2] };
-    int i = add_popup(q, 0);
-    popup[i].word = word[kind]; popup[i].rgb = rgb[kind];
+    int i = add_popup(p, 0);
+    popup[i].word = word[kind]; popup[i].rgb = rgb[kind]; popup[i].src = p;
 }
+
+static int sa_gain[2];          /* the score earned in this stage (the game's player +0x484): as_menu.h's stage records */
 
 static void add_score(Player *p, int points)
 {
     p->score += points;
+    sa_gain[p == &pl[1]] += points;
     if (p->score > 99999999) p->score = 99999999;
 }
 
@@ -2643,7 +2651,7 @@ static int item_pickup(int type, Player *p, int n, const float *at)
     else if (type == 7) { if (p->option_stock < 2) p->option_stock++; se_play(0x1C); se_play(0x52); }
     else if (type == 8) {
         int s = p->score / 10;
-        if (s >= 10000 && s % 10000 == 0) { if (p->lives < 9) p->lives++; score = 500; add_popup_word(at, 1); se_play(0x1D); se_play(0x54); }
+        if (s >= 10000 && s % 10000 == 0) { if (p->lives < 9) p->lives++; score = 500; add_popup_word(p->pos, 1); se_play(0x1D); se_play(0x54); }
         else {
             int steps = ((int)(time_left / 60.0f) % 10) + p->prisoners, idx = 0;
             while (steps-- > 0) idx = (idx + 15) % 16;
@@ -2653,14 +2661,15 @@ static int item_pickup(int type, Player *p, int n, const float *at)
     } else {                                        /* a prisoner */
         if (difficulty != 3) {
             /* the gift's word over the place (the game's popup kinds 3, 2, 5, 4) */
-            if (type == 11) { time_left += 30 * 60; add_popup_word(at, 3); }
-            if (type == 12) { p->hp = max_hp[difficulty]; add_popup_word(at, 2); if (fx_tex) { vfx_heal(p->pos); vfx_heal_ring(p->pos); } }
-            if (type == 13) { p->w6_time += 15 * 60; set_weapon(p, 6); add_popup_word(at, 5); }
-            if (type == 14) { p->shield = 15 * 60; add_popup_word(at, 4); }
+            if (type == 11) { time_left += 30 * 60; add_popup_word(p->pos, 3); }
+            if (type == 12) { p->hp = max_hp[difficulty]; add_popup_word(p->pos, 2); if (fx_tex) { vfx_heal(p->pos); vfx_heal_ring(p->pos); } }
+            if (type == 13) { p->w6_time += 15 * 60; set_weapon(p, 6); add_popup_word(p->pos, 5); }
+            if (type == 14) { p->shield = 15 * 60; add_popup_word(p->pos, 4); }
         }
         p->chain++;
         score = p->chain <= 10 ? p->chain * 100 : (p->chain % 10 + 1) * 1000;
         p->prisoners++;
+        if (getenv("AS_TELE")) printf("as_view: tele rescue frame %d kind %d\n", frame_no, type);
         /* the prisoner's voice by his kind (two samples at three pitches), then the rescue jingle 0x53 */
         switch (type) {
         case 9: se_play(0x14); break;
@@ -2690,7 +2699,7 @@ static void items_update(void)
         if (it->flags & 1) {                        /* a rescued prisoner plays his release animation, then is gone */
             const Model *m = m_pris[(it->type - 9) % 6];
             const Anim *a = m && m->na > 1 ? &m->anim[1] : NULL;
-            if (!a || it->t >= a->dur) it->flags |= 2;
+            if (!a || it->t > a->dur) it->flags |= 2;   /* (the game's end test: the time past the length) */
             continue;
         }
         if (it->type == 100) {                      /* a map terminal: the stage map shows while a player stands at it */
@@ -2708,8 +2717,10 @@ static void items_update(void)
             int score = item_pickup(it->type, p, (int)(p - pl), it->pos);
             float pp[3] = { it->pos[0], 200, it->pos[2] };
             add_score(p, score);
-            add_popup(pp, score);
-            if (it->type >= 9) { it->flags |= 1; it->t = 0; if (fx_tex) vfx_rescue(it->pos); else burst(pp, 16, 10, 16, 0x80E0FF); }
+            add_popup(it->pos, score);
+            /* the release animation comes through a blend of rate 0.5 (0x15FAC8): it stands at its start for 4 frames (the
+               original's prisoner is gone between 85 and 90 frames after the rescue; the animation alone is 80) */
+            if (it->type >= 9) { it->flags |= 1; it->t = -4.0f / 60.0f; if (fx_tex) vfx_rescue(it->pos); else burst(pp, 16, 10, 16, 0x80E0FF); }
             else { it->flags |= 2; if (!fx_tex) burst(pp, 10, 8, 12, 0xFFFF80); }      /* (the game: only the sound and the score) */
         }
     }
@@ -2969,6 +2980,7 @@ static void result_begin(void);                 /* as_menu.h: the stage result's
 static int result_update(void);
 static void menu_enter(void);
 static void menu_to_title(void);
+static int menu_stage_attack(void);
 static int sv_unlock;                           /* as_save.h: the cleared-game extras, part of the save */
 static void save_changed(void);
 static int cont_row;
@@ -3045,7 +3057,7 @@ static void enter_boss_room(void)
     se_stop_loops();
     sound_bank = 1;
     boss_enter();
-    music_track(stage_track(1));
+    music_track_in(stage_track(1), 15);
     gstate = GS_PLAY; gstate_t = 0;
     mem_report("boss room");
     if (stage == 0 && !no_enemy) boss_update();     /* one step puts stage 1's slimes on their rings: the entry demo shows them */
@@ -3093,6 +3105,7 @@ static void result_compute(int n)
 
 static void stage_reset(int keep_players)
 {
+    sa_gain[0] = sa_gain[1] = 0;
     int i;
     vfx_reset();
     msg_clear();
@@ -3107,7 +3120,7 @@ static void stage_reset(int keep_players)
         load_room(0);
         if (!getenv("AS_NOGC")) { boss_models_free(); enemies_load(); }
     }
-    sound_bank = boss_only; music_track(stage_track(boss_only));
+    sound_bank = boss_only; music_track_in(stage_track(boss_only), boss_only ? 15 : 0);
     if (boss_only) { p0[0] = boss_start[0]; p0[2] = boss_start[1]; p1[0] = p0[0] + 135; p1[2] = p0[2]; }
     fade = 0; white_a = 0;
     if ((e = getenv("AS_POS")) && sscanf(e, "%f,%f", &p0[0], &p0[2]) == 2) { p1[0] = p0[0] + 135; p1[2] = p0[2]; }
@@ -3219,7 +3232,7 @@ static void rules_update(void)
         if (demo_start(3)) return;
     }
     if (room == 1 && gstate == GS_PLAY && boss_done()) {        /* the boss is beaten: the stage is cleared */
-        gstate = GS_CLEAR; gstate_t = 0; music_track(103);
+        gstate = GS_CLEAR; gstate_t = 0; music_track_in(103, 5);
     }
     switch (gstate) {
     case GS_PLAY:
@@ -3238,13 +3251,15 @@ static void rules_update(void)
         if (in_play == 0) {
             int out = 0, gone = 0;
             for (i = 0; i < 2; i++) if (pl[i].active) { gone += (pl[i].flags & PF_EXITED) != 0; out += (pl[i].flags & PF_OUT) != 0; }
-            if (gone && room == 0 && have_boss_room) { gstate = GS_TOBOSS; gstate_t = 0; music_fade(45, 0); }    /* the stage's music goes as the exit is entered */
-            else if (gone) { gstate = GS_CLEAR; gstate_t = 0; music_track(103); }
+            if (gone && room == 0 && have_boss_room) { gstate = GS_TOBOSS; gstate_t = 0; music_fade(30, 0); }    /* the stage's music goes over 30 frames as the exit is entered (0x145190) */
+            else if (gone) { gstate = GS_CLEAR; gstate_t = 0; music_track_in(103, 5); }
             else if (out) { gstate = GS_GAMEOVER; gstate_t = 0; over_time = 0; }
         }
         break;
     case GS_TOBOSS:                                 /* fade out, change rooms, fade in */
-        fade = gstate_t / 45.0f;
+        /* the game: black over 10 frames (FadeOut 10.0) and the music over 30, which it waits for; then it
+           reads the boss room (92 frames in the emulator from the last player's entry to the room) */
+        fade = gstate_t / 10.0f; if (fade > 1) fade = 1;
         if (gstate_t >= 45) enter_boss_room();
         break;
     case GS_TIMEOVER:
@@ -3280,7 +3295,7 @@ static void rules_update(void)
             if (fade < 0) fade = 0;
             if (fade > 1) fade = 1;
         }
-        if (gstate_t == 349) music_fade(60, 0);
+        if (gstate_t == 349) music_fade(20, 0);         /* 20 frames (0x1455A0) */
         if (gstate_t > 350) {
             white_a = 0; fade = 0;
             if (alive) {
@@ -3297,6 +3312,9 @@ static void rules_update(void)
             }
         if (gstate_t == 1) result_begin();
         if (gstate_t > 1 && result_update()) {      /* Start or OK once the lines and the name are done (as_menu.h) */
+            /* STAGE ATTACK is one stage: after its result the game ends (hdAsCtlProc's exit code 1: no escape
+               scene, no next stage; the save, then the title) */
+            if (menu_stage_attack()) { menu_to_title(); break; }
             /* on to the next stage that has data; after the last one, the first again */
             int next = stage + 1;
             char nm[32];
@@ -3424,6 +3442,13 @@ static void camera_update(float *cam, float *look_at)
     cam_pitch += (pitch_goal - cam_pitch) * (room ? 1.0f : 0.02f);
     cam_dist += err * (room ? 0.4f : 0.1f);
     if (!zone) { if (cam_dist < lo) cam_dist = lo; if (cam_dist > hi) cam_dist = hi; }
+    {   /* test switches AS_CAMPITCH / AS_CAMDIST: the game camera's pitch (degrees, 300 is the game's) and distance
+           held at a value, as the comparison writes them into the original's camera work */
+        static float tp = -1, td = -1;
+        if (tp == -1) { tp = getenv("AS_CAMPITCH") ? (float)atof(getenv("AS_CAMPITCH")) : 0; td = getenv("AS_CAMDIST") ? (float)atof(getenv("AS_CAMDIST")) : 0; }
+        if (tp > 0) cam_pitch = tp;
+        if (td > 0) cam_dist = td;
+    }
     memcpy(look_at, cam_target, 12);
     if (shake > 0) { look_at[0] += (frand() - 0.5f) * shake * 4; look_at[1] += (frand() - 0.5f) * shake * 4; shake -= 1; }
     cam[0] = look_at[0];
@@ -3544,7 +3569,7 @@ static void draw_lights(void)
         }
     }
     if (demo == 2) demo_strands();
-    if (demo == 0) vfx_auras();
+    if (demo == 0) { vfx_auras(); cure_draw(); }
     vfx_draw();
     if (vfx_fillstat) {                             /* AS_FILLSTAT=1 (a test): what vfx_draw sent this frame, in screens */
         fprintf(stderr, "fill frame %d demo %d t %.0f: marks %.2f blended %.2f added %.2f sum %.2f screens, %d quads\n", frame_no, demo, demo_t,
@@ -3818,14 +3843,22 @@ static void draw_hud(void)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     for (i = 0; i < MAXPOP; i++) {                  /* score popups over the place they belong to */
         float sx, sy;
-        if (popup[i].t <= 0 || !to_screen(popup[i].pos, &sx, &sy)) continue;
-        if (popup[i].word) {                        /* a gift's word: climbs past the score, then keeps its place */
-            float u = 60 - popup[i].t;
-            text(320 + sx * 320, 240 - sy * 240 - (u < 30 ? u : 30) * 1.5f, 2, 1, popup[i].rgb, popup[i].word);
-            continue;
+        const float *src = popup[i].src ? popup[i].src : popup[i].pos;
+        float age = 51 - popup[i].t, q[3], off, al;      /* 1 on the frame it is made */
+        int n6;
+        if (popup[i].t <= 0 || age < 2) continue;
+        n6 = (int)age - 2; if (n6 > 6) n6 = 6;
+        off = 150.0f + 112.5f * (1.0f - powf(0.6f, (float)n6));
+        al = age <= 44 ? 42.5f * (age - 1) : 255.0f - 42.5f * (age - 44);     /* (the hold measured: full at 44, gone by 51) */
+        q[0] = src[0]; q[1] = src[1] + off + (popup[i].src ? PRADIUS : 0); q[2] = src[2];      /* (the game's player place is his middle, 135 up) */
+        if (al <= 0 || !to_screen(q, &sx, &sy)) continue;
+        text_alpha = al > 255 ? 255 : (int)al;
+        if (popup[i].word) text(320 + sx * 320, 240 - sy * 240 - 7.1f, 2, 1, popup[i].rgb, popup[i].word);
+        else {
+            snprintf(s, sizeof s, "%d", popup[i].value);
+            text(320 + sx * 320, 240 - sy * 240 - 7.1f, 2, 1, 0xFFFFFF, s);
         }
-        snprintf(s, sizeof s, "%d", popup[i].value);
-        text(320 + sx * 320, 240 - sy * 240 - (60 - popup[i].t) * 0.6f, 2, 1, 0xFFFFFF, s);
+        text_alpha = 255;
     }
     dissolve_draw();
     if (grab_test) {                                /* AS_GRABTEST: the screen copied at frame 120, shown small */
@@ -3950,7 +3983,7 @@ static void draw_world(void)
             if (!m) continue;
             a = m->na ? &m->anim[(it->flags & 1) && m->na > 1 ? 1 : 0] : NULL;
             root_at(root, it->yaw, it->pos, 1.0f);
-            pose_model(m, root, a, a ? ((it->flags & 1) ? (it->t < a->dur ? it->t : a->dur) : fmodf(it->t, a->dur)) : 0, NULL, 0);
+            pose_model(m, root, a, a ? ((it->flags & 1) ? (it->t < 0 ? 0 : it->t < a->dur ? it->t : a->dur) : fmodf(it->t, a->dur)) : 0, NULL, 0);
             draw_model(m);
             if (!(it->flags & 1) && m_trap) {       /* the capsule that holds him */
                 pose_model(m_trap, root, m_trap->na ? &m_trap->anim[0] : NULL, 0, NULL, 0);
@@ -4149,6 +4182,9 @@ int main(int argc, char **argv)
     if (getenv("AS_LIGHTFX")) vfx_light_blast = vfx_light_fx = 1;      /* a test: what the MiSTer build draws */
 #endif
     vfx_fillstat = getenv("AS_FILLSTAT") != NULL;
+    /* AS_EXPDEPTH=1 or 2 (a test): the explosion's sprite buffers drawn in their order with depth writes (as_vfx.h).
+       Tried against the original's escape pictures and refuted: the ball goes dark and torn (mean red 74 against 148). */
+    vfx_exp_depth = vfx_light_blast ? 0 : getenv("AS_EXPDEPTH") ? atoi(getenv("AS_EXPDEPTH")) : 0;
     se_log = getenv("AS_SELOG") ? atoi(getenv("AS_SELOG")) : 0;
     pad_log = getenv("AS_PADLOG") != NULL;
 #ifdef MISTER_PINEDRA

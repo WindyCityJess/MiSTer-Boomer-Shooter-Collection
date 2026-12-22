@@ -93,10 +93,10 @@ static void demo_end(void)
     else if (was == 2) {
         /* the game camera starts the fight from its reset distance (it had run out to its limit while the
            demo's own cameras were on screen; the original stands at about 2,400 a second into the fight) */
-        music_track(stage_track(1));
+        music_track_in(stage_track(1), 15);     /* the boss music comes up over 15 frames (hdAsSoundFade at 0x144DC8) */
         cam_dist = 1800; cam_timer = 0;
     }
-    else if (was == 3) { se_stop(&demo_hum); gstate = GS_CLEAR; gstate_t = 0; music_track(103); }
+    else if (was == 3) { se_stop(&demo_hum); gstate = GS_CLEAR; gstate_t = 0; music_track_in(103, 5); }     /* the result's jingle over 5 frames (0x144F1C) */
     fade = 0.5f;
 }
 
@@ -136,7 +136,8 @@ static int demo_start(int kind)
         t = demo_lead;
         for (i = 0; i < 4; i++) { demo_list[i] = first + i; demo_cut[i] = t; t += d->c[first + i].dur * 48; }
         demo_end_t = t + (kind == 3 ? 420 : 0);
-        if (kind == 2) music_track(107);
+        if (kind == 2) music_track_in(107, 10);     /* the entry's jingle over 10 frames (0x2A1A9C) */
+        if (kind == 3) music_fade(30, 0);           /* the boss music goes over 30 frames as the death demo starts (0x144EE4) */
     }
     if (kind == 1) demo_lead = DEMO1_LEAD;
     demo = kind; demo_t = 0; demo_shot = 0; demo_nshot = 4; demo_shot_t0 = 0; demo_sink = 0;
@@ -190,10 +191,10 @@ static void demo_step(void)
     vfx_lfx = vfx_light_fx && demo == 3;        /* a death demo's effects are made lighter on the MiSTer (as_vfx.h) */
     demo_t += demo_rate;
 #define AT(x) (prev < (x) && demo_t >= (x))
-    if (demo == 1 && AT(80)) music_track(102);   /* the stage start's jingle (see demo_start) */
+    if (demo == 1 && AT(80)) music_track_in(102, 30);    /* the stage start's jingle (see demo_start), over 30 frames (0x29FE18) */
     while (demo_shot + 1 < demo_nshot && demo_t >= demo_cut[demo_shot + 1]) demo_shot++;
     if (demo_t < demo_lead - (demo == 2 ? 15 : 0)) fade = 1;    /* the black lead-in (stage start; the last stage's boss entry, which fades in before its first shot runs) */
-    else if (fade > 0 && demo_blink <= 0 && (fade -= 0.05f) < 0) fade = 0;
+    else if (fade > 0 && demo_blink <= 0 && (fade -= 0.1f) < 0) fade = 0;      /* the game's fade-ins are 10 frames (FadeIn 0x143370 with 10.0) */
     if (demo_blink > 0) {                       /* black over n frames, then back */
         demo_blink -= 1;
         fade = demo_blink > demo_blink_n ? 1.0f - (demo_blink - demo_blink_n) / demo_blink_n : demo_blink / demo_blink_n;

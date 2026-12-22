@@ -15,13 +15,16 @@
  * turn, the other weapons' muzzle effects, pickups and rescue (those stay the port's own glows).
  */
 enum { VT_BLOOD0, VT_BLOOD1, VT_MINCE0, VT_MINCE1, VT_GLOW, VT_SMOKE, VT_SHOT, VT_MUZZLE, VT_EXP, VT_BALL };
-enum { VK_SPRITE, VK_STREAK, VK_CHUNK, VK_EMITTER, VK_FOUNTAIN, VK_SQUIRT, VK_FRAG, VK_RESCUE, VK_HEAL };
+enum { VK_SPRITE, VK_STREAK, VK_CHUNK, VK_EMITTER, VK_FOUNTAIN, VK_SQUIRT, VK_FRAG, VK_RESCUE, VK_HEAL, VK_FLAT };
 typedef struct {
     int on, tex, blend, kind, bounces, decal, tick;
     float pos[3], d[3], speed, loss, low, grav, floor, size, grow, rot, turn, alpha, astep, len, hw, t, T, scale;
     float lgrow;                /* a streak's far end moves out by this much a frame (the game's Flash3D rays) */
     uint32_t rgb, rgb2;         /* rgb2: with far0, the color of a streak's far end (its alpha there is 0) */
-    int far0;
+    int far0;                   /* 1: a ray (see vfx_draw); 2: far end alpha 0, the whole picture; 3: near end alpha 0; 4: a debris triangle in space */
+    int owner;                  /* a rescue's streak: its emitter's slot + 1 */
+    int grp;                    /* 1..10: a sprite of the explosion's buffers, drawn buffer by buffer writing depth (vfx_draw) */
+    float tri[9], eul[3], espin[3];     /* a debris triangle (far0 4): corners about its middle, three angles and their turn a frame */
     float smax, amin;           /* the lighter death demos (vfx_lfx): the sprite grows no larger than smax; it is not drawn under the alpha amin */
 } VP;
 #define MAXVP 1400              /* the PC build draws the boss death's 768 blood sprites in full */
@@ -56,6 +59,14 @@ static int vp_max = MAXVP_USED;
  * build's full effect is 52 and 41. Not yet measured on the hardware. */
 static int vfx_light_fx, vfx_lfx;
 static float vp_smax, vp_amin;  /* given to the sprites vp_scatter makes */
+static int vp_grp;              /* and their buffer number (the explosion) */
+/* A test (AS_EXPDEPTH=1 or 2), off by default. The game's effect pass sets the depth test and the depth write on
+ * (0x1501E0) and draws one effect's sprite buffer after the other in the order the effects were made, each sorted
+ * far to near (0x1516A0). Taken at its word (every sprite quad writes depth, so a sprite of a later buffer behind
+ * one already drawn does not show; 2: texels of no alpha write none) the escape's fire ball comes out dark and
+ * torn, nothing like the original's white ball with debris all over it (mean red 74 against the original's 148 at
+ * scene frame 280): so that reading is wrong somewhere, and every layer is added as before (0). */
+static int vfx_exp_depth;
 
 /* AS_FILLSTAT=1 (a test): the screen area of every quad vfx_draw sends, summed over a frame, in screens (the part
  * inside the picture; what the depth test then rejects is still counted): [0] floor marks, [1] blended, [2] added */
@@ -133,7 +144,7 @@ static void vp_scatter(int tex, int blend, int n, const float *c, const float *d
         p->size = rr(s0, s1); p->grow = rr(g0, g1); p->speed = rr(v0, v1); p->loss = loss; p->low = low;
         p->rot = frand() * 2 * PI; p->turn = RAD(turn) * rnd11(); p->grav = grav; p->floor = floor;
         p->alpha = alpha; p->astep = alpha / (life > 1 ? life : 1); p->rgb = rgb; p->decal = leave;
-        p->smax = vp_smax; p->amin = vp_amin;
+        p->smax = vp_smax; p->amin = vp_amin; p->grp = vp_grp;
     }
 }
 
@@ -284,36 +295,188 @@ static void vfx_missile_end(const float *at)       /* 16 balls that shrink fast 
     vp_scatter(VT_BALL, 1, 16, at, vfx_any, 1.0f, 32, 256, 320, -10, -10, 2, 4, 0, 0, 0, 0, -10000, 26, 32, 0xFFC080, 255, 0);
 }
 
-/* A prisoner is rescued (the game's "Forward" effect; its code was not read, the look and the times are from the
- * original's pictures open1_r9_*, open1_r12_*: frames from the pickup): a round blue glow on the prisoner that
- * stands for about 85 frames and is gone by 95, and blue streaks that rise from around him all the time, about
- * ten in sight, thinning from 95 and gone by 120. (The port had two tall glows and 32 streaks for 60 frames.)
- * An emitter (VK_RESCUE) starts one streak a frame; the glow is two sprites whose alpha above 255 holds them. */
+/* A prisoner is rescued: the game's VFXND_Forward (0x133240 through 0x142030; read), added as light in (64, 128,
+ * 255). The glow: two identical FLAT quads of the round glow on the floor, corners 256 out on the x and z axes;
+ * their alpha comes up over 16 frames, stands 60, then the quads shrink to nothing over 30 at full alpha (106
+ * frames). The streaks: 32 slots of the shot picture; from frame 16 to 106 up to four free slots start a frame:
+ * half width 16..32, length 128..256, rising 32..48 a frame for 10..20 frames (alpha 255 to 0), around the place at
+ * 48..64; a quad that faces the camera from the head down, full at the head and nothing at the tail. In the
+ * original's pictures (o6pop_*): a flat blue-white pool at the feet and tall thin blue streaks. (Before this was
+ * read the port had three upright glows and one slow streak a frame.) On the MiSTer 16 slots. */
 static void vfx_rescue(const float *at)
 {
     int i;
     VP *p;
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < 2; i++) {
         if (!(p = vp_new())) return;
-        p->tex = VT_GLOW; p->blend = 1; p->kind = VK_SPRITE;
-        p->pos[0] = at[0]; p->pos[1] = 90; p->pos[2] = at[2];
-        p->size = i == 2 ? 190 : i ? 300 : 560; p->alpha = i ? 700 : 560; p->astep = p->alpha / 95.0f; p->rgb = i == 2 ? 0xC0F0FF : i ? 0x70D0FF : 0x2868FF;
+        p->tex = VT_GLOW; p->blend = 1; p->kind = VK_FLAT;
+        p->pos[0] = at[0]; p->pos[1] = at[1] + 3; p->pos[2] = at[2];
+        p->size = 256; p->alpha = 0; p->rgb = 0x4080FF;
     }
     if (!(p = vp_new())) return;
-    p->kind = VK_RESCUE; p->pos[0] = at[0]; p->pos[1] = 0; p->pos[2] = at[2]; p->T = 95; p->alpha = 1;
+    p->kind = VK_RESCUE; memcpy(p->pos, at, 12); p->T = 106; p->alpha = 1;
 }
 
-/* LIFE UP (the prisoner of kind 12; open1_r12_*): thin green-white lines that circle the player for about 70
- * frames while the glow turns green, then green sparks that drift away until about 110 */
-static void vfx_heal_ring(const float *at)
+/* LIFE UP (the prisoner of kind 12): the game's VFXND_Cure (0x1305E0) with its child VFXND_PlayerAura (0x132A30),
+ * both read, both hanging on the player (his place is read every frame).
+ * The strands: 6 chains of 16 one-pixel line segments, added as light. For 60 frames a strand that has died starts
+ * again at once. A start: all 17 points at one place 48..64 from the player in a chance direction; a direction
+ * across the upright; speed 10..20; strength 1 falling by 1 / 20..40 a frame. A frame: every point takes the place
+ * of the one before it; points 16 to 1 (but not 8) move away from the head by their number; the head moves on and
+ * its direction bends toward the player by a quarter. Colors from (128, 255, 128) at the head to (64, 255, 128)
+ * with no alpha at the tail.
+ * The aura: 36 sprites of the round glow in (64, 255, 128), four along each of nine bones (the trunk 160 across,
+ * arms and legs 96), coming up to alpha 128 over 60 frames; then each drifts off (speed 2..10, bending toward a
+ * point 512 above the player), shrinks to nothing in 54..66 frames and fades over 60. The port has no bone places
+ * at hand here: the sprites lie along a standing figure's trunk, arms and legs. On the MiSTer every second sprite. */
+#define CURE_STRANDS 6
+typedef struct {
+    int on;
+    const float *src;
+    float t, tgt[3];
+    struct { int on; float pts[17][3], dir[3], speed, a, astep; } s[CURE_STRANDS];
+    struct { float pos[3], dir[3], size, shrink, speed; } au[36];
+} Cure;
+static Cure cure[2];
+
+static void cure_strand_start(Cure *c, int n)
 {
-    VP *p = vp_new();
-    if (!p) return;
-    p->kind = VK_HEAL; p->pos[0] = at[0]; p->pos[1] = 0; p->pos[2] = at[2]; p->T = 95; p->alpha = 1;
-    if (!(p = vp_new())) return;
-    p->tex = VT_GLOW; p->blend = 1; p->kind = VK_SPRITE;
-    p->pos[0] = at[0]; p->pos[1] = 90; p->pos[2] = at[2];
-    p->size = 380; p->alpha = 480; p->astep = p->alpha / 80.0f; p->rgb = 0x30FFA0;
+    float v[3] = { rnd11(), rnd11(), rnd11() }, r[3] = { rnd11(), rnd11(), rnd11() };
+    static const float upv[3] = { 0, 1, 0 };
+    int j, k;
+    norm(v);
+    for (k = 0; k < 3; k++) v[k] *= rr(48, 64);
+    for (j = 0; j < 17; j++) memcpy(c->s[n].pts[j], v, 12);
+    cross(c->s[n].dir, r, upv);
+    if (fabsf(c->s[n].dir[0]) + fabsf(c->s[n].dir[2]) < 1e-4f) c->s[n].dir[0] = 1;
+    norm(c->s[n].dir);
+    c->s[n].speed = rr(10, 20); c->s[n].a = 1; c->s[n].astep = 1.0f / rr(20, 40); c->s[n].on = 1;
+}
+
+/* the aura's 36 places about the player's feet: nine bones of a standing figure, four sprites each */
+static void cure_aura_place(int i, float *off, float *size)
+{
+    static const float seg[9][6] = {
+        { 0, 95, 0, 0, 150, 0 },
+        { -28, 140, 0, -42, 112, 0 }, { -42, 112, 0, -38, 85, 15 }, { 28, 140, 0, 42, 112, 0 }, { 42, 112, 0, 38, 85, 15 },
+        { -12, 82, 0, -14, 46, 0 }, { -14, 46, 0, -14, 10, 0 }, { 12, 82, 0, 14, 46, 0 }, { 14, 46, 0, 14, 10, 0 } };
+    const float *g = seg[i / 4];
+    float f = (float)(i % 4) / 3.0f;
+    int k;
+    for (k = 0; k < 3; k++) off[k] = g[k] + (g[k + 3] - g[k]) * f;
+    *size = i < 4 ? 160.0f : 96.0f;
+}
+
+static void vfx_heal_ring(const float *at)         /* the strands (at: the player's place, kept as a pointer) */
+{
+    Cure *c = &cure[cure[0].on && cure[0].src != at ? 1 : 0];
+    int n;
+    memset(c, 0, sizeof *c);
+    c->on = 1; c->src = at;
+    for (n = 0; n < CURE_STRANDS; n++) cure_strand_start(c, n);
+    for (n = 0; n < 36; n++) { float off[3]; cure_aura_place(n, off, &c->au[n].size); }
+}
+
+static void cure_update(void)
+{
+    int ci, n, j, k;
+    for (ci = 0; ci < 2; ci++) {
+        Cure *c = &cure[ci];
+        if (!c->on) continue;
+        c->t += 1;
+        for (n = 0; n < CURE_STRANDS; n++) {
+            float v[3];
+            if (!c->s[n].on) { if (c->t <= 60) cure_strand_start(c, n); continue; }
+            for (j = 16; j >= 1; j--) memcpy(c->s[n].pts[j], c->s[n].pts[j - 1], 12);
+            for (j = 16; j >= 1; j--) {
+                float l;
+                if (j == 8) continue;
+                for (k = 0; k < 3; k++) v[k] = c->s[n].pts[j][k] - c->s[n].pts[0][k];
+                l = sqrtf(dot3(v, v));
+                if (l < 1e-4f) continue;            /* (a point on the head has no direction away from it) */
+                for (k = 0; k < 3; k++) c->s[n].pts[j][k] += v[k] / l * (float)j;
+            }
+            for (k = 0; k < 3; k++) c->s[n].pts[0][k] += c->s[n].dir[k] * c->s[n].speed;
+            for (k = 0; k < 3; k++) v[k] = -c->s[n].pts[0][k];
+            norm(v);
+            for (k = 0; k < 3; k++) c->s[n].dir[k] += v[k] * 0.25f;
+            norm(c->s[n].dir);
+            if ((c->s[n].a -= c->s[n].astep) <= 0) c->s[n].on = 0;
+        }
+        if (c->t == 60) {
+            c->tgt[0] = c->src[0]; c->tgt[1] = c->src[1] + PRADIUS + 512; c->tgt[2] = c->src[2];
+            for (n = 0; n < 36; n++) {
+                float off[3], sz;
+                cure_aura_place(n, off, &sz);
+                c->au[n].pos[0] = c->src[0] + off[0]; c->au[n].pos[1] = off[1]; c->au[n].pos[2] = c->src[2] + off[2];
+                c->au[n].shrink = sz / rr(54, 66); c->au[n].speed = rr(2, 10);
+                c->au[n].dir[0] = rnd11(); c->au[n].dir[1] = frand(); c->au[n].dir[2] = rnd11();
+                norm(c->au[n].dir);
+            }
+        } else if (c->t > 60) {
+            for (n = 0; n < 36; n++) {
+                float v[3];
+                for (k = 0; k < 3; k++) c->au[n].pos[k] += c->au[n].dir[k] * c->au[n].speed;
+                for (k = 0; k < 3; k++) v[k] = c->tgt[k] - c->au[n].pos[k];
+                norm(v);
+                for (k = 0; k < 3; k++) c->au[n].dir[k] += v[k] * 0.05f;
+                norm(c->au[n].dir);
+                if ((c->au[n].size -= c->au[n].shrink) < 0) c->au[n].size = 0;
+            }
+        }
+        if (c->t >= 120) c->on = 0;
+    }
+}
+
+/* drawn with the lights (additive blending on, the round glow bound) */
+static void cure_draw(void)
+{
+    int ci, n, j, k;
+    for (ci = 0; ci < 2; ci++) {
+        const Cure *c = &cure[ci];
+        float al;
+        int begun = 0;
+        if (!c->on) continue;
+        al = c->t < 60 ? 128.0f * c->t / 60.0f : 128.0f * (1.0f - (c->t - 60) / 60.0f);
+        for (n = 0; n < 36; n += vfx_light_blast ? 2 : 1) {
+            float q[3], off[3], sz;
+            if (c->t < 60) { cure_aura_place(n, off, &sz); q[0] = c->src[0] + off[0]; q[1] = off[1]; q[2] = c->src[2] + off[2]; }
+            else { memcpy(q, c->au[n].pos, 12); sz = c->au[n].size; }
+            if (sz > 1 && al >= 1) {
+                float h = sz * 0.5f, cc[4][3];
+                for (k = 0; k < 3; k++) {
+                    cc[0][k] = q[k] - (rgt[k] + up[k]) * h; cc[1][k] = q[k] + (rgt[k] - up[k]) * h;
+                    cc[2][k] = q[k] + (rgt[k] + up[k]) * h; cc[3][k] = q[k] - (rgt[k] - up[k]) * h;
+                }
+                if (!begun) { glBindTexture(GL_TEXTURE_2D, fx_tex); glBegin(GL_QUADS); begun = 1; }
+                glColor4ub(64, 255, 128, (uint8_t)al);
+                vfx_quad(cc[0], cc[1], cc[2], cc[3], vt_rect[VT_GLOW]);
+            }
+        }
+        if (begun) { glEnd(); glBindTexture(GL_TEXTURE_2D, glow_tex); }
+        glDisable(GL_TEXTURE_2D);
+        glBegin(GL_QUADS);
+        for (n = 0; n < CURE_STRANDS; n++) {
+            if (!c->s[n].on) continue;
+            for (j = 0; j < 16; j++) {
+                float p0[3], p1[3], toeye[3], along[3], side[3], hw, f0 = (float)j / 16.0f, f1 = (float)(j + 1) / 16.0f;
+                for (k = 0; k < 3; k++) { p0[k] = c->src[k] + (k == 1 ? PRADIUS : 0) + c->s[n].pts[j][k]; p1[k] = c->src[k] + (k == 1 ? PRADIUS : 0) + c->s[n].pts[j + 1][k]; toeye[k] = p0[k] - eye[k]; along[k] = p1[k] - p0[k]; }
+                if (dot3(along, along) < 1e-6f) continue;
+                hw = dot3(toeye, fwd) * tanf(RAD(fov_half_deg)) / 240.0f * 0.6f;     /* a little over a pixel wide at its distance */
+                if (hw <= 0) continue;
+                cross(side, toeye, along);
+                norm(side);
+                glColor4ub((uint8_t)(128 - 64 * f0), 255, 128, (uint8_t)(255 * (1 - f0) * c->s[n].a));
+                glVertex3f(p0[0] - side[0] * hw, p0[1] - side[1] * hw, p0[2] - side[2] * hw);
+                glVertex3f(p0[0] + side[0] * hw, p0[1] + side[1] * hw, p0[2] + side[2] * hw);
+                glColor4ub((uint8_t)(128 - 64 * f1), 255, 128, (uint8_t)(255 * (1 - f1) * c->s[n].a));
+                glVertex3f(p1[0] + side[0] * hw, p1[1] + side[1] * hw, p1[2] + side[2] * hw);
+                glVertex3f(p1[0] - side[0] * hw, p1[1] - side[1] * hw, p1[2] - side[2] * hw);
+            }
+        }
+        glEnd();
+        glEnable(GL_TEXTURE_2D);
+    }
 }
 
 /* a flame puff, drawn where the shot is (the game: the explosion's third frame, 64 across and 16 more each
@@ -352,19 +515,7 @@ static void vfx_weapon_change(const float *at)     /* a short blue burst of line
     }
 }
 
-static void vfx_heal(const float *at)              /* green glows that climb around the player for 20 to 40 frames */
-{
-    int i;
-    for (i = 0; i < 18; i++) {
-        VP *p = vp_new();
-        float a = (float)i * (2 * PI / 6.0f) + (float)(i / 6) * 0.5f, r = rr(48, 64);
-        if (!p) return;
-        p->tex = VT_GLOW; p->blend = 1; p->kind = VK_SPRITE;
-        p->pos[0] = at[0] + cosf(a) * r; p->pos[1] = 20 + 50 * (float)(i / 6); p->pos[2] = at[2] + sinf(a) * r;
-        p->d[0] = -sinf(a) * 0.6f; p->d[1] = 0.8f; p->d[2] = cosf(a) * 0.6f;
-        p->speed = 6; p->size = 60; p->grow = -1; p->alpha = 255; p->astep = 255.0f / rr(20, 40); p->rgb = i & 1 ? 0x80FF80 : 0x40FF80;
-    }
-}
+static void vfx_heal(const float *at) { (void)at; }     /* LIFE UP's aura is part of the Cure effect (vfx_heal_ring) */
 
 /* drawn every frame with the lights: the invincibility item's six orange lights circling the player, the timed
  * weapon's red streaks on the player */
@@ -606,7 +757,11 @@ static void vfx_boss_death_burst(const float *at, float s)
  * frames; color (255, 0, 0, 255). The port had used the enemies' fountain at twice its size: the same sizes and
  * speeds, but half the pieces living half as long, so the cloud stayed near the boss (the original's fills the
  * picture: o13bk_80..160). Half the pieces in the light mode (the MiSTer's default). */
-#define DEMO_BLOOD_ALPHA 180     /* (the game's 255 made a flat red wall in stage 5's close shots; fitted to the pictures) */
+/* The game's numbers (VFXND_Death00 0x136B30 with the demo's work values, read): color (255, 0, 0, 255). A drop's
+ * alpha falls from 255 to nothing over its life. A squirt does not fade in time: it is full at its near end and has
+ * no alpha at its far end, and its half width shrinks to nothing over its life (vfx_draw, far0 2). (The port had
+ * drawn a squirt with one alpha along its length, which made a flat red wall at 255, and had fitted 180.) */
+#define DEMO_BLOOD_ALPHA 255
 static void vfx_fountain_boss(const float *at, float frames)
 {
     VP *p = vp_new();
@@ -618,16 +773,23 @@ static void vfx_fountain_boss(const float *at, float frames)
  * e1y_390..e1y_720): 48 long rays for 30 frames, a glow burst (32 sprites of the round glow, added, 480..800 across
  * and growing 1..2 a frame, speed 0.25..0.5, life 240..300, (255, 192, 128)), debris that flies apart, and eight
  * smoke bursts, all made in the same frame (vfx_explode_smoke, burst k of 8). The rings are left out.
- * Counts: the game's are 32 glow sprites, 16 smoke sprites a burst and 640 debris triangles; the PC build draws
- * the game's 32 and 16 with the game's plain fade, and 360 pieces of debris; the MiSTer (light blast) 6 / 3 / 160,
+ * Counts: the game's are 32 glow sprites, 16 smoke sprites a burst and 640 debris triangles (16 Fragment effects
+ * of 40, 0x13EC70, read: each effect one gray 64..127; a triangle with three corners 16..32 * S out in its own
+ * plane, turning about three axes by up to 4 degrees a frame, flying 0.5..4 * S a frame from a place within
+ * 512 * S of the middle, fading over 480..600 frames); the PC build draws all of it with the game's plain fade;
+ * the MiSTer (light blast) 6 / 3 / 160 with its debris as before (flat pieces facing the camera, faster),
  * its few sprites held at full strength for most of their life to stand for the many (a stand-in, not measured on
  * the hardware): every glow and smoke sprite is a blended layer over a third of the picture. */
 static void vfx_explode(const float *at, float s)
 {
-    int i, k, nfrag = vfx_light_blast ? 160 : 360;
+    int i, k, g, nfrag = vfx_light_blast ? 160 : 0;
     vfx_rays(at, vfx_light_blast ? 24 : 48, 1600 * s, 2400 * s, 32 * s, 30, 0xFFE0C0);
     if (vfx_light_blast) vp_scatter(VT_GLOW, 1, 6, at, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 1 * s, 2 * s, 1 * s, 3 * s, 0, 0, 0.5f, 0, -1e9f, 240, 300, 0xFFC080, 520, 0);
-    else vp_scatter(VT_GLOW, 1, 32, at, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 1 * s, 2 * s, 0.25f * s, 0.5f * s, 0, 0.1f * s, 0.5f, 0, -1e9f, 240, 300, 0xFFC080, 255, 0);
+    else {
+        vp_grp = vfx_exp_depth ? 9 : 0;
+        vp_scatter(VT_GLOW, 1, 32, at, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 1 * s, 2 * s, 0.25f * s, 0.5f * s, 0, 0.1f * s, 0.5f, 0, -1e9f, 240, 300, 0xFFC080, 255, 0);
+        vp_grp = 0;
+    }
     for (i = 0; i < nfrag; i++) {               /* debris: gray triangles that tumble outward for 480..600 frames */
         VP *p = vp_new();
         if (!p) return;
@@ -638,6 +800,25 @@ static void vfx_explode(const float *at, float s)
         p->size = rr(16, 32) * s * 2; p->speed = rr(4, 24) * s; p->rot = frand() * 2 * PI; p->turn = RAD(4) * rnd11();
         p->alpha = 255; p->astep = 255.0f / rr(480, 600); p->rgb = 0x707070; p->floor = -1e9f;
     }
+    if (!vfx_light_blast)
+        for (g = 0; g < 16; g++) {
+            uint32_t gray = (uint32_t)(64.0f + 64.0f * frand());
+            for (i = 0; i < 40; i++) {
+                VP *p = vp_new();
+                float ra = rr(16, 32) * s, rb = rr(16, 32) * s, rc = rr(16, 32) * s, m[3];
+                if (!p) return;
+                p->tex = VT_GLOW; p->blend = 0; p->kind = VK_FRAG; p->far0 = 4; p->grp = vfx_exp_depth ? 10 : 0;
+                p->tri[0] = -ra * frand(); p->tri[1] = 0; p->tri[2] = ra * frand();
+                p->tri[3] = rb * frand(); p->tri[4] = 0; p->tri[5] = rb * frand();
+                p->tri[6] = rc * frand(); p->tri[7] = 0; p->tri[8] = -rc * frand();
+                for (k = 0; k < 3; k++) m[k] = (p->tri[k] + p->tri[3 + k] + p->tri[6 + k]) / 3.0f;
+                for (k = 0; k < 9; k++) p->tri[k] -= m[k % 3];
+                for (k = 0; k < 3; k++) { p->eul[k] = RAD(360) * rnd11(); p->espin[k] = RAD(4) * rnd11(); p->d[k] = rnd11(); }
+                norm(p->d);
+                for (k = 0; k < 3; k++) p->pos[k] = at[k] + p->d[k] * 512 * s * frand();
+                p->speed = rr(0.5f, 4) * s; p->alpha = 255; p->astep = 255.0f / rr(480, 600); p->rgb = gray << 16 | gray << 8 | gray; p->floor = -1e9f;
+            }
+        }
 }
 
 /* One blast of the time bomb (VFXND_TimeBomb 0x12ADB0, one every 5 to 10 frames for 300 frames; seen in the
@@ -663,11 +844,13 @@ static void vfx_timebomb_blast(const float *at)
         p->size = rr(16, 24) * 2; p->speed = rr(16, 96) * 0.25f; p->rot = frand() * 2 * PI; p->turn = RAD(16) * rnd11();
         p->grav = 0.05f; p->alpha = 255; p->astep = 255.0f / rr(30, 60); p->rgb = 0x202020; p->floor = -1e9f;
     }
-    /* the scorch mark on the floor under the blast: one of the port's floor decals, drawn black (the game's mark
-       was not read: its size here is the port's) */
+    /* the scorch mark on the floor under the blast (0x1417A0 from the time bomb, read): a floor mark in black,
+       alpha 255 falling by 1 a frame, its corners 960..1216 from its middle (the port's had been 280..420 at
+       alpha 192, which the MiSTer keeps) */
     if (decal_max > 0) {
-        decal_add(at[0], at[2], rr(280, 420));
+        decal_add(at[0], at[2], vfx_light_blast ? rr(280, 420) * 1.4142f : rr(960, 1216));
         decal[(decal_at + decal_max - 1) % decal_max].dark = 1;
+        if (!vfx_light_blast) decal[(decal_at + decal_max - 1) % decal_max].alpha = 255;
     }
 }
 
@@ -691,8 +874,10 @@ static void vfx_explode_smoke(const float *at, float s, int k)
             300, 360, col[k & 3], (k & 3) < 2 ? 400 : 560, 0);
         return;
     }
+    vp_grp = vfx_exp_depth ? k + 1 : 0;
     vp_scatter(VT_SMOKE, k & 1, 16, c, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 0.75f * s, 1.5f * s, 1 * s, 4 * s, 1 * s, 1 * s, 0.5f, 0, -1e9f,
         300, 360, col[k & 3], 255, 0);
+    vp_grp = 0;
 }
 
 /* an enemy's straight shot: the head and the 15 sprites it left behind, one a frame: each 80 across and shrinking,
@@ -706,13 +891,14 @@ static void vfx_enemy_shot(const float *at, const float *dir, float speed, uint3
     }
 }
 
-static void vfx_reset(void) { memset(vp, 0, sizeof vp); memset(decal, 0, sizeof decal); vfx_decal_hold = 0; }
+static void vfx_reset(void) { memset(vp, 0, sizeof vp); memset(decal, 0, sizeof decal); memset(cure, 0, sizeof cure); vfx_decal_hold = 0; }
 
 static void vfx_update(void)
 {
     static const float upv[3] = { 0, 1, 0 };
     int i, k;
     if (!vfx_decal_hold) for (i = 0; i < MAXDECAL; i++) if (decal[i].alpha > 0) decal[i].alpha -= 1;
+    cure_update();
     for (i = 0; i < vp_max; i++) {
         VP *p = &vp[i];
         if (!p->on) continue;
@@ -732,7 +918,7 @@ static void vfx_update(void)
                         q->tex = VT_BLOOD0; q->blend = 0; q->kind = VK_SQUIRT; memcpy(q->pos, p->pos, 12);
                         q->d[0] = rnd11(); q->d[1] = frand(); q->d[2] = rnd11();
                         norm(q->d);
-                        q->len = rr(640, 1280); q->hw = rr(128, 256); q->T = rr(60, 90); q->alpha = DEMO_BLOOD_ALPHA; q->rgb = 0xFF0000;
+                        q->len = rr(640, 1280); q->hw = rr(128, 256); q->T = rr(60, 90); q->alpha = DEMO_BLOOD_ALPHA; q->rgb = 0xFF0000; q->far0 = 2;
                     }
                 }
                 if (p->t >= p->T) p->on = 0;
@@ -750,7 +936,7 @@ static void vfx_update(void)
                     q->tex = VT_BLOOD0; q->blend = 0; q->kind = VK_SQUIRT; memcpy(q->pos, p->pos, 12);
                     q->d[0] = rnd11(); q->d[1] = frand(); q->d[2] = rnd11();
                     norm(q->d);
-                    q->len = rr(320, 640) * p->scale; q->hw = rr(64, 128) * p->scale; q->T = rr(30, 60); q->alpha = 192; q->rgb = 0xFF0000;
+                    q->len = rr(320, 640) * p->scale; q->hw = rr(64, 128) * p->scale; q->T = rr(30, 60); q->alpha = 192; q->rgb = 0xFF0000; q->far0 = 2;
                 }
             }
             if (p->t >= p->T) p->on = 0;
@@ -758,33 +944,28 @@ static void vfx_update(void)
         case VK_SQUIRT:
             if (p->t >= p->T) p->on = 0;
             continue;
-        case VK_RESCUE: {                       /* one rising blue streak a frame around the place */
-            VP *q = vp_new();
-            float a = frand() * 2 * PI, r = 20 + frand() * 75;
-            if (q) {
-                q->tex = VT_SHOT; q->blend = 1; q->kind = VK_STREAK;
-                q->pos[0] = p->pos[0] + cosf(a) * r; q->pos[1] = frand() * 160; q->pos[2] = p->pos[2] + sinf(a) * r; q->d[1] = 1;
-                q->len = rr(150, 260); q->hw = rr(11, 17); q->speed = rr(8, 15); q->alpha = 255; q->astep = 255.0f / rr(24, 32); q->rgb = 0x4080FF;
-            }
-            if (p->t >= p->T) p->on = 0;
-            continue;
-        }
-        case VK_HEAL:
-            if (p->t < 70) {                    /* two lines circling, each a chain of short streaks */
-                for (k = 0; k < 2; k++) {
+        case VK_RESCUE:                         /* the rescue's streaks: up to four new ones a frame into free slots, frames 16 to 106 */
+            if (p->t >= 16 && p->t <= p->T) {
+                int live = 0, n, most = vfx_light_blast ? 16 : 32;
+                for (k = 0; k < vp_max; k++) if (vp[k].on && vp[k].kind == VK_STREAK && vp[k].owner == i + 1) live++;
+                for (n = 0; n < 4 && live < most; n++, live++) {
                     VP *q = vp_new();
-                    float a = p->t * 0.21f + (float)k * PI, r = 78 + 14 * sinf(p->t * 0.13f + (float)k);
+                    float a = frand() * 2 * PI;
                     if (!q) break;
-                    q->tex = VT_SHOT; q->blend = 1; q->kind = VK_STREAK;
-                    q->pos[0] = p->pos[0] + cosf(a) * r; q->pos[1] = 60 + 50 * sinf(p->t * 0.09f + (float)k * 2); q->pos[2] = p->pos[2] + sinf(a) * r;
-                    q->d[0] = -sinf(a); q->d[1] = 0.1f; q->d[2] = cosf(a);
-                    q->len = 44; q->hw = 6; q->alpha = 255; q->astep = 255.0f / 12.0f; q->rgb = 0x90FFC0;
+                    q->tex = VT_SHOT; q->blend = 1; q->kind = VK_STREAK; q->owner = i + 1; q->far0 = 3;
+                    q->pos[0] = p->pos[0] + cosf(a) * rr(48, 64); q->pos[1] = p->pos[1]; q->pos[2] = p->pos[2] + sinf(a) * rr(48, 64); q->d[1] = 1;
+                    q->len = rr(128, 256); q->hw = rr(16, 32); q->speed = rr(32, 48); q->alpha = 255; q->astep = 255.0f / rr(10, 20); q->rgb = 0x4080FF;
                 }
-            } else if (((int)p->t & 1) == 0) {     /* the green sparks at its end */
-                float c[3] = { p->pos[0], 90, p->pos[2] };
-                vp_scatter(VT_GLOW, 1, 1, c, vfx_up, 1.0f, 60, 26, 34, -0.3f, -0.2f, 2, 5, 0, 0, 0, 0, -10000, 28, 38, 0x40FF70, 200, 0);
             }
-            if (p->t >= p->T) p->on = 0;
+            if (p->t >= p->T + 21) p->on = 0;
+            continue;
+        case VK_FLAT:                           /* the rescue's floor glow: up over 16 frames, 60 frames, shrinking over 30 */
+            if (p->t <= 16) p->alpha = 255.0f * p->t / 16.0f;
+            else if (p->t <= 76) p->alpha = 255;
+            else { p->size = 256.0f * (1.0f - (p->t - 76) / 30.0f); if (p->t >= 106) p->on = 0; }
+            continue;
+        case VK_HEAL:
+            p->on = 0;
             continue;
         case VK_EMITTER:
             for (k = 0; k < 3; k++) p->pos[k] += p->d[k] * p->speed;
@@ -846,6 +1027,7 @@ static void vfx_update(void)
         p->speed -= p->loss;
         if (p->speed < p->low) p->speed = p->low;
         p->rot += p->turn;
+        if (p->far0 == 4) for (k = 0; k < 3; k++) p->eul[k] += p->espin[k];
         p->alpha -= p->astep;
         if (p->alpha <= 0 || (p->tex == VT_EXP && p->t >= p->T)) p->on = 0;
     }
@@ -862,15 +1044,20 @@ static void vfx_quad(const float *c0, const float *c1, const float *c2, const fl
  * pass 1 (additive) */
 static void vfx_draw(void)
 {
-    int i, k, pass, begun;
+    int i, k, pass, begun, oi, nord, npass = 3;
+    static short ord[MAXVP];
+    static float ordz[MAXVP];
     if (!fx_tex) return;
+    for (i = 0; i < vp_max; i++) if (vp[i].on && vp[i].grp) { npass = 13; break; }
     glBindTexture(GL_TEXTURE_2D, fx_tex);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glBegin(GL_QUADS);
     for (i = 0; i < MAXDECAL; i++) {
         float cs, sn, c[4][3];
         if (decal[i].alpha <= 0) continue;
-        cs = cosf(decal[i].rot) * decal[i].hs; sn = sinf(decal[i].rot) * decal[i].hs;
+        /* the game's size word for a floor mark is its half DIAGONAL: the corners lie that far out on the mark's
+           own axes (0x1417A0, corners at 0x141858..0x14188C); the port had taken it for the half side */
+        cs = cosf(decal[i].rot) * decal[i].hs * 0.7071f; sn = sinf(decal[i].rot) * decal[i].hs * 0.7071f;
         for (k = 0; k < 4; k++) {
             float ax = (k == 0 || k == 3) ? -1.0f : 1.0f, az = k < 2 ? -1.0f : 1.0f;
             c[k][0] = decal[i].x + ax * cs - az * sn; c[k][1] = 3; c[k][2] = decal[i].z + ax * sn + az * cs;
@@ -884,14 +1071,30 @@ static void vfx_draw(void)
        drawn last so that they stand dark against a fire ball, as in the original's escape scene (drawn with the
        other blended sprites they were washed out by the fire added over them). A sprite whose alpha has fallen
        under 3 of 255 is not drawn: nothing of it shows, and the large ones cost a screen's worth of blending. */
-    for (pass = 0; pass < 3; pass++) {
-        glBlendFunc(GL_SRC_ALPHA, pass == 1 ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+    for (pass = 0; pass < npass; pass++) {
+        int add = pass == 1;
+        nord = 0;
+        if (pass < 3) { for (i = 0; i < vp_max; i++) if (vp[i].on && !vp[i].grp) ord[nord++] = (short)i; }
+        else {                                  /* one of the explosion's buffers: far to near, writing depth */
+            for (i = 0; i < vp_max; i++)
+                if (vp[i].on && vp[i].grp == pass - 2) {
+                    float z = (vp[i].pos[0] - eye[0]) * fwd[0] + (vp[i].pos[1] - eye[1]) * fwd[1] + (vp[i].pos[2] - eye[2]) * fwd[2];
+                    int j = nord++;
+                    while (j > 0 && ordz[j - 1] < z) { ord[j] = ord[j - 1]; ordz[j] = ordz[j - 1]; j--; }
+                    ord[j] = (short)i; ordz[j] = z;
+                }
+            if (!nord) continue;
+            add = vp[ord[0]].blend == 1;
+            glDepthMask(GL_TRUE);
+            if (vfx_exp_depth == 2) { glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.0f); }
+        }
+        glBlendFunc(GL_SRC_ALPHA, add ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
         begun = 0;
-        for (i = 0; i < vp_max; i++) {
-            const VP *p = &vp[i];
+        for (oi = 0; oi < nord; oi++) {
+            const VP *p = &vp[ord[oi]];
             float c[4][3], r[4], a = p->alpha > 255 ? 255 : p->alpha;
             if (!p->on || p->kind == VK_EMITTER || p->kind == VK_FOUNTAIN || p->kind == VK_RESCUE || p->kind == VK_HEAL) continue;
-            int in_pass = p->kind == VK_FRAG ? 2 : p->blend;
+            int in_pass = p->grp ? p->grp + 2 : p->kind == VK_FRAG ? 2 : p->blend;
             if (p->kind == VK_SPRITE && p->len > 0 && p->t < p->len) a *= p->t / p->len;       /* a sprite that fades in */
             /* A boss death's blood (decal 4): in the original the white smoke hides the blood behind it and the blood
                in front of it lies over the white (pictures o13fk_300..380: red pieces with hard white gaps; the game's
@@ -912,6 +1115,22 @@ static void vfx_draw(void)
                     c[0][k] = p->pos[k] - side[k] * hw; c[1][k] = p->pos[k] + side[k] * hw;
                     c[2][k] = p1[k] + side[k] * hw; c[3][k] = p1[k] - side[k] * hw;
                 }
+            } else if (p->kind == VK_FLAT) {    /* flat on the floor, corners out on the x and z axes */
+                float h = p->size;
+                for (k = 0; k < 4; k++) { c[k][0] = p->pos[0]; c[k][1] = p->pos[1]; c[k][2] = p->pos[2]; }
+                c[0][0] -= h; c[1][2] -= h; c[2][0] += h; c[3][2] += h;
+            } else if (p->kind == VK_FRAG && p->far0 == 4) {    /* a triangle turned about three axes */
+                float cx = cosf(p->eul[0]), sx = sinf(p->eul[0]), cy = cosf(p->eul[1]), sy = sinf(p->eul[1]), cz = cosf(p->eul[2]), sz = sinf(p->eul[2]);
+                int j;
+                for (j = 0; j < 3; j++) {
+                    float x = p->tri[j * 3], y = p->tri[j * 3 + 1], z = p->tri[j * 3 + 2], t;
+                    t = y * cx - z * sx; z = y * sx + z * cx; y = t;
+                    t = x * cy + z * sy; z = -x * sy + z * cy; x = t;
+                    t = x * cz - y * sz; y = x * sz + y * cz; x = t;
+                    c[j][0] = p->pos[0] + x; c[j][1] = p->pos[1] + y; c[j][2] = p->pos[2] + z;
+                }
+                memcpy(c[3], c[2], sizeof c[3]);
+                r[0] += r[2] * 0.45f; r[1] += r[3] * 0.45f; r[2] *= 0.1f; r[3] *= 0.1f;
             } else {
                 float h = p->size * 0.5f, cs = cosf(p->rot) * h, sn = sinf(p->rot) * h;
                 for (k = 0; k < 3; k++) {
@@ -926,7 +1145,16 @@ static void vfx_draw(void)
             if (vfx_fillstat) vfx_fill_add(pass == 1 ? 2 : 1, c);
             if (!begun) { glBegin(GL_QUADS); begun = 1; }
             glColor4ub((uint8_t)(p->rgb >> 16), (uint8_t)(p->rgb >> 8), (uint8_t)p->rgb, (uint8_t)(a < 0 ? 0 : a));
-            if (p->far0) {                      /* a ray: its far end in the second color with no alpha; a band that is solid
+            if (p->far0 == 2 || p->far0 == 3) { /* a squirt (full at its near end, nothing at the far end) or a rescue's streak (the other way) */
+                float u0 = r[0] / 512.0f, v0 = r[1] / 256.0f, u1 = (r[0] + r[2]) / 512.0f, v1 = (r[1] + r[3]) / 256.0f;
+                uint8_t an = p->far0 == 2 ? (uint8_t)(a < 0 ? 0 : a) : 0, af = p->far0 == 2 ? 0 : (uint8_t)(a < 0 ? 0 : a);
+                glColor4ub((uint8_t)(p->rgb >> 16), (uint8_t)(p->rgb >> 8), (uint8_t)p->rgb, an);
+                glTexCoord2f(u0, v1); glVertex3fv(c[0]); glTexCoord2f(u1, v1); glVertex3fv(c[1]);
+                glColor4ub((uint8_t)(p->rgb >> 16), (uint8_t)(p->rgb >> 8), (uint8_t)p->rgb, af);
+                glTexCoord2f(u1, v0); glVertex3fv(c[2]); glTexCoord2f(u0, v0); glVertex3fv(c[3]);
+                continue;
+            }
+            if (p->far0 == 1) {                 /* a ray: its far end in the second color with no alpha; a band that is solid
                                                    across its width (the game's flame picture is a white strip with soft ends) */
                 float u0 = (r[0] + r[2] * 0.35f) / 512.0f, v0 = (r[1] + r[3] * 0.3f) / 256.0f, u1 = (r[0] + r[2] * 0.65f) / 512.0f, v1 = (r[1] + r[3] * 0.7f) / 256.0f;
                 glTexCoord2f(u0, v1); glVertex3fv(c[0]); glTexCoord2f(u1, v1); glVertex3fv(c[1]);
@@ -937,6 +1165,7 @@ static void vfx_draw(void)
             vfx_quad(c[0], c[1], c[2], c[3], r);
         }
         if (begun) glEnd();
+        if (pass >= 3) { glDepthMask(GL_FALSE); if (vfx_exp_depth == 2) glDisable(GL_ALPHA_TEST); }
     }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
     glBindTexture(GL_TEXTURE_2D, glow_tex);

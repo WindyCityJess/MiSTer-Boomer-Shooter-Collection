@@ -62,7 +62,13 @@ static int boss_load(void)
 
 static void bpart_off(Enemy *e) { e->mode = PS_OFF; e->hp = 0; e->active = 0; e->flags |= 4; }
 
-static void boss_set_anim(int a) { b_anim = a; b_anim_t = 0; b_done_once = 0; }
+/* b_anim_hold: frames for which a new animation stands at its start: the game changes some animations through a
+ * blend (0x14F7B0 with its blend flag), during which the new one does not run: floor(1 / rate) + 2 frames. Of this
+ * boss's changes the cast (rate 1.0: 3 frames) and the change of form (rate 3.0: 2 frames) blend; the others are
+ * set at once. (Confirmed in the original on two other blends: the stage 3 boss's collapse, 32 frames, and a
+ * rescued prisoner's release, 4 frames.) */
+static float b_anim_hold;
+static void boss_set_anim(int a) { b_anim = a; b_anim_t = 0; b_done_once = 0; b_anim_hold = 0; }
 
 /* The boss's hum (sound 0x33, a looping sample): the game starts it with the boss's task and again whenever the
  * boss walks, and stops it when an attack is chosen and at death (docs/logic_boss00.md; the original's log shows
@@ -121,7 +127,7 @@ static void boss_child_killed(Enemy *e)
         return;
     }
     for (i = 12; i < BPARTS; i++)
-        if (e == bpart[i]) { e->mode = PS_DIE; e->anim = 2; e->anim_t = 0; return; }
+        if (e == bpart[i]) { e->mode = PS_DIE; e->anim = 2; e->anim_t = -3 * 0.5f / 24.0f; return; }     /* (a blend of rate 1.0: 3 frames at its start) */
     e->mode = PS_FADE;                          /* a walker or a bomb: fades away (a bomb shot down does not explode) */
 }
 
@@ -194,7 +200,7 @@ static void boss_update(void)
     b = bpart[0];
     /* below half its hit points the boss's own clock runs faster, up to twice */
     sp = b->hp > 50 ? 1.0f : 2.0f - b->hp / 50.0f;
-    b_anim_t += 0.5f / 24.0f * sp;
+    if (b_anim_hold > 0) b_anim_hold -= 1; else b_anim_t += 0.5f / 24.0f * sp;
     fr = b_anim_t * 24.0f;
     dur = m_kind[K_BOSS0]->anim[b_anim].dur;
     for (i = 12; i < BPARTS; i++) rings += bpart[i]->hp > 0;
@@ -204,10 +210,10 @@ static void boss_update(void)
 
     switch (b_state) {
     case BS_IDLE:
-        if (rings == 0 || b->hp <= 50) { b_state = BS_CHANGE; boss_set_anim(2); b_suicide = 1; b->resist = 50; break; }
+        if (rings == 0 || b->hp <= 50) { b_state = BS_CHANGE; boss_set_anim(2); b_anim_hold = 2; b_suicide = 1; b->resist = 50; break; }
         if ((b_timer -= sp) <= 0) {
             for (i = 1; i < 9; i++) if (bpart[i]->mode == PS_OFF) break;
-            if (i < 9) { b_timer = 120; b_state = BS_CAST; boss_set_anim(1); }
+            if (i < 9) { b_timer = 120; b_state = BS_CAST; boss_set_anim(1); b_anim_hold = 3; }
         }
         break;
     case BS_CAST:
@@ -459,7 +465,7 @@ static void boss_draw(void)
         }
         a = m->na ? &m->anim[(uint32_t)e->anim < m->na ? e->anim : 0] : NULL;
         /* the walkers and the ring slimes step in time (one clock): each kind is skinned once */
-        t = a ? (e->mode == PS_DIE || e->mode == PS_FADE ? (e->anim_t < a->dur ? e->anim_t : a->dur) : fmodf((float)frame_no * 0.5f / 24.0f, a->dur > 0 ? a->dur : 1)) : 0;
+        t = a ? (e->mode == PS_DIE || e->mode == PS_FADE ? (e->anim_t < 0 ? 0 : e->anim_t < a->dur ? e->anim_t : a->dur) : fmodf((float)frame_no * 0.5f / 24.0f, a->dur > 0 ? a->dur : 1)) : 0;
         en_draw_one(e, m, a, t, i >= 9 && i < 12 ? e->pos[1] - 100 : 0, sc);
     }
 }

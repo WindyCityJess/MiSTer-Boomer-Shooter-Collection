@@ -18,7 +18,12 @@ game's memory and its sound chip's registers out of save states: the environment
 the texture animations' rates and directions, the stage 3 boss's collapse, the wide laser, the escape's fire ball,
 the sound's levels. A sixth pass added the original's save screens (the emulator was given a memory card) and set
 the original's real sound against the port's: the emulator's own output was recorded (its process alone, nothing
-else that played on the PC) and measured against the port's mix written to a file. What is left is listed, with
+else that played on the PC) and measured against the port's mix written to a file. A seventh pass went through every "left as it is" list:
+the entries were settled by reading the game's code (the popup widget, the rescue and LIFE UP effects, the debris,
+the fade calls with their lengths, the title task's tweens, the exit, the music's start, the save block's stage
+records) or by a new run of the original (the moving textures seen with the camera turned, two players at the
+exit, the save panel after RETURN TO TITLE and after the staff roll, the ranking's pages), and the port was
+changed; its table is the section "Closed in the seventh pass" near the end. What is still left is listed, with
 its reason, at the end of each section.
 
 ## How the original was driven and measured
@@ -75,7 +80,7 @@ The scripts are not part of the repository (they hold local paths); the method a
 | 10 | Boss fight camera stands at about 2,400 from its target a second into the fight | had run out to its 5,000 limit during the demo: the boss looked half the size | starts from 1,800 after the demo; the framing now matches (even the first wave of balls is in the same places at frame 700) |
 | 11 | Title, menus, pause: framed panels, slanted headers, hint bars; EASY / NORMAL / HARD only; ranking of eight per difficulty with a default table (5,000,000 MSR ... 250,000 A/S); TOP starts at 5,000,000 | plain bars placed by eye; RETRO and the mode menu always there; top five | rebuilt from the pictures and the game's own pieces; the extras show after the game has been finished once (`unlock.txt`) or with `AS_UNLOCK=1` |
 | 12 | The result screen has its own frame and lettering and a name entry; the boss gauge fills up from empty when the fight starts | plain text; a full gauge at once | the game's panel and name entry; the gauge fills over about 200 frames |
-| 13 | A rescue shows the prisoner's gift as a word in its own color at the place: `LIFE UP` (pink), `TIME+30` (green), `NO DAMAGE` (red), `SHOT!` (light blue), and `1UP` with the extra life; the word comes up under the points and is past them half a second later. A round blue glow stands on the prisoner for about 90 frames and blue streaks rise around him for about 120. `LIFE UP` adds thin green-white lines that circle for about 70 frames and green sparks until about 110 | the points alone; two tall glows and 32 streaks for 60 frames | the words from the game's popup table (`0x2E4BA0`); the glow and the streaks with the original's times; the circling lines and the sparks (their paths are the port's own: the game's line effect was not read) |
+| 13 | A rescue shows the prisoner's gift as a word in its own color at the place: `LIFE UP` (pink), `TIME+30` (green), `NO DAMAGE` (red), `SHOT!` (light blue), and `1UP` with the extra life; the word comes up under the points and is past them half a second later. A round blue glow stands on the prisoner for about 90 frames and blue streaks rise around him for about 120. `LIFE UP` adds thin green-white lines that circle for about 70 frames and green sparks until about 110 | the points alone; two tall glows and 32 streaks for 60 frames | the words from the game's popup table (`0x2E4BA0`); the glow and the streaks with the original's times; the circling lines and the sparks (their paths were the port's own until the seventh pass read the game's effects: "Closed in the seventh pass" below) |
 | 14 | `GO TO THE EXIT` comes up in the middle of the screen (with a copy of itself that grows and fades), fades out, and from then on blinks over the gauge: 60 frames up, 60 down, strongest at 0.7 | a steady, slowly pulsing text over the gauge | the game's message element (`0x1A9D10`, `0x1AA120`), frame for frame: mid-screen for 90 frames, over the gauge from then, the same triangle |
 | 15 | The clock's last minute: digits yellow under 60 seconds and red under 30, the panel 1.2 and 1.5 times its size; at 30 seconds `CAUTION!` (voice 0x06) and a siren (the looping 0x44, louder at 15, 10 and 5 seconds), and the whole picture pulses red; at 20 seconds `HURRY UP!` (voice 0x07); the two messages take turns with `GO TO THE EXIT` over the gauge, 120 frames each, and say their voice again every 180 frames of their own turns; from 11 seconds on the seconds left are shown large in mid-screen and spoken ("ten" 0x08 to "zero" 0x12) | red digits under 30 seconds, nothing else | all of it, from the game's clock element (`0x1A8CC0`) and message table (`0x2DE680`); the voices fall on the original's frames (0x06 at 1800 and 331 frames later; 0x07 at 1200, then 331, 419 and 301 frames apart; the count 36 frames after each second begins) |
 | 16 | The game camera's view window is (0.5, 0.375): 20.556 degrees up and down (read from the running game's camera, and confirmed by the boss fights' camera distances, below) | 20 degrees: the picture 3 % too large (a stage picture's edges 5 to 6 pixels out) | 20.556 degrees; the picture's edges within a pixel |
@@ -87,11 +92,9 @@ The scripts are not part of the repository (they hold local paths); the method a
 
 ## Left as it is in this part, with the reason
 
-- The memory card notices (after a game over, after the options screen, after the staff roll) were left out at
-  first; they are in now: the section "The save screens" below.
-- The gift words' exact motion: the port lets the word climb past the points in half a second, which is what the
-  pictures show. The game's popup task was not read, and the slow motion that would show the motion frame by frame
-  changes it (the popup's timers do not follow the game's speed factor: tried).
+Nothing is left in this part. The memory card notices are in (the section "The save screens" below); the gift
+words' motion and the rescue's effects were read and seen in the seventh pass ("Closed in the seventh pass" below:
+the word does not climb past the points at all; it hangs on the player while the points hang on the prisoner).
 
 ## Stages 2 to 7
 
@@ -183,27 +186,24 @@ disassembled code; nothing in this table is fitted.
 
 Left as it is in stages 2 to 7, with the reason:
 
-- The wide laser's thin spiral ribbons, the fireballs' launch ring and the vomit's landing splash are left out: thin
-  lines that add little; their numbers are in the boss documents.
-- The fights' motion trail is left out on the MiSTer (cost, above); it was not tried on the hardware.
-- Stage 6: the boss's round is 1,135 frames in the port and 1,132 in the original (found in the fifth pass from the
-  sound logs: from the last vomit blob to the next take-off 145 frames in the original and 146 or 147 in the port,
-  from the last helper to the take-off 421 and 422; take-off to landing 61 in both). Which state's count is one
-  frame long was not read.
-- The escape's fire ball is a little paler than the original's (table above): the sprites' fade is taken as a
-  straight line over their life, the effect's own fade rule was not read.
-- Stage 4's turning dome and stage 6's animated texture were still not seen in a picture; their motion follows the
-  game's code now, but the last step, how the PS2's vertex program applies the matrix to the coordinates, was taken
-  as RenderWare's usual product and not disassembled.
+- The wide laser's thin spiral ribbons, the fireballs' launch ring and the vomit's landing splash are still left
+  out: three effects of thin lines, each with a routine of its own that was not rebuilt (their numbers are in the
+  boss documents); not a difference found by comparing, and nothing else in these fights is missing.
+- The fights' motion trail is left out on the MiSTer on purpose (cost, above); it was not tried on the hardware.
+- The escape's fire ball: with the game's 640 debris triangles the port is within 10 units in red and 14 to 22 in
+  green and blue of the original (seventh pass, below). The sprites' fade was read (a straight line, as the port
+  had it) and so was their color scale; the rest could not be settled on this setup: the game's effect pass sets
+  depth writes on, but that reading taken at its word gives a wrong picture (tried), and how the graphics chip is
+  really set for these sprites would have to be read in the emulator's own state.
 - The boss death's blood and smoke: the game's sprites hide each other by depth, sprite by sprite; the port draws the
   blood that lies behind a plane through the burst's middle before the smoke and the rest after it. So single
   pictures differ in which red patch lies over which white one (stage 4 at frame 300: the original's picture is
-  mostly under the blood, mean green 49, the port's shows more white, 102). Sorting 800 sprites by depth every frame
-  was not thought worth its cost on the MiSTer.
-- Stage 7's death demo: the port's white lasts about 40 frames longer than the original's (mean green at 420: 176
-  against 104). The original's pictures there are 60 frames apart, which does not settle where the difference
-  begins; the effect is the same code as in stages 3, 4 and 6, where the courses agree.
-- The death demos of stages 1, 2 and 5: the blood fountain's strength (180 of 255) is fitted to the pictures.
+  mostly under the blood, mean green 49, the port's shows more white, 102). The same open point as the fire ball's:
+  the depth rule as read does not give the original's picture, so it was not rebuilt.
+- Stage 7's death demo: measured again in the seventh pass with pictures every 20 frames (below): the white does
+  not last longer in the port (the earlier 40 frames came from pictures 60 frames apart); what is left is the first
+  40 frames of the rays, where the port's picture is brighter (frame 200: mean red 188 against 143), about 10
+  frames ahead; not followed further.
 - MiSTer only: the death demos' effects are drawn lighter than on the PC build (the scenes ran at 42 to 44 frames a second): the boss death of stages 3, 4, 6 and 7 with 2 smoke sprites and 3 round glows for the white ball (the PC build: 64 smoke sprites), 96 blood sprites (768) and half of their floor marks; the gray cloud with 10 sprites (64), the blood jet with 6 (32). About half the blended area a frame of the MiSTer's level before (stage 6: 15.1 to 7.9 screens, stage 4: 17.7 to 8.4; the PC build's full effect 52 and 41). The ball is rounder and smoother, the floor's red patchier. `AS_FULLFX=1` draws the full effects there; `AS_LIGHTFX=1` shows the MiSTer's on the PC build. The frame rate with it was not yet measured on the hardware.
 - The port's stage 3 boss was at first only seen through test switches: in the flow check the test autopilot
   never left stage 3. Cause (sixth pass): it walked toward the middle of the exit's box, which in stage 3 lies
@@ -254,12 +254,10 @@ each engine, `0x29FE40`, in place of two round glows: the ball at the nozzle is 
 original's opening); the time over's blasts leave black scorch marks on the floor (the mark's size is the port's:
 the game's was not read).
 
-Left as it is, with the reason: the escape's debris is 640 dark triangles in the original and 360 here (160 on the
-MiSTer) to keep the slow GPU's load down; the first ending scene, whose clock in the original starts 24 frames
-before its picture comes up, shows those frames here (harmless, and the scene then matches frame for frame); the
-save panel after the staff roll is the same one as after a game over ("The save screens" below; the staff roll's
-own end was not run again for it); the staff roll's hyphen and copyright sign are
-drawn by hand because the port's font sheet lacks them.
+Left as it is, with the reason: on the MiSTer the escape's debris stays at 160 flat pieces (its lighter effects, on
+purpose; the PC build draws the game's 640 triangles since the seventh pass). Everything else that stood here was
+closed in the seventh pass (below): the debris, the first ending scene's 24 frames before its picture, the save
+panel after the staff roll, and the staff roll's hyphen and copyright sign.
 
 The escape scenes of stages 2 to 5 and the approaches after them were run in the original in the fourth pass
 (pictures every 10 frames) and set against the port's. Each stage's own ship, its pose and the players' ship are
@@ -300,10 +298,10 @@ one life at the clock's 0 (3 to 2 each), then the same sequence as for one playe
 does the same (both lives fall, the same blasts and white, the stage again; with the last lives CONTINUE? and GAME
 OVER): nothing had to be changed.
 
-Left as it is: in one run of the original player 2 did not answer his stick after player 1 had entered the exit; in
-all later runs he walked in as expected, so there is nothing to rebuild (it did not happen again). The two
-players' camera follows the game's rule (above): 1500 / 1501 / 1737 / 2130 / 2359 / 2480 / 2500 at 30-frame steps of
-walking apart.
+Nothing is left here. The one run of the original in which player 2 did not answer his stick after player 1 had
+entered the exit was followed up in the seventh pass (below): the exit's code holds nobody but the player who is in
+it, and in a new run player 2 walked freely for 180 frames while player 1 was in the exit. The two players' camera
+follows the game's rule (above): 1500 / 1501 / 1737 / 2130 / 2359 / 2480 / 2500 at 30-frame steps of walking apart.
 
 ## Sound, by events
 
@@ -423,21 +421,23 @@ costs a few percent of a correlation; and nothing here is a person's ear.
 Found and left, with the reason:
 
 - The boss room's music: in the original its first sample comes about 3 seconds after the request at the fight's
-  start (the stream is read from the disc first), in the port at once. The track's first two seconds are nearly
-  silent (35 dB under full scale), and the length of that wait is the emulated drive's, so it was not copied.
+  start, in the port at once. Decided in the seventh pass by reading the music's start (below): the game's code
+  has no wait of its own there; the 3 seconds are the sound processor closing the entry jingle's file and opening
+  and reading the next one, which is the emulated drive's time and not copied (a console's would differ).
 - The stage's music after the start demo: its first sample lies at about frame 618 of the demo in the original, at
-  591 in the port (the game brings the stream up at 596; a stream starts 14 to 22 frames after it is brought up).
-  Inside the 60-frame fade-in; left.
+  591 in the port. The same: the game asks for the fade-in at 596 and the stream's seek and first read take 14 to
+  22 frames in the emulator; drive time, not copied.
 - In the boss room, with the clock written from 7,605 to 700 in one step, the siren was not heard until about 2.5
-  seconds after its request (CAUTION's voice on the same frame came at once). In the stage, with the clock running
-  down through 1,800, it starts with the request (table above). The jump is the test's, not the game's; not followed.
+  seconds after its request. Read in the seventh pass: the clock's code starts the siren and sets its volume in
+  one call, with no path that delays or restarts it, so the gap was the measurement's (a quiet volume step under the
+  boss music, and the recording's lag after a room load); nothing to copy.
 - The time over's blasts (0x2C at chance pitches, 38 of them over each other) and the boss demo's 0x32 were not
   measured one by one (too many sounds at once for the correlation).
 - The boss entry's and the result's jingles were not looked for in the recordings (they now play in the port; their
   start frames are the port's as before).
 
-Left as it is, with the reason: fade lengths other than those the documents give are guesses (the fade function's
-length is a float register that the sound log does not carry); stage 2's second form was logged with its hit points held at 1, where it moves at twice its speed, so its
+Left as it is, with the reason (the fade lengths that stood here as guesses were all read in the seventh pass:
+below): stage 2's second form was logged with its hit points held at 1, where it moves at twice its speed, so its
 times were checked against the port's rule for that speed (48 frames of glide loop a round) and not at full hit
 points; the close swipe's own sound 0x30 (a player nearer than 600) and the stage 5 worms' swipe were not seen
 in the logged fights and follow the documents.
@@ -457,9 +457,8 @@ The original was left alone at its title and watched through one whole round (pi
 | Options: BGM TEST | twelve numbers 00 to 11 that wrap (left from 00 gives 11); the game's table gives the tracks BGM01, 14, 11, 02, 03, 04, 05, 06, 07, 09, 08, 10; leaving the row or Triangle fades the music | the files 02 to 15 by their own numbers | 00 to 11 with the game's table |
 | Options: sounds | 0x46 for up and down and for left and right on SOUND and VIBRATION, nothing for left and right on BGM TEST, Circle answers only on EXIT (0x47) | 0x46 for every left and right, 0x47 for every OK | as the original |
 
-Left as it is, with the reason: the two company logos before the opening are left out on purpose; the easing of
-the logo pieces' flight and the red pattern's exact speed were not read (straight lines and the element's 120
-frames are used).
+Left as it is, with the reason: the two company logos before the opening are left out on purpose. (The logo's
+tweens were read in the seventh pass: they are straight lines; what the port lacked was elsewhere: below.)
 
 ## The save screens
 
@@ -473,8 +472,8 @@ the callers in the main loop `0x1436C0` and in the options' exit `0x160580`):
 
 - Three save points: the program's start (the card is checked; a save is loaded, or made when the card has none);
   leaving the OPTIONS screen; and the end of a game (the main loop's state 5, reached after a game over and after
-  the staff roll; the pause menu's RETURN TO TITLE was not followed in the code and is taken to end the game the
-  same way), where the save is written.
+  the staff roll; the pause menu's RETURN TO TITLE ends the game the same way: read and run in the seventh pass),
+  where the save is written.
 - Fourteen message pictures (`system_message_01` to `14` of `UI.TXD`, 256 x 128, drawn 376 x 176) on one panel
   with the header CAUTION. With a working card five can come: 13 "Now loading from the memory card ...", 6 "Now
   saving ...", 12 "Now creating a save file ..." (the card has no save yet), and on a blank card 2 "... is
@@ -501,8 +500,8 @@ The port (`pinedra/as_save.h`): the same panel from the same pieces of the UI sh
 (new data files `sysmsg02.bin`, `06`, `11`, `12`, `13`, `14`), at the same three save points, with these times. Laid
 over the original's picture of the question, every part of the panel (header, word, brackets, box, message, YES /
 NO) lies within half a pixel of the original's. "The card" is one file, `as_save.txt`, in the data folder: sound,
-vibration, the cleared-game extras, the top score and the four TOTAL SCORE tables, as text, closed by the game's
-own CRC-32 of the text. No file is the original's blank card: the question; YES makes the file (formatting,
+vibration, the cleared-game extras, the top score, the four TOTAL SCORE tables and (since the seventh pass) the
+stage records, as text, closed by the game's own CRC-32 of the text. No file is the original's blank card: the question; YES makes the file (formatting,
 creating), NO keeps nothing until the question is answered YES at a later save point. With a file, a score that
 enters the ranking is also written at once (the console writes only at its save points; a MiSTer is switched off
 without leaving a game). The older `hiscore.txt` and `unlock.txt` are read when there is no save and carried into
@@ -513,10 +512,48 @@ leaves its save task at 95), saving after the options (the music 232 frames afte
 changed sound option in the file, and saving after a game over.
 
 Left as it is, with the reason: the eight panels for a missing pad or card, a full or changed card, damaged data
-and a failed save cannot happen with a file and are not shown; the STAGE ATTACK tables are not in the port's save
-(the port keeps no such ranking); the panel after the staff roll and after RETURN TO TITLE was not run in the
-original (the same code path as after a game over); the busy panels stand as long as in the emulator, which is
-shorter than on a console (not measurable here); the port takes A, R or Start for the original's Circle.
+and a failed save cannot happen with a file and are left out on purpose; the busy panels stand as long as in the
+emulator, which is shorter than on a console (an emulator against console question, not measurable here); the port
+takes A, R or Start for the original's Circle (its pad). The stage records and the panel after the staff roll and
+after RETURN TO TITLE were closed in the seventh pass (below).
+
+## Closed in the seventh pass
+
+Every entry of the "left as it is" lists was taken up again. "Read" means the routine was followed in the game's
+code (the decompiled listing, with the raw code for arguments that travel in float registers or on the stack);
+"run" means a new run of the original with numbers or pictures. Where a reading and the original's pictures
+disagreed, the pictures won, and that is said.
+
+| What | The original (read / run) | The port had | Now |
+|---|---|---|---|
+| The gift words and the points | read (the popup widget, class 0x28, per frame `0x1AD660`; table `0x2E4BA0`) and run (pictures every 5 frames around a LIFE UP rescue): a popup keeps a pointer to a place and draws its text centered on that place raised by an offset in world units: 150, then +45, +27, +16.2 ... (a step that shrinks by 0.6 a frame) to 257; alpha up by 42.5 a frame for 6 frames. The points hang on the prisoner's place, the word on the PLAYER (his place is read every frame): the word stands over the player and does not pass the points (what looked like climbing in the first pass's pictures was the player walking). In the pictures both are full until 44 frames after the rescue and gone by 51 (the code's own count read as 37; the pictures were taken) | the word climbed 45 pixels past the points in half a second at the prisoner's place; no fade; 60 frames | the game's widget: place pointer, offset, alpha, 50 frames. The port's pictures at the same frames show word and points as the original's |
+| The rescue's glow and streaks | read (`VFXND_Forward` `0x133240`): added as light in (64, 128, 255). Two flat quads of the round glow on the FLOOR, corners 256 out; alpha up over 16 frames, 60 frames, then shrinking to nothing over 30. 32 streak slots; from frame 16 to 106 up to four start a frame: half width 16..32, length 128..256, rising 32..48 a frame for 10..20 frames, full at the head and nothing at the tail | three upright glows for 95 frames; one slow streak a frame (8..15 a frame, 24..32 frames) | the game's effect (16 slots on the MiSTer) |
+| LIFE UP's lines and sparks | read (`VFXND_Cure` `0x1305E0`, `VFXND_PlayerAura` `0x132A30`): 6 strands of 16 one-pixel segments that hang on the player: each point takes the place of the one before it, the head flies on at 10..20 a frame and bends back toward the player; a dead strand starts again during the first 60 frames. 36 round glows in (64, 255, 128) along nine bones, up to alpha 128 over 60 frames, then drifting upward, shrinking and fading over 60 | two circling chains of streaks and 18 climbing glows of the port's own | the strands by the game's rule; the 36 glows along a standing figure's trunk, arms and legs (the port has no bone places at hand in the effect code: the one thing here that is not the game's), every second one on the MiSTer |
+| A rescued prisoner | run: gone between 85 and 90 frames after the rescue. Read: his release animation (80 frames) comes through a blend of rate 0.5, which holds it at its start for 4 frames | 80 | 84 |
+| Animation changes through a blend | read (`0x14F7B0` with its blend flag; all 73 calls of the change function looked at): only a few changes blend, and those hold the new animation at its start for floor(1 / rate) + 2 frames: the stage 1 boss's cast (3 frames) and change of form (2), its ring slimes' death (3), the deaths of stage 1's walkers, the pink humans, the first spitter and the twisters A and B (3), a twister's shot (3), the rescued prisoner (4), the stage 3 boss's collapse (32, in the port since the fifth pass). Every other change is set at once (among them all of the stage 2, 5, 6 and last bosses'). Confirmed in the running original on two of them: the collapse (92 frames) and the prisoner | the holds missing except the collapse's | the holds at the places listed. The stage 1 boss's first cast now falls at fight frame 173 (the original's lies between 173 and 181 on the port's count) |
+| Stage 6 boss: the round | read: every state's length from the boss task and its animation callback (no blend in this boss): from a choice, the crouch 120 frames, the flight 61, the landing 24 to the next choice; the vomit 304 with a blob every 2 frames of the vomit task's own timer from frame 91 to 279; the helpers at frames 21, 45, 69, 93, 117 of 176; the walk 242. Round 1,132 | each timed state one frame long, the walk one short, the blobs on the frame counter's even frames: 1,135 | the game's counts. The port's sound log now reads as the original's: first take-off 122, landing 183, first blob 298; round 1,132; last blob to take-off 145; last helper to take-off 421 |
+| The death demos' blood fountain (stages 1, 2, 5) | read (`VFXND_Death00` `0x136B30` with the demo's values): color (255, 0, 0, 255). A squirt does not fade in time: it is full at its near end and has no alpha at its far end, and it narrows to nothing over its life. A drop fades from 255 over its life | one alpha along a squirt, and the strength fitted at 180 | the game's 255 with the squirt's own gradient (the enemies' fountain too). Stage 2's death demo, mean red of the picture at frames 60, 100, 160, 240, 300, 340, 460: 58, 62, 64, 75, 41, 37, 18 against the original's 58, 63, 51, 69, 46, 35, 19: what the fit had given |
+| Floor marks; the scorch mark | read (`0x1417A0`): a mark's size word is its half DIAGONAL (the corners lie that far out on the mark's own axes). The time bomb's scorch mark: black, 960..1216, alpha 255 falling by 1 a frame | the size word taken as the half side (every blood mark twice the area); the scorch 280..420 at alpha 192 | marks by the half diagonal; the game's scorch mark (the MiSTer keeps its smaller one) |
+| The escape's debris | read (16 `VFXND_Fragment` effects of 40, `0x13EC70`): 640 untextured triangles; each effect one gray 64..127; a triangle's corners 16..32 * S out in its own plane; three angles turning up to 4 degrees a frame; 0.5..4 * S a frame from within 512 * S of the middle; fading over 480..600 frames | 360 flat pieces facing the camera, one gray, 4..24 * S a frame | the game's 640 on the PC build (the MiSTer keeps 160 of the old kind). Mean color between the bars, original / port now / port before, at scene frames 200, 280, 360, 400, 440: 119, 105, 86 / 129, 116, 100 / 137, 125, 108; 148, 126, 99 / 159, 140, 119 / 164, 149, 127; 167, 134, 95 / 172, 148, 117 / 176, 155, 122; 159, 108, 65 / 158, 123, 78 / 166, 129, 81; 82, 47, 31 / 57, 41, 29 / 68, 44, 30 |
+| The sprites' fade rule | read (`VFXND_ScatterSprite` `0x13E280`, `VFXND_Blood00` `0x1383D0`): a straight line from the start alpha to nothing over the life, no fade-in; the color scale to the chip is 255 -> 1.0 for textured sprites | the same | nothing to change. (Read besides: the effect pass sets depth writes on and sorts a buffer far to near. Drawn that way the fire ball comes out dark and torn, mean red 74 against the original's 148: that reading is wrong somewhere and was not kept; test switch `AS_EXPDEPTH`) |
+| Stage 7's death demo | run with pictures every 20 frames: mean color original / port at 280: 255, 254, 234 / 252, 244, 220; 360: 255, 253, 213 / 253, 237, 187; 420: 250, 201, 123 / 235, 175, 105; 460: 139, 90, 56 / 140, 91, 58; 520: 40, 36, 29 / 41, 34, 27 | - | nothing to change: the white does not last longer in the port |
+| UV animations seen in a picture | run with the game camera's pitch and distance written into its work area (the port has the same two test switches): stage 4's star dome under the stage: the stars move (+18, -1), (+18, -2), (+21, +1) pixels in three boxes over 16 frames; the port (+18, -1), (+18, -2), (+16, +4). Stage 6's veined surface in the pits: the picture repeats after 96 frames in both. The last boss room's starry bowl: (0, +3) pixels every 8 frames in both | - | nothing to change: sense and rate are the game's, so the vertex program's product is the one the port uses. (At such a view the original drops the dome's huge triangles in and out, and the port shows a wall's back that the original does not: views the game never has) |
+| The fade lengths | read: all 26 calls of the music fade (`hdAsSoundFade` `0x15D000`, length in a float register) and every caller of the screen fade (`0x18BB30`). Music: boss music in over 15 frames; the result's jingle in over 5; the boss entry's jingle in over 10; the stage start's jingle in over 30; at the exit out over 30; at a death demo's start out over 30; leaving a stage (result done, time over, game over) out over 20; after the approach out over 30, waited for; the opening's music at full level from its start; cut at once (no fade) when the player is chosen, when the options open and in BGM TEST; the staff roll's music plays on through the 120-frame screen fade and is cut after it (run: the cut came 122 frames after Start). Screen: black over 10 frames at the exit; the demos' fade-ins 10 | boss music, result and entry jingles at once; start jingle at once; exit 45 / 45; no fade at the death demo; 45 and 60 where the game has 20; approach cut; opening's music in over 30; 30 and 60 frame fades where the game cuts; the staff roll's music faded over 120; demos' fade-in 20 | the game's lengths at every place |
+| The music's start | read (`hdAsSoundProc` `0x15D380`, the request `0x15D110`): no frame count and no wait anywhere; a request opens the file, a fade-in call seeks, preloads and starts it, each step waited for from the sound processor. So the 3 seconds before the boss music and the 14 to 22 frames before a stream's first sample are the drive's time (in the emulator), not the game's; the siren has no delayed path | - | not copied (the entries stay in the sound section's list as the emulator's) |
+| Two players at the exit | read (`hdAsGameUpdate` `0x144A90`): the player who enters is hidden and made inactive; nothing is written to the other, who plays on; the stage ends when nobody is active. Only an active player's Start pauses. Run (the two-player state): with player 1 in the exit, player 2 walked 7 a frame left, right and down for 60 frames each; when he entered too, the music's fade was asked for on that frame and the boss room came 92 frames later | the same; but a player already in the exit could pause | only a player in play can pause |
+| The opening logo | read (title task `0x1A6BD0`, tween engine `0x153F80`): every tween is a straight line. What differed: the pieces are added as light and fade by the square of their fade; the red pattern's tiles are 65.016 apart and the pattern waves sideways (12 pixels, a wave every 50 lines, 480 frames a cycle); a gleam runs down the bevel (a band of 64 lines, 1.0667 lines a frame, again after 336); the white-out's color rises with its alpha (gray halfway, as the original's pictures show) | blended pieces, a still pattern at 64, no gleam, a white layer | as read |
+| The staff roll's text | read (font table `0x2D9980`, character list `0x2D9380`): the roll uses font 1, the UI sheet's 10 x 16 cells, which has the copyright sign (in the cell of '^') and the hyphen; in the game's fonts '.' and '-' sit in each other's ASCII places | the roll in the other font, with the hyphen and the copyright sign drawn by hand; text() showed a '.' for a '-' | the roll in the game's font from the UI sheet the port already has; text() takes the two cells the right way round |
+| The first ending scene's first 24 frames | (seen earlier: the picture comes up 24 frames into the scene's clock) | shown | black, then the fade-in |
+| The save panel after the staff roll and after RETURN TO TITLE | read (pause UI `0x1B7DD0` sets game flag 2; `hdAsCtlProc` leaves with result 1 as after a game over; the staff roll's widget ends into the same main loop state) and run with the memory card from a clean boot: RETURN TO TITLE: the music's fade on the next frame, black from frame 16, the main loop's save state at 320 (the emulator's loading), the saving panel 31 frames later, open for 30, gone at 397, the title at 399. Staff roll: Start, the 120-frame fade, the save state at 128, the panel 29 later, gone at 201, the title at 205. The same panel as after a game over both times. (A loaded save state makes the game take the card for a changed one: card runs need a clean boot) | the panel at both places; RETURN TO TITLE cut to it at once | RETURN TO TITLE: the music out over 20 frames, the picture black over 10, then the panel |
+| The stage records (STAGE ATTACK ranking) | read (save block `0x3E01D0` from +0x180, init `0x2A68A0`, place search `0x1B1BF0`, insert `0x1B1960`, result task `0x1AE9D0`, the ranking screen's definitions `0x2E2EF0..`) and run (the ranking's CLEAR TIME page pictured): four kinds for each difficulty and each of the first six stages, eight places with a rank letter: STAGE SCORE (the score earned in the stage), CLEAR TIME, the kills, the highest combo; defaults 1,000,000..300,000, 3'30"..4'40", 150..80, ranks S S A A B B C C. They are filled after every stage's result, in STORY too: when one of a player's four values makes its table the result's name entry opens, and all four go in with the stage's rank. RANKING: L1 / R1 through five kinds, left / right through the stages. STAGE ATTACK is one stage without an approach scene; after its result the save and the title. The HUD's TOP is one value for all difficulties | no stage records; the result's name entry only for the TOTAL SCORE table; STAGE ATTACK went on to the next stage; TOP = the difficulty's first place | the records with the game's defaults and rule, in the save file (lines `S ...`); the name entry opens for them; the ranking's five pages with the game's title words, stage box, rank column and letters (the port's pad has no L1 / R1 here: the fire stick left / right or Select changes the kind); STAGE ATTACK ends after its stage; one top score, kept in the save. The port's CLEAR TIME page lies on the original's picture (`m_o6_rank_o2`, `m_o6_rank_p`) |
+
+Not rebuilt from this pass's readings, with the reason: the TOTAL SCORE table's own name entry (the game asks at
+a game over and on the last stage's score screen; the port keeps taking the name from a result's entry, "AAA"
+without one); STAGE ATTACK's game over without CONTINUE and without a second player joining (read in the listing
+only, its panel not seen); the mode menu's place before the difficulty and its per-stage locks; the stage 4 boss's
+pose while it fires in its first form (the game blends to another animation there; found by reading, not yet set
+against a picture); the player select's pose time (the original's frames from the choice to the stage are mixed
+with its loading).
 
 ---
 

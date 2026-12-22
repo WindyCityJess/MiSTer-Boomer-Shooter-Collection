@@ -63,8 +63,11 @@ is one file, `as_save.txt`, in the data folder: the options (sound, vibration), 
 cleared-game extras and the top score, with the game's own checksum. An older `hiscore.txt` / `unlock.txt` is read
 once and carried over. Answering NO keeps nothing, as on the console, and the question comes again at the next
 save point. `AS_NOSAVESCREENS=1` leaves the panels out (the file is still read and written). Not there: the
-panels for a missing, full or damaged card (they cannot happen here), and the ranking tables of STAGE ATTACK that
-the original's save also holds (the port keeps the four TOTAL SCORE tables).
+panels for a missing, full or damaged card (they cannot happen here). The save also holds the original's stage
+records (STAGE SCORE, CLEAR TIME, kills and highest combo for each of the first six stages and each difficulty,
+with the default tables of the original); a stage's result asks for a name when a record is made, and the RANKING
+screen shows them (fire stick left / right or Select changes the kind, left / right the stage). STAGE ATTACK ends
+after its one stage, as in the original.
 
 Checked by machine, not by a person: a test autopilot (`AS_AUTOPILOT=1`, `pinedra/as_auto.h`) has played every
 stage from its start to its exit and beaten every boss through the game's own rules, on to the ending, the staff
@@ -89,7 +92,10 @@ boss fights' camera rule and the game's view angle, the bosses' looping sounds a
 differs is listed in the document. Last, the original's save screens were rebuilt, and its real sound was
 recorded (the emulator's own output, nothing else) and measured against the port's: the levels, the pitch and the
 music's loop agree; three jingles that had never played in the port (mono files) now do, and one sound (0x2F) is
-played as the game puts it out. Nobody has yet played it by hand or listened to it.
+played as the game puts it out. A further pass went through what the document still listed as left: the gift
+words and the rescue's effects, the fade lengths, the logo, the staff roll's font, the stage 6 boss's timing, the
+escape's debris and the stage records were read from the game's code or run again in the original and changed
+(none of this has been tried on the MiSTer yet). Nobody has yet played it by hand or listened to it.
 
 You need your own copy of the game disc. No game data is in this repository.
 

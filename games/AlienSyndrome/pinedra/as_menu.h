@@ -63,6 +63,14 @@ static int m_logo_t;                            /* the logo on black after the o
  *   pieces fade over 130; the music BGM01 starts;
  *   u 483 (210 frames after the pieces are gone): the bevel (title_animation_2, 528 x 208 at 56, 122) comes up over 120;
  *   u 604: the picture goes white over 90 frames and stays white 150 more; then the title.
+ * Every tween is a straight line (the tween engine 0x153F80 with kind 0 at every call of the title task). Read
+ * besides: the pieces are added as light (blend source alpha / one) and fade with their group's color, so by
+ * the square of the fade; the red pattern's tiles are 65.016 apart (64 * 64 / 63) and the pattern waves sideways
+ * (the element's vertex effect 0x159F70: every row of 2.5 lines is moved by 12 * cos of a phase that runs 255 in
+ * 50 lines and 0.53125 a frame: a wave of 50 lines that takes 480 frames); a gleam runs down the bevel (effect
+ * 0x15A8B0: the bevel's picture added again in a band of 64 lines whose middle goes from line 90 down by
+ * 1.0666667 a frame and starts again after 336, strongest in the band's middle); the white-out is a layer whose
+ * color rises with its alpha.
  * Places are in the game's 640 x 448 frame. Pictures of the original: open12_<frame> (every 2 to 3 frames). */
 static GLuint lg_tex[4];                        /* logo_a1.bin .. logo_a4.bin (make_port_data.py); without them the logo fades in as before */
 static const float lg_piece[13][4] = {          /* x, y, width on the screen, x of the cell in the sheet (cells are 124 high; the second row's are at y 124) */
@@ -83,6 +91,79 @@ typedef struct { int score; char name[4]; } RankEnt;
 static RankEnt rank_tab[4][8];
 static const RankEnt rank_default[8] = { { 5000000, "MSR" }, { 4000000, "MNM" }, { 3000000, "YKT" }, { 2000000, "MIN" },
                                          { 1000000, "TKP" }, { 750000, "HUG" }, { 500000, "ASF" }, { 250000, "A/S" } };
+static void save_changed(void);
+
+/* The STAGE records (the game's save block 0x3E01D0 from +0x180: four difficulties, four kinds, six stages, eight
+ * places of 12 bytes: value, rank word, name; init 0x2A68A0, place search 0x1B1BF0, insert 0x1B1960; filled by the
+ * result task 0x1AE9D0 for every player after a result's count-up, in STORY as in STAGE ATTACK, for stages 1 to 6):
+ *   kind 0 STAGE SCORE: the score earned in the stage with its bonuses; 1 CLEAR TIME in frames (less is better);
+ *   2 the kills; 3 the highest combo.
+ * When any of the four makes its table the result's name entry opens; when the name is done all four are put in
+ * with the stage's rank letter. Defaults (every difficulty and stage): 1,000,000 down to 300,000; 210 to 280
+ * seconds; 150 down to 80 (kills and combo); ranks S S A A B B C C; names as the TOTAL table's.
+ * sv_top: the HUD's TOP is one value for all difficulties and modes in the game (0x3E2768, 5,000,000 at first),
+ * raised whenever a score passes it, and kept in the save. */
+typedef struct { int v, rank; char name[4]; } SaEnt;
+static SaEnt sa_tab[4][4][6][8];
+static int sv_top = 5000000;
+static int mkind, mstage;                       /* the ranking screen: 0 TOTAL SCORE, 1..4 the stage kinds; the stage 0..5 */
+
+static void sa_defaults(void)
+{
+    int d, k, s, i;
+    for (d = 0; d < 4; d++) for (k = 0; k < 4; k++) for (s = 0; s < 6; s++) for (i = 0; i < 8; i++) {
+        SaEnt *e = &sa_tab[d][k][s][i];
+        e->v = k == 0 ? 1000000 - 100000 * i : k == 1 ? (210 + 10 * i) * 60 : 150 - 10 * i;
+        e->rank = 1 + i / 2;
+        memcpy(e->name, rank_default[i].name, 4);
+    }
+}
+
+/* the place a value would take, or -1 (a tie goes below; for the time: the first place that is empty or slower) */
+static int sa_place(int d, int k, int s, int v)
+{
+    const SaEnt *t;
+    int i;
+    if (s < 0 || s >= 6) return -1;
+    t = sa_tab[d & 3][k][s];
+    for (i = 0; i < 8; i++) if (k == 1 ? (t[i].v <= 0 || v < t[i].v) : t[i].v < v) return i;
+    return -1;
+}
+
+static void sa_insert(int d, int k, int s, int v, int rank, const char *name)
+{
+    SaEnt *t;
+    int i = sa_place(d, k, s, v), j;
+    if (i < 0) return;
+    t = sa_tab[d & 3][k][s];
+    for (j = 7; j > i; j--) t[j] = t[j - 1];
+    t[i].v = v; t[i].rank = rank;
+    snprintf(t[i].name, sizeof t[i].name, "%s", name);
+}
+
+/* a player's four values of the stage just cleared */
+static void sa_values(int n, int *v)
+{
+    v[0] = sa_gain[n]; v[1] = (int)result[n].clear_frames; v[2] = result[n].kill / 100; v[3] = result[n].combo / 100;
+}
+
+static int sa_due(int n)
+{
+    int v[4], k;
+    if (boss_only || stage >= 6) return 0;      /* the last stage keeps no records (the game's place search) */
+    sa_values(n, v);
+    for (k = 0; k < 4; k++) if (sa_place(difficulty, k, stage, v[k]) >= 0) return 1;
+    return 0;
+}
+
+static void sa_record(int n, const char *name)
+{
+    int v[4], k;
+    if (boss_only || stage >= 6) return;
+    sa_values(n, v);
+    for (k = 0; k < 4; k++) sa_insert(difficulty, k, stage, v[k], result[n].rank, name);
+    save_changed();
+}
 
 /* (The ranking is part of the save file now, as_save.txt: as_save.h. hiscore.txt is only read, once, when there is
  * no save yet.) */
@@ -110,7 +191,8 @@ static void rank_load(void)
     FILE *f;
     int d, i, old[5], nold = 0, lines = 0;
     for (d = 0; d < 4; d++) memcpy(rank_tab[d], rank_default, sizeof rank_default);
-    if (save_read()) { hiscore = rank_tab[difficulty & 3][0].score; return; }       /* the save file (as_save.h) */
+    sa_defaults();
+    if (save_read()) { hiscore = sv_top; return; }      /* the save file (as_save.h) */
     if ((f = data_open("hiscore.txt", 0))) {        /* no save yet: the older builds' file, carried into the save when it is made */
         char line[96], name[4];
         while (fgets(line, sizeof line, f)) {
@@ -126,7 +208,8 @@ static void rank_load(void)
         fclose(f);
         if (!lines) for (i = 0; i < nold; i++) rank_insert(1, old[i], "AAA");
     }
-    hiscore = rank_tab[difficulty & 3][0].score;
+    for (d = 0; d < 4; d++) if (rank_tab[d][0].score > sv_top) sv_top = rank_tab[d][0].score;
+    hiscore = sv_top;
 }
 
 /* One game keeps one entry in the table (the result screen's name entry, further down): */
@@ -208,7 +291,8 @@ static void menu_start_game(void)
     run_reset();
     p1_char = mchar;
     sc_stage = mmode ? menu_stage : 0; sc_keep = 0; sc_two = mplayers == 2; sc_skip = 0;
-    if (!scene_begin(4, sc_stage)) { scene_start_stage(); flash_white(1.0f, 20); }
+    /* (STAGE ATTACK has no approach scene before its stage: hdAsCtlProc) */
+    if (mmode || !scene_begin(4, sc_stage)) { scene_start_stage(); flash_white(1.0f, 20); }
 }
 
 /* one frame of the title and its menus */
@@ -253,7 +337,7 @@ static void menu_update(void)
             white_step = 0;
             white_a = m_nowait || m_tr_t < 60 ? 0 : m_tr_t < 156 ? (float)(m_tr_t - 60) / 96.0f : m_tr_t < 164 ? 1.0f : 1.0f - (float)(m_tr_t - 164) / 40.0f;
             if (m_tr_t == 160) { msub = M_OPTIONS; mopt = 0; }
-            if (m_tr_t == 180 || (m_nowait && m_tr_t == 160)) music_fade(60, 0);    /* the options screen is silent but for its BGM TEST */
+            if (m_tr_t == 180 || (m_nowait && m_tr_t == 160)) music_fade(0, 0);     /* the options screen is silent but for its BGM TEST: the game cuts the music (BgmStop 0x154710) */
             if (m_tr_t >= 204 || (m_nowait && m_tr_t >= 160)) { m_tr = 0; white_a = 0; }
             else if (m_tr_t >= 180) goto take_input;
         } else {
@@ -273,7 +357,7 @@ take_input:
        VIBRATION, nothing for left and right on BGM TEST, Circle only answers on EXIT (0x47). */
     if (msub != M_PRESS && (up || down || ((left || right) && (msub == M_PSEL || (msub == M_OPTIONS && mopt < 2) || msub == M_MODE)))) se_play(0x46);
     if (demo != 9) {
-        if (ok && msub == M_PSEL) { se_play(0x4F); music_fade(30, 0); }
+        if (ok && msub == M_PSEL) { se_play(0x4F); music_fade(0, 0); }     /* the game cuts the music here (BgmStop) */
         else if (ok && (msub != M_OPTIONS || mopt == 3)) se_play(0x47);
         else if (back && msub != M_PRESS) se_play(0x48);
     }
@@ -338,7 +422,7 @@ take_input:
         if (back) msub = M_MAIN;
         else if (ok) {
             difficulty = mdiff;
-            hiscore = rank_tab[difficulty & 3][0].score;
+            hiscore = sv_top;
             if (m_unlock) msub = M_MODE; else { mmode = 0; menu_fx(1); }
         }
         break;
@@ -355,24 +439,35 @@ take_input:
     case M_OPTIONS:
         i = mopt;
         mopt = (mopt + down + 3 * up) & 3;
-        if (mopt != i && mopt != 2) music_fade(60, 0);      /* leaving BGM TEST ends its music (the game's 0x154710) */
+        if (mopt != i && mopt != 2) music_fade(0, 0);       /* leaving BGM TEST ends its music at once (the game's 0x154710) */
         if (mopt == 0 && (left || right)) opt_mono ^= 1;
         if (mopt == 1 && (left || right)) { opt_vib ^= 1; if (opt_vib) rumble(160, 12); }
         if (mopt == 2) {
             bgm_n = (bgm_n + right + 11 * left) % 12;
             if (ok) music_track(bgm_file[bgm_n]);
-            if (stop) music_fade(60, 0);
+            if (stop) music_fade(0, 0);
         }
         if (back || (mopt == 3 && ok)) { m_tr = 3; m_tr_t = 0; }       /* out through the white, back to the title's music */
         break;
     case M_BARE:
         break;
-    default:                                        /* the ranking: a difficulty's table */
+    default: {                                      /* the ranking: a difficulty's table of one of five kinds */
+        /* the game: L1 / R1 step through the five kinds (they wrap), left / right through the six stages of the
+           four stage kinds, each with the cursor sound. The port's pad has no L1 / R1 of its own here: the fire
+           stick left / right (or Select for the next) changes the kind. */
+        int kl = 0, kr = stop;
+        for (i = 0; i < 2; i++) { kl |= pad[i].fx < -0.5f && !(pad_prev[i].fx < -0.5f); kr |= pad[i].fx > 0.5f && !(pad_prev[i].fx > 0.5f); }
+        if (kl || kr) { mkind = (mkind + kr + 4 * kl) % 5; se_play(0x46); }
+        if (mkind && (left || right)) { mstage = (mstage + right + 5 * left) % 6; se_play(0x46); }
         mrank = (mrank + down + (nd - 1) * up) % nd;
         if (ok || back) msub = M_MAIN;
-        break;
+        break; }
     }
 }
+
+static int menu_stage_attack(void) { return mmode != 0; }
+
+static int pause_leave;         /* frames since RETURN TO TITLE was chosen (0: not) */
 
 /* Start in the game: the pause menu. Returns 1 while the game stands still. */
 static int pause_update(void)
@@ -381,7 +476,19 @@ static int pause_update(void)
     for (i = 0; i < 2; i++) {
         up |= pad[i].mz < -0.5f && !(pad_prev[i].mz < -0.5f); down |= pad[i].mz > 0.5f && !(pad_prev[i].mz > 0.5f);
         ok |= (pad[i].a && !pad_prev[i].a) || (pad[i].r && !pad_prev[i].r);
-        start |= pl[i].active && !(pl[i].flags & PF_OUT) && pad[i].start && !pad_prev[i].start;
+        /* only a player who is in play can pause (the game's 0x145210: a pad whose player's active word is set; a
+           player who is out of lives or already in the exit cannot) */
+        start |= pl[i].active && !(pl[i].flags & (PF_OUT | PF_EXITED)) && pad[i].start && !pad_prev[i].start;
+    }
+    if (pause_leave) {
+        /* RETURN TO TITLE was chosen. The game (hdAsCtlProc on game flag 2; run in the original with a memory card):
+           the music goes over 20 frames, the picture goes black over 10 (the pause UI's state 10; closed about 14
+           frames after the choice), NOW LOADING while it reads (the main loop's save state came 320 frames after the
+           choice in the emulator), then the save panel as after a game over, then the title. */
+        pause_leave++;
+        fade = (float)(pause_leave - 1) / 10.0f; if (fade > 1) fade = 1;
+        if (pause_leave > 15) { pause_leave = 0; menu_to_title(); }
+        return 1;
     }
     if (!paused) {
         if (start && gstate == GS_PLAY) { paused = 1; pause_row = 0; return 1; }       /* (the original's pause makes no sound: its log) */
@@ -389,7 +496,7 @@ static int pause_update(void)
     }
     if (up || down) pause_row ^= 1;
     if (start || (ok && pause_row == 0)) paused = 0;
-    else if (ok) menu_to_title();
+    else if (ok) { if (m_nowait) menu_to_title(); else { pause_leave = 1; music_fade(20, 0); } }
     return 1;
 }
 
@@ -605,9 +712,18 @@ static void menu_draw(void)
             if (red > 0) {
                 /* the red pattern only where the stencil lies (the game draws it 640 x 320 and covers the rest with
                    black boxes: the same picture with less to fill) */
-                blit(lg_tex[2], 64, 64, 0, (u - 143) * 64.0f / 120.0f, 512, 256, 64, 102 * MS, 512, 256 * MS, 0xFFFFFF00 | (uint32_t)(red * 255));
+                {
+                    float ph = fmodf(0.53125f * u, 255.0f), yy;
+                    for (yy = 102; yy < 358; yy += 2.5f) {
+                        float d = 12.0f * cosf((float)((int)(255.0f * yy / 50.0f + ph) % 255) * PI / 128.0f);
+                        float hh = yy + 2.5f > 358 ? 358 - yy : 2.5f;
+                        blit(lg_tex[2], 64, 64, (64.0f - d) * 64.0f / 65.016f, ((yy - 102) / 65.016f + (u - 143) / 120.0f) * 64.0f, 512 * 64.0f / 65.016f, hh * 64.0f / 65.016f,
+                            64, yy * MS, 512, hh * MS, 0xFFFFFF00 | (uint32_t)(red * 255));
+                    }
+                }
                 blit(lg_tex[3], 512, 256, 0, 0, 512, 256, 64, 102 * MS, 512, 256 * MS, 0xFFFFFFFF);
             }
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE);      /* the pieces are added as light, color and alpha both by the fade */
             for (i = 0; i < 13 && pa > 0; i++) {
                 const float *p = lg_piece[i];
                 float t = (u - 11.0f * (float)i) / 9.0f, sc, cx = p[0] + p[2] * 0.5f, cy = p[1] + 62.0f;
@@ -617,12 +733,34 @@ static void menu_draw(void)
                 /* (about the piece's middle: the original's lower row comes up from below, the S from the left, the
                    last E from the right: open12_2506, _2590) */
                 cx += (1.0f - t) * (cx - 320.0f); cy += (1.0f - t) * 3.0f * (cy - 224.0f);
-                blit(lg_tex[0], 584, 248, p[3], i < 5 ? 0.0f : 124.0f, p[2], 124, cx - p[2] * sc * 0.5f, (cy - 62.0f * sc) * MS, p[2] * sc, 124 * sc * MS, 0xFFFFFF00 | (uint32_t)(pa * 255));
+                blit(lg_tex[0], 584, 248, p[3], i < 5 ? 0.0f : 124.0f, p[2], 124, cx - p[2] * sc * 0.5f, (cy - 62.0f * sc) * MS, p[2] * sc, 124 * sc * MS, (uint32_t)(pa * 255) * 0x01010101u);
             }
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
             if (bev > 0) blit(lg_tex[1], 528, 208, 0, 0, 528, 208, 56, 122 * MS, 528, 208 * MS, 0xFFFFFF00 | (uint32_t)(bev * 255));
+            if (u >= 483) {                         /* the gleam: the bevel added again in a band that runs down */
+                float yc = 90.0f + fmodf(1.0666667f * (u - 483), 336.0f);
+                int half;
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+                glBindTexture(GL_TEXTURE_2D, lg_tex[1]);
+                glBegin(GL_QUADS);
+                for (half = 0; half < 2; half++) {
+                    float y0 = half ? yc : yc - 32, y1 = half ? yc + 32 : yc, g0 = half ? 1.0f : 0.0f, g1 = half ? 0.0f : 1.0f;
+                    if (y0 < 122) { g0 += (g1 - g0) * (122 - y0) / (y1 - y0); y0 = 122; }
+                    if (y1 > 330) { g1 += (g0 - g1) * (y1 - 330) / (y1 - y0); y1 = 330; }
+                    if (y1 <= y0) continue;
+                    glColor4f(g0, g0, g0, bev * g0);
+                    glTexCoord2f(0, (y0 - 122) / 208.0f); glVertex2f(56, y0 * MS);
+                    glTexCoord2f(1, (y0 - 122) / 208.0f); glVertex2f(584, y0 * MS);
+                    glColor4f(g1, g1, g1, bev * g1);
+                    glTexCoord2f(1, (y1 - 122) / 208.0f); glVertex2f(584, y1 * MS);
+                    glTexCoord2f(0, (y1 - 122) / 208.0f); glVertex2f(56, y1 * MS);
+                }
+                glEnd();
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            }
         }
         else if (logo_tex) blit(logo_tex, logo_w, logo_h, 0, 0, (float)logo_w, (float)logo_h, 56, 86.0f, 530, 213, c << 24 | c << 16 | c << 8 | 0xFF);
-        if (w > 0) rect(0, 0, 640, 480, 0xFFFFFF00 | (uint32_t)(w * 255));
+        if (w > 0) rect(0, 0, 640, 480, (uint32_t)(w * 255) * 0x01010101u);     /* the fade layer's color rises with its alpha */
         return;
     }
     if (msub != M_PSEL) menu_backdrop();
@@ -723,23 +861,44 @@ static void menu_draw(void)
         if (uic_tex) { mword(uic_tex, 256, 256, 108, 115, 24, 22, 258, 38); mword(uic_tex, 256, 256, 132, 115, 25, 22, 519, 38); }
         mq(0, 112, 16, 16, 242, 42, 16, 16, 0xFFFFFFFF);
         mq(16, 112, 16, 16, 546, 42, 16, 16, 0xFFFFFFFF);
-        mword(ui_tex, ui_w, ui_h, 180, 447, 94, 26, 292, 34);           /* TOTAL */
-        mword(ui_tex, ui_w, ui_h, 96, 351, 97, 25, 402, 35);            /* SCORE */
+        if (mkind == 0) {
+            mword(ui_tex, ui_w, ui_h, 180, 447, 94, 26, 292, 34);       /* TOTAL */
+            mword(ui_tex, ui_w, ui_h, 96, 351, 97, 25, 402, 35);        /* SCORE */
+        } else {
+            /* the four stage kinds' titles: two words each, the game's sprites 0x13F..0x145 at the places of its
+               table 0x2E38A0 (STAGE SCORE, CLEAR TIME, the kills, the highest combo); the stage's word (0x146) and
+               number (0x148 + stage) in the box with the two arrows */
+            static const float tw[4][8] = { { 90, 304, 112, 285, 90, 352, 112, 401 }, { 90, 328, 112, 304, 202, 352, 74, 420 },
+                                            { 212, 400, 74, 304, 90, 352, 112, 382 }, { 224, 376, 72, 305, 168, 424, 112, 381 } };
+            const float *q = tw[mkind - 1];
+            mword(ui_tex, ui_w, ui_h, q[0], q[1], q[2], 24, q[3], 34.5f);
+            mword(ui_tex, ui_w, ui_h, q[4], q[5], q[6], 24, q[7], 34.5f);
+            mword(ui_tex, ui_w, ui_h, 420, 488, 88, 24, 98, 98);
+            mword(ui_tex, ui_w, ui_h, 18 + 18 * (float)mstage, 448, 18, 24, 188, 98);
+            mq(0, 112, 16, 16, 84, 103, 16, 16, 0xFFFFFFFF);
+            mq(16, 112, 16, 16, 212, 103, 16, 16, 0xFFFFFFFF);
+        }
         mbracket_l(225, 76, 332, 58);
         mq(260, 60, 16, 16, 558 + 16, 62, -16, 16, 0xFFFFFFFF);         /* the right edge: a bar with slanted ends */
         mq(310, 84, 16, 26, 558, 78, 16, 304, 0xFFFFFFFF);
         mq(310, 110, 16, 16, 558, 382, 16, 16, 0xFFFFFFFF);
         mbox(P_SQ, 6, 249, 77, 305, 17, 0xFFFFFFFF);
         mtext(355, 78, "SCORE", MT(1));
+        if (mkind && uic_tex) mword(uic_tex, 256, 256, 0, 240, 40, 16, 450, 77);     /* the rank column's word (sprite 0x157) */
         mtext(503, 78, "NAME", MT(1));
         for (i = 0; i < 8; i++) {
             const RankEnt *e = &rank_tab[mrank & 3][i];
+            const SaEnt *se = mkind ? &sa_tab[mrank & 3][mkind - 1][mstage][i] : NULL;
+            static const float sal[6][2] = { { 0, 0 }, { 192, 64 }, { 0, 0 }, { 64, 0 }, { 128, 0 }, { 192, 0 } };      /* S A B C D on UI_002 (sprites 0xEE..0xF2) */
             float y = 101 + (float)i * 36;
             mbox(P_SQ, 6, 249, y, 305, 30, 0xFFFFFFFF);
             mtext_big(258, y + 1.5f, 1.37f, place[i], MT(1));
-            snprintf(s, sizeof s, "%d", e->score);
+            if (se && mkind == 2) snprintf(s, sizeof s, "%02d'%02d\"%02d", se->v / 3600, se->v / 60 % 60, se->v % 60 * 100 / 60);
+            else snprintf(s, sizeof s, "%d", se ? se->v : e->score);
             mtext_big(429.5f - 13.7f * (float)strlen(s), y + 1.5f, 1.37f, s, MT(1));
-            mtext_big(496, y + 1.5f, 1.37f, e->name, MT(1));
+            if (se && se->rank >= 1 && se->rank <= 5 && uic_tex)
+                blit(uic_tex, 256, 256, sal[se->rank][0], sal[se->rank][1], 64, 64, 461, (y + 3) * MS, 24, 24 * MS, 0xFFFFFFFF);
+            mtext_big(496, y + 1.5f, 1.37f, se ? se->name : e->name, MT(1));
         }
         mh3(P_HEX, 18, 18, 317, 390, 256, 0xFFFFFFFF);
         mhint(398, "u d l r :SELECT x :EXIT", 331, 346, 364, 380, 397, 478, 495);
@@ -905,7 +1064,8 @@ static void rank_note_player(int n, int score)
     RankEnt *t = rank_tab[difficulty & 3];
     const char *name = run_named[n] ? run_name[n] : "AAA";
     int i, k;
-    if (score <= 0 || score == run_last[n]) { hiscore = t[0].score; return; }
+    if (score > sv_top) sv_top = score;
+    if (score <= 0 || score == run_last[n]) { hiscore = sv_top; return; }
     if (run_last[n] > 0)
         for (i = 0; i < 8; i++)
             if (t[i].score == run_last[n] && (!strcmp(t[i].name, name) || !strcmp(t[i].name, "AAA"))) {
@@ -914,7 +1074,7 @@ static void rank_note_player(int n, int score)
                 break;
             }
     if (rank_insert(difficulty, score, name) >= 0) { run_last[n] = score; rank_save(); }
-    hiscore = t[0].score;
+    hiscore = sv_top;
 }
 
 static void result_begin(void)
@@ -929,7 +1089,9 @@ static void result_begin(void)
         res_ne[i].name[0] = 'A';
         if (!pl[i].active) continue;
         if (run_named[i]) rank_note_player(i, pl[i].score);
-        else res_ne[i].due = pl[i].score > rank_tab[difficulty & 3][7].score;
+        /* the name entry opens when one of the stage's four records is made (the game's result task, state 7); the
+           port also asks once a game for the TOTAL SCORE table's name */
+        res_ne[i].due = sa_due(i) || (!run_named[i] && pl[i].score > rank_tab[difficulty & 3][7].score);
     }
 }
 
@@ -939,6 +1101,7 @@ static void result_name_done(int i)
     res_ne[i].name[res_ne[i].pos < 3 ? res_ne[i].pos + 1 : 3] = 0;
     memcpy(run_name[i], res_ne[i].name, 4);
     run_named[i] = 1;
+    sa_record(i, res_ne[i].name);
     if (run_last[i] > 0) {                          /* an "AAA" entry of this game takes the name */
         RankEnt *t = rank_tab[difficulty & 3];
         int k;

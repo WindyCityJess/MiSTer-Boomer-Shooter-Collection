@@ -14,7 +14,7 @@
 enum { J_CHOOSE, J_CROUCH, J_AIR, J_LAND, J_VOMIT, J_DROP, J_TURN, J_WALK };
 static Enemy *b5, *b5back, *b5mouth;
 static int b5_on, b5_dead, b5_state, b5_anim, b5_count, b5_nodes_ok, b5_dropped;
-static float b5_dead_t, b5_hp, b5_p, b5_anim_t, b5_pos[3], b5_from[3], b5_to[3], b5_yaw0, b5_yaw1, b5_drop_t;
+static float b5_dead_t, b5_hp, b5_p, b5_anim_t, b5_pos[3], b5_from[3], b5_to[3], b5_yaw0, b5_yaw1, b5_drop_t, b5_blob_t;
 static float b5_n1[12], b5_mouth_m[12], b5_hand[3];
 typedef struct { int on; float pos[3], vel[3], size, life, grow, ang, spin, alpha, fade; int landed; } Blob;
 #define MAXBLOB 96
@@ -108,16 +108,16 @@ static void b5_update(void)
 
     switch (b5_state) {
     case J_CHOOSE:
-        if (!tp) break;
+        if (!tp || (b5_count == 0 && b5_p++ < 1)) break;        /* the fight's first choice one frame later (first jump at 122) */
         switch (b5_count++ % 5) {
         case 0: case 2: b5_set(J_CROUCH, 1); break;
-        case 1: b5_set(J_VOMIT, 5); break;
+        case 1: b5_set(J_VOMIT, 5); b5_blob_t = 0; break;
         case 3: b5_set(J_DROP, 6); b5_drop_t = 0; b5_dropped = 0; break;
         default: {
             float want = atan2f(tp->pos[0] - b5_pos[0], tp->pos[2] - b5_pos[2]) * 180.0f / PI, d = wrap360(want - b5->yaw);
             if (d > 180) d -= 360;
             if (fabsf(d) > 90) { b5_set(J_TURN, 4); b5_yaw0 = b5->yaw; b5_yaw1 = b5->yaw + d; }
-            else { b5_set(J_WALK, 3); b5_p = 240; }
+            else { b5_set(J_WALK, 3); b5_p = 241; }     /* 241 frames: the game's count 1.0 - n / 240 reaches 0 one frame late in the PS2's arithmetic */
         }
         }
         break;
@@ -144,12 +144,15 @@ static void b5_update(void)
         }
         break;
     case J_LAND:
-        if ((b5_p += sp) >= 24) b5_set(J_CHOOSE, 0);
+        if ((b5_p += sp) >= 24 - sp) b5_set(J_CHOOSE, 0);       /* the next choice 24 frames after the landing (the animation's end callback) */
         break;
-    case J_VOMIT:                               /* the mouth is open; a blob every 2 frames in animation frames 45..140 */
+    case J_VOMIT:                               /* the mouth is open; a blob every 2 frames (the vomit task's own timer) while the
+                                                   animation frame is past 45 and under 140: state frames 91 to 280, 95 blobs */
         b5mouth->resist = 40;
         if (b5_p == 0) trail(224.0f / 255.0f, 300);     /* the game's blur overlay with the vomit: 224 of 255 to nothing over 300 frames */
-        if (fr > 45 && fr < 140 && (frame_no & 1)) {
+        b5_blob_t -= 1;
+        if (0.5f * (b5_p + sp) > 45 && 0.5f * (b5_p + sp) <= 140 && b5_blob_t <= 0) {
+            b5_blob_t = 2;
             for (k = 0; k < MAXBLOB; k++)
                 if (!b5_blob[k].on) {
                     Blob *b = &b5_blob[k];
@@ -171,11 +174,11 @@ static void b5_update(void)
                     break;
                 }
         }
-        if ((b5_p += sp) >= 304) b5_set(J_CHOOSE, 0);
+        if ((b5_p += sp) >= 304 - sp) b5_set(J_CHOOSE, 0);
         break;
     case J_DROP:                                /* the back is open; up to five helpers, one every 24 frames */
         b5back->resist = 40;
-        if (fr > 10 && (b5_drop_t -= sp) <= 0 && b5_dropped < 5 && en_count(K_B5ZAKO) < 15) {
+        if (0.5f * (b5_p + sp) > 10 && (b5_drop_t -= sp) <= 0 && b5_dropped < 5 && en_count(K_B5ZAKO) < 15) {
             Enemy *z;
             b5_drop_t = 24; b5_dropped++;
             en_forward(b5, f);
@@ -186,12 +189,12 @@ static void b5_update(void)
                 se_play(0x31);
             }
         }
-        if ((b5_p += sp) >= 176) b5_set(J_CHOOSE, 0);
+        if ((b5_p += sp) >= 176 - sp) b5_set(J_CHOOSE, 0);
         break;
     case J_TURN:
         if ((b5_p += sp / 48.0f) > 1) b5_p = 1;
         b5->yaw = b5_yaw0 + (b5_yaw1 - b5_yaw0) * b5_p;
-        if (b5_p >= 1) { b5_set(J_WALK, 3); b5_p = 48; }
+        if (fr > 23.25f) { b5_set(J_WALK, 3); b5_p = 47; }      /* 47 + 47 frames by the game's counts (read, not measured) */
         break;
     case J_WALK:
         if (tp) b5->yaw = turn_toward(b5->yaw, atan2f(tp->pos[0] - b5_pos[0], tp->pos[2] - b5_pos[2]) * 180.0f / PI, 0.02f * sp);
