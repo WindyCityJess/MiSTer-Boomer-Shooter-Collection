@@ -1,8 +1,14 @@
 # Local patches to the Pinedra driver (libGL.so.1)
 
 Patches the collection carries on Pinedra's OpenGL 1.x driver (pinedra-gpu, LGPL-3.0). Made on driver 0.5.82 (Pinedra
-GPU release 20261218), carried to 0.5.83 on 2026-12-21 (below). They are not sent upstream. Background:
-`../../docs/PINEDRA_GPU_MEMORY.md`.
+GPU release 20261218), carried to 0.5.83 on 2026-12-21 (below). Background: `../../docs/PINEDRA_GPU_MEMORY.md`.
+
+Offered upstream on 2026-12-22, from the fork WindyCityJess/pinedra-gpu:
+- the overread fix as catallo/pinedra-gpu#43 (branch `fix-decode-texel-overread`);
+- the statistics as #44 (branch `stats-texture-heap`, without the in-place figures);
+- the in-place sub-images as a proposal, issue #45 (a pull request only if the maintainer wants it).
+
+Once a change is merged and released, drop it from the local patch.
 
 ## Driver 0.5.83 (2026-12-21)
 
