@@ -77,7 +77,8 @@ static int save_write(void)
     FILE *f;
     int d, i, k, s, n = 0, top = sv_top;
     if (hiscore > top) top = hiscore;
-    n += snprintf(buf + n, sizeof buf - (size_t)n, "ALIEN SYNDROME SAVE 1\nsound %d\nvibration %d\nunlock %d\ntop %d\n", opt_mono, opt_vib, sv_unlock, top);
+    n += snprintf(buf + n, sizeof buf - (size_t)n, "ALIEN SYNDROME SAVE 1\nsound %d\nvibration %d\nunlock %d\ntop %d\ncleared %d %d %d %d\n", opt_mono, opt_vib, sv_unlock, top,
+        sv_cleared[0], sv_cleared[1], sv_cleared[2], sv_cleared[3]);
     for (d = 0; d < 4; d++)
         for (i = 0; i < 8; i++) n += snprintf(buf + n, sizeof buf - (size_t)n, "R %d %d %d %s\n", d, i, rank_tab[d][i].score, rank_tab[d][i].name);
     /* the stage records: S <difficulty> <kind> <stage> <place> <value> <rank> <name> */
@@ -123,6 +124,7 @@ static int save_read(void)
         else if (sscanf(line, "vibration %d", &a) == 1) opt_vib = a != 0;
         else if (sscanf(line, "unlock %d", &a) == 1) sv_unlock = a != 0;
         else if (sscanf(line, "top %d", &a) == 1) { if (a > sv_top) sv_top = a; }
+        else if (sscanf(line, "cleared %d %d %d %d", &a, &b, &c, &s4) == 4) { sv_cleared[0] = a & 0x7F; sv_cleared[1] = b & 0x7F; sv_cleared[2] = c & 0x7F; sv_cleared[3] = s4 & 0x7F; }
         else if (line[0] == 'S' && sscanf(line + 1, "%d %d %d %d %d %d %3s", &a, &b, &c, &s4, &v, &rk, name) == 7
                  && a >= 0 && a < 4 && b >= 0 && b < 4 && c >= 0 && c < 6 && s4 >= 0 && s4 < 8) {
             sa_tab[a][b][c][s4].v = v; sa_tab[a][b][c][s4].rank = rk;

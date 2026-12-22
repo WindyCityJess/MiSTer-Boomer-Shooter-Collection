@@ -93,7 +93,7 @@ static void demo_end(void)
     else if (was == 2) {
         /* the game camera starts the fight from its reset distance (it had run out to its limit while the
            demo's own cameras were on screen; the original stands at about 2,400 a second into the fight) */
-        music_track_in(stage_track(1), 15);     /* the boss music comes up over 15 frames (hdAsSoundFade at 0x144DC8) */
+        music_track_after(stage_track(1), 15, MUS_WAIT_BOSS);     /* the boss music comes up over 15 frames (hdAsSoundFade at 0x144DC8), after the drive's time */
         cam_dist = 1800; cam_timer = 0;
     }
     else if (was == 3) { se_stop(&demo_hum); gstate = GS_CLEAR; gstate_t = 0; music_track_in(103, 5); }     /* the result's jingle over 5 frames (0x144F1C) */

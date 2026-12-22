@@ -247,6 +247,7 @@ static void b3_update(void)
                         float a = RAD((frand() * 2 - 1) * 3), side = i ? -72.0f : 72.0f;
                         memset(s, 0, sizeof *s);
                         s->on = 1; s->life = 60; s->speed = 48; s->dmg = 20; s->hitr = 0.5f * PRADIUS + 16; s->target = -1;
+                        s->rgb = 0xFF8020; s->alpha = 255;      /* orange (255, 128, 32): the boss document's color, and the original's picture o7b3_e4B (eighth pass); the port had the humans' purple */
                         if (b3_nodes_ok) { s->pos[0] = b3_node[i][0]; s->pos[2] = b3_node[i][2]; }
                         else { s->pos[0] = b3->pos[0] + f[0] * 420 + f[2] * side; s->pos[2] = b3->pos[2] + f[2] * 420 - f[0] * side; }
                         s->pos[1] = 135;
@@ -412,10 +413,68 @@ static void b3_line(const float *p0, const float *p1, float hw, uint32_t rgba0, 
     glEnd();
 }
 
+/* The wide laser's spirals (HdAsBoss03WideLaserProc 0x16DB10, read in the eighth pass): not ribbons but lines, one
+   pixel wide, added as light: 32 slots of 8 segments (9 points). While the laser fires or fades one new spiral
+   starts a frame: its head circles the beam at radius 480..544 times the beam's width, turning 10..18 degrees a
+   frame either way, and runs out along the beam at 20..116 a frame; each point takes the place of the one before
+   it and is pushed away from the head (by 6 times its number a frame; the fifth point is left out by the game's
+   loop); the line goes from (255, 128, 255) at the head to (128, 32, 255) at the tail and fades over 30..60 frames.
+   The spirals stand in the boss's frame at the muzzle. 16 slots on the MiSTer, a new one every second frame. */
+static struct { int on; float speed, a, fade, ang, spin, rad, z, p[9][3]; } b3_sp[32];
+static int b3_sp_frame = -1;
+static void b3_spirals(void)
+{
+    int firing = b3_state == B3_LASER && b3_laser_frame == frame_no && b3_laser_t >= 0 && b3_laser_t < 180;
+    float w = !firing ? 0 : b3_laser_t < 120 ? 1.0f : 1.0f - (b3_laser_t - 120) / 60.0f;
+    float f[3] = { (b3_end[0] - b3_muzzle[0]) / 3000.0f, 0, (b3_end[2] - b3_muzzle[2]) / 3000.0f }, r[3] = { f[2], 0, -f[0] };
+    float kpix = tanf(RAD(fov_half_deg)) / 240.0f * 0.6f;
+    int i, k, j, n = vfx_light_blast ? 16 : 32;
+    if (frame_no != b3_sp_frame) {
+        int spawned = 0;
+        b3_sp_frame = frame_no;
+        for (i = 0; i < n; i++) {
+            if (!b3_sp[i].on) {
+                if (firing && !spawned && (!vfx_light_blast || !(frame_no & 1))) {
+                    spawned = 1;
+                    b3_sp[i].on = 1; b3_sp[i].ang = RAD(360) * frand(); b3_sp[i].spin = RAD(10 + 8 * frand()) * (frand() < 0.5f ? -1.0f : 1.0f);
+                    b3_sp[i].speed = 20 + 96 * frand(); b3_sp[i].a = 1; b3_sp[i].fade = 1.0f / ((0.5f + 0.5f * frand()) * 60.0f);
+                    b3_sp[i].rad = 480 + 64 * frand(); b3_sp[i].z = 0;
+                    for (k = 0; k < 9; k++) { b3_sp[i].p[k][0] = -sinf(b3_sp[i].ang) * b3_sp[i].rad * w; b3_sp[i].p[k][1] = cosf(b3_sp[i].ang) * b3_sp[i].rad * w; b3_sp[i].p[k][2] = 0; }
+                }
+                continue;
+            }
+            for (k = 8; k >= 1; k--) memcpy(b3_sp[i].p[k], b3_sp[i].p[k - 1], 12);
+            for (k = 8; k >= 1; k--) {
+                float d[3] = { b3_sp[i].p[k][0] - b3_sp[i].p[0][0], b3_sp[i].p[k][1] - b3_sp[i].p[0][1], b3_sp[i].p[k][2] - b3_sp[i].p[0][2] };
+                float m = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+                if (k == 4 || m < 1e-6f) continue;
+                for (j = 0; j < 3; j++) b3_sp[i].p[k][j] += d[j] / m * (float)k * 6.0f;
+            }
+            b3_sp[i].z += b3_sp[i].speed; b3_sp[i].ang += b3_sp[i].spin;
+            b3_sp[i].p[0][0] = -sinf(b3_sp[i].ang) * b3_sp[i].rad * w; b3_sp[i].p[0][1] = cosf(b3_sp[i].ang) * b3_sp[i].rad * w; b3_sp[i].p[0][2] = b3_sp[i].z;
+            if ((b3_sp[i].a -= b3_sp[i].fade) <= 0) b3_sp[i].on = 0;
+        }
+    }
+    for (i = 0; i < n; i++) {
+        float q[9][3];
+        if (!b3_sp[i].on) continue;
+        for (k = 0; k < 9; k++) for (j = 0; j < 3; j++)
+            q[k][j] = b3_muzzle[j] + r[j] * b3_sp[i].p[k][0] + (j == 1 ? b3_sp[i].p[k][1] : 0) + f[j] * b3_sp[i].p[k][2];
+        for (k = 0; k < 8; k++) {
+            float c0 = 255 - 15.875f * (float)k, c1 = 255 - 15.875f * (float)(k + 1), g0 = 128 - 12.0f * (float)k, g1 = 128 - 12.0f * (float)(k + 1);
+            float hw = ((q[k][0] - eye[0]) * fwd[0] + (q[k][1] - eye[1]) * fwd[1] + (q[k][2] - eye[2]) * fwd[2]) * kpix;
+            if (hw <= 0) continue;
+            b3_line(q[k], q[k + 1], hw, (uint32_t)c0 << 24 | (uint32_t)g0 << 16 | 0xFF00 | (uint32_t)(c0 * b3_sp[i].a),
+                (uint32_t)c1 << 24 | (uint32_t)g1 << 16 | 0xFF00 | (uint32_t)(c1 * b3_sp[i].a));
+        }
+    }
+}
+
 static void b3_lights(void)
 {
     int i;
     if (!b3_on || no_enemy || b3_dead) return;
+    b3_spirals();
     if (b3_state == B3_LASER) {
         if (b3_laser_t < 0) {
             /* The charge: the game's VFXND_Charge, 100 streaks of the shot picture drawn into the muzzle from a shell
@@ -445,8 +504,7 @@ static void b3_lights(void)
                along it; so many added layers go white over most of the width and stay purple at the rim. Seen in the
                original (pictures o23d_f540, o23d_f600): a white beam about 700 across with a purple rim, which is
                also where it hurts (within about 350 of its middle line). Drawn as the sum of the game's quads
-               (b3_beam_draw above): one added quad. The thin spiral ribbons the game winds around the beam are left
-               out. */
+               (b3_beam_draw above): one added quad. The thin spirals the game winds around the beam: b3_spirals. */
             b3_beam_draw(b3_muzzle, b3_end, 1024 * b3_laser_w);
         }
     }

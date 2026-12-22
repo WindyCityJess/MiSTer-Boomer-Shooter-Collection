@@ -27,7 +27,7 @@
  * Not from the game: the place of the unlocked extras; the name entry's controls.
  */
 #include <stdarg.h>
-enum { M_PRESS, M_MAIN, M_DIFF, M_MODE, M_PSEL, M_OPTIONS, M_RANKING, M_BARE };    /* M_BARE: the dark title picture alone (behind a save panel) */
+enum { M_PRESS, M_MAIN, M_DIFF, M_MODE, M_PSEL, M_OPTIONS, M_RANKING, M_BARE, M_STAGE };    /* M_BARE: the dark title picture alone (behind a save panel) */
 /* the save data and the original's save screens (as_save.h, which follows this file) */
 enum { SVK_BOOT, SVK_OPTIONS, SVK_END };
 static int sv_on, sv_kind, sv_have, sv_unlock, sv_intro, sv_fadein;
@@ -107,6 +107,7 @@ typedef struct { int v, rank; char name[4]; } SaEnt;
 static SaEnt sa_tab[4][4][6][8];
 static int sv_top = 5000000;
 static int mkind, mstage;                       /* the ranking screen: 0 TOTAL SCORE, 1..4 the stage kinds; the stage 0..5 */
+static int rk_t = 1000, rk_dir;                 /* frames since the ranking's last change (its rows slide in again); the kind's direction */
 
 static void sa_defaults(void)
 {
@@ -225,15 +226,22 @@ static void rank_note(int score)
 }
 
 /* the extras the original keeps locked until the game is cleared */
+/* The game's rule (its save block's cleared word per difficulty, bit n = stage n + 1, bit 6 = the game; menu
+ * rules 0x1A7DD0): the MODE menu shows once any difficulty has bit 6; the fourth difficulty once NORMAL or HARD has
+ * it (EASY alone does not open it); in STAGE ATTACK a difficulty with no cleared stage is gray and stepped over and
+ * only the cleared stages are listed. The port's older mark (unlock 1 with no cleared words: a save made before the
+ * eighth pass, or unlock.txt) counts as NORMAL cleared in full; AS_UNLOCK=1 as every difficulty cleared. */
 static int menu_unlocked(void)
 {
     const char *e = getenv("AS_UNLOCK");
     FILE *f;
-    if (e && atoi(e) == 1) return 1;
-    if (sv_unlock) return 1;                        /* from the save file, or the game cleared in this run */
-    if ((f = data_open("unlock.txt", 0))) { fclose(f); sv_unlock = 1; return 1; }      /* the older builds' mark: goes into the save */
-    return 0;
+    int d;
+    if (e && atoi(e) == 1) { for (d = 0; d < 4; d++) sv_cleared[d] = 0x7F; return 1; }
+    if (!sv_unlock && (f = data_open("unlock.txt", 0))) { fclose(f); sv_unlock = 1; }      /* the older builds' mark: goes into the save */
+    if (sv_unlock && !((sv_cleared[0] | sv_cleared[1] | sv_cleared[2] | sv_cleared[3]) & 0x40)) sv_cleared[1] = 0x7F;
+    return ((sv_cleared[0] | sv_cleared[1] | sv_cleared[2] | sv_cleared[3]) & 0x40) != 0;
 }
+static int menu_ndiff(void) { return ((sv_cleared[1] | sv_cleared[2]) & 0x40) ? 4 : 3; }
 
 /* at the start of the program: the ranking and the title's pictures */
 static void menu_load(void)
@@ -256,7 +264,8 @@ static void menu_enter(void)
 {
     msub = M_PRESS; mrow = 0; m_idle = 0; paused = 0; m_go = 0; m_fx = 0; m_logo_t = 0; m_tr = 0;
     m_unlock = menu_unlocked();
-    if (!m_unlock) { if (mdiff > 2) mdiff = 1; mmode = 0; }
+    if (!m_unlock) mmode = 0;
+    if (mdiff >= menu_ndiff()) mdiff = 1;
 }
 
 static void menu_to_title(void)
@@ -277,7 +286,16 @@ static void menu_to_title(void)
 /* a change of screen through white, as the original's: the picture goes white in MFX_T frames, then to is done
  * (1 = PLAYER SELECT, 2 = the game) and the white fades */
 #define MFX_T 10
-static void menu_fx(int to) { m_fx = MFX_T; m_fx_to = to; }
+static int m_fx_len = MFX_T;
+static void menu_fx(int to)
+{
+    /* into the game the picture goes white after the pose (the player select's end callback, 0x161DA0 -> 0x153C00,
+       read as 120 frames). Measured in the original (pictures every 6 frames from the OK): the pose stands 120 frames,
+       then the picture's mean rises in a straight line from 20 to white in 105 frames and the game's loading cuts in
+       (224 frames from the OK to the mode change). Scripted tests keep the short one. */
+    m_fx_len = to == 2 && !(getenv("AS_SCRIPT") && !getenv("AS_MENUWAIT")) ? 105 : MFX_T;
+    m_fx = m_fx_len; m_fx_to = to;
+}
 
 static void psel_free(void)
 {
@@ -298,20 +316,22 @@ static void menu_start_game(void)
 /* one frame of the title and its menus */
 static void menu_update(void)
 {
-    int up = 0, down = 0, left = 0, right = 0, ok = 0, back = 0, stop = 0, i, any, nd = m_unlock ? 4 : 3;
+    int up = 0, down = 0, left = 0, right = 0, ok = 0, back = 0, stop = 0, i, any, nd = menu_ndiff(), sl = 0, sr = 0;
     for (i = 0; i < 2; i++) {
         up |= pad[i].mz < -0.5f && !(pad_prev[i].mz < -0.5f); down |= pad[i].mz > 0.5f && !(pad_prev[i].mz > 0.5f);
         left |= pad[i].mx < -0.5f && !(pad_prev[i].mx < -0.5f); right |= pad[i].mx > 0.5f && !(pad_prev[i].mx > 0.5f);
         ok |= (pad[i].a && !pad_prev[i].a) || (pad[i].start && !pad_prev[i].start) || (pad[i].r && !pad_prev[i].r);
         back |= pad[i].b && !pad_prev[i].b;
         stop |= pad[i].select && !pad_prev[i].select;
+        sl |= pad[i].l && !pad_prev[i].l; sr |= pad[i].r && !pad_prev[i].r;
     }
     any = up | down | left | right | ok | back;
+    if (rk_t < 1000) rk_t++;
     if (sv_on) { sv_update(); return; }             /* a save panel (as_save.h): nothing else runs */
     if (sv_fadein > 0) sv_fadein--;
     if (gstate_t < 20) return;
     if (m_fx > 0) {                                 /* going white: nothing else happens */
-        white_step = 0; white_a = 1.0f - (float)(m_fx - 1) / MFX_T;
+        white_step = 0; white_a = 1.0f - (float)(m_fx - 1) / (float)m_fx_len;
         if (--m_fx == 0) {
             if (m_fx_to == 1) {
                 msub = M_PSEL; m_go = 0; flash_white(1.0f, 20);
@@ -325,7 +345,9 @@ static void menu_update(void)
         return;
     }
     if (m_go > 0) {                                 /* PLAYER SELECT, chosen: the pose, then the game */
-        if (++m_go > 80) { m_go = 0; menu_fx(2); }
+        /* the game waits for the pose animation's end (an end callback, no counter): 2.0 s = 120 frames (the port had
+           80, which scripted tests keep) */
+        if (++m_go > (m_nowait > 0 ? 80 : 120)) { m_go = 0; menu_fx(2); }
         return;
     }
     if (m_nowait < 0) m_nowait = getenv("AS_SCRIPT") && !getenv("AS_MENUWAIT");
@@ -355,11 +377,11 @@ take_input:
        back 0x48, and the start jingle 0x4F when the player is chosen. (The port had the voice 0x1E for all of it.) */
     /* In the options (the original's log open8 / open10): 0x46 for up and down and for left and right on SOUND and
        VIBRATION, nothing for left and right on BGM TEST, Circle only answers on EXIT (0x47). */
-    if (msub != M_PRESS && (up || down || ((left || right) && (msub == M_PSEL || (msub == M_OPTIONS && mopt < 2) || msub == M_MODE)))) se_play(0x46);
+    if (msub != M_PRESS && msub != M_RANKING && (up || down || ((left || right) && (msub == M_PSEL || (msub == M_OPTIONS && mopt < 2))))) se_play(0x46);
     if (demo != 9) {
         if (ok && msub == M_PSEL) { se_play(0x4F); music_fade(0, 0); }     /* the game cuts the music here (BgmStop) */
-        else if (ok && (msub != M_OPTIONS || mopt == 3)) se_play(0x47);
-        else if (back && msub != M_PRESS) se_play(0x48);
+        else if (ok && msub != M_RANKING && (msub != M_OPTIONS || mopt == 3)) se_play(0x47);
+        else if (back && msub != M_PRESS && msub != M_MAIN && msub != M_PSEL && msub != M_RANKING) se_play(0x48);
     }
     if (msub == M_PSEL)                             /* the chosen one steps forward, the other back */
         for (i = 0; i < 2; i++) {
@@ -410,31 +432,48 @@ take_input:
         /* without a second pad 2PLAYERS is gray and the cursor steps over it (the original: down from 1PLAYER
            lands on OPTIONS, up from OPTIONS on 1PLAYER) */
         if (mrow == 1 && !pad2_present()) mrow = up ? 0 : 2;
-        if (back) msub = M_PRESS, m_idle = 0;
-        else if (ok) {
-            if (mrow < 2) { mplayers = mrow + 1; msub = M_DIFF; if (mdiff >= nd) mdiff = 1; }
+        /* (Cross does nothing in the game's main menu) */
+        if (ok) {
+            /* the game's order (menu tree 0x3A37E0): 1PLAYER -> MODE (when it is open) -> difficulty -> stage (STAGE
+               ATTACK) -> PLAYER SELECT; 2PLAYERS goes to the difficulty at once: STAGE ATTACK is for one player. The
+               difficulty's cursor stands on NORMAL every time it opens. (The port had the mode after the difficulty.) */
+            if (mrow < 2) { mplayers = mrow + 1; mmode = 0; mdiff = 1; msub = mrow == 0 && m_unlock ? M_MODE : M_DIFF; }
             else if (mrow == 2) { m_tr = 2; m_tr_t = 0; }       /* through the white (m_tr above) */
-            else { msub = M_RANKING; mrank = 0; }
+            else { msub = M_RANKING; mrank = 0; rk_t = 1000; }
+        }
+        break;
+    case M_MODE:                                    /* only when open */
+        if (up || down) mmode ^= 1;
+        if (back) { msub = M_MAIN; mmode = 0; }
+        else if (ok) {
+            msub = M_DIFF; mdiff = 1;
+            if (mmode) for (mdiff = 0; mdiff < nd - 1 && !(sv_cleared[mdiff] & 0x3F); mdiff++) ;     /* STAGE ATTACK: the first difficulty with a cleared stage */
         }
         break;
     case M_DIFF:
-        mdiff = (mdiff + down + (nd - 1) * up) % nd;
-        if (back) msub = M_MAIN;
-        else if (ok) {
+        for (i = 0; i < nd && (up || down); i++) {  /* in STAGE ATTACK a difficulty with no cleared stage is stepped over */
+            mdiff = (mdiff + down + (nd - 1) * up) % nd;
+            if (!mmode || (sv_cleared[mdiff] & 0x3F)) break;
+        }
+        if (back) msub = mplayers == 1 && m_unlock ? M_MODE : M_MAIN;
+        else if (ok && (!mmode || (sv_cleared[mdiff] & 0x3F))) {
             difficulty = mdiff;
             hiscore = sv_top;
-            if (m_unlock) msub = M_MODE; else { mmode = 0; menu_fx(1); }
+            if (mmode) { msub = M_STAGE; for (menu_stage = 0; menu_stage < 5 && !(sv_cleared[mdiff] >> menu_stage & 1); menu_stage++) ; if (menu_stage >= menu_nstage) menu_stage = 0; }
+            else menu_fx(1);
         }
         break;
-    case M_MODE:                                    /* only when unlocked */
-        if (up || down) mmode ^= 1;
-        if (mmode) menu_stage = (menu_stage + right + (menu_nstage - 1) * left) % menu_nstage;
+    case M_STAGE:                                   /* STAGE ATTACK: the cleared stages of the difficulty */
+        for (i = 0; i < 6 && (up || down); i++) {
+            menu_stage = (menu_stage + down + 5 * up) % 6;
+            if ((sv_cleared[mdiff] >> menu_stage & 1) && menu_stage < menu_nstage) break;
+        }
         if (back) msub = M_DIFF; else if (ok) menu_fx(1);
         break;
     case M_PSEL:
         if (left || right) mchar ^= 1;
-        if (back) { msub = m_unlock ? M_MODE : M_DIFF; psel_free(); }
-        else if (ok) m_go = 1;
+        /* (Cross does not go back from PLAYER SELECT in the game: seen in the original and read, 0x160670) */
+        if (ok) m_go = 1;
         break;
     case M_OPTIONS:
         i = mopt;
@@ -455,12 +494,18 @@ take_input:
         /* the game: L1 / R1 step through the five kinds (they wrap), left / right through the six stages of the
            four stage kinds, each with the cursor sound. The port's pad has no L1 / R1 of its own here: the fire
            stick left / right (or Select for the next) changes the kind. */
-        int kl = 0, kr = stop;
+        /* Eighth pass: the pad's L and R shoulders are the game's L1 and R1 here (the fire stick and Select stay as
+           other ways). Every change makes the rows slide in again (list class 0x33, 0x1B20F0: row i from 48 to the
+           right and from no alpha, over 6 frames, starting 3 i frames after the change; on a change of kind the two
+           title words come in the same way, from the left with R1 and from the right with L1); changes are taken
+           while the rows slide; only Cross (the port's B) leaves, and not before the last row stands (28 frames);
+           Circle and Start do nothing. No sound for leaving. */
+        int kl = sl, kr = stop | sr;
         for (i = 0; i < 2; i++) { kl |= pad[i].fx < -0.5f && !(pad_prev[i].fx < -0.5f); kr |= pad[i].fx > 0.5f && !(pad_prev[i].fx > 0.5f); }
-        if (kl || kr) { mkind = (mkind + kr + 4 * kl) % 5; se_play(0x46); }
-        if (mkind && (left || right)) { mstage = (mstage + right + 5 * left) % 6; se_play(0x46); }
-        mrank = (mrank + down + (nd - 1) * up) % nd;
-        if (ok || back) msub = M_MAIN;
+        if (kl || kr) { mkind = (mkind + kr + 4 * kl) % 5; se_play(0x46); rk_t = 0; rk_dir = kr ? -1 : 1; }
+        if (mkind && (left || right)) { mstage = (mstage + right + 5 * left) % 6; se_play(0x46); rk_t = 0; rk_dir = 0; }
+        if (up || down) { mrank = (mrank + down + (nd - 1) * up) % nd; se_play(0x46); rk_t = 0; rk_dir = 0; }
+        if (back && rk_t >= 28) msub = M_MAIN;
         break; }
     }
 }
@@ -769,7 +814,7 @@ static void menu_draw(void)
         if (uib_tex) blit(uib_tex, 512, 64, 0, 0, 302, 24, 168, 318, 302, 27.4f, MA(0.55f + 0.45f * cosf((float)frame_no * 0.07f)));
         else text(320, 320, 3, 1, 0x60FF60, "PRESS START BUTTON");
         break;
-    case M_MAIN: case M_DIFF: case M_MODE: {
+    case M_MAIN: case M_DIFF: case M_MODE: case M_STAGE: {
         /* opening (m_tr 1): the header and bars over frames 4..16, the items over 28..44, the cursor from 84;
            leaving for the options (m_tr 2): the items gone by 28, the rest by 44 */
         float t = (float)m_tr_t, ga_head = m_tr == 1 ? (t - 4) / 12.0f : m_tr == 2 ? 1.0f - (t - 28) / 16.0f : 1.0f;
@@ -785,12 +830,27 @@ static void menu_draw(void)
         for (i = 0; i < 4; i++)
             mitem(74, 83 + (float)i * 40, 131, main_item[i], msub == M_MAIN ? (i == mrow && lit ? 2 : i == 1 && !pad2_present() ? 0 : 1) : i == mplayers - 1 ? 3 : 0);
         m_ga = ga_head;
-        if (msub == M_DIFF || msub == M_MODE)
-            for (i = 0; i < nd; i++) mitem(194, 103 + (float)i * 40, 110, diff_item[i], msub == M_DIFF ? (i == mdiff ? 2 : 1) : i == mdiff ? 3 : 0);
-        if (msub == M_MODE) {
-            mitem(314, 123, 110, "STORY", mmode == 0 ? 2 : 1);
-            snprintf(s, sizeof s, "STAGE ATTACK %d", menu_stage + 1);
-            mitem(314, 163, 190, s, mmode == 1 ? 2 : 1);
+        {
+            /* the game's places (menu lists 0x14..0x17, read): MODE at (190, 114 / 154) width 176; the difficulty at
+               (350, 134 + 40 i) width 116 after a mode menu, else one column left (20 higher for 1PLAYER, 20 lower for
+               2PLAYERS); the stages at (450, 114 + 40 i) width 120, only the cleared ones */
+            int withmode = mplayers == 1 && m_unlock && msub != M_MAIN;
+            float dx = withmode ? 354 : 194, dy = withmode ? 123 : mplayers == 2 ? 143 : 103;
+            if (withmode) {
+                mitem(194, 103, 171, "STORY", msub == M_MODE ? (mmode == 0 ? 2 : 1) : mmode == 0 ? 3 : 0);
+                mitem(194, 143, 171, "STAGE ATTACK", msub == M_MODE ? (mmode == 1 ? 2 : 1) : mmode == 1 ? 3 : 0);
+            }
+            if (msub == M_DIFF || msub == M_STAGE)
+                for (i = 0; i < menu_ndiff(); i++)
+                    mitem(dx, dy + (float)i * 40, 111, diff_item[i], mmode && !(sv_cleared[i] & 0x3F) ? 0 : msub == M_DIFF ? (i == mdiff ? 2 : 1) : i == mdiff ? 3 : 0);
+            if (msub == M_STAGE) {
+                int row = 0;
+                for (i = 0; i < 6; i++) {
+                    if (!(sv_cleared[mdiff] >> i & 1)) continue;
+                    snprintf(s, sizeof s, "STAGE %d", i + 1);
+                    mitem(454, 103 + (float)(row++) * 40, 115, s, i == menu_stage ? 2 : 1);
+                }
+            }
         }
         mq(260, 4, 20, 18, 67, 384, 20, 18, 0xFFFFFFFF);               /* the bar left of the hints */
         mh3(P_RUNL, 0, 18, 86, 384, 212, 0xFFFFFFFF);
@@ -845,7 +905,7 @@ static void menu_draw(void)
         break;
     default: {                                      /* the ranking */
         static const char *const place[8] = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th" };
-        float ext = m_unlock ? 32.0f : 0.0f;
+        float ext = menu_ndiff() > 3 ? 32.0f : 0.0f, rk_dx = 0;
         mhead(71, 45, 165);
         if (uic_tex) mword(uic_tex, 256, 256, 109, 134, 134, 26, 83, 50);
         mbracket_l(65, 72, 79, 131);
@@ -861,9 +921,14 @@ static void menu_draw(void)
         if (uic_tex) { mword(uic_tex, 256, 256, 108, 115, 24, 22, 258, 38); mword(uic_tex, 256, 256, 132, 115, 25, 22, 519, 38); }
         mq(0, 112, 16, 16, 242, 42, 16, 16, 0xFFFFFFFF);
         mq(16, 112, 16, 16, 546, 42, 16, 16, 0xFFFFFFFF);
+        {   /* a change of kind: the title words slide in over 6 frames */
+            float u = rk_dir && rk_t < 6 ? (float)rk_t / 6.0f : 1.0f;
+            rk_dx = 48.0f * (float)rk_dir * (1.0f - u); m_ga = u;
+        }
         if (mkind == 0) {
-            mword(ui_tex, ui_w, ui_h, 180, 447, 94, 26, 292, 34);       /* TOTAL */
-            mword(ui_tex, ui_w, ui_h, 96, 351, 97, 25, 402, 35);        /* SCORE */
+            mword(ui_tex, ui_w, ui_h, 180, 447, 94, 26, 292 + rk_dx, 34);       /* TOTAL */
+            mword(ui_tex, ui_w, ui_h, 96, 351, 97, 25, 402 + rk_dx, 35);        /* SCORE */
+            m_ga = 1.0f;
         } else {
             /* the four stage kinds' titles: two words each, the game's sprites 0x13F..0x145 at the places of its
                table 0x2E38A0 (STAGE SCORE, CLEAR TIME, the kills, the highest combo); the stage's word (0x146) and
@@ -871,8 +936,9 @@ static void menu_draw(void)
             static const float tw[4][8] = { { 90, 304, 112, 285, 90, 352, 112, 401 }, { 90, 328, 112, 304, 202, 352, 74, 420 },
                                             { 212, 400, 74, 304, 90, 352, 112, 382 }, { 224, 376, 72, 305, 168, 424, 112, 381 } };
             const float *q = tw[mkind - 1];
-            mword(ui_tex, ui_w, ui_h, q[0], q[1], q[2], 24, q[3], 34.5f);
-            mword(ui_tex, ui_w, ui_h, q[4], q[5], q[6], 24, q[7], 34.5f);
+            mword(ui_tex, ui_w, ui_h, q[0], q[1], q[2], 24, q[3] + rk_dx, 34.5f);
+            mword(ui_tex, ui_w, ui_h, q[4], q[5], q[6], 24, q[7] + rk_dx, 34.5f);
+            m_ga = 1.0f;
             mword(ui_tex, ui_w, ui_h, 420, 488, 88, 24, 98, 98);
             mword(ui_tex, ui_w, ui_h, 18 + 18 * (float)mstage, 448, 18, 24, 188, 98);
             mq(0, 112, 16, 16, 84, 103, 16, 16, 0xFFFFFFFF);
@@ -890,16 +956,22 @@ static void menu_draw(void)
             const RankEnt *e = &rank_tab[mrank & 3][i];
             const SaEnt *se = mkind ? &sa_tab[mrank & 3][mkind - 1][mstage][i] : NULL;
             static const float sal[6][2] = { { 0, 0 }, { 192, 64 }, { 0, 0 }, { 64, 0 }, { 128, 0 }, { 192, 0 } };      /* S A B C D on UI_002 (sprites 0xEE..0xF2) */
-            float y = 101 + (float)i * 36;
-            mbox(P_SQ, 6, 249, y, 305, 30, 0xFFFFFFFF);
-            mtext_big(258, y + 1.5f, 1.37f, place[i], MT(1));
+            float y = 101 + (float)i * 36, sx = 0;
+            {   /* the row's slide-in after a change: from 48 to the right and no alpha, 6 frames, 3 frames a row apart */
+                float su = ((float)rk_t - 3.0f * (float)i) / 6.0f;
+                if (su <= 0) continue;
+                if (su < 1) { sx = 48.0f * (1.0f - su); m_ga = su; } else m_ga = 1.0f;
+            }
+            mbox(P_SQ, 6, 249 + sx, y, 305, 30, 0xFFFFFFFF);
+            mtext_big(258 + sx, y + 1.5f, 1.37f, place[i], MT(1));
             if (se && mkind == 2) snprintf(s, sizeof s, "%02d'%02d\"%02d", se->v / 3600, se->v / 60 % 60, se->v % 60 * 100 / 60);
             else snprintf(s, sizeof s, "%d", se ? se->v : e->score);
-            mtext_big(429.5f - 13.7f * (float)strlen(s), y + 1.5f, 1.37f, s, MT(1));
+            mtext_big(429.5f - 13.7f * (float)strlen(s) + sx, y + 1.5f, 1.37f, s, MT(1));
             if (se && se->rank >= 1 && se->rank <= 5 && uic_tex)
-                blit(uic_tex, 256, 256, sal[se->rank][0], sal[se->rank][1], 64, 64, 461, (y + 3) * MS, 24, 24 * MS, 0xFFFFFFFF);
-            mtext_big(496, y + 1.5f, 1.37f, se ? se->name : e->name, MT(1));
+                blit(uic_tex, 256, 256, sal[se->rank][0], sal[se->rank][1], 64, 64, 461 + sx, (y + 3) * MS, 24, 24 * MS, MA(m_ga));
+            mtext_big(496 + sx, y + 1.5f, 1.37f, se ? se->name : e->name, MT(1));
         }
+        m_ga = 1.0f;
         mh3(P_HEX, 18, 18, 317, 390, 256, 0xFFFFFFFF);
         mhint(398, "u d l r :SELECT x :EXIT", 331, 346, 364, 380, 397, 478, 495);
         break; }
@@ -997,6 +1069,83 @@ static void continue_draw(float t)
     }
 }
 
+/* ---------------------------------------------------------------- the TOTAL SCORE table's name entry
+ * The game's widget (class 0x39, run 0x1B3950, read in the eighth pass and seen in the original: m_o7_go_o,
+ * m_o7_go2_o): under the player's score the yellow HI-SCORE! and the letters. It starts with ONE letter, A; the
+ * letter being chosen is red, the ones before it white; every 50 frames without a key the letter and a '_' take
+ * turns. Up gives the letter before, down the next (again after 30 frames, then every 8): the game's 47 characters,
+ * then BACK and END (a fourth place has only those two). The port's A (the game's Circle) takes the letter and
+ * opens the next place with A; on END it finishes, on BACK it steps back; B (Cross) steps back. 600 frames without
+ * a key finish it. Finished with no letter taken the name is SEG, else the letters taken. No sounds.
+ * It opens at a game over when the score makes the difficulty's table (not in STAGE ATTACK), before CONTINUE?,
+ * each player his own on his own pad; the score goes in under the name (a later CONTINUE cuts the score, the entry
+ * stays). The glyphs of BACK (a return arrow) and END (a small "ED") are stand-ins made of the port's font. A space
+ * is kept as '_' in the name (the save file's names have no spaces). */
+static const char hne_chars[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ?!#$%.()/&";      /* then BACK (47) and END (48) */
+static struct { int on, pos, idx[4], t, hold; } hne[2];
+static int goentry_open(int i) { return hne[i].on; }
+static void goentry_begin(void)
+{
+    int i;
+    for (i = 0; i < 2; i++) {
+        memset(&hne[i], 0, sizeof hne[i]);
+        if (pl[i].active && !menu_stage_attack() && pl[i].score > rank_tab[difficulty & 3][7].score) hne[i].on = 1;
+    }
+}
+static void hne_finish(int i)
+{
+    char name[4] = "SEG";
+    int k;
+    if (hne[i].pos > 0) {
+        for (k = 0; k < hne[i].pos && k < 3; k++) { name[k] = hne_chars[hne[i].idx[k]]; if (name[k] == ' ') name[k] = '_'; }
+        name[k] = 0;
+    }
+    hne[i].on = 0;
+    if (pl[i].score > sv_top) sv_top = pl[i].score;
+    if (rank_insert(difficulty, pl[i].score, name) >= 0) rank_save();
+}
+static int goentry_update(void)
+{
+    int i;
+    for (i = 0; i < 2; i++) {
+        int up, down, ok, back, lo, step = 0, *ix;
+        if (!hne[i].on) continue;
+        up = pad[i].mz < -0.5f; down = pad[i].mz > 0.5f;
+        ok = pad[i].a && !pad_prev[i].a; back = pad[i].b && !pad_prev[i].b;
+        lo = hne[i].pos == 3 ? 47 : 0;
+        ix = &hne[i].idx[hne[i].pos];
+        hne[i].t++;
+        if (up || down) { if (hne[i].hold == 0 || (hne[i].hold >= 30 && (hne[i].hold - 30) % 8 == 0)) step = down ? 1 : -1; hne[i].hold++; }
+        else hne[i].hold = 0;
+        if (step || ok || back) hne[i].t = 0;
+        if (step < 0) *ix = *ix > lo ? *ix - 1 : 48;
+        if (step > 0) *ix = *ix < 48 ? *ix + 1 : lo;
+        if (ok && *ix == 48) { hne_finish(i); continue; }
+        if (ok && *ix != 47) { hne[i].pos++; hne[i].idx[hne[i].pos] = hne[i].pos == 3 ? 48 : 0; }
+        else if (ok || back) { *ix = 0; if (hne[i].pos > 0) { hne[i].pos--; if (hne[i].pos > 0) hne[i].idx[hne[i].pos] = 47; } }
+        if (hne[i].t >= 600) hne_finish(i);
+    }
+    return hne[0].on || hne[1].on;
+}
+static void goentry_draw(void)
+{
+    int i, n;
+    for (i = 0; i < 2; i++) {
+        float x0 = i ? 406.0f : 0.0f;
+        if (!hne[i].on) continue;
+        mq(88, 222, 90, 20, 54 + x0, 41, 90, 20, MT(1));               /* HI-SCORE! (as on the last stage's score screen) */
+        for (n = 0; n <= hne[i].pos; n++) {
+            int cur = n == hne[i].pos, ix = hne[i].idx[n];
+            uint32_t col = cur ? 0xE01818FF : MT(1);
+            float x = 156 + x0 + 10 * (float)n;
+            char one[2] = { ix < 47 ? hne_chars[ix] : '<', 0 };
+            if (cur && ((hne[i].t / 50) & 1)) { mtext(x, 44, "_", col); continue; }
+            if (ix == 48) { mtext_big(x, 44, 0.5f, "E", col); mtext_big(x + 5, 52, 0.5f, "D", col); }
+            else mtext(x, 44, one, col);
+        }
+    }
+}
+
 /* ---------------------------------------------------------------- the stage result */
 /* Rebuilt from pictures of the original taken every 60 frames after the first boss. The panel stands over the room,
  * which is not darkened: a slanted bar on top (81, 113, 333 wide) and the left bracket (77, 126, 205 tall); four
@@ -1020,6 +1169,7 @@ static void continue_draw(float t)
  * 2's, then both names open (AAA to start with; down gives the next letter). The name entry makes no sound. */
 static const char name_chars[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-/!";
 static struct { int due, pos, done, hold; char name[4]; } res_ne[2];
+static int res_done_t;          /* the frame of the result at which the last name entry was finished */
 typedef struct { int t0[5], t1[5], t_total, t_name; } ResTimes;
 
 static int res_t0(int i);
@@ -1062,6 +1212,12 @@ static int res_t0(int i)
 static void rank_note_player(int n, int score)
 {
     RankEnt *t = rank_tab[difficulty & 3];
+    /* Eighth pass: the game puts a score into the TOTAL SCORE table at two places only, each with its own name
+       entry: a game over (goentry_* above) and the last stage's score screen (result_name_done). Everything else
+       (a stage's result, RETURN TO TITLE, a continue) only raises the HUD's TOP. The port's "AAA" entries are gone. */
+    if (score > sv_top) sv_top = score;
+    hiscore = sv_top;
+    if (n >= -1) return;
     const char *name = run_named[n] ? run_name[n] : "AAA";
     int i, k;
     if (score > sv_top) sv_top = score;
@@ -1081,9 +1237,12 @@ static void result_begin(void)
 {
     int i;
     printf("as_view: result at frame %d\n", frame_no);
+    /* the stage is cleared on this difficulty (the save block's cleared word: STAGE ATTACK lists it from now on) */
+    if (stage >= 0 && stage < 6 && !(sv_cleared[difficulty & 3] >> stage & 1)) { sv_cleared[difficulty & 3] |= 1 << stage; rank_save(); }
     if (getenv("AS_RES2P")) {                       /* a test: a made-up second player, to see the two-player layout */
         pl[1].active = 1; pl[1].score = pl[0].score / 2 + 300000; result[1] = result[0]; result[1].rank = 4;
     }
+    res_done_t = 0;
     for (i = 0; i < 2; i++) {
         memset(&res_ne[i], 0, sizeof res_ne[i]);
         res_ne[i].name[0] = 'A';
@@ -1091,7 +1250,7 @@ static void result_begin(void)
         if (run_named[i]) rank_note_player(i, pl[i].score);
         /* the name entry opens when one of the stage's four records is made (the game's result task, state 7); the
            port also asks once a game for the TOTAL SCORE table's name */
-        res_ne[i].due = sa_due(i) || (!run_named[i] && pl[i].score > rank_tab[difficulty & 3][7].score);
+        res_ne[i].due = boss_only ? pl[i].score > rank_tab[difficulty & 3][7].score : sa_due(i);
     }
 }
 
@@ -1101,6 +1260,12 @@ static void result_name_done(int i)
     res_ne[i].name[res_ne[i].pos < 3 ? res_ne[i].pos + 1 : 3] = 0;
     memcpy(run_name[i], res_ne[i].name, 4);
     run_named[i] = 1;
+    res_done_t = (int)gstate_t;
+    if (boss_only) {                                /* the last stage's score screen: the TOTAL SCORE table (the game's UI 0xD) */
+        if (rank_insert(difficulty, pl[i].score, res_ne[i].name) >= 0) rank_save();
+        if (pl[i].score > sv_top) sv_top = pl[i].score;
+        return;
+    }
     sa_record(i, res_ne[i].name);
     if (run_last[i] > 0) {                          /* an "AAA" entry of this game takes the name */
         RankEnt *t = rank_tab[difficulty & 3];
@@ -1146,16 +1311,19 @@ static int result_update(void)
     /* Left alone for 600 frames, the name becomes SEG (seen in the original: the entry opens about 390 frames into
        the result and reads SEG from about 990 on) and the screen stays until a button: the original was still
        there 5,290 frames into its result. Test runs (a script or the autopilot) go on after 3,600 frames. */
-    if (!boss_only && t > t_name + 600)
+    if (t > t_name + 600)
         for (i = 0; i < 2; i++) if (pl[i].active && res_ne[i].due && !res_ne[i].done) {
             memcpy(res_ne[i].name, "SEG", 4); res_ne[i].pos = 2;
             result_name_done(i);
         }
-    if (t > (boss_only ? 730 : 3600) && (boss_only || auto_on || getenv("AS_SCRIPT"))) {    /* the last stage's score screen ends by itself */
+    if (!boss_only && t > 3600 && (auto_on || getenv("AS_SCRIPT"))) {
         for (i = 0; i < 2; i++) if (pl[i].active && res_ne[i].due && !res_ne[i].done) result_name_done(i);
         return 1;
     }
-    if (boss_only) return 0;                        /* the last stage: the score stands for about 730 frames, then the ending */
+    /* The last stage's score screen (the game's UI 0xD, read in the eighth pass): it closes when no name entry is
+       open: after about 130 frames when no score makes the table, 90 frames after the last name is done otherwise
+       (the 730 frames seen in the original were an entry left alone: 40 + 600 + 90). */
+    if (boss_only) return !waiting && t > 130 && t > res_done_t + 90;
     return !waiting && go && t > t_total;
 }
 

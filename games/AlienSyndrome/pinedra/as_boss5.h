@@ -226,7 +226,12 @@ static void b5_update(void)
         if (!b->landed) {
             for (k = 0; k < 3; k++) b->pos[k] += b->vel[k];
             b->vel[1] -= 0.05f * b->life;
-            if (b->pos[1] <= 0) { b->pos[1] = 0; b->landed = 1; se_play(0x3D); }     /* 0x3D with every landing (the original's log) */
+            if (b->pos[1] <= 0) {
+                b->pos[1] = 0; b->landed = 1; se_play(0x3D);       /* 0x3D with every landing (the original's log) */
+                /* the landing splash (hdAsBoss05VomitProc 0x176E7C: 32 spark lines for every blob that lands; 8 stronger
+                   ones on the MiSTer) */
+                vfx_sparklines(b->pos, vfx_light_blast ? 8 : 32, 24, 32, 16, 32, 0.75f, 0.05f, vfx_light_blast ? 255 : 128, 30, 0x40FF20);
+            }
             continue;
         }
         if (b->alpha <= 32) continue;           /* the puddle hurts for its first three quarters */

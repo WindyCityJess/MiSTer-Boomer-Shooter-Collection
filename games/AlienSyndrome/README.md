@@ -11,9 +11,11 @@ against the port's mix: levels, pitch, the music's loop, no left / right placeme
 yet).** On the MiSTer's Pinedra GPU core, at 640x480
 from the game's camera: the game's title and menus (PRESS START BUTTON; MAIN MENU with 1PLAYER, 2PLAYERS, OPTIONS,
 RANKING; the difficulty; PLAYER SELECT between Ricky and Marie; a pause menu; CONTINUE? with its count down;
-the result screen with name entry for the ranking; all of them rebuilt from pictures of the original and the
-game's own panel pieces; RETRO and the STORY / STAGE ATTACK choice show once the game has been finished, or
-with `AS_UNLOCK=1`), both players with their guns, upper-body
+the result screen with name entry for the stage records, and the HI-SCORE! name entry for the TOTAL SCORE table
+at a game over and on the last stage's score screen; all of them rebuilt from pictures of the original and the
+game's own panel pieces; the STORY / STAGE ATTACK choice (one player, before the difficulty) shows once the game
+has been finished, RETRO once it has been finished on NORMAL or HARD, and STAGE ATTACK offers the stages cleared
+on the chosen difficulty, as in the original; `AS_UNLOCK=1` opens all of it), both players with their guns, upper-body
 animations and options, all seven weapons, the option attack, doors, items, prisoners and their capsules, hit
 points, lives, the time limit, the prisoner quota, the exit, sound effects and music. Stage 1 has its slimes and
 its boss room with the boss, its rings, walkers and bombs; stage 2 has its humans and nests, and its boss in two
@@ -66,8 +68,9 @@ save point. `AS_NOSAVESCREENS=1` leaves the panels out (the file is still read a
 panels for a missing, full or damaged card (they cannot happen here). The save also holds the original's stage
 records (STAGE SCORE, CLEAR TIME, kills and highest combo for each of the first six stages and each difficulty,
 with the default tables of the original); a stage's result asks for a name when a record is made, and the RANKING
-screen shows them (fire stick left / right or Select changes the kind, left / right the stage). STAGE ATTACK ends
-after its one stage, as in the original.
+screen shows them (L / R, the fire stick left / right or Select change the kind, left / right the stage; the rows
+slide in after every change). STAGE ATTACK ends after its one stage, has no CONTINUE and lets nobody join, as in
+the original. The save also keeps which stages have been cleared on which difficulty (the original's locks).
 
 Checked by machine, not by a person: a test autopilot (`AS_AUTOPILOT=1`, `pinedra/as_auto.h`) has played every
 stage from its start to its exit and beaten every boss through the game's own rules, on to the ending, the staff
@@ -152,6 +155,8 @@ Needs the Pinedra GPU core and Pinedra Collection on the MiSTer.
 | Right stick | fire in its direction |
 | A / B | fire the way the player faces / fire without turning |
 | R | the option attack, when an option is in stock |
+| L / R on the RANKING screen | the previous / next kind of table (the game's L1 / R1; the right stick left / right and Select also work); stick left / right the stage, up / down the difficulty, B leaves |
+| Up / down, A, B in a HI-SCORE! name entry | the letter before / the next letter, take the letter (on END: finish), step back |
 | Start on the second pad | player 2 joins |
 | Left / right, then A, R or Start, on a save panel's YES / NO | choose and confirm (the busy panels take no input) |
 | Start + Select, 2 seconds | back to the menu |

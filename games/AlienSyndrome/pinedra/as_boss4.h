@@ -13,11 +13,13 @@ static const float b4_hole[12][2] = { { -400, -300 }, { 400, 300 }, { -700, -900
     { 1100, -100 }, { -1100, 100 }, { -400, 400 }, { -800, 700 }, { 0, 900 }, { 700, 900 } };
 static Enemy *b4, *b4worm[10];
 static int b4_on, b4_dead, b4_state, b4_anim, b4_fired, b4_turn_dir, worm_state[10], worm_anim[10], worm_fired[10];
-static float b4_dead_t, b4_t, b4_anim_t, b4_yaw0, b4_head[3], b4_arm[6][3], worm_t[10], worm_anim_t[10], worm_wait[10];
+static float b4_dead_t, b4_t, b4_anim_t, b4_yaw0, b4_head[3], b4_arm[6][3], b4_root[2][3], worm_t[10], worm_anim_t[10], worm_wait[10];
 static int b4_nodes_ok;
 typedef struct { int on, kind; float pos[3], dir[3], speed, low, steer, age, life, size; } Fire;   /* kind 0 puff, 1 fireball */
 #define MAXFIRE 160
 static Fire b4_fire[MAXFIRE];
+static struct { int on; float pos[3], ax[3], R, Rt, W, kr, kw, f; } b4_ring[6];      /* the fireballs' launch rings (b4_rings) */
+static int b4_ring_frame = -1;
 
 static int b4_load(void)
 {
@@ -127,7 +129,7 @@ static void b4_update(void)
         if (b4_t >= 50 && !b4_fired) { b4_fired = 1; se_play_ex(0x32, 0x57F, 0x1000); shake = 12; burst(b4->pos, 24, 16, 34, 0xC0A080); }
         if (b4_t >= 120) {
             b4_fired = 0; b4_t = 0; b4_anim_t = 0;
-            if (frand() < 0.5f) { b4_state = H_FLAME; b4_anim = 2; b4_yaw0 = b4->yaw; b4_turn_dir = frand() < 0.5f ? -1 : 1; }
+            if (frand() < 0.5f && !getenv("AS_B4BALLS")) { b4_state = H_FLAME;      /* (AS_B4BALLS: a test, always the fireballs) */ b4_anim = 2; b4_yaw0 = b4->yaw; b4_turn_dir = frand() < 0.5f ? -1 : 1; }
             else { b4_state = H_BALLS; b4_anim = 3; }
         }
         break;
@@ -162,7 +164,18 @@ static void b4_update(void)
                 if (b4_nodes_ok) memcpy(p->pos, b4_arm[i], 12);
                 else { p->pos[0] = b4->pos[0]; p->pos[1] = 300; p->pos[2] = b4->pos[2]; }
                 p->dir[0] = sinf(a); p->dir[1] = 0; p->dir[2] = cosf(a);
+                /* the game: away from the root of the ball's own arm, in space (0x1742FC; nodes 4, 6, 8 hang on node 2
+                   and 0xB, 0xD, 0xF on node 9). The port had a flat fan of 200 degrees. */
+                if (b4_nodes_ok) {
+                    int kk;
+                    for (kk = 0; kk < 3; kk++) p->dir[kk] = b4_arm[i][kk] - b4_root[i / 3][kk];
+                    norm(p->dir);
+                }
                 p->speed = 18 + frand() * 2; p->low = 8 + frand() * 2; p->steer = 0.03f + frand() * 0.01f; p->life = 240;
+                /* the ring a ball leaves where it starts (Boss04HFlameProc 0x1746F0 -> VFXND_Ring 0x13CC30) */
+                b4_ring[i].on = 1; memcpy(b4_ring[i].pos, p->pos, 12); memcpy(b4_ring[i].ax, p->dir, 12);
+                b4_ring[i].R = b4_ring[i].W = 64; b4_ring[i].Rt = 224 + 32 * frand(); b4_ring[i].kr = 0.075f + 0.025f * frand();
+                b4_ring[i].kw = 0.1f + 0.05f * frand(); b4_ring[i].f = 1;
             }
         }
         if (b4_t >= 114) { b4_state = H_SINK; b4_t = 0; b4_anim = 4; b4_anim_t = 0; b4_fired = 0; }
@@ -257,14 +270,15 @@ static void b4_update(void)
         if (!p->on) continue;
         if (bomb_owner >= 0) { p->on = 0; continue; }
         p->age += 1;
-        if (p->speed > p->low) p->speed -= p->kind ? 0.1f : 0.2f;
+        if (p->speed > p->low) p->speed -= 0.2f;       /* (the game's 0.2 for the balls too; the port had 0.1) */
         if (p->kind == 1 && (tp = nearest_player(p->pos, 1))) {
-            float d[3] = { tp->pos[0] - p->pos[0], 0, tp->pos[2] - p->pos[2] };
+            /* steered in space toward the player's place (Vec3SteerToward 0x141EC0), never under 32 */
+            float d[3] = { tp->pos[0] - p->pos[0], PRADIUS - p->pos[1], tp->pos[2] - p->pos[2] };
             norm(d);
-            p->dir[0] += d[0] * p->steer; p->dir[2] += d[2] * p->steer; p->dir[1] = 0;
+            p->dir[0] += d[0] * p->steer; p->dir[1] += d[1] * p->steer; p->dir[2] += d[2] * p->steer;
             norm(p->dir);
-            if (p->pos[1] > PRADIUS) p->pos[1] -= 2;
         }
+        if (p->kind == 1 && p->pos[1] < 32) p->pos[1] = 32;
         if (p->kind == 1 && fx_tex) {
             /* The game gives every fireball a stream of sprites (VFXND_DischargeSprite: the splat picture added as
                light, 128..160 across growing 4..8 a frame, drifting back along the path at 2..4, 31 frames, from
@@ -273,7 +287,7 @@ static void b4_update(void)
                orange flame tongues that drag long violet trails. The port drew a round orange glow. Here: one
                orange sprite and one violet streak (the path's last step, fading over 60 frames) a frame; on the
                MiSTer every second frame. */
-            float back[3] = { -p->dir[0], 0, -p->dir[2] };
+            float back[3] = { -p->dir[0], -p->dir[1], -p->dir[2] };
             if (!vfx_light_blast || (frame_no & 1)) {
                 VP *q;
                 vp_scatter(VT_BLOOD0, 1, 1, p->pos, back, 0.2f, 0, 128, 160, 4, 8, 2, 4, 0, 0, 4, 0, -10000, 31, 31, 0xFFA010, 255, 0);
@@ -311,6 +325,7 @@ static void b4_draw(void)
         if (m->nb > 0x14) {
             memcpy(b4_head, &m->world[0x14][9], 12);
             for (i = 0; i < 6; i++) memcpy(b4_arm[i], &m->world[arms[i]][9], 12);
+            memcpy(b4_root[0], &m->world[2][9], 12); memcpy(b4_root[1], &m->world[9][9], 12);      /* the two arms' roots */
             b4_nodes_ok = 1;
         }
     }
@@ -400,11 +415,48 @@ static void b4_holefire(void)
     glEnable(GL_TEXTURE_2D);
 }
 
+/* The fireballs' launch rings (VFXND_Ring 0x13CC30 with the arguments of 0x1746F0, read in the eighth pass): 32
+   untextured quads, two-sided, added as light, in the plane across the ball's direction at the place it started
+   from: outer edge at R in (255, 160, 16), inner edge at R - W in (16, 16, 255) with no alpha; R from 64 toward
+   224..256 by 0.075..0.1 of the rest a frame, W from 64 toward 32 by 0.1..0.15, fading in a straight line over 60
+   frames: a disc 128 across that opens into a thin ring about 480 across. 16 segments on the MiSTer. */
+static void b4_rings(void)
+{
+    int i, k, j, seg = vfx_light_blast ? 16 : 32, step = frame_no != b4_ring_frame, begun = 0;
+    GLboolean cull = glIsEnabled(GL_CULL_FACE);
+    b4_ring_frame = frame_no;
+    for (i = 0; i < 6; i++) {
+        float u[3], v[3], upv[3] = { 0, 1, 0 };
+        if (!b4_ring[i].on) continue;
+        cross(u, b4_ring[i].ax, upv);
+        norm(u);
+        cross(v, b4_ring[i].ax, u);
+        norm(v);
+        if (!begun) { glDisable(GL_TEXTURE_2D); if (cull) glDisable(GL_CULL_FACE); glBegin(GL_QUADS); begun = 1; }
+        for (j = 0; j < seg; j++) {
+            float a0 = 2 * PI * (float)j / (float)seg, a1 = 2 * PI * (float)(j + 1) / (float)seg, ro = b4_ring[i].R, ri = b4_ring[i].R - b4_ring[i].W;
+            float c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1), q[4][3];
+            for (k = 0; k < 3; k++) {
+                q[0][k] = b4_ring[i].pos[k] + (u[k] * c0 + v[k] * s0) * ro; q[1][k] = b4_ring[i].pos[k] + (u[k] * c1 + v[k] * s1) * ro;
+                q[2][k] = b4_ring[i].pos[k] + (u[k] * c1 + v[k] * s1) * ri; q[3][k] = b4_ring[i].pos[k] + (u[k] * c0 + v[k] * s0) * ri;
+            }
+            glColor4ub(255, 160, 16, (uint8_t)(255 * b4_ring[i].f)); glVertex3fv(q[0]); glVertex3fv(q[1]);
+            glColor4ub(16, 16, 255, 0); glVertex3fv(q[2]); glVertex3fv(q[3]);
+        }
+        if (step) {
+            b4_ring[i].R += b4_ring[i].kr * (b4_ring[i].Rt - b4_ring[i].R); b4_ring[i].W += b4_ring[i].kw * (32 - b4_ring[i].W);
+            if ((b4_ring[i].f -= 1.0f / 60.0f) <= 0) b4_ring[i].on = 0;
+        }
+    }
+    if (begun) { glEnd(); glEnable(GL_TEXTURE_2D); if (cull) glEnable(GL_CULL_FACE); }
+}
+
 static void b4_lights(void)
 {
     int i;
     if (b4_on && !no_enemy) b4_holefire();
     if (!b4_on || no_enemy || b4_dead) return;
+    b4_rings();
     for (i = 0; i < MAXFIRE; i++) {
         const Fire *p = &b4_fire[i];
         if (!p->on) continue;

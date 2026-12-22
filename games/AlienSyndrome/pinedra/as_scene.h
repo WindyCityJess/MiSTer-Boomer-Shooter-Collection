@@ -165,8 +165,9 @@ static void scene_finish(void)
 {
     int k = demo;
     demo = 0;
-    if (k >= 6 && !sv_unlock) {                 /* the game has been finished: the menu's extras open; kept in the save (as_save.h) */
+    if (k >= 6 && (!sv_unlock || !(sv_cleared[difficulty & 3] & 0x40))) {      /* the game has been finished: the menu's extras open; kept in the save (as_save.h) */
         sv_unlock = 1;
+        sv_cleared[difficulty & 3] |= 0x40;
         save_changed();
     }
     fov_half_deg = game_fov; zfar = 30000.0f;

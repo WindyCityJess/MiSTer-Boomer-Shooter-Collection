@@ -16,7 +16,7 @@
  * Environment: AS_W, AS_H (640x480), AS_SECS (time limit of the run), AS_VSYNC (0/1), AS_NOMIPS=1, AS_NOMH=1,
  * AS_DIFF (difficulty 0-3, default 1), AS_GOD=1 (no damage), AS_POS=x,z (start point), AS_WEAPON=n, AS_STAGE=n,
  * AS_BOSS=1 (start in the boss room), AS_BOSSHP=n, AS_NOBOSS=1, AS_QUOTA=n, AS_OPTIONS=1,
- * AS_SCRIPT="frames:mx,mz,fx,fz[,buttons];..." (scripted pad for tests: sticks -1..1, buttons 1 A + 2 B + 4 R + 8 Start),
+ * AS_SCRIPT="frames:mx,mz,fx,fz[,buttons];..." (scripted pad for tests: sticks -1..1, buttons 1 A + 2 B + 4 R + 8 Start + 16 L),
  * AS_DMG=n (the players' damage times n), AS_SHOT=<prefix> and
  * AS_SHOTAT="f1,f2,..." (writes <prefix>NNNNN.ppm at those logic frames), AS_NOENEMY=1, AS_NOSOUND=1.
  * AS_NODEMO=1 (no demos; they are also off under AS_SCRIPT unless AS_DEMO=1), AS_SCENE=4..8 (starts with that scene:
@@ -1355,8 +1355,11 @@ static float mus_g = 256, mus_g_to = 256, mus_g_step;
 static int mus_now = -1, mus_loop_mode;
 static uint32_t mus_loop_start, mus_loop_end;
 
+static int mus_wait, mus_wait_track;            /* a track that starts after a wait (music_track_after) */
+static float mus_wait_fade;
 static void music_fade(float frames, float to)
 {
+    if (to <= 0) mus_wait = 0;
     if (se_log > 1) printf("as_view: music frame %d fade to %.2f over %.0f\n", snd_frame, to, frames);
     mus_g_to = to * 256.0f;
     if (frames <= 0) { mus_g = mus_g_to; mus_gain = (int)mus_g; mus_g_step = 0; }
@@ -1377,6 +1380,7 @@ static void music_track_in(int track, float fade_in)
         { 7, 2, 0, 5087944 }, { 8, 2, 1219794, 3656905 }, { 9, 2, 547920, 3824975 }, { 10, 2, 1178713, 5187328 },
         { 11, 2, 243360, 2171411 }, { 14, 2, 82934, 2187421 }, { 15, 1, 0, 0 } };
     int i;
+    mus_wait = 0;
     if (track == mus_now && mus_g_to >= 256.0f) return;     /* already playing (a track that was faded out starts again) */
     mus_now = track;
     if (se_log > 1) printf("as_view: music frame %d track %d fade-in %.0f\n", snd_frame, track, fade_in);
@@ -1389,6 +1393,25 @@ static void music_track_in(int track, float fade_in)
 }
 
 static void music_track(int track) { music_track_in(track, 0); }
+
+/* A stream that starts `wait` frames after it is asked for, silent until then. The game has no wait of its own
+ * (its stream player, BGM.IRX, read whole in the eighth pass: open, seek, a preload of two reads, start, each step
+ * waited for and no timer anywhere), so what passes between the request and the first sample is the disc drive's
+ * time. By the player's rules on a console's DVD drive (the disc is a DVD; 2.2 to 5.5 MB a second, seeks of 0.1 to
+ * 0.3 s): the stage's music, whose file is opened before the start demo, needs its commands (3 frames), a seek back
+ * and a preload of 307,200 bytes: 12 to 24 frames, the port takes the middle, 18 (the emulator measured 14 to 22);
+ * the boss room's music, asked for while the slot still holds the entry jingle (stop, close, open, a first preload,
+ * seek, a second preload): 32 to 100 frames, the port takes 66 (the emulator's 180 lies above that range).
+ * AS_NOMUSWAIT=1: no wait (tests). */
+static void music_track_after(int track, float fade_in, int wait)
+{
+    if (wait <= 0 || getenv("AS_NOMUSWAIT") || (track == mus_now && mus_g_to >= 256.0f)) { music_track_in(track, fade_in); return; }
+    music_fade(0, 0);
+    mus_wait = wait; mus_wait_track = track; mus_wait_fade = fade_in;
+    if (se_log > 1) printf("as_view: music frame %d track %d asked, starts in %d\n", snd_frame, track, wait);
+}
+#define MUS_WAIT_STAGE 18
+#define MUS_WAIT_BOSS 66
 
 void music_play(const char *name)
 {
@@ -1421,6 +1444,7 @@ void music_play(const char *name)
 static void music_step(int frame)
 {
     snd_frame = frame;
+    if (mus_wait > 0 && --mus_wait == 0) music_track_in(mus_wait_track, mus_wait_fade);
     if (mus_g != mus_g_to) {
         if (mus_g < mus_g_to) { if ((mus_g += mus_g_step) > mus_g_to || mus_g_step <= 0) mus_g = mus_g_to; }
         else if ((mus_g -= mus_g_step) < mus_g_to || mus_g_step <= 0) mus_g = mus_g_to;
@@ -2055,7 +2079,7 @@ static int trig_test(int id)
 }
 
 /* ---------------------------------------------------------------- input */
-typedef struct { float mx, mz, fx, fz; int a, b, r, start, select; } Pad;
+typedef struct { float mx, mz, fx, fz; int a, b, r, start, select, l; } Pad;      /* l: the left shoulder (the ranking screen's L1) */
 static Pad pad[2], pad_prev[2];
 static const char *script, *script2;
 static int script_left;
@@ -2088,6 +2112,7 @@ static void read_pads(int mh)
             }
             p->r = (j & MH_JOY_BUTTON(0)) != 0; p->b = (j & MH_JOY_BUTTON(1)) != 0; p->a = (j & MH_JOY_BUTTON(2)) != 0;
             p->select = (j & MH_JOY_BUTTON(6)) != 0; p->start = (j & MH_JOY_BUTTON(7)) != 0;
+            p->l = (j & MH_JOY_BUTTON(3)) != 0;
             if (i == 1 && (j || p->mx != 0 || p->mz != 0 || p->fx != 0 || p->fz != 0)) pad2_seen = 1;      /* (pad2_present) */
         }
     }
@@ -2100,7 +2125,7 @@ static void read_pads(int mh)
         pad[0].fx = (float)(k[SDL_SCANCODE_D] - k[SDL_SCANCODE_A]);
         pad[0].fz = (float)(k[SDL_SCANCODE_S] - k[SDL_SCANCODE_W]);
         pad[0].a = k[SDL_SCANCODE_SPACE]; pad[0].b = k[SDL_SCANCODE_LSHIFT]; pad[0].r = k[SDL_SCANCODE_E];
-        pad[0].start = k[SDL_SCANCODE_RETURN];
+        pad[0].start = k[SDL_SCANCODE_RETURN]; pad[0].l = k[SDL_SCANCODE_Q];
     }
 #endif
     if (script) {                   /* "frames:mx,mz,fx,fz;..." drives player 1's sticks */
@@ -2123,8 +2148,8 @@ static void read_pads(int mh)
                 }
             }
             {
-                int bt = (int)script_v[4];              /* buttons: 1 A, 2 B, 4 R, 8 Start */
-                pad[0].a = bt & 1; pad[0].b = (bt >> 1) & 1; pad[0].r = (bt >> 2) & 1; pad[0].start = (bt >> 3) & 1;
+                int bt = (int)script_v[4];              /* buttons: 1 A, 2 B, 4 R, 8 Start, 16 L */
+                pad[0].a = bt & 1; pad[0].b = (bt >> 1) & 1; pad[0].r = (bt >> 2) & 1; pad[0].start = (bt >> 3) & 1; pad[0].l = (bt >> 4) & 1;
             }
         } else script = NULL;
     }
@@ -2981,7 +3006,11 @@ static int result_update(void);
 static void menu_enter(void);
 static void menu_to_title(void);
 static int menu_stage_attack(void);
+static void goentry_begin(void);                /* as_menu.h: the TOTAL SCORE table's name entry at a game over */
+static int goentry_update(void), goentry_open(int i);
+static void goentry_draw(void);
 static int sv_unlock;                           /* as_save.h: the cleared-game extras, part of the save */
+static int sv_cleared[4];                       /* per difficulty: bit n = stage n + 1 cleared (the game's save block +0x2594); bit 6 = the game cleared */
 static void save_changed(void);
 static int cont_row;
 #include "as_demo.h"
@@ -3057,7 +3086,7 @@ static void enter_boss_room(void)
     se_stop_loops();
     sound_bank = 1;
     boss_enter();
-    music_track_in(stage_track(1), 15);
+    music_track_after(stage_track(1), 15, MUS_WAIT_BOSS);
     gstate = GS_PLAY; gstate_t = 0;
     mem_report("boss room");
     if (stage == 0 && !no_enemy) boss_update();     /* one step puts stage 1's slimes on their rings: the entry demo shows them */
@@ -3120,7 +3149,7 @@ static void stage_reset(int keep_players)
         load_room(0);
         if (!getenv("AS_NOGC")) { boss_models_free(); enemies_load(); }
     }
-    sound_bank = boss_only; music_track_in(stage_track(boss_only), boss_only ? 15 : 0);
+    sound_bank = boss_only; if (boss_only) music_track_after(stage_track(1), 15, MUS_WAIT_BOSS); else music_track_in(stage_track(0), 0);
     if (boss_only) { p0[0] = boss_start[0]; p0[2] = boss_start[1]; p1[0] = p0[0] + 135; p1[2] = p0[2]; }
     fade = 0; white_a = 0;
     if ((e = getenv("AS_POS")) && sscanf(e, "%f,%f", &p0[0], &p0[2]) == 2) { p1[0] = p0[0] + 135; p1[2] = p0[2]; }
@@ -3138,6 +3167,7 @@ static void stage_reset(int keep_players)
         }
         if ((e = getenv("AS_WEAPON"))) set_weapon(&pl[i], atoi(e) % 7);
         if ((e = getenv("AS_LIVES")) && atoi(e) > 0) pl[i].lives = atoi(e);      /* a test: start with so many lives */
+        if ((e = getenv("AS_SCORE")) && !keep_players) pl[i].score = atoi(e);    /* a test: start with this score */
         if (getenv("AS_SHIELD")) pl[i].shield = 15 * 60;
         if (getenv("AS_W6")) { pl[i].w6_time = 15 * 60; set_weapon(&pl[i], 6); }
         if (getenv("AS_OPTIONS")) pl[i].option_stock = 2;
@@ -3173,7 +3203,8 @@ static void rules_update(void)
         Player *p = &pl[i];
         if (!p->active) {
             /* Start on a pad whose player is not in the game: join next to the other player */
-            if (gstate == GS_PLAY && pad[i].start && !pad_prev[i].start && pl[1 - i].active && !(pl[1 - i].flags & (PF_EXITED | PF_OUT))) {
+            /* (not in STAGE ATTACK: the game's join and continue test, 0x145400, answers no at once in that mode) */
+            if (gstate == GS_PLAY && !menu_stage_attack() && pad[i].start && !pad_prev[i].start && pl[1 - i].active && !(pl[1 - i].flags & (PF_EXITED | PF_OUT))) {
                 float pos[3] = { pl[1 - i].pos[0], 0, pl[1 - i].pos[2] };
                 int k;
                 for (k = 0; k < 4; k++) {
@@ -3253,7 +3284,7 @@ static void rules_update(void)
             for (i = 0; i < 2; i++) if (pl[i].active) { gone += (pl[i].flags & PF_EXITED) != 0; out += (pl[i].flags & PF_OUT) != 0; }
             if (gone && room == 0 && have_boss_room) { gstate = GS_TOBOSS; gstate_t = 0; music_fade(30, 0); }    /* the stage's music goes over 30 frames as the exit is entered (0x145190) */
             else if (gone) { gstate = GS_CLEAR; gstate_t = 0; music_track_in(103, 5); }
-            else if (out) { gstate = GS_GAMEOVER; gstate_t = 0; over_time = 0; }
+            else if (out) { gstate = GS_GAMEOVER; gstate_t = 0; over_time = 0; goentry_begin(); }
         }
         break;
     case GS_TOBOSS:                                 /* fade out, change rooms, fade in */
@@ -3301,7 +3332,7 @@ static void rules_update(void)
             if (alive) {
                 sc_stage = stage; sc_keep = 1; sc_two = 0; sc_skip = 0;
                 if (!scene_begin(4, stage)) stage_reset(1);
-            } else { gstate = GS_GAMEOVER; gstate_t = 0; over_time = 1; }
+            } else { gstate = GS_GAMEOVER; gstate_t = 0; over_time = 1; goentry_begin(); }
         }
         break;
     case GS_CLEAR:
@@ -3338,8 +3369,16 @@ static void rules_update(void)
          * were), three lives again, and the score falls to its count of continues (its last digit, one more
          * each time, 9 at most). No answer: GAME OVER on black, then the title. After a time over there is
          * no clock left to go on with, so the stage starts again. */
-        int ok = 0, u = (int)gstate_t - CONT_T0;
+        int ok = 0, u;
+        /* a score that makes the TOTAL SCORE table: the name is asked for first, under the score; CONTINUE? waits
+           (the game's HUD panel, 0x1ABEE0, and its game UI state 0x1B7AA0; seen in the original, m_o7_go_o) */
+        if (goentry_update()) { gstate_t = 1; break; }
+        /* STAGE ATTACK has no CONTINUE (0x145400, 0x1B7AA0, read in the eighth pass): the HUD goes and GAME OVER comes at
+           once (spoken, 0x13), stands 300 frames or until Start, then the save and the title */
+        if (menu_stage_attack() && !over_time && gstate_t < CONT_T0 + CONT_T + 64) gstate_t = CONT_T0 + CONT_T + 64;
+        u = (int)gstate_t - CONT_T0;
         for (i = 0; i < 2; i++) ok |= (pad[i].start && !pad_prev[i].start) || (pad[i].a && !pad_prev[i].a);
+        if (menu_stage_attack() && !over_time && (u > CONT_T + 365 || (u > CONT_T + 95 && ok))) { menu_to_title(); break; }
         /* the count is spoken (the original's log: sounds 0x09 "nine" to 0x12 "zero", 60 frames apart from 6 frames
            into the prompt; the prompt ends 570 frames in; GAME OVER is spoken, 0x13, 65 frames after that and
            stands for about 380 frames) */
@@ -3483,6 +3522,14 @@ static void draw_player(int n)
         if (p->blend > 0) { bl_a0 = p->ba; bl_a1 = p->bb; bl_t0 = p->bta; bl_t1 = p->btb; bl_w = p->blend / 8.0f; }
         root_at(root, p->yaw + 180.0f, p->pos, 1.0f);
         pose_model(m, root, legs, t, body, tb);
+        if (m->nb > 34) {                           /* LIFE UP's aura: its 36 places on the posed bones (as_vfx.h cure_aura_at) */
+            static const int pr[9][2] = { { 10, 12 }, { 13, 14 }, { 14, 22 }, { 25, 26 }, { 26, 34 }, { 2, 3 }, { 3, 5 }, { 6, 7 }, { 7, 9 } };
+            int a, b;
+            for (a = 0; a < 36; a++)
+                for (b = 0; b < 3; b++)
+                    cure_bone[n][a][b] = m->world[pr[a / 4][0]][9 + b] + (m->world[pr[a / 4][1]][9 + b] - m->world[pr[a / 4][0]][9 + b]) * (float)(a % 4) / 3.0f;
+            cure_bone_src[n] = p->pos; cure_bone_frame[n] = frame_no;
+        }
     }
     /* the gun hangs on a body node: 3000 for weapon 5, 2000 for the others; its second node is the muzzle */
     w = m_weapon[p->weapon];
@@ -3729,7 +3776,8 @@ static void draw_game_hud(void)
         int out = pl[i].active && (pl[i].flags & PF_OUT) && gstate == GS_PLAY;
         snprintf(s, sizeof s, "%08d", i == 1 ? pl[1].score : pl[0].score);
         text(i ? 503 : 97, 28, 2, 0, i == 0 || pl[1].active || gstate == GS_GAMEOVER ? 0xFFFFFF : 0x909090,
-            gstate == GS_GAMEOVER || (out && out_t[i] < OUT_PRESS) ? "GAME OVER" : pl[i].active && !out ? s : "PRESS START");
+            (gstate == GS_GAMEOVER && !goentry_open(i)) || (out && out_t[i] < OUT_PRESS) ? "GAME OVER" : (pl[i].active && !out) || goentry_open(i) ? s :
+            menu_stage_attack() ? "" : "PRESS START");       /* (STAGE ATTACK: nobody can join, the field is empty: the original, m_o7_sa_o) */
     }
     snprintf(s, sizeof s, "%08d", top); text(300, 28, 2, 0, 0xFFFFFF, s);
     for (i = 0; i < 2; i++) {
@@ -3933,7 +3981,7 @@ static void draw_hud(void)
                 rect(mx0 + 60 + 1.25f * (t[6] * (pl[i].pos[0] - t[0]) / t[2] + t[4]) - 2, my0 + 64 + 1.34f * (t[7] * (pl[i].pos[2] - t[1]) / t[3] + t[5]) - 2, 5, 5, 0xFF2020FF);
     }
     if (gstate == GS_CLEAR) result_draw();          /* as_menu.h */
-    else if (gstate == GS_GAMEOVER) continue_draw(gstate_t - CONT_T0);
+    else if (gstate == GS_GAMEOVER) { goentry_draw(); continue_draw(gstate_t - CONT_T0); }
     else if (gstate == GS_ENDING) {
         rect(0, 0, 640, 480, 0x000000C0);
         text(320, 120, 4, 1, 0x60FF60, "CONGRATULATIONS");
@@ -4039,7 +4087,7 @@ static void logic_step(void)
         if (intro_t >= intro_hud_t + INTRO_TEXT && intro_t - 1 < intro_hud_t + INTRO_TEXT && room == 0) se_play(0x04);
         /* the stage's music comes up over 60 frames from the end of the intro flag (the original's log: its fade-in
            call 594 frames after the flag came up; the port started the track at the last shot's end, 60 frames early) */
-        if (intro_t >= intro_hud_t && intro_t - 1 < intro_hud_t) music_track_in(stage_track(room), 60);
+        if (intro_t >= intro_hud_t && intro_t - 1 < intro_hud_t) music_track_after(stage_track(room), 60, MUS_WAIT_STAGE);
         p->anim_t += 1.0f / 60.0f;
         p->legs = intro_t < intro_hud_t ? 40 : intro_t < intro_hud_t + INTRO_TEXT ? 41 : 0;
         if (fade > 0 && (fade -= 1.0f / 15.0f) < 0) fade = 0;      /* the original is at full brightness here */
@@ -4184,7 +4232,7 @@ int main(int argc, char **argv)
     vfx_fillstat = getenv("AS_FILLSTAT") != NULL;
     /* AS_EXPDEPTH=1 or 2 (a test): the explosion's sprite buffers drawn in their order with depth writes (as_vfx.h).
        Tried against the original's escape pictures and refuted: the ball goes dark and torn (mean red 74 against 148). */
-    vfx_exp_depth = vfx_light_blast ? 0 : getenv("AS_EXPDEPTH") ? atoi(getenv("AS_EXPDEPTH")) : 0;
+    vfx_exp_depth = vfx_light_blast ? 0 : getenv("AS_EXPDEPTH") ? atoi(getenv("AS_EXPDEPTH")) : 1;
     se_log = getenv("AS_SELOG") ? atoi(getenv("AS_SELOG")) : 0;
     pad_log = getenv("AS_PADLOG") != NULL;
 #ifdef MISTER_PINEDRA
@@ -4235,6 +4283,7 @@ int main(int argc, char **argv)
     }
     menu_stage = stage;
     if (!script && !shot_prefix && !getenv("AS_NOTITLE") && !getenv("AS_BOSS")) { gstate = GS_TITLE; gstate_t = 0; }
+    if (getenv("AS_SA")) mmode = 1;             /* a test: the game started without the menu is a STAGE ATTACK */
     if (getenv("AS_TITLE")) { gstate = GS_TITLE; gstate_t = 0; }
     if (gstate == GS_TITLE) {
         menu_enter();

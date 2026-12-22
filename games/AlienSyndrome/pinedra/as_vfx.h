@@ -60,13 +60,17 @@ static int vp_max = MAXVP_USED;
 static int vfx_light_fx, vfx_lfx;
 static float vp_smax, vp_amin;  /* given to the sprites vp_scatter makes */
 static int vp_grp;              /* and their buffer number (the explosion) */
-/* A test (AS_EXPDEPTH=1 or 2), off by default. The game's effect pass sets the depth test and the depth write on
- * (0x1501E0) and draws one effect's sprite buffer after the other in the order the effects were made, each sorted
- * far to near (0x1516A0). Taken at its word (every sprite quad writes depth, so a sprite of a later buffer behind
- * one already drawn does not show; 2: texels of no alpha write none) the escape's fire ball comes out dark and
- * torn, nothing like the original's white ball with debris all over it (mean red 74 against the original's 148 at
- * scene frame 280): so that reading is wrong somewhere, and every layer is added as before (0). */
+/* The depth rule of the game's effect pass, on by default on the PC path (AS_EXPDEPTH=0 turns it off; never in the
+ * MiSTer's lighter effects). Read in the eighth pass from the display list the game builds (the graphics chip's
+ * register writes in EE memory, out of save states taken at the escape's fire ball and at a boss death): depth
+ * test on (GEQUAL), depth write on (ZBUF ZMSK 0), and for textured sprites the alpha test ATE 1, GEQUAL, AREF 64
+ * (128 is full), AFAIL FB_ONLY: a pixel under half alpha goes to the picture only, a pixel from half alpha on also
+ * writes depth. Untextured batches (the debris) have no alpha test: every pixel writes depth. The buffers are
+ * drawn in the order the effects were made, each sorted far to near (0x1516A0). So a later buffer's sprite does not
+ * show where an earlier, nearer one was at least half solid. (The seventh pass had tried "every pixel writes depth"
+ * and "every pixel of any alpha": both wrong in the threshold, and the picture came out dark and torn.) */
 static int vfx_exp_depth;
+#define VFX_GROUPS 20          /* the explosion uses 1..10, a boss death 1..20 */
 
 /* AS_FILLSTAT=1 (a test): the screen area of every quad vfx_draw sends, summed over a frame, in screens (the part
  * inside the picture; what the depth test then rejects is still counted): [0] floor marks, [1] blended, [2] added */
@@ -328,7 +332,8 @@ static void vfx_rescue(const float *at)
  * The aura: 36 sprites of the round glow in (64, 255, 128), four along each of nine bones (the trunk 160 across,
  * arms and legs 96), coming up to alpha 128 over 60 frames; then each drifts off (speed 2..10, bending toward a
  * point 512 above the player), shrinks to nothing in 54..66 frames and fades over 60. The port has no bone places
- * at hand here: the sprites lie along a standing figure's trunk, arms and legs. On the MiSTer every second sprite. */
+ * at hand here: the sprites lie along a standing figure's trunk, arms and legs. On the MiSTer every second sprite.
+ * (Eighth pass: they now lie on the player's posed bones: cure_aura_at.) */
 #define CURE_STRANDS 6
 typedef struct {
     int on;
@@ -365,6 +370,22 @@ static void cure_aura_place(int i, float *off, float *size)
     int k;
     for (k = 0; k < 3; k++) off[k] = g[k] + (g[k + 3] - g[k]) * f;
     *size = i < 4 ? 160.0f : 96.0f;
+}
+
+/* Eighth pass: the places on the player's own posed bones (draw_player fills them every frame it draws him: four
+   along each of the game's nine bone pairs, table 0x2D3170: 10-12, 13-14, 14-22, 25-26, 26-34, 2-3, 3-5, 6-7, 7-9);
+   the standing figure above is only used while the player is not drawn. */
+static float cure_bone[2][36][3];
+static const float *cure_bone_src[2];
+static int cure_bone_frame[2] = { -100, -100 };
+static void cure_aura_at(const float *src, int n, float *q, float *size)
+{
+    float off[3];
+    int w;
+    cure_aura_place(n, off, size);
+    for (w = 0; w < 2; w++)
+        if (cure_bone_src[w] == src && frame_no - cure_bone_frame[w] <= 2) { memcpy(q, cure_bone[w][n], 12); return; }
+    q[0] = src[0] + off[0]; q[1] = off[1]; q[2] = src[2] + off[2];
 }
 
 static void vfx_heal_ring(const float *at)         /* the strands (at: the player's place, kept as a pointer) */
@@ -406,9 +427,8 @@ static void cure_update(void)
         if (c->t == 60) {
             c->tgt[0] = c->src[0]; c->tgt[1] = c->src[1] + PRADIUS + 512; c->tgt[2] = c->src[2];
             for (n = 0; n < 36; n++) {
-                float off[3], sz;
-                cure_aura_place(n, off, &sz);
-                c->au[n].pos[0] = c->src[0] + off[0]; c->au[n].pos[1] = off[1]; c->au[n].pos[2] = c->src[2] + off[2];
+                float sz;
+                cure_aura_at(c->src, n, c->au[n].pos, &sz);
                 c->au[n].shrink = sz / rr(54, 66); c->au[n].speed = rr(2, 10);
                 c->au[n].dir[0] = rnd11(); c->au[n].dir[1] = frand(); c->au[n].dir[2] = rnd11();
                 norm(c->au[n].dir);
@@ -439,8 +459,8 @@ static void cure_draw(void)
         if (!c->on) continue;
         al = c->t < 60 ? 128.0f * c->t / 60.0f : 128.0f * (1.0f - (c->t - 60) / 60.0f);
         for (n = 0; n < 36; n += vfx_light_blast ? 2 : 1) {
-            float q[3], off[3], sz;
-            if (c->t < 60) { cure_aura_place(n, off, &sz); q[0] = c->src[0] + off[0]; q[1] = off[1]; q[2] = c->src[2] + off[2]; }
+            float q[3], sz;
+            if (c->t < 60) cure_aura_at(c->src, n, q, &sz);
             else { memcpy(q, c->au[n].pos, 12); sz = c->au[n].size; }
             if (sz > 1 && al >= 1) {
                 float h = sz * 0.5f, cc[4][3];
@@ -729,9 +749,12 @@ static void vfx_boss_death_burst(const float *at, float s)
         if (vfx_lfx) {
             if (!(i & 1)) vp_scatter(VT_SMOKE, 1, 1, p, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 0.5f * s, 1 * s, 1 * s, 4 * s, 1 * s, 1 * s, 0.5f, 0, -1e6f,
                 300, 360, col[i], 1300, 0);
-        } else
+        } else {
+        vp_grp = vfx_exp_depth ? i + 1 : 0;     /* (the game's buffers: the four smoke bursts, then the sixteen jets) */
         vp_scatter(VT_SMOKE, 1, vfx_light_blast ? 3 : 16, p, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 0.5f * s, 1 * s, 1 * s, 4 * s, 1 * s, 1 * s, 0.5f, 0, -1e6f,
             300, 360, col[i], vfx_light_blast ? 1300 : 255, 0);
+        vp_grp = 0;
+        }
     }
     for (j = 0; j < 16; j++) {
         float d[3] = { rnd11(), 0.5f * frand(), rnd11() }, c[3], v0 = rr(4, 8) * s, v1 = rr(24, 32) * s, spread = rr(0.5f, 0.6f);
@@ -747,6 +770,7 @@ static void vfx_boss_death_burst(const float *at, float s)
             p->size = 128 * s; p->grow = s; p->speed = v0 + (float)i * (v1 - v0) / (float)per;
             p->rot = frand() * 2 * PI; p->turn = RAD(4) * rnd11(); p->grav = 0.025f; p->floor = 0;
             p->alpha = 192; p->astep = 192.0f / 120.0f; p->rgb = 0xFF0000; p->decal = 4;
+            if (vfx_exp_depth && !vfx_lfx) p->grp = 5 + j;
             if (vfx_lfx) { p->alpha = 230; p->astep = 230.0f / 120.0f; p->amin = 20; p->tick = i & 1; }     /* (tick: leaves no mark) */
         }
     }
@@ -891,7 +915,68 @@ static void vfx_enemy_shot(const float *at, const float *dir, float speed, uint3
     }
 }
 
-static void vfx_reset(void) { memset(vp, 0, sizeof vp); memset(decal, 0, sizeof decal); memset(cure, 0, sizeof cure); vfx_decal_hold = 0; }
+/* The game's SparkLine (VFXND_SparkLine 0x13FB70, read in the eighth pass): untextured lines one pixel wide, added
+ * as light. A line has a head that flies along a direction bent by gravity and a tail a fixed length behind it;
+ * one alpha for both ends, falling in a straight line over the life. Used for the splash where a blob of the stage
+ * 6 boss's vomit lands (0x176E7C: 32 lines, direction up spread by 0.75, length 24..32, speed 16..32, gravity
+ * 0.05, color (64, 255, 32), alpha 128, 30 frames, no floor). Drawn as quads a pixel wide at their distance. */
+typedef struct { int on; float head[3], d[3], L, S, grav, a, astep; uint32_t rgb; } VLine;
+#ifdef MISTER_PINEDRA
+#define MAXVLINE 128
+#else
+#define MAXVLINE 512
+#endif
+static VLine vline[MAXVLINE];
+static void vfx_sparklines(const float *at, int n, float l0, float l1, float s0, float s1, float spread, float grav, float alpha, float life, uint32_t rgb)
+{
+    int i, k, j = 0;
+    for (i = 0; i < n; i++) {
+        VLine *l = NULL;
+        for (; j < MAXVLINE; j++) if (!vline[j].on) { l = &vline[j++]; break; }
+        if (!l) return;
+        l->on = 1; l->d[0] = spread * rnd11(); l->d[1] = 1.0f + spread * rnd11(); l->d[2] = spread * rnd11();
+        norm(l->d);
+        l->L = rr(l0, l1); l->S = rr(s0, s1); l->grav = grav; l->a = alpha; l->astep = alpha / life; l->rgb = rgb;
+        for (k = 0; k < 3; k++) l->head[k] = at[k] + l->d[k] * l->L;
+    }
+}
+static void vline_update(void)
+{
+    int i, k;
+    for (i = 0; i < MAXVLINE; i++) {
+        VLine *l = &vline[i];
+        if (!l->on) continue;
+        if ((l->a -= l->astep) <= 0) { l->on = 0; continue; }
+        for (k = 0; k < 3; k++) l->head[k] += l->d[k] * l->S;
+        l->d[1] -= l->grav;
+    }
+}
+static void vline_draw(void)
+{
+    int i, k, begun = 0;
+    float kpix = tanf(RAD(fov_half_deg)) / 240.0f * 0.6f;
+    for (i = 0; i < MAXVLINE; i++) {
+        const VLine *l = &vline[i];
+        float u[3], tail[3], toeye[3], along[3], side[3], hw;
+        if (!l->on) continue;
+        memcpy(u, l->d, sizeof u);
+        norm(u);
+        for (k = 0; k < 3; k++) { tail[k] = l->head[k] - u[k] * l->L; toeye[k] = l->head[k] - eye[k]; along[k] = tail[k] - l->head[k]; }
+        hw = (toeye[0] * fwd[0] + toeye[1] * fwd[1] + toeye[2] * fwd[2]) * kpix;
+        if (hw <= 0) continue;
+        cross(side, toeye, along);
+        norm(side);
+        if (!begun) { glDisable(GL_TEXTURE_2D); glBlendFunc(GL_SRC_ALPHA, GL_ONE); glBegin(GL_QUADS); begun = 1; }
+        glColor4ub((uint8_t)(l->rgb >> 16), (uint8_t)(l->rgb >> 8), (uint8_t)l->rgb, (uint8_t)(l->a > 255 ? 255 : l->a));
+        glVertex3f(l->head[0] - side[0] * hw, l->head[1] - side[1] * hw, l->head[2] - side[2] * hw);
+        glVertex3f(l->head[0] + side[0] * hw, l->head[1] + side[1] * hw, l->head[2] + side[2] * hw);
+        glVertex3f(tail[0] + side[0] * hw, tail[1] + side[1] * hw, tail[2] + side[2] * hw);
+        glVertex3f(tail[0] - side[0] * hw, tail[1] - side[1] * hw, tail[2] - side[2] * hw);
+    }
+    if (begun) { glEnd(); glEnable(GL_TEXTURE_2D); }
+}
+
+static void vfx_reset(void) { memset(vline, 0, sizeof vline); memset(vp, 0, sizeof vp); memset(decal, 0, sizeof decal); memset(cure, 0, sizeof cure); vfx_decal_hold = 0; }
 
 static void vfx_update(void)
 {
@@ -899,6 +984,7 @@ static void vfx_update(void)
     int i, k;
     if (!vfx_decal_hold) for (i = 0; i < MAXDECAL; i++) if (decal[i].alpha > 0) decal[i].alpha -= 1;
     cure_update();
+    vline_update();
     for (i = 0; i < vp_max; i++) {
         VP *p = &vp[i];
         if (!p->on) continue;
@@ -1048,7 +1134,7 @@ static void vfx_draw(void)
     static short ord[MAXVP];
     static float ordz[MAXVP];
     if (!fx_tex) return;
-    for (i = 0; i < vp_max; i++) if (vp[i].on && vp[i].grp) { npass = 13; break; }
+    for (i = 0; i < vp_max; i++) if (vp[i].on && vp[i].grp) { npass = 3 + VFX_GROUPS; break; }
     glBindTexture(GL_TEXTURE_2D, fx_tex);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glBegin(GL_QUADS);
@@ -1085,8 +1171,7 @@ static void vfx_draw(void)
                 }
             if (!nord) continue;
             add = vp[ord[0]].blend == 1;
-            glDepthMask(GL_TRUE);
-            if (vfx_exp_depth == 2) { glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.0f); }
+            glEnable(GL_ALPHA_TEST);
         }
         glBlendFunc(GL_SRC_ALPHA, add ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
         begun = 0;
@@ -1100,7 +1185,7 @@ static void vfx_draw(void)
                in front of it lies over the white (pictures o13fk_300..380: red pieces with hard white gaps; the game's
                sprites write depth). Here: blood farther from the camera than the burst's middle is drawn before the
                added smoke, nearer blood after it. */
-            if (p->decal == 4 && p->kind == VK_SPRITE)
+            if (p->decal == 4 && p->kind == VK_SPRITE && !p->grp)
                 in_pass = (p->pos[0] - vfx_b6c[0]) * fwd[0] + (p->pos[1] - vfx_b6c[1]) * fwd[1] + (p->pos[2] - vfx_b6c[2]) * fwd[2] > 0 ? 0 : 2;
             if (in_pass != pass || a < 3 || a < p->amin) continue;
             memcpy(r, vt_rect[p->tex], sizeof r);
@@ -1143,6 +1228,22 @@ static void vfx_draw(void)
                 }
             }
             if (vfx_fillstat) vfx_fill_add(pass == 1 ? 2 : 1, c);
+            if (pass >= 3) {                    /* the game's rule: under half alpha the picture only, from half alpha on depth too */
+                int tw, ntw = p->kind == VK_FRAG ? 1 : 2;
+                for (tw = 0; tw < ntw; tw++) {
+                    if (ntw == 2 && a < 127.5f) {       /* no pixel of it reaches half alpha: one draw, no depth */
+                        if (tw) break;
+                        glAlphaFunc(GL_ALWAYS, 0.0f); glDepthMask(GL_FALSE);
+                    } else
+                    if (ntw == 1) { glAlphaFunc(GL_ALWAYS, 0.0f); glDepthMask(GL_TRUE); }
+                    else { glAlphaFunc(tw ? GL_GEQUAL : GL_LESS, 0.5f); glDepthMask(tw ? GL_TRUE : GL_FALSE); }
+                    glBegin(GL_QUADS);
+                    glColor4ub((uint8_t)(p->rgb >> 16), (uint8_t)(p->rgb >> 8), (uint8_t)p->rgb, (uint8_t)(a < 0 ? 0 : a));
+                    vfx_quad(c[0], c[1], c[2], c[3], r);
+                    glEnd();
+                }
+                continue;
+            }
             if (!begun) { glBegin(GL_QUADS); begun = 1; }
             glColor4ub((uint8_t)(p->rgb >> 16), (uint8_t)(p->rgb >> 8), (uint8_t)p->rgb, (uint8_t)(a < 0 ? 0 : a));
             if (p->far0 == 2 || p->far0 == 3) { /* a squirt (full at its near end, nothing at the far end) or a rescue's streak (the other way) */
@@ -1165,8 +1266,9 @@ static void vfx_draw(void)
             vfx_quad(c[0], c[1], c[2], c[3], r);
         }
         if (begun) glEnd();
-        if (pass >= 3) { glDepthMask(GL_FALSE); if (vfx_exp_depth == 2) glDisable(GL_ALPHA_TEST); }
+        if (pass >= 3) { glDepthMask(GL_FALSE); glDisable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.0f); }
     }
+    vline_draw();
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
     glBindTexture(GL_TEXTURE_2D, glow_tex);
 }
