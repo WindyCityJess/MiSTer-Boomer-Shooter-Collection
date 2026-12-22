@@ -502,3 +502,29 @@ edit('LevelExplorer.cpp', 'int ps1Track=isolationStage==2?ExterminationLevel2Tra
      'int ps1Track=misterArenaTrack(root,isolationStage,g_survival.active,g_survival.cfg.queensRevenge(),menu.survivalArena,isolationStage==2?ExterminationLevel2Track:explorerPs1Track(root,requestedCode)); /* MISTER-LINUX arenamusic load */',
      'MISTER-LINUX arenamusic load')
 print('patched (33):', ', '.join(done))
+
+# 34. ExplorerStr.h, the PlayStation movies' decoder (WindyCityJess 2026-12-22, after a perf profile of the intro film on
+#     the MiSTer: the decoder took a whole processor, 17 % of it in the C library's lround, called for every colour
+#     value of every pixel and every sample of every 8x8 block, and 10 % in reading the bitstream a bit at a time).
+#     The same pictures, bit for bit (build-tools/str_test.sh compares every frame of the films with the unpatched
+#     decoder's):
+#       - rounding to 0..255 without lround (strRound255: the whole part, one more from .5 up, as lround gives for
+#         what is not clamped away);
+#       - the next 16 bits of the stream from two of its words, not sixteen single-bit reads.
+edit('ExplorerStr.h', '    static unsigned u16(const unsigned char* p) { return unsigned(p[0]) | (unsigned(p[1]) << 8); }\n',
+     '    static unsigned u16(const unsigned char* p) { return unsigned(p[0]) | (unsigned(p[1]) << 8); }\n'
+     '    // MISTER-LINUX strround: std::clamp(std::lround(t), 0L, 255L) without the library call\n'
+     '    static unsigned strRound255(double t) { if (!(t > 0)) return 0; if (t >= 255) return 255; const int r = int(t); return unsigned(t - r >= .5 ? r + 1 : r); }\n',
+     'MISTER-LINUX strround')
+edit('ExplorerStr.h', 'auto clamp = [](double c) { return unsigned(std::clamp(std::lround(c), 0L, 255L)); };',
+     'auto clamp = [](double c) { return strRound255(c); };   /* MISTER-LINUX strround colour */',
+     'MISTER-LINUX strround colour')
+edit('ExplorerStr.h', 'out[y * 8 + x] = (unsigned char)std::clamp(std::lround(s + 128), 0L, 255L); }',
+     'out[y * 8 + x] = (unsigned char)strRound255(s + 128); }   /* MISTER-LINUX strround idct */',
+     'MISTER-LINUX strround idct')
+edit('ExplorerStr.h', 'unsigned peek(unsigned n) const { unsigned v = 0; for (unsigned i = 0; i < n; ++i) v = (v << 1) | bit(pos + i); return v; }',
+     '/* MISTER-LINUX strpeek: up to 16 bits from the word at pos and the one after (a word past the end reads as 0, as bit() has it) */\n'
+     '        unsigned peek(unsigned n) const { const size_t w = pos / 16 * 2; const unsigned a = w + 1 < size ? u16(data + w) : 0, b = w + 3 < size ? u16(data + w + 2) : 0;\n'
+     '            return n ? (((a << 16) | b) >> (32 - unsigned(pos % 16) - n)) & ((1u << n) - 1u) : 0; }',
+     'MISTER-LINUX strpeek')
+print('patched (34):', ', '.join(done))
