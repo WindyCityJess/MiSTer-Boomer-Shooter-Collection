@@ -131,12 +131,12 @@ never here.
 | `shared/EDuke32/_Other/dnk/dnk-EDuke32_20261101.rbf` | 4,020,304 | `5988e30341ea3035` | 84ca83cd5 2026-12-06 |
 | `shared/EDuke32/_Other/dnk/dnk-EDuke32_20261208.rbf` | 3,974,796 | `3ebebbd91e7d979b` | 1c0260c40 2026-12-08 |
 | `shared/EDuke32/core/output_files/EDuke32.rbf` | 3,996,864 | `a6aa2bfcd9300b03` | cd3d67dc7 2026-12-15 |
-| `shared/EDuke32/pinedra/eduke32` | 4,128,756 | `0f03bc2957aafc60` | a5424ef22 2026-12-17 |
+| `shared/EDuke32/pinedra/eduke32` | 4,132,868 | `8e4789c08de2cd5f` | a8c6762d6 2026-12-21 |
 | `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261213e/pinedra-config` | 506,120 | `a60dc1de6f1a5f82` | e50d8a2be 2026-12-18 |
 | `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261218/pinedra-config` | 514,320 | `5400f944428f6a6b` | d0aa4c864 2026-12-19 |
 | `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261219/pinedra-config` | 526,624 | `102814779e5e428e` | d0aa4c864 2026-12-19 |
 | `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261220/pinedra-config` | 543,032 | `5ed291a6cced40f1` | 7e5397c6a 2026-12-20 |
-| `shared/Hybrid_MiSTer/pinedra/driver-patches/bin/libGL.so.1` | 783,408 | `13b0af7a66436d64` | 8954f9421 2026-12-21 |
+| `shared/Hybrid_MiSTer/pinedra/driver-patches/bin/libGL.so.1` | 783,476 | `e8a1c8fb0ebd5e2c` | a8c6762d6 2026-12-21 |
 | `shared/Hybrid_MiSTer/pinedra/out/guard_test_hybrid` | 234,872 | `f24bbecf87d92e54` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/guard_test_pinedra` | 416,624 | `1115fde4b876a8e3` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/mister_hybrid_hybrid.o` | 127,628 | `ede91d50b1f6dcf0` | 5d4df29a4 2026-12-14 |
