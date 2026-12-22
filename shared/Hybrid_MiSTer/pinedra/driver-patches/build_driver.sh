@@ -14,6 +14,10 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 SRC=$(cd "$1" && pwd)
 mkdir -p "$2"
 W=$(cd "$2" && pwd)
+# docker's daemon does not start with the distro (after wsl --shutdown, for one)
+docker info > /dev/null 2>&1 || service docker start > /dev/null 2>&1
+for i in $(seq 30); do docker info > /dev/null 2>&1 && break; sleep 1; done
+docker info > /dev/null 2>&1 || { echo "docker is not running"; exit 1; }
 build() {   # TREE OUT
     docker run --rm -v "$2:/w" -v "$1:/repo:ro" -w /w pinedra-arm bash -e -c '
 CC=arm-linux-gnueabihf-gcc
@@ -33,7 +37,9 @@ for v in orig patched; do
     cp -r "$SRC/driver" "$SRC/ports" "$W/src-$v/"
     grep -rlI $'\r' "$W/src-$v" | xargs -r sed -i 's/\r$//'
 done
-(cd "$W/src-patched" && for p in "$HERE"/b1221-texture-heap.patch; do patch -s -p1 < "$p"; done)
+# the patches, applied in the image (it has patch(1); the pinedra-build distro does not)
+docker run --rm -v "$W/src-patched:/t" -v "$HERE:/p:ro" -w /t pinedra-arm bash -e -c '
+for p in /p/b1221-texture-heap.patch; do patch -s -p1 < "$p"; done'
 build "$W/src-orig" "$W/orig"
 build "$W/src-patched" "$W/patched"
 md5sum "$W/orig/libGL.so.1" "$W/patched/libGL.so.1"
