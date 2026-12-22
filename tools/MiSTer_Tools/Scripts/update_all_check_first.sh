@@ -285,6 +285,12 @@ elif [[ ${UCF_RET} -ne 0 ]] ; then
 fi
 clear
 
+# CHECK FIRST (added 2026-12-21, 1.4.0): files changed by hand on this card (ucf.py --watch <file>): which of them
+# are as recorded now, so that after Update All the ones this run replaced can be named.
+set +e
+python3 "${UCF_HELPER}" --watched-before
+set -e
+
 echo "Launching Update All" ; echo
 chmod +x "${RUN_TOOL_PATH}"
 
@@ -338,6 +344,12 @@ if [ -f "${UCF_PND_KIT}" ] ; then
     set -e
     echo
 fi
+
+# CHECK FIRST (added 2026-12-21, 1.4.0): the watched files this run replaced or removed. Last, so it stays on the
+# screen; nothing is put back, the change is made again by hand.
+set +e
+python3 "${UCF_HELPER}" --watched-after
+set -e
 
 if [[ ${UA_RET} -ne 0 ]] ; then
     echo -e "Update All failed!\n"

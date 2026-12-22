@@ -1,5 +1,12 @@
 # update_all_check_first changes
 
+## 1.4.0 (2026-12-21)
+- **Watched files:** a file changed by hand on the card is put back as it was by the update that next carries it.
+  `ucf.py --watch <file>` records such a file; after every Update All the script names the watched files that run
+  replaced or removed, last on the screen and in `history.log`. Nothing is put back or blocked. `--watched` lists
+  them, `--unwatch <file>` takes one out.
+- New test `tests/test_watched.py`.
+
 ## 1.3.1 (2026-12-11)
 - **S – Systems:** the list works with a controller. It was dialog's checklist, where Space ticks a system and
   Enter presses Save; a pad's A button is Enter, so every change came back as "Nothing changed" or left the list.

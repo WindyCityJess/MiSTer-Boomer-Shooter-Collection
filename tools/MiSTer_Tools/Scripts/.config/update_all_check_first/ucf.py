@@ -20,6 +20,11 @@
 #        ucf.py --report           print the analysis only, change nothing
 #        ucf.py --systems          print the Systems menu (consoles/computers kept or filtered out), change nothing
 #        ucf.py --release-deferred remove this run's deferred terms (the launcher calls it after Update All)
+#        ucf.py --watch <file>     record a file changed by hand on this card, as it is now (1.4.0)
+#        ucf.py --unwatch <file>   stop watching it
+#        ucf.py --watched          print the watched files and whether each is still as recorded, change nothing
+#        ucf.py --watched-before / --watched-after
+#                                  the launcher calls them around Update All: says which watched files it replaced
 
 import concurrent.futures
 import configparser
@@ -44,13 +49,16 @@ CONF_DIR = BASE + '/Scripts/.config/update_all_check_first'
 STATE = CONF_DIR + '/blocked.json'
 HISTORY = CONF_DIR + '/history.log'
 DEFERRED = CONF_DIR + '/deferred.json'  # terms filtered for the current run only
+# Files changed by hand on this card (1.4.0): "<md5>  <path from /media/fat>" a line, as md5sum prints them there
+WATCHED = CONF_DIR + '/watched_files.txt'
+WATCHED_BEFORE = '/tmp/ucf_watched_before.json'
 CACHE = '/tmp/ucf_cache'
 CERTS = [os.environ.get('SSL_CERT_FILE', ''), BASE + '/Scripts/.config/downloader/cacert.pem',
          '/etc/ssl/certs/cacert.pem']
 # Update All rewrites the filter line of these databases on every run, so a block there would not stick.
 UA_OWNED_FILTER_DBS = {'coin-opcollection/distribution-misterfpga', 'ranny-snice/ranny-snice-wallpapers'}
 TERM_RE = re.compile(r'^[a-z0-9]+[-_a-z0-9.]*$')
-VERSION = '1.3.1'
+VERSION = '1.4.0'
 BACKTITLE = 'Update All - Check First %s' % VERSION
 CATEGORY_ORDER = ['Console', 'Computer', 'Arcade', 'Other', 'Utility', 'Scripts']
 CORE_FOLDERS = {'_console': 'Console', '_computer': 'Computer', '_arcade': 'Arcade',
@@ -1448,7 +1456,146 @@ def systems_report():
     return 0
 
 
+# ---- watched files (1.4.0) -------------------------------------------------------------------------------------
+# A file changed by hand on the card (a script of someone else's with a local fix) is put back as it was by the
+# update that next carries it. Nothing here stops that: the files are only compared with the checksums recorded
+# for them before and after Update All, and the ones this run replaced are named, so the change can be made again.
+
+def watched_rel(path):
+    """A file's path from BASE, with forward slashes ('/media/fat/Scripts/x.sh' and 'Scripts/x.sh' are the same)."""
+    path = path.replace('\\', '/')
+    if path.startswith(BASE + '/'):
+        path = path[len(BASE) + 1:]
+    return path.lstrip('/')
+
+
+def file_md5(path):
+    try:
+        h = hashlib.md5()
+        with open(path, 'rb') as f:
+            for block in iter(lambda: f.read(1 << 20), b''):
+                h.update(block)
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
+def load_watched():
+    """[(md5, path from BASE)] of WATCHED; lines that are no checksum line are left out."""
+    out = []
+    try:
+        with open(WATCHED, encoding='utf-8') as f:
+            for line in f:
+                m = re.match(r'^([0-9a-fA-F]{32})\s+\*?(.+?)\s*$', line)
+                if m:
+                    out.append((m.group(1).lower(), watched_rel(m.group(2))))
+    except OSError:
+        pass
+    return out
+
+
+def save_watched(entries):
+    os.makedirs(CONF_DIR, exist_ok=True)
+    tmp = WATCHED + '.tmp'
+    with open(tmp, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('# Files changed by hand on this card: Update All - Check First says when an update replaced one.\n'
+                '# ucf.py --watch <file> records a file as it is now; --unwatch <file> takes it out.\n')
+        for md5, rel in entries:
+            f.write('%s  %s\n' % (md5, rel))
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, WATCHED)
+
+
+def watched_state():
+    """{path: 'same' | 'different' | 'missing'} of the watched files, against their recorded checksums."""
+    state = {}
+    for md5, rel in load_watched():
+        now = file_md5(os.path.join(BASE, rel))
+        state[rel] = 'missing' if now is None else 'same' if now == md5 else 'different'
+    return state
+
+
+def watch_file(path, remove=False):
+    rel = watched_rel(path)
+    entries = [e for e in load_watched() if e[1] != rel]
+    if remove:
+        save_watched(entries)
+        print('No longer watched: %s' % rel)
+        return 0
+    md5 = file_md5(os.path.join(BASE, rel))
+    if md5 is None:
+        print('Cannot read %s' % os.path.join(BASE, rel))
+        return 2
+    save_watched(entries + [(md5, rel)])
+    print('Watched as it is now: %s' % rel)
+    return 0
+
+
+def watched_list():
+    state = watched_state()
+    if not state:
+        print('No watched files (%s).' % WATCHED)
+    for rel in sorted(state):
+        print('  %-9s %s' % (state[rel], rel))
+    return 0
+
+
+def watched_before():
+    """Before Update All: remember which watched files are as recorded."""
+    try:
+        with open(WATCHED_BEFORE, 'w', encoding='utf-8') as f:
+            json.dump(watched_state(), f)
+    except OSError:
+        pass
+    return 0
+
+
+def watched_after():
+    """After Update All: name the watched files this run replaced or removed. Returns how many."""
+    try:
+        with open(WATCHED_BEFORE, encoding='utf-8') as f:
+            before = json.load(f)
+        os.remove(WATCHED_BEFORE)
+    except (OSError, ValueError):
+        before = {}
+    state = watched_state()
+    replaced = [rel for rel in sorted(state) if state[rel] != 'same' and before.get(rel, 'same') == 'same']
+    earlier = [rel for rel in sorted(state) if state[rel] != 'same' and rel not in replaced]
+    if not replaced and not earlier:
+        return 0
+    print('Files changed by hand on this card (watched files)')
+    for rel in replaced:
+        print('  %s by this update: %s' % ('REMOVED' if state[rel] == 'missing' else 'REPLACED', rel))
+    for rel in earlier:
+        print('  not as recorded since before this update: %s' % rel)
+    print('  The change made by hand is gone from these. Make it again, then record the file:')
+    print('  python3 %s/ucf.py --watch <file>' % CONF_DIR)
+    if replaced:
+        now = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
+        try:
+            with open(HISTORY, 'a', encoding='utf-8') as f:
+                f.write('%s  watched files replaced by the update: %s\n' % (now, ', '.join(replaced)))
+        except OSError:
+            pass
+    return len(replaced)
+
+
 def main():
+    for flag, remove in (('--watch', False), ('--unwatch', True)):
+        if flag in sys.argv:
+            rest = sys.argv[sys.argv.index(flag) + 1:]
+            if not rest:
+                print('usage: ucf.py %s <file>' % flag)
+                return 2
+            return watch_file(rest[0], remove)
+    if '--watched' in sys.argv:
+        return watched_list()
+    if '--watched-before' in sys.argv:
+        return watched_before()
+    if '--watched-after' in sys.argv:
+        watched_after()
+        return 0
     if '--report' in sys.argv:
         return report()
     if '--systems' in sys.argv:

@@ -86,6 +86,21 @@ list was gathered from the MiSTer wiki's Cores page, the MiSTer docs and the dat
   from memory, so the review menus match the new filter. `--systems` prints the list over SSH without changing
   anything.
 
+## Watched files
+
+If you changed a file on the card by hand (a fix in someone else's script, for example), the update that next
+carries that file puts it back as it was, without a word. Record such a file once, over SSH:
+
+```
+python3 /media/fat/Scripts/.config/update_all_check_first/ucf.py --watch Scripts/some_script.sh
+```
+
+After every Update All the script then names the watched files that run replaced or removed, as the last thing on
+the screen, and writes them to `history.log`. Nothing is put back or blocked: you make the change again and record
+the file again with `--watch`. `--watched` lists the watched files and whether each is still as recorded;
+`--unwatch <file>` takes one out. The list is `Scripts/.config/update_all_check_first/watched_files.txt`, lines as
+`md5sum` prints them from `/media/fat`.
+
 ## Install
 
 Install through the MiSTer Tools database (see the [main README](../../README.md#install)), or copy these
@@ -114,7 +129,10 @@ Requires `python3` and `dialog` (both included in MiSTer Linux).
 - `Scripts/.config/update_all_check_first/blocked.json`: what this script blocked (used by the Unblock menu)
 - `Scripts/.config/update_all_check_first/deferred.json`: deferred terms waiting to be released (only exists
   while Update All runs, or if a release was missed)
-- `Scripts/.config/update_all_check_first/history.log`: installs, blocks, deferrals and deleted files per run
+- `Scripts/.config/update_all_check_first/history.log`: installs, blocks, deferrals and deleted files per run,
+  and the watched files an update replaced
+- `Scripts/.config/update_all_check_first/watched_files.txt`: the watched files and their checksums (only written
+  by `--watch` and `--unwatch`)
 
 ## Notes and limits
 
@@ -129,7 +147,8 @@ Requires `python3` and `dialog` (both included in MiSTer Linux).
 `tests/` holds four scripted UI tests that fake every `dialog` call and write only to copies under
 `/tmp/ucf_test`. Copy `tests/` to the MiSTer and run `python3 test_ui_block.py`, `python3 test_ui_block_delete.py`,
 `python3 test_ui_defer.py` and `python3 test_ui_systems.py`. The block + delete test needs at least one shared-tag
-item in the current databases; on a day with none it stops at its first menu.
+item in the current databases; on a day with none it stops at its first menu. `python3 test_watched.py` tests the
+watched files with files of its own under `/tmp/ucf_test`.
 
 ## Credits and license
 
