@@ -10,6 +10,18 @@ Offered upstream on 2026-12-22, from the fork WindyCityJess/pinedra-gpu:
 
 Once a change is merged and released, drop it from the local patch.
 
+## After a Pinedra Collection update (2026-12-22)
+
+An update through Update All puts its own `libGL.so.1` back. Two things on the SS1 cover this:
+- **Warning.** update_all_check_first watches the file (`ucf.py --watch pinedra/lib/libGL.so.1`). After every Update
+  All, it names the file if that run replaced it.
+- **Restore.** A copy of the patched build is kept at `/media/fat/Scripts/.ss1tool/pinedra_patch/libGL.so.1`. Its
+  `restore_driver.sh` (also in this folder) puts it back and watches the file again. Run it from the MiSTer menu, with
+  no Pinedra game running. The update's own library is kept as `libGL.so.1.update`.
+
+If the update brought a driver newer than 0.5.83, rebuild the patch on it with `build_driver.sh` instead of
+restoring the old build.
+
 ## Driver 0.5.83 (2026-12-21)
 
 - 0.5.83 (tag `driver-v0.5.83`, 2026-12-19) changed the ES2 profile's driver and `splash.c` (a turned splash for
