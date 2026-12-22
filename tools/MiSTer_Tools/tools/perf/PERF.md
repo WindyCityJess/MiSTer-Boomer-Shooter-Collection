@@ -424,3 +424,14 @@ second by design (Doom family, Rise of the Triad) show a third to two thirds lat
 | Witchaven2 | jfSW_WHAVEN2 | 0 | 0 | no pace line | 0 |
 | Wolfenstein 3D | ECWolf_WL | 300 | 6 | 2 % | 6 |
 | Zombie Crisis | EDuke32_ZOMBIECRISIS | 2700 | 17 | 1 % | 17 |
+
+### Level starts at 1000 MHz (2026-12-21, `perftest.ps1`, 45 s standing at the start)
+
+| Game, level | Late frames of 300, at 800 MHz | Late frames of 300, at 1000 MHz |
+|---|---|---|
+| NAM, E1L1 | 103 to 123 (2026-12-04) | 0 to 11 (0 in four of six lines) |
+| Electric Highways, E2L11 | 146 / 113 (2026-12-09, after the CON fix) | 5 to 27 |
+| Duke Nukem 3D, E1L1 | 0 | 0 |
+
+Not run again: Turok in play (its title has every frame late at 1000 MHz too).
+
