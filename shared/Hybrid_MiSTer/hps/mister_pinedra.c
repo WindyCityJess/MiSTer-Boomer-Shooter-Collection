@@ -75,6 +75,7 @@ void MH_PndStereoMix(int16_t* frames, int count) {
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1287,19 +1288,56 @@ static void diag_second(uint32_t fields, uint32_t refreshes) {
 
 // ---- the bridge thread ----
 
+// The bridge's thread wakes every millisecond. It starts in mh_pnd_attach(), before MH_Open() gives the game's
+// thread CPU0 to itself and sends helper threads to CPU1, so it kept both CPUs and woke on CPU0 whenever CPU1 was
+// busy (the Pinedra driver's thread and the audio are there): about 7 % of CPU0 taken from the game's thread
+// (Gunman Chronicles, rust1, 2026-12-22). Now on CPU1 when the process may use both.
+// MISTER_HYBRID_PND_BRIDGE_CPU=any leaves it on both; MISTER_HYBRID_PND_BRIDGE_AB=S switches between CPU1 and both
+// every S seconds of CLOCK_MONOTONIC (CPU1 in even periods) for an A/B in one run.
+static cpu_set_t bridge_both;
+static int bridge_pin_ok;   // the process may use CPU0 and CPU1
+static int bridge_pinned = -1;
+
+static void bridge_pin(int on) {
+    cpu_set_t c;
+
+    if (!bridge_pin_ok || on == bridge_pinned) {
+        return;
+    }
+    CPU_ZERO(&c);
+    CPU_SET(1, &c);
+    pthread_setaffinity_np(pthread_self(), sizeof(c), on ? &c : &bridge_both);
+    bridge_pinned = on;
+}
+
 static void* bridge_main(void* arg) {
     uint32_t last_count = rd32(PND_DISPLAY) & 0xffff;
     int64_t t = now_ns(), last_change = t, anchor = t, second = t;
     uint32_t anchor_field = field, fields_second = 0, refresh_second = 0;
     int polls = 0;
+    const char* cpu_env = getenv("MISTER_HYBRID_PND_BRIDGE_CPU");
+    const char* ab_env = getenv("MISTER_HYBRID_PND_BRIDGE_AB");
+    int64_t ab_ns = ab_env != NULL ? (int64_t)(atof(ab_env) * 1e9) : 0;
 
     (void)arg;
     pthread_setname_np(pthread_self(), "mh_pinedra");
+    bridge_pin_ok = pthread_getaffinity_np(pthread_self(), sizeof(bridge_both), &bridge_both) == 0
+        && CPU_ISSET(0, &bridge_both) && CPU_ISSET(1, &bridge_both);
+    if (ab_ns <= 0) {
+        bridge_pin(cpu_env == NULL || strcmp(cpu_env, "any") != 0);
+    }
+    if (bridge_pin_ok) {
+        printf("mister pinedra: the bridge's thread %s\n",
+            ab_ns > 0 ? "switched between CPU1 and both CPUs (A/B)" : bridge_pinned == 1 ? "on CPU1" : "on both CPUs");
+    }
     while (!gone) {
         uint32_t count;
 
         sleep_us(1000);
         t = now_ns();
+        if (ab_ns > 0) {
+            bridge_pin((t / ab_ns & 1) == 0);
+        }
         if (++polls >= 100) {
             polls = 0;
             if (rd32(PND_ID) != PND_ID_MAGIC || driver_core_gone()) {
