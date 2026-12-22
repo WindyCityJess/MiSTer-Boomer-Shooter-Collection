@@ -123,9 +123,6 @@ rep("cl_dll/health.cpp",
     "\tVGui_UpdateGunmanHud(false, false); // MiSTer Pinedra: the sprite casing below instead (FreeVGUI showed no image)\n"
     "\tconst bool hasVGuiHud = false;\n")
 
-# at 640x480 the client chose the small casing (128x128, only below 641 wide), whose window holds two of the HUD's
-# digits: the third of "100" lay under its pipe (2026-12-19). The large casing (256x128), laid out for the big digits
-# with the "100" sprite and the pulse graph, is used from 640 on.
 # the casing's windows are see-through in the TGAs, and the casing is drawn over the numbers and the pulse graph:
 # their black backing (make_metalhud_spr.py: metalhud_back.spr, metalhud_small_back.spr) is drawn first (Jess,
 # 2026-12-19: a see-through HUD background is not right)
@@ -148,9 +145,48 @@ rep("cl_dll/health.cpp",
     "\t\tSPR_DrawHoles(0, bLargeHud ? 0 : 1, ScreenHeight - 128, nullptr);\n"
     "\t}\n")
 
-for f in ("cl_dll/health.cpp", "cl_dll/battery.cpp"):  # the health and the armour parts of the casing
-    rep(f, "bool bLargeHud = ScreenWidth >= 641 &&",
-        "bool bLargeHud = ScreenWidth >= 640 /* MiSTer Pinedra: large casing at 640x480 too (was 641) */ &&")
+# The original game at 640x480 (Jess, 2026-12-22, from 640x480 shots of the retail game: old-games.com 7-10, the
+# manual) shows the small casing (the number panel alone, 640_metalhud_small.tga) with "100" inside its windows; the
+# large casing comes from 641 wide on (bLargeHud = ScreenWidth >= 641, as the SDK has it; the 2026-12-19 change to
+# 640 is taken back). In the small casing the SDK drew three 19 px digit cells from x 35, so the third digit of "100"
+# lay under the pipe. As in the originals: "100" with the number_10 sprite (42 px), 0-99 as the HUD digits, both right
+# aligned at x 74 (the originals' "100" glyphs at x 34-73), health at y ScreenHeight-99, armour at ScreenHeight-64.
+SMALL_RIGHT = 74
+rep("cl_dll/health.cpp",
+    "\tconst int iRightEdge = 161 + 40; // nur fuer grosses HUD genutzt\n",
+    "\tconst int iRightEdge = bLargeHud ? 161 + 40 : %d; // MiSTer Pinedra: the small casing's edge too (originals)\n"
+    % SMALL_RIGHT)
+rep("cl_dll/health.cpp",
+    "\tif (m_iHealth > 99 && index >= 0 && bLargeHud)\n",
+    "\tif (m_iHealth > 99 && index >= 0) // MiSTer Pinedra: \"100\" as one sprite in the small casing too\n")
+rep("cl_dll/health.cpp",
+    "\telse\n\t\tgHUD.DrawHudNumber(x, y, DHN_3DIGITS, m_iHealth, r, g, b);\n\n\tif (bLargeHud)\n\t\tDrawPulseGraph();\n",
+    "\telse // MiSTer Pinedra: the small casing's digits right aligned at its edge (3 cells, the last digit ends there)\n"
+    "\t\tgHUD.DrawHudNumber(iRightEdge - gHUD.GetHudNumberWidth(0, 3, DHN_3DIGITS), y, DHN_3DIGITS, m_iHealth, r, g, b);\n"
+    "\t(void)x;\n\n\tif (bLargeHud)\n\t\tDrawPulseGraph();\n")
+# the large casing (960x540 and up) drew 0-99 from x 164 in three cells, so the last digit ended at 220, past the
+# window's edge (201) and under the casing: health 7 did not show at 960x540 (2026-12-22). Right aligned at the edge,
+# as the originals at 800x600 and 1024x768 show every value.
+rep("cl_dll/health.cpp",
+    "\t\telse\n\t\t\tgHUD.DrawHudNumber(x, y, DHN_3DIGITS, m_iHealth, r, g, b);\n",
+    "\t\telse // MiSTer Pinedra: right aligned at the window's edge (was from x 164: the last digit under the casing)\n"
+    "\t\t\tgHUD.DrawHudNumber(iRightEdge - gHUD.GetHudNumberWidth(0, 3, DHN_3DIGITS), y, DHN_3DIGITS, m_iHealth, r, g, b);\n")
+# the armour bar belongs to the large casing (its top left); the small one has none (the originals)
+rep("cl_dll/health.cpp",
+    "\tgHUD.m_Battery.DrawArmorBar(bLargeHud);\n",
+    "\tif (bLargeHud) // MiSTer Pinedra: the small casing has no bar (originals at 640x480)\n"
+    "\t\tgHUD.m_Battery.DrawArmorBar(bLargeHud);\n")
+rep("cl_dll/battery.cpp",
+    "\tconst int iRightEdge = (bLargeHud ? (161 + 40) : (35 + 3 * iDigitWidth)) + 1;",
+    "\tconst int iRightEdge = bLargeHud ? (161 + 40) + 1 : %d; // MiSTer Pinedra: small casing as the health (was 35 + 3 digits + 1)\n\t(void)iDigitWidth;"
+    % SMALL_RIGHT)
+rep("cl_dll/battery.cpp",
+    "\tif (iArmor > 99 && iNum10 >= 0 && bLargeHud)\n",
+    "\tif (iArmor > 99 && iNum10 >= 0) // MiSTer Pinedra: \"100\" as one sprite in the small casing too\n")
+# ... and 0-99 at the height of "100" in the small casing (the originals' "80"), not 10 px lower (ScreenHeight-54)
+rep("cl_dll/battery.cpp",
+    "\t\t\tgHUD.DrawHudNumber(x, y, DHN_3DIGITS | DHN_DRAWZERO, iArmor, r, g, b);\n",
+    "\t\t\tgHUD.DrawHudNumber(x, bLargeHud ? y : iBigY, DHN_3DIGITS | DHN_DRAWZERO, iArmor, r, g, b); // MiSTer Pinedra\n")
 
 rep("cl_dll/CMakeLists.txt",
     "target_link_libraries(client PRIVATE\n\tvgui\n",

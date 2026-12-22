@@ -6,7 +6,9 @@ gets the same pad layout, rumble, quick save / load and OSD cheats.
 
 **Status (2026-12-18): runs on the SS1 as "Gunman Chronicles (Pinedra)"** in `_Other` and Pinedra's launcher (with
 its title picture): the menu, the opening ride with its level changes, and the levels with the HUD, at 60 frames a
-second (`PINEDRA.md`: what was fixed, the measurements, what is open). Rewolf's own game code (`gunman.dll`,
+second (`PINEDRA.md`: what was fixed, the measurements, what is open). Since 2026-12-22 the HUD at 640x480 is the
+original's small casing (the large one from 641 wide on), and the heaviest maps run faster (city3a 44 -> 48 fps,
+rust1 57 -> 59 fps: the world drawn in batches, the hybrid library's bridge thread off the game's CPU). Rewolf's own game code (`gunman.dll`,
 `client.dll`) is Windows x86 code with no released source, so it cannot run on the MiSTer's ARM. Its place is taken
 by the open reconstruction, hammermaps' [Gunman Chronicles SDK](https://github.com/hammermaps/halflife-updated-gunman)
 (branch `gunman`, "Alpha 2", Valve's HL SDK license), built for ARM with FWGS's

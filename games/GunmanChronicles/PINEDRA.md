@@ -177,6 +177,74 @@ counting monsters near each map's start) and `rebar0a`, at 640x480 on the SS1:
   split-off runs, within the first 40 s when the cover searches run). No gain, so not committed or installed; the cover-limit
   library stays. Patches kept outside the repo for reference.
 
+### Speed on the heavy maps (2026-12-22)
+
+**Survey** (shipped settings: 640x480, `fps_max 62`, `sleeptime 5`, God mode, no input, seconds 8-68 of a 75 s
+run; the driver's per-frame log `PND_FRAMELOG`; "game" = the process's CPU less the driver thread's):
+
+| Map | fps | median / p90 / p99 ms | frames > 20 ms | CPU a frame: process / driver thread | GPU (core) |
+|---|---|---|---|---|---|
+| west2 | 61.9 | 16.17 / 17.58 / 19.34 | 15 | 10.3 / 1.4 | 4.8 |
+| west6a | 61.9 | 16.19 / 18.25 / 19.99 | 36 | 20.2 / 4.8 | 5.6 |
+| west3b | 61.9 | 16.15 / 17.58 / 19.09 | 9 | 9.8 / 1.4 | 4.9 |
+| **city3a** | **44.4** | **22.42 / 24.29 / 27.58** | 2606 (all) | 42.5 / 17.5 | 12.5 |
+| city3b | 61.9 | 16.07 / 17.88 / 19.48 | 16 | 15.9 / 3.3 | 9.7 |
+| mayan1 | 61.9 | 16.18 / 18.06 / 19.38 | 15 | 23.6 / 6.2 | 7.1 |
+| mayan6 (water) | 61.9 | 16.23 / 18.02 / 19.39 | 8 | 14.9 / 2.7 | 5.1 |
+| **rust1** | **57.3** | **17.55 / 20.39 / 22.91** | 474 | 31.2 / 11.7 | 11.9 |
+| rust6a | 60.2 | 16.20 / 18.70 / 38.00 | 185 (85 > 33 ms) | 25.7 / 7.4 | 10.5 |
+| rust2a | 61.9 | 16.16 / 17.92 / 19.48 | 15 | 22.0 / 5.6 | 6.9 |
+| REBAR2B | 61.9 | 16.17 / 18.24 / 20.16 | 46 | 13.1 / 1.7 | 4.5 |
+| REBAR3B (water) | 61.9 | 16.16 / 17.76 / 19.42 | 11 | 12.0 / 2.0 | 5.2 |
+| end1 | 61.9 | 16.24 / 18.38 / 20.42 | 61 | 25.5 / 7.7 | 9.9 |
+
+Two maps miss the frame: city3a (a long hall seen through a doorway, six spinning fans) and rust1 (many monsters);
+rust6a holds 60 but has its AI hitches (see above). The GPU is never the limit (at most 12.5 ms).
+
+**Where the time goes.** Both ARM cores are full on city3a and rust1 (`/proc` per thread, rust1: the game's thread
+94 % of CPU0, the driver thread 79 %, SDL's audio 15 %, the hybrid library's bridge thread 7 %, 0 % idle). The game's
+thread is the limit; its profile is flat (`PND_PROF`, rust1): studio models about 17 % (`R_StudioDrawPoints` 8.6,
+`R_StudioSetColorArray` 4.0, `R_StudioLighting` 3.0), dynamic lights 8 % (`R_MarkLights` 5.3, `R_BuildLightMap`
+2.7), the world 5-6 %, the server's physics and player moves 6-8 % (city3a: `SV_PushRotate` 6.3 % for its six fans),
+the GL calls themselves 9-12 % (`glVertex3fv`, `glTexCoord2f`, `glBegin`: ref_gl draws each world polygon on its own).
+The driver thread's time went mostly to those small draws (`fast_begin`, the vertex calls replayed one by one).
+Note: `PND_PROF` (and perf's `cpu-clock`) count less CPU for the game's thread than `/proc` does (35 s of 50 against
+47 s); the split inside a thread is still right, the totals are `/proc`'s.
+
+**Changed** (both switchable, both measured with an in-run A/B on the SS1, both installed):
+
+1. **The world's polygons in batches** (`games/HalfLife/pinedra/patch_perf.py`, the Half-Life build's `libref_gl.so`,
+   so Half-Life, Opposing Force and Blue Shift get it too): the plain polygons of a texture chain, of a brush entity
+   and of a lightmap chain go into one indexed `GL_TRIANGLES` draw per texture (each corner once), with exactly the
+   triangles the driver makes of a `GL_POLYGON`, in the same order. `PND_WORLD_BATCH=0` draws as before,
+   `PND_WORLD_BATCH_AB=S` switches it every S seconds. Driver thread a frame: city3a 18.5 -> 12.5 ms, rust1 11.9 ->
+   9.2, rust6a 6.9 -> 4.7, west6a 4.9 -> 3.7. Screenshots with and without: no still pixel differs (city3a; only the
+   animated HUD pulse and a moving object differ, as between two shots of the same run).
+2. **The bridge's thread on CPU1** (`shared/Hybrid_MiSTer/hps/mister_pinedra.c`, `libmh_pnd.so`): the hybrid
+   library's bridge thread (wakes every millisecond) started before `MH_Open()` gave the game's thread CPU0 to itself,
+   kept both CPUs and woke on CPU0, the game's, whenever CPU1 was busy. `MISTER_HYBRID_PND_BRIDGE_CPU=any` leaves it
+   on both, `MISTER_HYBRID_PND_BRIDGE_AB=S` switches. Afterwards the game's thread has CPU0 alone (97.6 % user +
+   2.5 % system in rust1). Alone it helps rust1 (17.65 -> 17.10 ms median) but costs city3a (CPU1 then overloaded by
+   the driver thread: 22.6 -> 25.0 ms); with the batching (which frees CPU1) city3a gains 22.5 -> 20.8 ms. The two go
+   together.
+
+**Both together** (in-run A/B, both switched every 2 s, seconds 8-68):
+
+| Map | median ms off -> on | frames > 20 ms | process CPU a frame |
+|---|---|---|---|
+| city3a | 22.47 -> 20.82 (44.5 -> 48 fps) | 1233 -> 946 | 42.7 -> 37.0 |
+| rust1 | 17.53 -> 17.05 | 234 -> 185 | 31.2 -> 29.2 |
+| rust6a | 16.11 -> 16.15 (p99 39.2 -> 36.5) | 89 -> 57 | 25.5 -> 23.8 |
+| end1 | 16.20 -> 16.17 | 34 -> 3 | 25.6 -> 22.6 |
+| west6a | 16.20 -> 16.15 | 13 -> 8 | 20.1 -> 19.0 |
+| mayan1 | 16.13 -> 16.17 | 4 -> 18 (noise level) | 23.5 -> 19.6 |
+
+Left as it is: the studio models, the dynamic lights and the server's physics are each a few percent of the game's
+thread; city3a would need 20 % less of it for 60 fps. Ideas not done: `SV_PushRotate` tests every entity of the map
+for each spinning fan each frame (an area query would cut it, but changes the order pushed entities are found in);
+`R_MarkLights` walks the bmodels for every light. Test tools: `pinedra/agent_gunman.json` (the play test's profile);
+the scripts of the runs are kept outside the repo.
+
 ### Suggested improvements, by what the measurements show
 
 1. **Frame pacing on the screen's refresh** (done in `userconfig.cfg`: `fps_max 62`, `sleeptime 5`): a third less
@@ -215,11 +283,26 @@ counting monsters near each map's start) and `rebar0a`, at 640x480 on the SS1:
 - **The metal frame behind health and armour** (Rewolf's VGUI image `gfx/vgui/640_metalhud*.tga`) never showed
   through FreeVGUI. `build-tools/make_metalhud_spr.py` makes the sprites the SDK's fallback asks for
   (`sprites/metalhud.spr`, `metalhud_small.spr`, from your TGAs, in the data folder; `deploy_ss1.sh` copies them),
-  and the client always draws that fallback. At 640x480 the client chose the small casing, whose window holds two
-  digits ("100" lost its last one under the pipe): the large casing is used from 640 on (health and armour).
-  The windows are see-through in the TGAs (like the area around the casing); their solid black backing
-  (`metalhud_back.spr`, from the same script) is drawn before the numbers and the pulse graph, the casing after.
-  Seen on the SS1 2026-12-19.
+  and the client always draws that fallback. The windows are see-through in the TGAs (like the area around the
+  casing); their solid black backing (`metalhud_back.spr`, `metalhud_small_back.spr`, from the same script) is drawn
+  before the numbers and the pulse graph, the casing after. Seen on the SS1 2026-12-19.
+- **The HUD at 640x480 as the original's** (2026-12-22, Jess): the retail game at 640x480 (old-games.com shots 1 and
+  7-10, the manual) shows the **small casing**, the number panel alone (`640_metalhud_small.tga`, about 75 px wide),
+  with "100" inside its windows; from 641 wide on it shows the large one (800x600, 1024x768: old-games.com 2-6,
+  11-16). (The gameswelt press shots with a 135-140 px full casing are 1024x768 shots scaled down to 640x480: 222 px
+  x 640/1024.) So `bLargeHud = ScreenWidth >= 641` again, as the SDK has it (the 2026-12-19 change to 640 taken
+  back). The small casing's digits were the bug of 2026-12-19: the SDK drew three 19 px cells from x 35, the third
+  digit under the pipe. Now as the originals: "100" with the `number_10` sprite, 0-99 right aligned, at x 74 (the
+  originals' glyphs x 34-73; ours 34-72), health at the top (y ScreenHeight-99), armour below (ScreenHeight-64, 0-99
+  at the same height as "100", as the originals' "80"); no armour bar in the small casing (the originals have
+  none). Measured: health "100" glyphs x 34-72, y -94..-73 (originals 34/35-73, -96..-73); armour "100" 34-72,
+  -60..-38 (originals 35-73, -60..-37). The large casing (960x540 and up) drew health 0-99 from x 164, the last digit
+  under the casing (health 7 did not show at 960x540): right aligned at the window's edge now, as the originals show
+  every value. The hud.txt set (the 320 one at 640 wide, `ScreenWidth > 640` in `hud.cpp` and `ammo.cpp`) was
+  already right: the gauss pistol's mode strip measured the same before and after (137 x 141 px, the 320 set's 32 px
+  label cells; 960x540: 225 px, the wide offsets). Still as the SDK has it, unlike the originals: the armour digits
+  are dim green (the SDK's fade alpha) where the originals show them bright. Client md5 757e086b (the one before kept
+  on the card as `client_armv7hf.so.b1222`).
 - **The main menu**: `gameinfo.txt` has `gamemode "singleplayer_only"` (FWGS reads `gamemode` there, `type` only in
   `liblist.gam`), and the menu library of the Half-Life build (`games/HalfLife/pinedra/patch_pinedra.py`) leaves
   Multiplayer, Custom game and Previews out for a single-player-only game: New game, Configuration, Load game,
