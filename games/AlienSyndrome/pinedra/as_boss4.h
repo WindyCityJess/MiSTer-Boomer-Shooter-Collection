@@ -15,6 +15,8 @@ static Enemy *b4, *b4worm[10];
 static int b4_on, b4_dead, b4_state, b4_anim, b4_fired, b4_turn_dir, worm_state[10], worm_anim[10], worm_fired[10];
 static float b4_dead_t, b4_t, b4_anim_t, b4_yaw0, b4_head[3], b4_arm[6][3], b4_root[2][3], worm_t[10], worm_anim_t[10], worm_wait[10];
 static int b4_nodes_ok;
+static float worm_tip[10][3], worm_base[10][3], worm_ptip[10][3], worm_pbase[10][3];    /* a swiping worm's head tip and base, now and at the pose before */
+static int worm_pose_f[10], worm_ppose_f[10];   /* the frames of those two poses */
 typedef struct { int on, kind; float pos[3], dir[3], speed, low, steer, age, life, size; } Fire;   /* kind 0 puff, 1 fireball */
 #define MAXFIRE 160
 static Fire b4_fire[MAXFIRE];
@@ -109,6 +111,12 @@ static void b4_update(void)
     if (b4_dead) { b4_dead_t += 1; return; }
     if (gstate != GS_PLAY || enemy_scale <= 0) return;
     sp = b4->hp > 50 ? 1.0f : 1.5f - b4->hp / 100.0f;
+    {   /* a test: AS_B4POS=x,z keeps player 1 there (beside a worm's hole: its swipe); hits are printed with AS_TELE */
+        static int tp4 = -1;
+        static float px, pz;
+        if (tp4 < 0) { const char *e = getenv("AS_B4POS"); tp4 = e && sscanf(e, "%f,%f", &px, &pz) == 2; }
+        if (tp4) { pl[0].pos[0] = px; pl[0].pos[2] = pz; }
+    }
     b4_t += sp;
     if (b4_state != H_HIDDEN) b4_anim_t += 0.5f / 24.0f * sp;
     if (b4_state != H_FLAME || b4_t >= 460) loop_off(&b4_flame_snd);
@@ -195,7 +203,9 @@ static void b4_update(void)
         if (e->state == EN_FREE) continue;
         worm_t[i] += sp;
         if (worm_state[i] != H_HIDDEN) worm_anim_t[i] += 0.5f / 24.0f * sp;
-        if ((tp = nearest_player(e->pos, 1))) { dx = tp->pos[0] - e->pos[0]; dz = tp->pos[2] - e->pos[2]; d = sqrtf(dx * dx + dz * dz); }
+        /* (the game's choice goes by the distance in space from the player's place, 135 high, to the hole on the floor:
+           0x18EE30; ninth pass) */
+        if ((tp = nearest_player(e->pos, 1))) { dx = tp->pos[0] - e->pos[0]; dz = tp->pos[2] - e->pos[2]; d = sqrtf(dx * dx + dz * dz + PRADIUS * PRADIUS); }
         switch (worm_state[i]) {
         case H_HIDDEN:
             if (worm_t[i] >= worm_wait[i]) {
@@ -210,16 +220,28 @@ static void b4_update(void)
             if (worm_t[i] >= 80) {
                 worm_t[i] = 0; worm_anim_t[i] = 0; worm_fired[i] = 0;
                 if (tp) e->yaw = atan2f(dx, dz) * 180.0f / PI;
-                if (d <= 320) { worm_state[i] = H_SWIPE; worm_anim[i] = 2; se_play(0x30); }
+                if (d <= 320) { worm_state[i] = H_SWIPE; worm_anim[i] = 2; worm_pose_f[i] = worm_ppose_f[i] = -100; }
                 else if (d <= 640) { worm_state[i] = H_SHOT; worm_anim[i] = 3; }
                 else { worm_state[i] = H_WAIT; worm_anim[i] = 0; }
             }
             break;
-        case H_SWIPE:                           /* the head sweeps around: 45 to players within its reach, from frame 40 */
-            if (worm_t[i] >= 40)
+        case H_SWIPE:
+            /* Ninth pass (0x174B30, raw 0x175968..; the original run with the player 250 from a swiping worm's hole:
+               logs_o8_worm.txt): the swipe's sound 0x30 comes on its 41st frame (121 frames after the rise's 0x32; the
+               port had it at the swipe's start), and from that frame to the animation's end the head hurts: 45 to a
+               player (not blinking) within 40.5 of the path the head's tip or its base has swept since the last
+               frame (tip = base + 1.1 times (node 0xE - node 0xC)), all at the players' height. The original's
+               player standing 250 from the hole is not reached; the port had hurt everybody within 320 of the hole.
+               The two points come from the worm's posed bones (b4_draw): a worm that is not on the screen hurts
+               nobody. */
+            if (worm_t[i] > 40.001f && !worm_fired[i]) { worm_fired[i] = 1; se_play(0x30); }
+            if (worm_t[i] > 40.001f && worm_pose_f[i] >= frame_no - 3 && worm_ppose_f[i] >= worm_pose_f[i] - 4)
                 for (k = 0; k < 2; k++) {
-                    float c[3] = { pl[k].pos[0] - e->pos[0], 0, pl[k].pos[2] - e->pos[2] };
-                    if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < 280 + 0.3f * PRADIUS) player_hit(&pl[k], 45);
+                    float c[3] = { pl[k].pos[0], PRADIUS, pl[k].pos[2] };
+                    float t0[3] = { worm_ptip[i][0], PRADIUS, worm_ptip[i][2] }, t1[3] = { worm_tip[i][0], PRADIUS, worm_tip[i][2] };
+                    float b0[3] = { worm_pbase[i][0], PRADIUS, worm_pbase[i][2] }, b1[3] = { worm_base[i][0], PRADIUS, worm_base[i][2] };
+                    if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && (seg_point_dist(t0, t1, c) < 0.3f * PRADIUS || seg_point_dist(b0, b1, c) < 0.3f * PRADIUS))
+                        player_hit(&pl[k], 45);
                 }
             if (worm_t[i] >= 94) { worm_state[i] = H_SINK; worm_t[i] = 0; worm_anim[i] = 4; worm_anim_t[i] = 0; }
             break;
@@ -286,16 +308,24 @@ static void b4_update(void)
                colors (Boss04HFlameProc 0x174140). Seen in the original (pictures o23e_e3B_1_19, o23e_f1500): yellow-
                orange flame tongues that drag long violet trails. The port drew a round orange glow. Here: one
                orange sprite and one violet streak (the path's last step, fading over 60 frames) a frame; on the
-               MiSTer every second frame. */
+               MiSTer every second frame.
+               Ninth pass (read: launch 0x174484, DischargeSprite 0x13AC30, TraceVEC3 0x13B460): a sprite's four
+               channels all step from (255, 160, 16, 255) to (16, 16, 255, 0) over its 31 frames, so the stream turns
+               violet as it thins (the port's stayed orange); the ribbon is 32 half wide at the head and nothing at
+               its 60th point, in the same two colors along its length: here a piece a frame that goes that way
+               over 60 frames. The MiSTer keeps its pair as it was. */
             float back[3] = { -p->dir[0], -p->dir[1], -p->dir[2] };
             if (!vfx_light_blast || (frame_no & 1)) {
                 VP *q;
+                if (!vfx_light_blast) { vp_clerp = 1; vp_rgb2 = 0x1010FF; }
                 vp_scatter(VT_BLOOD0, 1, 1, p->pos, back, 0.2f, 0, 128, 160, 4, 8, 2, 4, 0, 0, 4, 0, -10000, 31, 31, 0xFFA010, 255, 0);
+                vp_clerp = 0;
                 if ((q = vp_new())) {
                     float step = p->speed * (vfx_light_blast ? 2.0f : 1.0f);
                     q->tex = VT_SHOT; q->blend = 1; q->kind = VK_STREAK;
                     memcpy(q->pos, p->pos, 12); memcpy(q->d, p->dir, 12);
                     q->len = step + 6; q->hw = 16; q->alpha = 200; q->astep = 200.0f / 60.0f; q->rgb = 0x7050FF;
+                    if (!vfx_light_blast) { q->hw = 32; q->alpha = 255; q->astep = 255.0f / 60.0f; q->rgb = 0xFFA010; q->rgb2 = 0x1010FF; q->clerp = 1; }
                 }
             }
         }
@@ -339,7 +369,15 @@ static void b4_draw(void)
         a = &wm->anim[(uint32_t)worm_anim[i] < wm->na ? worm_anim[i] : 0];
         t = worm_anim[i] == 0 ? fmodf(worm_anim_t[i], a->dur) : (worm_anim_t[i] < a->dur ? worm_anim_t[i] : a->dur);
         tmp = *e; tmp.pos[1] = 0;
+        if (worm_state[i] == H_SWIPE) icache[i].ok = 0;         /* posed anew every picture: its head's place is taken below */
         en_draw_cached(&tmp, wm, a, t, 0, one, i);
+        if (worm_state[i] == H_SWIPE && wm->nb > 0xE && worm_pose_f[i] != frame_no) {      /* the swipe's two points (b4_update) */
+            int kk;
+            memcpy(worm_ptip[i], worm_tip[i], 12); memcpy(worm_pbase[i], worm_base[i], 12); worm_ppose_f[i] = worm_pose_f[i];
+            memcpy(worm_base[i], &wm->world[0xC][9], 12);
+            for (kk = 0; kk < 3; kk++) worm_tip[i][kk] = worm_base[i][kk] + 1.1f * (wm->world[0xE][9 + kk] - worm_base[i][kk]);
+            worm_pose_f[i] = frame_no;
+        }
     }
 }
 

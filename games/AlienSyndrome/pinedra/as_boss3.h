@@ -247,6 +247,7 @@ static void b3_update(void)
                         float a = RAD((frand() * 2 - 1) * 3), side = i ? -72.0f : 72.0f;
                         memset(s, 0, sizeof *s);
                         s->on = 1; s->life = 60; s->speed = 48; s->dmg = 20; s->hitr = 0.5f * PRADIUS + 16; s->target = -1;
+                        s->dash = 1;                            /* the game's bolt: one quad 256 long, no trail (0x170E70; ninth pass) */
                         s->rgb = 0xFF8020; s->alpha = 255;      /* orange (255, 128, 32): the boss document's color, and the original's picture o7b3_e4B (eighth pass); the port had the humans' purple */
                         if (b3_nodes_ok) { s->pos[0] = b3_node[i][0]; s->pos[2] = b3_node[i][2]; }
                         else { s->pos[0] = b3->pos[0] + f[0] * 420 + f[2] * side; s->pos[2] = b3->pos[2] + f[2] * 420 - f[0] * side; }

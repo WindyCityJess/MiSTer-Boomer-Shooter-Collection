@@ -1177,6 +1177,8 @@ static int p1_char, opt_mono, opt_vib = 1;      /* the menus' choices: who playe
  * were 2.4 times (7.6 dB) too loud against the music. AS_SEVOL, AS_MUSVOL change them. */
 static int sound_on, music_vol = 128, se_vol = 44;
 static volatile int mus_gain = 256;             /* the music's fade, of 256 (music_fade) */
+static int mus_gain_now = 256;                  /* the fade's value the stream plays at (audio_cb: taken once a half buffer) */
+static uint32_t mus_latch_n;                    /* sample frames until it is taken again */
 static SDL_AudioDeviceID audio_dev;
 
 static int16_t *read_wav(FILE *f, uint32_t *frames, int *channels)
@@ -1212,7 +1214,14 @@ static void audio_cb(void *user, Uint8 *stream, int len)
         int l = 0, r = 0;
         if (mus_r != mus_w) {
             uint32_t at = mus_r & (MUSRING - 1);
-            int mv = music_vol * mus_gain >> 8;
+            int mv;
+            /* The game's stream player (BGM.IRX, read in the eighth and ninth passes) only stores a volume command; its
+               thread writes it to the chip when it wakes on a transfer interrupt, once every half buffer: 19,200
+               sample frames of a stereo file (24 game frames), 21,760 of a mono one (27.2), counted from the stream's
+               start, which takes the stored volume at once. So a fade is heard in steps: the same here. */
+            if (mus_latch_n == 0) { mus_gain_now = mus_gain; mus_latch_n = mus_ch == 1 ? 21760u : 19200u; }
+            mus_latch_n--;
+            mv = music_vol * mus_gain_now >> 8;
             l = mus_ring[at * 2] * mv >> 8; r = mus_ring[at * 2 + 1] * mv >> 8;
             mus_r++;
         }
@@ -1434,7 +1443,7 @@ void music_play(const char *name)
     if (f && ((ch != 2 && ch != 1) || !frames)) { fclose(f); f = NULL; }
     SDL_LockAudioDevice(audio_dev);
     mus_ch = ch == 1 ? 1 : 2;
-    old = mus_f; mus_f = f; mus_start = start; mus_frames = frames; mus_at = 0; mus_r = mus_w = 0;
+    old = mus_f; mus_f = f; mus_start = start; mus_frames = frames; mus_at = 0; mus_r = mus_w = 0; mus_latch_n = 0;
     SDL_UnlockAudioDevice(audio_dev);
     if (old) fclose(old);
 }
@@ -2715,6 +2724,20 @@ static int item_pickup(int type, Player *p, int n, const float *at)
 static void items_update(void)
 {
     int i;
+    /* AS_RESCUELOOP=<frames> (a test, for pictures on the hardware): every so many frames of play the rescue's
+       effects are started again at player 1: the blue floor glow and streaks, the points, the word LIFE UP and its
+       green strands and glows. Nothing else happens (no sound, no score, no prisoner). With 36 a word and the
+       effects are on the screen at every moment. */
+    {
+        static int rl = -1;
+        if (rl < 0) { const char *e = getenv("AS_RESCUELOOP"); rl = e ? atoi(e) : 0; }
+        if (rl > 0 && gstate == GS_PLAY && pl[0].active && !(pl[0].flags & (PF_DEAD | PF_FALL)) && frame_no % rl == 0) {
+            add_popup(pl[0].pos, 100);
+            add_popup_word(pl[0].pos, 2);
+            if (fx_tex) { vfx_rescue(pl[0].pos); vfx_heal(pl[0].pos); vfx_heal_ring(pl[0].pos); }
+            if (getenv("AS_TELE")) printf("as_view: tele rescueloop frame %d\n", frame_no);
+        }
+    }
     for (i = 0; i < nitem; i++) {
         Item *it = &item[i];
         Player *p;
@@ -3222,10 +3245,12 @@ static void rules_update(void)
            his score field reads GAME OVER and his panel goes, from about 540 frames after his death PRESS START;
            Start on his pad then puts him back beside the other player with three lives, full hit points and 120
            frames of protection, his score cut to his count of continues, as the single player's continue does.
-           (Whether Start is taken while GAME OVER still shows was not tried; here it is not.) */
+           Start is taken as soon as he is out, also while GAME OVER still shows (tried in the original in the ninth
+           pass: he went out 93 frames after his death and a Start 171 frames after it brought him back at once;
+           the port had waited for PRESS START). */
         if ((p->flags & PF_OUT) && gstate == GS_PLAY && pl[1 - i].active && !(pl[1 - i].flags & PF_OUT)) {
             out_t[i] += 1;
-            if (out_t[i] >= OUT_PRESS && pad[i].start && !pad_prev[i].start && !(pl[1 - i].flags & PF_EXITED)) {
+            if (out_t[i] >= 2 && pad[i].start && !pad_prev[i].start && !(pl[1 - i].flags & PF_EXITED)) {
                 float pos[3] = { pl[1 - i].pos[0], 0, pl[1 - i].pos[2] };
                 int k, sc = p->score % 10 + 1;
                 for (k = 0; k < 4; k++) {
@@ -3378,12 +3403,14 @@ static void rules_update(void)
         if (menu_stage_attack() && !over_time && gstate_t < CONT_T0 + CONT_T + 64) gstate_t = CONT_T0 + CONT_T + 64;
         u = (int)gstate_t - CONT_T0;
         for (i = 0; i < 2; i++) ok |= (pad[i].start && !pad_prev[i].start) || (pad[i].a && !pad_prev[i].a);
-        if (menu_stage_attack() && !over_time && (u > CONT_T + 365 || (u > CONT_T + 95 && ok))) { menu_to_title(); break; }
+        /* (STAGE ATTACK: the voice when GAME OVER has come in, 30 frames after its first frame; then 300 frames or Start) */
+        if (menu_stage_attack() && !over_time && u == CONT_T + 64 + 30) se_play(0x13);
+        if (menu_stage_attack() && !over_time && (u >= CONT_T + 64 + 330 || (u > CONT_T + 64 + 30 && ok))) { menu_to_title(); break; }
         /* the count is spoken (the original's log: sounds 0x09 "nine" to 0x12 "zero", 60 frames apart from 6 frames
            into the prompt; the prompt ends 570 frames in; GAME OVER is spoken, 0x13, 65 frames after that and
            stands for about 380 frames) */
         if (u >= 6 && u < CONT_T + 0 && (u - 6) % 60 == 0 && (u - 6) / 60 <= 9) se_play(0x09 + (u - 6) / 60);
-        if (u == CONT_T + 65) se_play(0x13);
+        if (u == CONT_T + 65 && !(menu_stage_attack() && !over_time)) se_play(0x13);
         if (gstate_t > CONT_T0 && gstate_t <= CONT_T0 + CONT_T && ok) {
             int sc[2] = { pl[0].score % 10 + 1, pl[1].score % 10 + 1 }, act[2] = { pl[0].active, pl[1].active };
             /* With two players only the one whose pad gave Start goes on (the original with both out: pad 2's
@@ -3783,7 +3810,17 @@ static void draw_game_hud(void)
     for (i = 0; i < 2; i++) {
         const Player *p = &pl[i];
         float frac = p->hp / max_hp[difficulty], bw;
+        static int hud_out_t[2];
+        int slid = 0;
         if (!p->active || ((p->flags & PF_OUT) && gstate == GS_PLAY)) continue;
+        /* Out of lives: the life panel (bracket, gauge, lives, weapon, combo) closes whether or not a name entry
+           follows (the HUD panel 0x1ABEE0 state 4; its close 0x1ACEF0: 30 frames, sliding 30 pixels outward while it
+           fades; seen in the original's game over pictures: the panel is gone beside HI-SCORE!). Not at a time over.
+           Here: the slide, without the fade. */
+        if (gstate == GS_GAMEOVER && !over_time && p->lives < 1) {
+            if (++hud_out_t[i] > 30) continue;
+            glPushMatrix(); glTranslatef(i ? (float)hud_out_t[i] : -(float)hud_out_t[i], 0, 0); slid = 1;
+        } else hud_out_t[i] = 0;
         if (frac < 0) frac = 0;
         if (frac > 1) frac = 1;
         if (i == 0) {
@@ -3821,6 +3858,7 @@ static void draw_game_hud(void)
             if (p->shield > 0) snprintf(s + strlen(s), sizeof s - strlen(s), "  SHIELD %d", (int)(p->shield / 60) + 1);
             if (s[0]) text(x, 168, 2, i ? 2 : 0, 0x60F0C0, s);
         }
+        if (slid) glPopMatrix();
     }
     {   /* the timer: minutes ' seconds " hundredths, in the sheet's slanted digits. Seen in the original (pictures
            open2_clk_3660 / 3540 / 1860 / 1740): green, yellow under a minute and red under half a minute, and the
@@ -3848,15 +3886,30 @@ static void draw_game_hud(void)
         float g = boss_gauge();
         /* the gauge fills up from empty when the fight starts (the original shows about an eighth, in red, 70
            frames after the entry demo and a full one by 250) */
+        /* Ninth pass, the game's gauge widget (HUD child 8, fill 0x1B43A0, data 0x2DEA90: step 2.0): the shown value
+           starts at 0 and moves 2 gauge units a frame toward the boss's value, up at the fight's start and down after
+           damage (the piece between the two is red then); the gauge's full value is 100, and 200 for the stage 2
+           boss (its two forms). The color goes by shown / full: green over 0.4, yellow over 0.2, else red (0x1AD9D0).
+           Measured in the original (stage 2, a picture every 5 frames from the entry demo's end): nothing at frame
+           65, 12 % in red at 80, 25 % yellow at 93, 49 % green at 118, 92 % at 160, full from 174: 1 % a frame from
+           frame 68. (The port had filled every boss's gauge over 200 frames from frame 45.) */
         static int fill_t, fill_frame = -1;
-        if (frame_no - fill_frame > 30 || frame_no < fill_frame) fill_t = 0;        /* the HUD was away: a new fight */
-        fill_t += frame_no - fill_frame > 0 && frame_no - fill_frame <= 30 ? frame_no - fill_frame : 0;    /* game frames, also when pictures are skipped */
+        static float shown;
+        float full = stage == 1 ? 200.0f : 100.0f;
+        int df = frame_no - fill_frame > 0 && frame_no - fill_frame <= 30 ? frame_no - fill_frame : 0;     /* game frames, also when pictures are skipped */
+        if (frame_no - fill_frame > 30 || frame_no < fill_frame) { fill_t = 0; shown = 0; }        /* the HUD was away: a new fight */
+        fill_t += df;
         fill_frame = frame_no;
-        if (g >= 0 && fill_t < 250) { float f = ((float)fill_t - 45.0f) / 200.0f; if (f < 0) f = 0; if (g > f) g = f; }
         if (g >= 0) {
+            float target = (g > 1 ? 1 : g) * full, f;
+            for (; df > 0 && fill_t >= 69; df--) {
+                if (fabsf(target - shown) <= 2.0f) shown = target;
+                else shown += target > shown ? 2.0f : -2.0f;
+            }
+            f = shown / full;
             ui_bar(364, 44, 50, 26, 14, 80, 424, 480);
-            /* green, yellow from about a third down, red when nearly empty (seen in a video of the game) */
-            rect(98, 430, 444 * (g > 1 ? 1 : g), 15, g > 0.34f ? 0x00FF20FF : g > 0.12f ? 0xF0E020FF : 0xFF3020FF);
+            if (shown > target) rect(100 + 440 * target / full, 430, 440 * (shown - target) / full, 15, 0xFF0000FF);
+            rect(100, 430, 440 * (shown > target ? target / full : f), 15, f > 0.4f ? 0x0CCB15FF : f > 0.2f ? 0xBCD21CFF : 0xF20403FF);
         }
     } else {
         /* the prisoners: 16 places; a rescue takes the last icon away; the orange part is as many places as the

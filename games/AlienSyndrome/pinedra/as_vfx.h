@@ -26,6 +26,8 @@ typedef struct {
     int grp;                    /* 1..10: a sprite of the explosion's buffers, drawn buffer by buffer writing depth (vfx_draw) */
     float tri[9], eul[3], espin[3];     /* a debris triangle (far0 4): corners about its middle, three angles and their turn a frame */
     float smax, amin;           /* the lighter death demos (vfx_lfx): the sprite grows no larger than smax; it is not drawn under the alpha amin */
+    int clerp;                  /* the color goes from rgb to rgb2 as the alpha falls from 255 to 0 (the stage 5 boss's fireball
+                                   trails: DischargeSprite 0x13AC30 steps all four channels each frame); a streak also narrows */
 } VP;
 #define MAXVP 1400              /* the PC build draws the boss death's 768 blood sprites in full */
 #ifdef MISTER_PINEDRA
@@ -60,6 +62,22 @@ static int vp_max = MAXVP_USED;
 static int vfx_light_fx, vfx_lfx;
 static float vp_smax, vp_amin;  /* given to the sprites vp_scatter makes */
 static int vp_grp;              /* and their buffer number (the explosion) */
+static int vp_clerp;            /* and the color course (VP.clerp) to vp_rgb2 */
+static uint32_t vp_rgb2;
+/* a VP's color now: rgb, or on the way to rgb2 by its alpha (clerp) */
+static uint32_t vp_color(const VP *p, float a)
+{
+    float f;
+    int k;
+    uint32_t c = 0;
+    if (!p->clerp) return p->rgb;
+    f = a < 0 ? 0 : a > 255 ? 1 : a / 255.0f;
+    for (k = 16; k >= 0; k -= 8) {
+        float c1 = (float)(p->rgb >> k & 255), c2 = (float)(p->rgb2 >> k & 255);
+        c |= (uint32_t)(c2 + (c1 - c2) * f) << k;
+    }
+    return c;
+}
 /* The depth rule of the game's effect pass, on by default on the PC path (AS_EXPDEPTH=0 turns it off; never in the
  * MiSTer's lighter effects). Read in the eighth pass from the display list the game builds (the graphics chip's
  * register writes in EE memory, out of save states taken at the escape's fire ball and at a boss death): depth
@@ -70,7 +88,14 @@ static int vp_grp;              /* and their buffer number (the explosion) */
  * show where an earlier, nearer one was at least half solid. (The seventh pass had tried "every pixel writes depth"
  * and "every pixel of any alpha": both wrong in the threshold, and the picture came out dark and torn.) */
 static int vfx_exp_depth;
-#define VFX_GROUPS 20          /* the explosion uses 1..10, a boss death 1..20 */
+/* Ninth pass: the rule holds for every buffer of the game's effect pass 1 (the effect draw 0x1501E0 sets depth test
+ * and depth write for the whole pass and no effect kind sets a state of its own; the alpha test is the driver's):
+ * every ScatterSprite effect, the bursts of the demos, the blood, the time bomb's blasts. So every call of vp_scatter
+ * now makes a buffer of its own, numbered in the order the effects are made (vfx_bufs), and vfx_draw draws all
+ * numbered sprites buffer by buffer, far to near inside a buffer, by the rule. Only on the PC path (vfx_exp_depth). */
+static int vp_grp_next = 1;
+static int vfx_bufs(int n) { int b = vp_grp_next; if (!vfx_exp_depth) return 0; vp_grp_next += n; return b; }
+static int vfx_exp_base;        /* the explosion's first buffer number - 1 (vfx_explode, vfx_explode_smoke) */
 
 /* AS_FILLSTAT=1 (a test): the screen area of every quad vfx_draw sends, summed over a frame, in screens (the part
  * inside the picture; what the depth test then rejects is still counted): [0] floor marks, [1] blended, [2] added */
@@ -136,7 +161,8 @@ static void decal_add(float x, float z, float hs)
 static void vp_scatter(int tex, int blend, int n, const float *c, const float *dir, float spread, float pstart, float s0, float s1, float g0, float g1,
     float v0, float v1, float loss, float low, float turn, float grav, float floor, float l0, float l1, uint32_t rgb, float alpha, int leave)
 {
-    int i, k;
+    int i, k, g = vp_grp;
+    if (!g && !vfx_lfx && n > 0) g = vfx_bufs(1);       /* a buffer of its own (0 off the PC path) */
     for (i = 0; i < n; i++) {
         VP *p = vp_new();
         float life = rr(l0, l1);
@@ -148,7 +174,8 @@ static void vp_scatter(int tex, int blend, int n, const float *c, const float *d
         p->size = rr(s0, s1); p->grow = rr(g0, g1); p->speed = rr(v0, v1); p->loss = loss; p->low = low;
         p->rot = frand() * 2 * PI; p->turn = RAD(turn) * rnd11(); p->grav = grav; p->floor = floor;
         p->alpha = alpha; p->astep = alpha / (life > 1 ? life : 1); p->rgb = rgb; p->decal = leave;
-        p->smax = vp_smax; p->amin = vp_amin; p->grp = vp_grp;
+        p->smax = vp_smax; p->amin = vp_amin; p->grp = g;
+        if (vp_clerp) { p->clerp = 1; p->rgb2 = vp_rgb2; }
     }
 }
 
@@ -730,7 +757,7 @@ static void vfx_boss_death_burst(const float *at, float s)
        (pictures s3k_480, s3k_540), 300 frames after the burst */
     vfx_decal_hold = 1;
     static const uint32_t col[4] = { 0xFFC0C0, 0xFFC080, 0xFF8020, 0xFF4010 };
-    int i, j, k, per = vfx_lfx ? 6 : vfx_light_blast ? 10 : 48;
+    int i, j, k, per = vfx_lfx ? 6 : vfx_light_blast ? 10 : 48, gb = vfx_lfx ? 0 : vfx_bufs(20) - 1;
     /* the lighter death demo: one smoke sprite in the first and the third burst, and for the white middle and the
        orange light around it that the piled-up smoke gave, three sprites of the round glow that stay near the point:
        two pale ones and a wider orange one (the glow picture is solid where the smoke picture is thin: one layer of
@@ -750,7 +777,7 @@ static void vfx_boss_death_burst(const float *at, float s)
             if (!(i & 1)) vp_scatter(VT_SMOKE, 1, 1, p, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 0.5f * s, 1 * s, 1 * s, 4 * s, 1 * s, 1 * s, 0.5f, 0, -1e6f,
                 300, 360, col[i], 1300, 0);
         } else {
-        vp_grp = vfx_exp_depth ? i + 1 : 0;     /* (the game's buffers: the four smoke bursts, then the sixteen jets) */
+        vp_grp = vfx_exp_depth ? gb + i + 1 : 0;        /* (the game's buffers: the four smoke bursts, then the sixteen jets) */
         vp_scatter(VT_SMOKE, 1, vfx_light_blast ? 3 : 16, p, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 0.5f * s, 1 * s, 1 * s, 4 * s, 1 * s, 1 * s, 0.5f, 0, -1e6f,
             300, 360, col[i], vfx_light_blast ? 1300 : 255, 0);
         vp_grp = 0;
@@ -770,7 +797,7 @@ static void vfx_boss_death_burst(const float *at, float s)
             p->size = 128 * s; p->grow = s; p->speed = v0 + (float)i * (v1 - v0) / (float)per;
             p->rot = frand() * 2 * PI; p->turn = RAD(4) * rnd11(); p->grav = 0.025f; p->floor = 0;
             p->alpha = 192; p->astep = 192.0f / 120.0f; p->rgb = 0xFF0000; p->decal = 4;
-            if (vfx_exp_depth && !vfx_lfx) p->grp = 5 + j;
+            if (vfx_exp_depth && !vfx_lfx) p->grp = gb + 5 + j;
             if (vfx_lfx) { p->alpha = 230; p->astep = 230.0f / 120.0f; p->amin = 20; p->tick = i & 1; }     /* (tick: leaves no mark) */
         }
     }
@@ -804,13 +831,24 @@ static void vfx_fountain_boss(const float *at, float frames)
  * the MiSTer (light blast) 6 / 3 / 160 with its debris as before (flat pieces facing the camera, faster),
  * its few sprites held at full strength for most of their life to stand for the many (a stand-in, not measured on
  * the hardware): every glow and smoke sprite is a blended layer over a third of the picture. */
+static void vfx_sparklines_dir(const float *at, int n, const float *base, float l0, float l1, float s0, float s1, float spread, float grav, float alpha, float life0, float life1, uint32_t rgb);
 static void vfx_explode(const float *at, float s)
 {
     int i, k, g, nfrag = vfx_light_blast ? 160 : 0;
+    /* Explode's spark lines (raw 0x12A63C..0x12A790, read in the ninth pass): 8 batches of 64 white lines one pixel
+       wide, added, each batch around a chance direction (spread 1.0): length (16..48) S, speed (2..16) S, no
+       gravity, 360..420 frames: they outlive the smoke. (PC path; the MiSTer's lighter blast has none.) */
+    if (!vfx_light_blast)
+        for (g = 0; g < 8; g++) {
+            float D[3] = { rnd11(), rnd11(), rnd11() };
+            norm(D);
+            vfx_sparklines_dir(at, 64, D, 16 * s, 48 * s, 2 * s, 16 * s, 1.0f, 0, 255, 360, 420, 0xFFFFFF);
+        }
     vfx_rays(at, vfx_light_blast ? 24 : 48, 1600 * s, 2400 * s, 32 * s, 30, 0xFFE0C0);
     if (vfx_light_blast) vp_scatter(VT_GLOW, 1, 6, at, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 1 * s, 2 * s, 1 * s, 3 * s, 0, 0, 0.5f, 0, -1e9f, 240, 300, 0xFFC080, 520, 0);
     else {
-        vp_grp = vfx_exp_depth ? 9 : 0;
+        vfx_exp_base = vfx_bufs(10) - 1;
+        vp_grp = vfx_exp_depth ? vfx_exp_base + 9 : 0;
         vp_scatter(VT_GLOW, 1, 32, at, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 1 * s, 2 * s, 0.25f * s, 0.5f * s, 0, 0.1f * s, 0.5f, 0, -1e9f, 240, 300, 0xFFC080, 255, 0);
         vp_grp = 0;
     }
@@ -831,7 +869,7 @@ static void vfx_explode(const float *at, float s)
                 VP *p = vp_new();
                 float ra = rr(16, 32) * s, rb = rr(16, 32) * s, rc = rr(16, 32) * s, m[3];
                 if (!p) return;
-                p->tex = VT_GLOW; p->blend = 0; p->kind = VK_FRAG; p->far0 = 4; p->grp = vfx_exp_depth ? 10 : 0;
+                p->tex = VT_GLOW; p->blend = 0; p->kind = VK_FRAG; p->far0 = 4; p->grp = vfx_exp_depth ? vfx_exp_base + 10 : 0;
                 p->tri[0] = -ra * frand(); p->tri[1] = 0; p->tri[2] = ra * frand();
                 p->tri[3] = rb * frand(); p->tri[4] = 0; p->tri[5] = rb * frand();
                 p->tri[6] = rc * frand(); p->tri[7] = 0; p->tri[8] = -rc * frand();
@@ -851,16 +889,19 @@ static void vfx_explode(const float *at, float s)
  * scorch mark on the floor. On the MiSTer (light blast): 3 puffs and 6 pieces. */
 static void vfx_timebomb_blast(const float *at)
 {
-    int i, k, nfrag = vfx_light_blast ? 6 : 16;
+    int i, k, fb, nfrag = vfx_light_blast ? 6 : 16;
     VP *p = vp_new();
     if (!p) return;
     p->tex = VT_EXP; p->blend = 1; p->kind = VK_SPRITE;
     memcpy(p->pos, at, 12);
     p->T = rr(30, 60); p->size = rr(640, 896); p->grow = p->size / p->T; p->rot = frand() * 2 * PI;
     p->alpha = 255; p->astep = 0; p->rgb = 0xFFFFFF;
+    p->grp = vfx_bufs(1);                       /* (ninth pass: the blast's buffers by the game's depth rule, PC path) */
     vp_scatter(VT_SMOKE, 0, vfx_light_blast ? 3 : 8, at, vfx_any, 1.0f, 320, 960, 1280, 2, 4, 4, 8, 0, 0, 2, 0, -10000, 30, 40, 0x000000, 255, 0);
+    fb = vfx_bufs(1);
     for (i = 0; i < nfrag; i++) {
         if (!(p = vp_new())) return;
+        p->grp = fb;
         p->tex = VT_GLOW; p->blend = 0; p->kind = VK_FRAG;
         for (k = 0; k < 3; k++) { p->d[k] = rnd11(); p->pos[k] = at[k]; }
         p->d[1] = fabsf(p->d[1]) + 0.3f;
@@ -898,7 +939,7 @@ static void vfx_explode_smoke(const float *at, float s, int k)
             300, 360, col[k & 3], (k & 3) < 2 ? 400 : 560, 0);
         return;
     }
-    vp_grp = vfx_exp_depth ? k + 1 : 0;
+    vp_grp = vfx_exp_depth ? vfx_exp_base + k + 1 : 0;
     vp_scatter(VT_SMOKE, k & 1, 16, c, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 0.75f * s, 1.5f * s, 1 * s, 4 * s, 1 * s, 1 * s, 0.5f, 0, -1e9f,
         300, 360, col[k & 3], 255, 0);
     vp_grp = 0;
@@ -915,6 +956,29 @@ static void vfx_enemy_shot(const float *at, const float *dir, float speed, uint3
     }
 }
 
+/* A bolt of the stage 4 boss's machine guns (HdAsBoss03SMGProc 0x170E70, read in the ninth pass): one quad of the
+ * whole shot picture, added as light, 256 long and 32 half wide, full at its head and nothing at its tail, with no
+ * trail effect behind it (the port had drawn it with the enemy shot's 15 glows, 720 long). */
+static void vfx_dash(const float *head, const float *tail, float hw, uint32_t rgb)
+{
+    const float *r = vt_rect[VT_SHOT];
+    float u0 = r[0] / 512.0f, u1 = (r[0] + r[2]) / 512.0f, v0 = r[1] / 256.0f, v1 = (r[1] + r[3]) / 256.0f, te[3], al[3], sd[3];
+    int k;
+    for (k = 0; k < 3; k++) { te[k] = head[k] - eye[k]; al[k] = tail[k] - head[k]; }
+    cross(sd, te, al);
+    norm(sd);
+    glBindTexture(GL_TEXTURE_2D, fx_tex);
+    glBegin(GL_QUADS);
+    glColor4ub((uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 255);
+    glTexCoord2f(u0, v0); glVertex3f(head[0] + sd[0] * hw, head[1] + sd[1] * hw, head[2] + sd[2] * hw);
+    glTexCoord2f(u1, v0); glVertex3f(head[0] - sd[0] * hw, head[1] - sd[1] * hw, head[2] - sd[2] * hw);
+    glColor4ub((uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 0);
+    glTexCoord2f(u1, v1); glVertex3f(tail[0] - sd[0] * hw, tail[1] - sd[1] * hw, tail[2] - sd[2] * hw);
+    glTexCoord2f(u0, v1); glVertex3f(tail[0] + sd[0] * hw, tail[1] + sd[1] * hw, tail[2] + sd[2] * hw);
+    glEnd();
+    glBindTexture(GL_TEXTURE_2D, glow_tex);
+}
+
 /* The game's SparkLine (VFXND_SparkLine 0x13FB70, read in the eighth pass): untextured lines one pixel wide, added
  * as light. A line has a head that flies along a direction bent by gravity and a tail a fixed length behind it;
  * one alpha for both ends, falling in a straight line over the life. Used for the splash where a blob of the stage
@@ -927,18 +991,23 @@ typedef struct { int on; float head[3], d[3], L, S, grav, a, astep; uint32_t rgb
 #define MAXVLINE 512
 #endif
 static VLine vline[MAXVLINE];
-static void vfx_sparklines(const float *at, int n, float l0, float l1, float s0, float s1, float spread, float grav, float alpha, float life, uint32_t rgb)
+static void vfx_sparklines_dir(const float *at, int n, const float *base, float l0, float l1, float s0, float s1, float spread, float grav, float alpha, float life0, float life1, uint32_t rgb)
 {
     int i, k, j = 0;
     for (i = 0; i < n; i++) {
         VLine *l = NULL;
         for (; j < MAXVLINE; j++) if (!vline[j].on) { l = &vline[j++]; break; }
         if (!l) return;
-        l->on = 1; l->d[0] = spread * rnd11(); l->d[1] = 1.0f + spread * rnd11(); l->d[2] = spread * rnd11();
+        l->on = 1; l->d[0] = base[0] + spread * rnd11(); l->d[1] = base[1] + spread * rnd11(); l->d[2] = base[2] + spread * rnd11();
         norm(l->d);
-        l->L = rr(l0, l1); l->S = rr(s0, s1); l->grav = grav; l->a = alpha; l->astep = alpha / life; l->rgb = rgb;
+        l->L = rr(l0, l1); l->S = rr(s0, s1); l->grav = grav; l->a = alpha; l->astep = alpha / rr(life0, life1); l->rgb = rgb;
         for (k = 0; k < 3; k++) l->head[k] = at[k] + l->d[k] * l->L;
     }
+}
+static void vfx_sparklines(const float *at, int n, float l0, float l1, float s0, float s1, float spread, float grav, float alpha, float life, uint32_t rgb)
+{
+    static const float upward[3] = { 0, 1, 0 };
+    vfx_sparklines_dir(at, n, upward, l0, l1, s0, s1, spread, grav, alpha, life, life, rgb);
 }
 static void vline_update(void)
 {
@@ -976,7 +1045,7 @@ static void vline_draw(void)
     if (begun) { glEnd(); glEnable(GL_TEXTURE_2D); }
 }
 
-static void vfx_reset(void) { memset(vline, 0, sizeof vline); memset(vp, 0, sizeof vp); memset(decal, 0, sizeof decal); memset(cure, 0, sizeof cure); vfx_decal_hold = 0; }
+static void vfx_reset(void) { vp_grp_next = 1; memset(vline, 0, sizeof vline); memset(vp, 0, sizeof vp); memset(decal, 0, sizeof decal); memset(cure, 0, sizeof cure); vfx_decal_hold = 0; }
 
 static void vfx_update(void)
 {
@@ -1134,7 +1203,8 @@ static void vfx_draw(void)
     static short ord[MAXVP];
     static float ordz[MAXVP];
     if (!fx_tex) return;
-    for (i = 0; i < vp_max; i++) if (vp[i].on && vp[i].grp) { npass = 3 + VFX_GROUPS; break; }
+    for (i = 0; i < vp_max; i++) if (vp[i].on && vp[i].grp) { npass = 4; break; }
+    if (npass == 3) vp_grp_next = 1;            /* no numbered sprite lives: the numbers start again */
     glBindTexture(GL_TEXTURE_2D, fx_tex);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glBegin(GL_QUADS);
@@ -1161,12 +1231,12 @@ static void vfx_draw(void)
         int add = pass == 1;
         nord = 0;
         if (pass < 3) { for (i = 0; i < vp_max; i++) if (vp[i].on && !vp[i].grp) ord[nord++] = (short)i; }
-        else {                                  /* one of the explosion's buffers: far to near, writing depth */
+        else {                                  /* the numbered buffers in their order, each far to near, writing depth by the game's rule */
             for (i = 0; i < vp_max; i++)
-                if (vp[i].on && vp[i].grp == pass - 2) {
+                if (vp[i].on && vp[i].grp) {
                     float z = (vp[i].pos[0] - eye[0]) * fwd[0] + (vp[i].pos[1] - eye[1]) * fwd[1] + (vp[i].pos[2] - eye[2]) * fwd[2];
-                    int j = nord++;
-                    while (j > 0 && ordz[j - 1] < z) { ord[j] = ord[j - 1]; ordz[j] = ordz[j - 1]; j--; }
+                    int j = nord++, g = vp[i].grp;
+                    while (j > 0 && (vp[ord[j - 1]].grp > g || (vp[ord[j - 1]].grp == g && ordz[j - 1] < z))) { ord[j] = ord[j - 1]; ordz[j] = ordz[j - 1]; j--; }
                     ord[j] = (short)i; ordz[j] = z;
                 }
             if (!nord) continue;
@@ -1179,7 +1249,7 @@ static void vfx_draw(void)
             const VP *p = &vp[ord[oi]];
             float c[4][3], r[4], a = p->alpha > 255 ? 255 : p->alpha;
             if (!p->on || p->kind == VK_EMITTER || p->kind == VK_FOUNTAIN || p->kind == VK_RESCUE || p->kind == VK_HEAL) continue;
-            int in_pass = p->grp ? p->grp + 2 : p->kind == VK_FRAG ? 2 : p->blend;
+            int in_pass = p->grp ? 3 : p->kind == VK_FRAG ? 2 : p->blend;
             if (p->kind == VK_SPRITE && p->len > 0 && p->t < p->len) a *= p->t / p->len;       /* a sprite that fades in */
             /* A boss death's blood (decal 4): in the original the white smoke hides the blood behind it and the blood
                in front of it lies over the white (pictures o13fk_300..380: red pieces with hard white gaps; the game's
@@ -1187,11 +1257,11 @@ static void vfx_draw(void)
                added smoke, nearer blood after it. */
             if (p->decal == 4 && p->kind == VK_SPRITE && !p->grp)
                 in_pass = (p->pos[0] - vfx_b6c[0]) * fwd[0] + (p->pos[1] - vfx_b6c[1]) * fwd[1] + (p->pos[2] - vfx_b6c[2]) * fwd[2] > 0 ? 0 : 2;
-            if (in_pass != pass || a < 3 || a < p->amin) continue;
+            if (in_pass != pass || (a < 3 && !p->grp) || a < p->amin) continue;        /* (the game draws a sprite to its last alpha: kept for the buffers drawn by its depth rule) */
             memcpy(r, vt_rect[p->tex], sizeof r);
             if (p->tex == VT_EXP) { int fr = (int)(p->t * 16.0f / (p->T > 0 ? p->T : 1)); if (fr > 15) fr = 15; r[0] = (float)(fr % 8) * 64; r[1] = (float)(fr / 8) * 64; }
             if (p->kind == VK_STREAK || p->kind == VK_SQUIRT) {
-                float len = p->kind == VK_SQUIRT ? p->len * rr(0.8f, 1.0f) : p->len, hw = p->kind == VK_SQUIRT ? p->hw * (1.0f - p->t / p->T) : p->hw;
+                float len = p->kind == VK_SQUIRT ? p->len * rr(0.8f, 1.0f) : p->len, hw = p->kind == VK_SQUIRT ? p->hw * (1.0f - p->t / p->T) : p->clerp ? p->hw * a / 255.0f : p->hw;
                 float p1[3] = { p->pos[0] + p->d[0] * len, p->pos[1] + p->d[1] * len, p->pos[2] + p->d[2] * len };
                 float toeye[3] = { p->pos[0] - eye[0], p->pos[1] - eye[1], p->pos[2] - eye[2] }, along[3] = { p1[0] - p->pos[0], p1[1] - p->pos[1], p1[2] - p->pos[2] }, side[3];
                 cross(side, toeye, along);
@@ -1230,6 +1300,8 @@ static void vfx_draw(void)
             if (vfx_fillstat) vfx_fill_add(pass == 1 ? 2 : 1, c);
             if (pass >= 3) {                    /* the game's rule: under half alpha the picture only, from half alpha on depth too */
                 int tw, ntw = p->kind == VK_FRAG ? 1 : 2;
+                uint32_t pc = vp_color(p, a);
+                if ((p->blend == 1) != add) { add = p->blend == 1; glBlendFunc(GL_SRC_ALPHA, add ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA); }
                 for (tw = 0; tw < ntw; tw++) {
                     if (ntw == 2 && a < 127.5f) {       /* no pixel of it reaches half alpha: one draw, no depth */
                         if (tw) break;
@@ -1238,13 +1310,15 @@ static void vfx_draw(void)
                     if (ntw == 1) { glAlphaFunc(GL_ALWAYS, 0.0f); glDepthMask(GL_TRUE); }
                     else { glAlphaFunc(tw ? GL_GEQUAL : GL_LESS, 0.5f); glDepthMask(tw ? GL_TRUE : GL_FALSE); }
                     glBegin(GL_QUADS);
-                    glColor4ub((uint8_t)(p->rgb >> 16), (uint8_t)(p->rgb >> 8), (uint8_t)p->rgb, (uint8_t)(a < 0 ? 0 : a));
+                    glColor4ub((uint8_t)(pc >> 16), (uint8_t)(pc >> 8), (uint8_t)pc, (uint8_t)(a < 0 ? 0 : a));
                     vfx_quad(c[0], c[1], c[2], c[3], r);
                     glEnd();
                 }
                 continue;
             }
             if (!begun) { glBegin(GL_QUADS); begun = 1; }
+            if (p->clerp) { uint32_t cc = vp_color(p, a); glColor4ub((uint8_t)(cc >> 16), (uint8_t)(cc >> 8), (uint8_t)cc, (uint8_t)(a < 0 ? 0 : a)); }
+            else
             glColor4ub((uint8_t)(p->rgb >> 16), (uint8_t)(p->rgb >> 8), (uint8_t)p->rgb, (uint8_t)(a < 0 ? 0 : a));
             if (p->far0 == 2 || p->far0 == 3) { /* a squirt (full at its near end, nothing at the far end) or a rescue's streak (the other way) */
                 float u0 = r[0] / 512.0f, v0 = r[1] / 256.0f, u1 = (r[0] + r[2]) / 512.0f, v1 = (r[1] + r[3]) / 256.0f;
@@ -1255,9 +1329,12 @@ static void vfx_draw(void)
                 glTexCoord2f(u1, v0); glVertex3fv(c[2]); glTexCoord2f(u0, v0); glVertex3fv(c[3]);
                 continue;
             }
-            if (p->far0 == 1) {                 /* a ray: its far end in the second color with no alpha; a band that is solid
-                                                   across its width (the game's flame picture is a white strip with soft ends) */
-                float u0 = (r[0] + r[2] * 0.35f) / 512.0f, v0 = (r[1] + r[3] * 0.3f) / 256.0f, u1 = (r[0] + r[2] * 0.65f) / 512.0f, v1 = (r[1] + r[3] * 0.7f) / 256.0f;
+            if (p->far0 == 1) {                 /* a ray: its far end in the second color with no alpha. The boss death's
+                                                   Flash3D (0x129380) takes the picture flame00 (32 x 8 at 128, 192 of the
+                                                   sheet), whole, its 32 texels ACROSS the ray: soft edges, mean alpha one
+                                                   half. (Until the ninth pass: the solid middle of the shot picture, 1.43
+                                                   times the light: the rays' first frames were too bright.) */
+                float u0 = 128.5f / 512.0f, u1 = 159.5f / 512.0f, v0 = 193.0f / 256.0f, v1 = 199.0f / 256.0f;
                 glTexCoord2f(u0, v1); glVertex3fv(c[0]); glTexCoord2f(u1, v1); glVertex3fv(c[1]);
                 glColor4ub((uint8_t)(p->rgb2 >> 16), (uint8_t)(p->rgb2 >> 8), (uint8_t)p->rgb2, 0);
                 glTexCoord2f(u1, v0); glVertex3fv(c[2]); glTexCoord2f(u0, v0); glVertex3fv(c[3]);

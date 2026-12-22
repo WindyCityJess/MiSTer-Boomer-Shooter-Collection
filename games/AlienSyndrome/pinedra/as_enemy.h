@@ -141,7 +141,7 @@ static PShell pshell[MAXPSHELL];
 
 /* the enemies' own shots, which cannot be shot down: the humans' bullet (14 per frame, 32 damage) and the stage 1
  * boss's slow homing ones */
-typedef struct { int on, target; float pos[3], dir[3], life, speed, dmg, hitr, homing; unsigned rgb; int alpha; } EShot;   /* rgb 0: the humans' purple */
+typedef struct { int on, target; float pos[3], dir[3], life, speed, dmg, hitr, homing; unsigned rgb; int alpha; int dash; } EShot;   /* rgb 0: the humans' purple; dash: a machine gun bolt (one quad, no trail) */
 #define MAXESHOT 16
 static EShot eshot[MAXESHOT];
 
@@ -391,13 +391,13 @@ static void eshots_update(void)
             norm(s->dir);
         }
         for (k = 0; k < 3; k++) s->pos[k] += s->dir[k] * s->speed;
-        add_fx(1, s->pos, NULL, 15, 26, s->homing > 0 ? 0xC0FF40 : 0xC040FF);
+        if (!s->dash) add_fx(1, s->pos, NULL, 15, 26, s->homing > 0 ? 0xC0FF40 : 0xC040FF);
         if (seg_hits_walls(old, s->pos, NULL) >= 0 || s->pos[1] <= 0) end = 1;
         for (k = 0; k < 2; k++) {
             float c[3] = { pl[k].pos[0] - s->pos[0], PRADIUS - s->pos[1], pl[k].pos[2] - s->pos[2] };
             if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < s->hitr) { player_hit(&pl[k], s->dmg); end = 1; }
         }
-        if (end || (s->life -= 1) <= 0) { burst(s->pos, 8, 7, 12, 0xC040FF); s->on = 0; }
+        if (end || (s->life -= 1) <= 0) { burst(s->pos, 8, 7, 12, s->dash ? 0xFF8020 : 0xC040FF); s->on = 0; }
     }
 }
 
@@ -1083,6 +1083,10 @@ static void eshots_draw(void)
     int i;
     for (i = 0; i < MAXESHOT; i++)
         if (eshot[i].on) {
+            if (fx_tex && eshot[i].dash) {
+                float hd[3] = { eshot[i].pos[0] + eshot[i].dir[0] * 256, eshot[i].pos[1] + eshot[i].dir[1] * 256, eshot[i].pos[2] + eshot[i].dir[2] * 256 };
+                vfx_dash(hd, eshot[i].pos, 32, eshot[i].rgb);
+            } else
             if (fx_tex) vfx_enemy_shot(eshot[i].pos, eshot[i].dir, eshot[i].speed, eshot[i].rgb ? eshot[i].rgb : 0xC040FF, eshot[i].rgb ? eshot[i].alpha : 255);
             else { spark(eshot[i].pos, 60, 0xC040FFC0); spark(eshot[i].pos, 26, 0xFFE0FFFF); }
         }

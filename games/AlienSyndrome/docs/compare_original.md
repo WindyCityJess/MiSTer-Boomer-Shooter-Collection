@@ -26,8 +26,10 @@ exit, the save panel after RETURN TO TITLE and after the staff roll, the ranking
 changed; its table is the section "Closed in the seventh pass" near the end. An eighth pass built the three
 effects that were still missing, the score and menu rules that had been read but not built, and decided the three
 questions that had been put off as needing a real console (the effect sprites' depth, sound 0x2F, the music's
-start) from the game's own display list, code and data: "Closed in the eighth pass", the last section, which also
-holds the one list of what is still left.
+start) from the game's own display list, code and data: "Closed in the eighth pass". A ninth pass emptied that
+pass's list of what was left (the boss death's rays, stage 2's second form at its normal speed, the logo set
+against pictures, the staff roll's font, the menus with locks, the name entries, the boss gauge, the depth rule for
+every effect): "Closed in the ninth pass", the last section, which ends with the one list of what is left now.
 
 ## How the original was driven and measured
 
@@ -196,8 +198,8 @@ Left as it is in stages 2 to 7, with the reason:
   chip is set for these sprites was read in the display list the game builds: depth is written only by pixels of
   at least half alpha. With that rule the fire ball is within 10 units of the original and the boss death's blood
   lies over and under the smoke as in the original's picture.
-- Stage 7's death demo: the white does not last longer in the port (seventh pass); the rays' first frames are
-  brighter in the port (eighth pass, with pictures every 10 frames: the last section's list).
+- Stage 7's death demo: the white does not last longer in the port (seventh pass); the rays' first frames were
+  brighter in the port (eighth pass): the rays' picture, read and corrected in the ninth pass (below).
 - MiSTer only: the death demos' effects are drawn lighter than on the PC build (the scenes ran at 42 to 44 frames a second): the boss death of stages 3, 4, 6 and 7 with 2 smoke sprites and 3 round glows for the white ball (the PC build: 64 smoke sprites), 96 blood sprites (768) and half of their floor marks; the gray cloud with 10 sprites (64), the blood jet with 6 (32). About half the blended area a frame of the MiSTer's level before (stage 6: 15.1 to 7.9 screens, stage 4: 17.7 to 8.4; the PC build's full effect 52 and 41). The ball is rounder and smoother, the floor's red patchier. `AS_FULLFX=1` draws the full effects there; `AS_LIGHTFX=1` shows the MiSTer's on the PC build. The frame rate with it was not yet measured on the hardware.
 - The port's stage 3 boss was at first only seen through test switches: in the flow check the test autopilot
   never left stage 3. Cause (sixth pass): it walked toward the middle of the exit's box, which in stage 3 lies
@@ -280,7 +282,7 @@ sampling, which was a few frames late each time) and back to 1,750 on the one pl
 
 | What | The original | The port had | Now |
 |---|---|---|---|
-| A player out of lives while the other plays on | his score field reads GAME OVER and his panel goes; from about 540 frames after his death PRESS START; Start puts him back beside the other player: 3 lives, full hit points, 120 frames of protection, score = his count of continues | he stayed out until both were out | as the original (Start is taken once PRESS START shows; whether the original takes it earlier was not tried) |
+| A player out of lives while the other plays on | his score field reads GAME OVER and his panel goes; from about 540 frames after his death PRESS START; Start puts him back beside the other player: 3 lives, full hit points, 120 frames of protection, score = his count of continues | he stayed out until both were out | as the original (Start is taken as soon as he is out, before PRESS START shows: tried in the ninth pass) |
 | Joining a one-player game (pad 2's Start) | at once, 135 to the right, 3 lives, score 00000001 (a join counts as a continue) | score 0 | score 1 |
 | Result for two | player 1's panel on top, STAGE n CLEAR ! between, player 2's mirrored panel below; player 1's lines are counted first, then player 2's, then both names open; a rank bang for each | both counted at once; the line under both panels; guessed heights | as the original, placed from its pictures |
 | Name entry | starts at AAA, down gives the next letter, no sounds | up gave the next letter; a voice sample as key sound | as the original |
@@ -435,10 +437,10 @@ Found and left, with the reason:
   start frames are the port's as before).
 
 Left as it is, with the reason (the fade lengths that stood here as guesses were all read in the seventh pass:
-below; these two are still open after the eighth): stage 2's second form was logged with its hit points held at 1, where it moves at twice its speed, so its
-times were checked against the port's rule for that speed (48 frames of glide loop a round) and not at full hit
-points; the close swipe's own sound 0x30 (a player nearer than 600) and the stage 5 worms' swipe were not seen
-in the logged fights and follow the documents.
+below): stage 2's second form had been logged with its hit points held at 1, where it moves at twice its speed,
+and the close swipe's own sound 0x30 (a player nearer than 600) and the stage 5 worms' swipe had not been seen in
+the logged fights. All three were run in the ninth pass (the second form at its normal speed, the player kept near
+the boss, the player kept beside a worm's hole): "Closed in the ninth pass".
 
 ## The attract sequence and the options screen
 
@@ -579,23 +581,68 @@ won, and that is said.
 | LIFE UP's green glows | (read in the seventh pass: along nine bone pairs of the player's skeleton) | along a standing figure at the player's place | on the player's own posed bones, the game's nine pairs (`m_o7_aura_p`) |
 | Stage 1 boss: the first cast, measured on its own | run: counted from the entry demo's first frame the first launch's sound (0x2F) comes at frame 605 (the demo's flag stands 445 frames in the original, 13 more than its cameras' 432; the fight's own count read 160) | 605 on the same count (its fight count 173 starts 13 frames earlier) | nothing to change: the earlier "between 173 and 181" was the two counts' different starts |
 
-What is still left after this pass, and why:
+What this pass still listed as left (the last boss's death demo rays, stage 2's second form at its normal speed
+and the two swipes, the logo's wave and gleam, the staff roll's font, the fireballs' trail, the machine guns'
+bolts, the life panel beside the name entry, STAGE ATTACK's black, the BACK and END signs, the last stage's and the
+result's name entry) was taken up in the ninth pass, below; the one list of what is left now stands at its end.
 
-- The last boss's death demo: measured again with a picture every 10 frames in both. The port's picture is brighter
-  from its rays' first frames (mean red 126 at demo frame 170 and 133 at 200, where the original has 100 at 200 and
-  reaches 133 at about 228) and the two are equal from 250 on. It is the rays' brightness as they start, not the
-  demo's timing (the cameras and the white ball agree); the rays' own draw was not read.
-- Stage 2's second form was still only logged at hit points held at 1 (double speed), and the close swipe's sound
-  0x30 and the stage 5 worms' swipe were still not seen in a logged fight: no new run was made for them.
-- The opening logo's wave and gleam were not set against pictures at closer steps, and the staff roll's font was not
-  pictured in the original again (both are built from readings of the seventh pass).
-- Small things seen in this pass's pictures and left: the fireballs' sprite trail stays orange to its end (the
-  game's turns violet); the machine guns' bolts are orange now but still drag the enemy shot's long trail; the life
-  panel stays beside a game over's name entry (the original's goes); STAGE ATTACK's GAME OVER comes onto black at
-  once; BACK and END are stand-in glyphs; the last stage's name entry and the result screen's keep the port's
-  three-letter rule where the game uses the same entry as at a game over.
-- On purpose, as before: the MiSTer's lighter effects and its fights without the motion trail, the company logos,
-  the eight card failure panels.
+## Closed in the ninth pass
+
+Every entry of the eighth pass's list, and what other sections still called open. "Read", "run" and "seen" as
+before; "pictured" means pictures of the original and of the port at the same frames, set side by side or
+measured. Where a new run of the original corrected an older number, that is said.
+
+| What | The original (read / run / pictured) | The port had | Now |
+|---|---|---|---|
+| The boss death's rays (stages 3, 4, 6, 7) | read (`VFXND_Boss06Death` `0x129380`, `Flash3D` `0x13D290`; the last stage calls it as the others, scale 2): 48 rays made at once, alpha 255 falling by 255 / 60 a frame, no fade-in; the ray's picture is not the shot's but `flame00` (32 x 8), whole, its 32 texels ACROSS the ray: soft edges, mean alpha one half | the solid middle of the shot picture: 1.43 times the light | the game's picture. Last boss, mean red before the flash: original 77, 75, 74 (demo frames 150, 161, 167), port 76, 75, 73 (140, 150, 160). After the flash the picture is the burst's four smoke clouds and sixteen blood jets, whose places are chance: three runs of the port with other chance numbers give 126, 104, 90 five frames after the flash and 133, 125, 103 thirty-five after it; the original's one run (120 and 106) lies inside. The earlier "port brighter" was the rays' picture and that chance |
+| The escape's fire ball at its end | run again with a picture every 10 frames from the blast's sound (scene frame 120): mean color between the bars at 400, 410 ... 480: 158, 97, 60; 146, 81, 50; 119, 65, 41; 87, 48, 31; 60, 34, 24; 36, 22, 18; 17, 13, 14; 7, 8, 11; 3, 7, 10. The eighth pass's "82, 47, 31 at 440" was a picture taken about 8 frames early (it is this run's 430). Read (`ScatterSprite` `0x13E280`): a sprite is drawn once with its first values before it is stepped, lives until its alpha reaches 0 and is never dropped for its size; the Explode effect also throws 512 white lines one pixel wide (8 batches of 64, 360 to 420 frames) | the sprites stepped once before their first picture; sprites under alpha 3 not drawn; no lines | as read. Port at the same frames: 153, 108, 67; 143, 93, 59; 123, 76, 49; 91, 58, 39; 61, 41, 29; 36, 27, 20; 17, 16, 14; 5, 8, 9; 3, 6, 8; and 124, 112, 93 / 150, 133, 107 / 165, 138, 100 against 122, 112, 96 / 157, 140, 114 / 171, 141, 98 at 200 / 280 / 360: within 11 units everywhere |
+| Stage 5 boss: the fireballs' trails | read (launch `0x174484`, `DischargeSprite` `0x13AC30`, the ribbon `0x13B460`): a stream sprite's four channels all step from (255, 160, 16, 255) to (16, 16, 255, 0) over its 31 frames; the ribbon is 32 half wide at the head and nothing at its 60th point, the same two colors along it | orange sprites to their end; a violet streak of one width | the color course of sprite and ribbon; pictured beside the original (`m_o8_fx_p`, `m_o7_ring`): orange tongues with violet tails in both. The MiSTer keeps its pair every second frame |
+| Stage 4 boss: the machine guns' bolts | read (`0x170E70`): a bolt is one quad of the shot picture, 256 long and 32 half wide, (255, 128, 32), full at its head and nothing at its tail, 48 a frame for 60 frames, with no trail effect | the enemy shot's 15 glows (720 long) and a purple puff a frame | the game's quad (also on the MiSTer: one quad in place of eight glows) |
+| The depth rule's reach | read (the camera's draw `0x1493D0`, the effect draw `0x1501E0`): depth test and depth write are set once for the whole effect pass 1 and no effect kind sets a state of its own, so the rule of the eighth pass (a textured pixel under half alpha goes to the picture only, from half alpha on it also writes depth; buffers in the order the effects were made, sorted far to near inside) holds for every sprite effect: the demos' bursts, the blood, the time bomb's blasts. A second pass without depth (the bomb, the charge, the wide laser, the last boss's flame) follows | the rule for the escape's explosion and the boss death only | every sprite burst is a buffer of its own in the order made, drawn by the rule, on the PC path (not in the MiSTer's lighter effects). Stage 2's death demo, mean red at frames 60, 100, 160, 240, 300, 340, 460: 54, 53, 60, 68, 43, 38, 18 against the original's 58, 63, 51, 69, 46, 35, 19 (before: 58, 62, 64, 75, 41, 37, 18) |
+| Stage 2 boss, second form, at its normal speed | run (the first form shot down, then the second form's hit points put back to 100; frames from the first form's fall): the hum 0x33 stops at 333 (emerge 240, glide 93); the long attack's 0x32 77 frames after its turn ends and the hum again 123 after that (200 frames); a dash: 0x3B, the hum 160 to 162 later (39 frames still, about 37 moving, the swipe's 84), no 0x30; a close swipe (the player within 600): 0x30, the hum 80 later; glide 93 frames every round. Read (`0x165F20`): no bullets, no helpers; everything times `2 - hit points / 100` | 0x32 one frame early and the long attack three frames long (0x32 to the hum 126); the turn one frame short | the game's frame counts: hum off at 333, 0x32 to the hum 123, glide 93 (`data/cmp_formb.sh`). The close swipe's 0x30 follows the same clock (its 4th frame); it did not come up in the port's logged runs |
+| Stage 5 boss: a worm's swipe | run (the player kept 250 from a worm's hole): the swipe's 0x30 121 frames after the worm's rise sound, that is on the swipe's 41st frame; the player is not hit. Read (`0x174B30`): the choice goes by the distance in space (the player 135 high) of 320 / 640; from the 41st frame the head hurts (45) within 40.5 of the path its tip and its base sweep | 0x30 at the swipe's start; 45 to everybody within 320 of the hole | the sound on the 41st frame; the hit by the worm's posed head (a worm off the screen hurts nobody). The port's run at the same place: 0x30 on the 41st frame, no hit |
+| The opening logo | pictured every 5 frames through the sequence (159 pictures) and set against the port's every 4. The logo stands 16 lines higher than the element table's numbers say (lit rows 119 to 327 of 480 in the original, also in the third pass's pictures; the seventh pass's rebuild had put it at 136 to 344). With that corrected the port's pictures fit the original's best at a time shift of 0 through the pieces, the red pattern (mean difference 3.95, 15 before, rising to 8 at 60 frames either way: the wave's and the scroll's phases are the game's) and the bevel with its gleam. The white-out: the black around the logo rises by the square of the time in both (pixel by pixel: 5, 18, 40, 68, 108, 162, 210, 255 against 5, 19, 38, 69, 112, 162, 216, 255), but the layer is ADDED: the original's logo goes pink and white under it | 16 lines low; a thin line of the pattern along the stencil's top and bottom edges; a blended white layer | the sequence 16 lines up, the pattern's strips inside the stencil, the white layer added |
+| The staff roll's font | pictured (the dedication with its hyphens, SHIN-YA TAKAGI, KEN-ICHI HASHIMOTO, the brackets, the ampersand, and the two last lines with the copyright sign and the slash) beside the port's roll at the same counters: the same glyphs, size (10 x 16 cells) and spacing (text from column 211 to 498 in both); the port's lines stood two rows high | - | two rows lower (the last lines rest at rows 217 to 256) |
+| The MODE and STAGE menus with locks | pictured with the save block's cleared bytes written (EASY: stages 1 and 3; NORMAL: everything; HARD and RETRO: nothing) through 26 presses, and the port with the same state (`AS_CLEARED=5,127,0,0`) and presses (`data/cmp_menu9.sh`; sheets `m_o8_menu_o`, `m_o8_menu_p`, `m_o8_menu_cmp`): MODE with STORY / STAGE ATTACK (the cursor wraps); the four difficulties with HARD and RETRO gray and stepped over; STAGE 1 to 6, or with EASY only STAGE 1 and STAGE 3, the third still in the THIRD row; Cross back one list with the cursor kept. A list opens with its outlines traced in thin white lines over 24 frames, fades in from frame 19 and takes input from 31; closing, it stands 24 frames and fades over 12. The cursor's 0x46 sounds only when the cursor moves | the same lists and places; the cleared stages packed into the first rows; the digit of STAGE n 3 pixels off; no opening or closing; 0x46 for every up and down | rows as the game's; word and digit as the game's item; the opening and closing; 0x46 only for a move. The 27 sound requests of the run are the same in both, one for one |
+| BACK and END | read (the entry's character list `0x3A3B20`: codes 8 and 4 = font cells 65 and 66 of the UI sheet, at (10, 64) and (20, 64)): a return arrow and a small slanted END | stand-in glyphs | the game's two cells |
+| The last stage's score screen; a result's name entry | pictured every 10 frames with a score that makes the table: only "1UP" and the score (fading in from 75 frames into the screen) and, 100 frames in, the game over's entry: HI-SCORE! and one red A; after END the field reads GAME OVER and the screen ends 37 frames later; the floor is clean. Read: the result panel's entry is that same widget (the two-player result picture of the first passes shows it with three letters taken and END in the fourth place: it had been read as "AAA") | three letters "AAA" at both places; the last stage's screen 90 frames after the name; the death's blood marks still on the floor | the one entry at all three places (`data/cmp_s7entry.sh`: name taken, the screen's end 38 frames after END); a clean floor |
+| The life panel at a game over | read (HUD panel `0x1ABEE0`, its close `0x1ACEF0`): when the last life is gone the life panel and the combo close, sliding 30 pixels outward over 30 frames | stayed beside the name entry | slides out and goes (without the fade) |
+| The boss gauge at a fight's start | read (fill `0x1B43A0`): the shown value moves 2 gauge units a frame toward the boss's, up at the start and down after damage (the piece in between red); full is 100, and 200 for stage 2's two forms; green above 0.4 of full, yellow above 0.2, red below. Pictured in stage 2 every 5 frames from the entry demo's end: lit columns 0 at frame 65, 53 (red) at 80, 110 (yellow), 163, 216 (green), 273, 330, 405, 440 at 174 | every gauge over 200 frames from frame 45; other thresholds | the game's rule; the port's gauge at the same frames: 0, 53, 110, 163, 220, 273, 330, 405, 440, in the same colors |
+| STAGE ATTACK's GAME OVER | read (`0x1B7830`, `0x1A9750`): GAME OVER slides in from 16 above over 30 frames while its alpha rises, the picture is shaded to black over the same 30 frames, then the voice and 300 frames | black and the words at once | as read |
+| Music fades are heard in steps | read (the stream player): a volume command is only stored; the player's thread writes it to the chip when a half buffer has been played: every 19,200 sample frames of a stereo file (24 game frames), 21,760 of a mono one. Recorded (the stage music's fade-in at stage 1's start, the emulator's own sound): the file's gain in 0.4 second windows from its first sample: 0.01, 0, 0.06, 0.19, 0.32, 0.44, 0.49: plateaus 0.4 s apart | a smooth ramp | the volume is taken once every half buffer, counted from the stream's start |
+| A player out of lives while the other plays on: when Start counts | run (two players, player 2's last life taken): he is out 93 frames after his death, and Start 171 frames after it puts him back at once, long before PRESS START shows (about 540) | Start only once PRESS START showed | Start as soon as he is out |
+
+Pictures of the MiSTer: a test switch holds the rescue's effects on the screen. `AS_RESCUELOOP=<frames>` starts
+them again at player 1 every so many frames of play (the floor glow and the streaks, the points, the word LIFE UP
+with its green strands and glows; no sound, no score). With `AS_STAGE=0 AS_DIFF=1 AS_GOD=1 AS_NOTITLE=1
+AS_NODEMO=1 AS_RESCUELOOP=36` the stage starts at once and a full word and the effects are on the screen at every
+moment (tried on the PC build with these switches alone).
+
+What is left after the ninth pass.
+
+Left out on purpose:
+
+- The two company logos before the opening: the port starts with the game's own opening.
+- The eight memory card failure panels (no pad, no card, a full or changed card, damaged data, a failed save):
+  they cannot happen with a save file.
+- The MiSTer's lighter effects: fewer sprites in the death demos and the escape, the fights without the motion
+  trail, every second or third piece of several effects, and none of the depth rule: the full effects cost the
+  frame rate there (`AS_FULLFX=1` draws them).
+
+Not settled, and why:
+
+- The music fade's steps are in, but in the one recording the whole ramp also ran 1.5 times as long as the fade
+  call's 60 frames and began 0.6 seconds after the stream's first sample (the fade task waits for the sound
+  processor's answer to every volume command): that stretch depends on the answer's time, was measured once in the
+  emulator and is not copied.
+- The time over's 38 overlapping blasts, the boss demo's 0x32 and the boss entry's and the result's jingles were
+  not measured in a recording (too many sounds at once for the correlation; the jingles' requests and fade
+  lengths are the game's by its log and its code).
+- The busy save panels stand as long as in the emulator; a console's card is slower (not measurable here).
+- A worm's swipe hurts by the worm's posed bones: a swiping worm outside the picture hurts nobody in the port
+  (the game poses it all the same). The menus' cursor frame is brighter in the port's pictures than in the
+  original's at the frames compared (it pulses in both; its course was not measured).
+- Nothing of this pass has been tried on the MiSTer.
 
 ---
 

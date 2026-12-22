@@ -144,6 +144,12 @@ static void b1_form_a(void)
     int i;
     /* what the shots took from the parts' own hit points comes off the body's */
     for (i = 0; i < A_PARTS; i++) { sum += 100 - b1p[i]->hp; b1p[i]->hp = 100; }
+    {   /* a test: AS_B1FORMB=1: the first form falls at once (the second form at its full hit points); AS_B1FORMB=x,z: and player 1 is put there */
+        static int tb = -1;
+        const char *e;
+        if (tb < 0) tb = getenv("AS_B1FORMB") != NULL;
+        if (tb && !a_dying) { sum = 1000; if ((e = getenv("AS_B1FORMB")) && strchr(e, ',')) sscanf(e, "%f,%f", &pl[0].pos[0], &pl[0].pos[2]); }
+    }
     if (!a_dying && sum > 0) {
         a_hp -= sum;
         if (a_hp <= 0) {                        /* beaten: form B comes out, the parasite flies free */
@@ -153,7 +159,7 @@ static void b1_form_a(void)
                 b1fb->hp = 100; b1fb->resist = 30; b1fb->score = 200000; b1fb->active = 1; b1fb->flags |= 4 | 2;
                 b1fb->pos[1] = 256;
                 memcpy(fb_pos, a_pos, 12);
-                fb_state = 7; fb_anim = 6; fb_anim_t = 0; fb_count = 0; fb_step = 0; fb_seg_ok = 0;
+                fb_state = 7; fb_anim = 6; fb_anim_t = -0.5f / 24.0f; fb_count = 0; fb_step = 0; fb_seg_ok = 0;     /* (its first update is the next frame: the original's hum stops 333 frames after the fall) */
             }
             if ((b1fp = en_new(K_B1PARA, b1p[A_PARA]->pos, para_yaw))) {
                 b1fp->hp = 10; b1fp->score = 200; b1fp->active = 1; b1fp->resist = 100; b1fp->speed = 4; b1fp->anim = 2;
@@ -313,11 +319,21 @@ static void b1_form_b(void)
     float sp = 2.0f - b->hp / 100.0f, dur = m->anim[fb_anim].dur, fr;
     int i, k;
     (void)pairs;
+    /* Ninth pass: the second form run in the original at its normal speed (its hit points left at 100; the earlier
+       log had held them at 1) and its routine read again (0x165F20). The animation clock gains half a frame of the
+       24 a second each update and its frame number sits just under n / 2; an animation of L updates (emerge 240, the
+       close swipe 84, the long attack 200) ends ON its update L, and the gliding state's first step runs in that
+       same frame. The original's log (frames from the first form's fall): the hum off at 333; the long attack's
+       0x32 77 frames after its turn ends and the hum on again 123 after that; the close swipe's 0x30 80 frames
+       before the hum comes back (its 4th frame); a dash's hum 160 to 162 after its 0x3B. The port had the long
+       attack's sound one frame early and the attack three frames long. */
+#define FB_END() (fb_anim_t * 48.0f >= floorf(dur * 48.0f + 0.5f) - 0.01f)
     fb_anim_t += 0.5f / 24.0f * sp;
-    fr = fb_anim_t * 24.0f;
+    fr = fb_anim_t * 24.0f - 0.001f;
+fb_again:
     switch (fb_state) {
     case 7:                                     /* coming out: cannot be hit */
-        if (fb_anim_t >= dur) { fb_state = 0; fb_anim = 1; fb_anim_t = 0; b->flags &= ~(4 | 2); fb_step = 0; }
+        if (FB_END()) { fb_state = 0; fb_anim = 1; fb_anim_t = 0; b->flags &= ~(4 | 2); fb_step = 0; goto fb_again; }
         break;
     case 0:
         loop_on(&b1_hum_b, 0x33, 0xAFF, 0x1000);
@@ -353,8 +369,8 @@ static void b1_form_b(void)
         break;
     case 0xC: {
         float want = atan2f(fb_aim[0] - fb_pos[0], fb_aim[2] - fb_pos[2]) * 180.0f / PI, df;
+        df = wrap360(want - b->yaw); if (df > 180) df -= 360;      /* (the game tests the difference it had BEFORE this frame's step) */
         b->yaw = turn_toward(b->yaw, want, 0.1f * sp);
-        df = wrap360(want - b->yaw); if (df > 180) df -= 360;
         if (fabsf(df) < 1) {
             fb_state = fb_next; fb_anim = fb_next == 0xD ? 5 : fb_next == 8 ? 4 : 2; fb_anim_t = 0; fb_once = 0;
             if (fb_next == 0xD) se_play(0x3B);
@@ -362,12 +378,14 @@ static void b1_form_b(void)
         break;
     }
     case 1:
-        if (fr >= 2 && !fb_once) { fb_once = 1; se_play(0x30); }
-        if (fb_anim_t >= dur) { fb_state = 0; fb_anim = 1; fb_anim_t = 0; }
+        /* (on the 4th update: the original's hum comes back 80 frames after this sound, the animation is 84; so early
+           in an animation the clock's frame number is still exact) */
+        if (fr + 0.0015f >= 2 && !fb_once) { fb_once = 1; se_play(0x30); }
+        if (FB_END()) { fb_state = 0; fb_anim = 1; fb_anim_t = 0; goto fb_again; }
         break;
     case 8:
         if (fr >= 38 && !fb_once) { fb_once = 1; se_play(0x32); }
-        if (fb_anim_t >= dur) { fb_state = 0; fb_anim = 1; fb_anim_t = 0; }
+        if (FB_END()) { fb_state = 0; fb_anim = 1; fb_anim_t = 0; goto fb_again; }
         break;
     case 0xD:                                   /* the dash: 5 % of the way to the aim point per frame */
         if (fr >= 19.5f && !fb_once) { fb_once = 1; trail(192.0f / 255.0f, 180); }     /* the blur overlay, 192 of 255 to nothing over 180 frames */

@@ -240,6 +240,7 @@ static void scene_step(void)
         if (t == 119) grab_request = 1;
         if (a > 0 && grab_ok == 1) { dissolve_a = a; dissolve_step = 0; grab_late = 1; }
         else if (t >= 480) dissolve_a = 0;
+        vfx_update();                               /* before the blast is made: the game draws a new sprite once with its first values (ninth pass) */
         if (t == 120) {
             se_play_ex(0x45, 0xAFF, 0x800);         /* the Explode effect's own sound, as the game asks for it */
             shake = 120; rumble(255, 120);
@@ -251,7 +252,6 @@ static void scene_step(void)
             flash_white(1.0f, 4);
         }
         if (white_a > 0 && (white_a -= white_step) < 0) white_a = 0;
-        vfx_update();
         if (t > 240 && t < 480 && ((int)t % 24) == 0) rumble(200 - (int)(t - 240) / 2, 6);     /* pulses that die away */
     }
     if (demo == 4 || demo == 5) {
@@ -416,7 +416,7 @@ static void staff_line(float x, float y, const char *s, int nchar)
     for (i = 0; i < n; i++) {
         int c = (unsigned char)s[i], g = c == '.' ? 13 : c == '-' ? 14 : c - 32;
         if (g <= 0 || g >= 96) continue;
-        blit(ui_tex, ui_w, ui_h, 10.0f * (float)(g % 16), 16.0f * (float)(g / 16), 10, 16, x + 10.0f * (float)i, y - 1.4f, 10, 16 * ys, 0xFFFFFFFF);
+        blit(ui_tex, ui_w, ui_h, 10.0f * (float)(g % 16), 16.0f * (float)(g / 16), 10, 16, x + 10.0f * (float)i, y + 0.6f, 10, 16 * ys, 0xFFFFFFFF);       /* (two rows lower than before: the original's last lines rest at rows 217 to 256, the port's had at 215 to 253; ninth pass) */
     }
 }
 

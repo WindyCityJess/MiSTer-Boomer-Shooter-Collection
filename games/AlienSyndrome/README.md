@@ -98,7 +98,11 @@ music's loop agree; three jingles that had never played in the port (mono files)
 played as the game puts it out. A further pass went through what the document still listed as left: the gift
 words and the rescue's effects, the fade lengths, the logo, the staff roll's font, the stage 6 boss's timing, the
 escape's debris and the stage records were read from the game's code or run again in the original and changed
-(none of this has been tried on the MiSTer yet). Nobody has yet played it by hand or listened to it.
+(none of this has been tried on the MiSTer yet). Two more passes emptied the document's list of what was left:
+the last missing boss effects, the name entries and the menus with their locks, the boss gauge, the logo and the
+staff roll set against pictures, the stage 2 boss's second form run at its normal speed; what remains is left out
+on purpose (the company logos, the card failure panels, the MiSTer's lighter effects) or named there with its
+reason. Nobody has yet played it by hand or listened to it.
 
 You need your own copy of the game disc. No game data is in this repository.
 
