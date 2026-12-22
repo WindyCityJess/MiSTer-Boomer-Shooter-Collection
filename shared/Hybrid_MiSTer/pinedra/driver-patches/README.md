@@ -79,10 +79,10 @@ fix.
 - Ion Fury: the main menu, normal.
 
 **Installed 2026-12-21:**
-- `/media/fat/pinedra/lib/libGL.so.1`, md5 `c2e2474388625a04553b61066912e163`: the first b1221 build, without the
-  overread fix.
-- `bin/libGL.so.1` is the build with the fix, md5 `ba6537f8822e881cb2807972062a4ea4`. It is not installed yet:
-  the SS1 rebooted during the install attempt on 2026-12-21, before anything was copied.
+- `/media/fat/pinedra/lib/libGL.so.1`, md5 `ba6537f8822e881cb2807972062a4ea4`: the build with the overread fix
+  (`bin/libGL.so.1`). It replaced the first b1221 build, `c2e2474388625a04553b61066912e163`, on 2026-12-21.
+- Checked after that install: Quake's attract demo (11 screenshots), the Half-Life and Ion Fury menus, Half-Life
+  `c1a2` and Ion Fury E1L1 in play.
 - The release's library is kept as `libGL.so.1.b1221` (md5 `75fd67afbad7b91a5a8738bc6be2116e`).
 - To go back: `cp /media/fat/pinedra/lib/libGL.so.1.b1221 /media/fat/pinedra/lib/libGL.so.1` while no Pinedra game
   runs.
