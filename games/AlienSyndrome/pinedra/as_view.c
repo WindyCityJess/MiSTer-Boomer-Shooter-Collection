@@ -1166,6 +1166,7 @@ static volatile uint32_t mus_r, mus_w;
 static FILE *mus_f;
 static long mus_start;
 static uint32_t mus_frames, mus_at;
+static int mus_ch = 2;                          /* the music file's channels (the jingles are mono) */
 static int p1_char, opt_mono, opt_vib = 1;      /* the menus' choices: who player 1 is; sound in mono; vibration */
 /* The mix's two gains, of 256, as the game's sound chip has them (read from the chip's registers in save states of
  * the running original, never played): the music is a PCM stream through the chip's core input at volume 0x3FFF of
@@ -1400,11 +1401,14 @@ void music_play(const char *name)
         while (fread(c, 1, 8, f) == 8) {
             uint32_t n = c[4] | c[5] << 8 | c[6] << 16 | (uint32_t)c[7] << 24;
             if (!memcmp(c, "fmt ", 4)) { uint8_t fm[16]; if (n < 16 || fread(fm, 1, 16, f) != 16) break; ch = fm[2]; fseek(f, (long)(n - 16 + (n & 1)), SEEK_CUR); }
-            else if (!memcmp(c, "data", 4)) { start = ftell(f); frames = n / 4; break; }
+            else if (!memcmp(c, "data", 4)) { start = ftell(f); frames = ch == 1 ? n / 2 : n / 4; break; }
             else fseek(f, (long)(n + (n & 1)), SEEK_CUR);
         }
-    if (f && (ch != 2 || !frames)) { fclose(f); f = NULL; }
+    /* (The jingles, jgl02 / jgl03 / jgl07, are mono files. Only stereo files were taken here until the port's mix was
+       set against a recording of the original's sound: the stage start's and the result's jingles had never played.) */
+    if (f && ((ch != 2 && ch != 1) || !frames)) { fclose(f); f = NULL; }
     SDL_LockAudioDevice(audio_dev);
+    mus_ch = ch == 1 ? 1 : 2;
     old = mus_f; mus_f = f; mus_start = start; mus_frames = frames; mus_at = 0; mus_r = mus_w = 0;
     SDL_UnlockAudioDevice(audio_dev);
     if (old) fclose(old);
@@ -1430,10 +1434,15 @@ static void music_pump(void)
         uint32_t back = mus_loop_mode == 2 && mus_loop_start < end ? mus_loop_start : 0;
         if (n > MUSRING - at) n = MUSRING - at;
         if (mus_at >= end) n = 0; else if (n > end - mus_at) n = end - mus_at;
-        if (n == 0 || fread(mus_ring + at * 2, 4, n, mus_f) != n) {
+        if (n == 0 || fread(mus_ring + at * 2, (size_t)(2 * mus_ch), n, mus_f) != n) {
             if (mus_loop_mode == 0) break;          /* a track that plays once: silence after it */
-            fseek(mus_f, mus_start + (long)back * 4, SEEK_SET); mus_at = back;     /* the track goes on from its loop point */
+            fseek(mus_f, mus_start + (long)back * 2 * mus_ch, SEEK_SET); mus_at = back;     /* the track goes on from its loop point */
             continue;
+        }
+        if (mus_ch == 1) {                          /* a mono file: each sample to both sides (from the block's end, in place) */
+            int16_t *q = mus_ring + at * 2;
+            uint32_t k;
+            for (k = n; k-- > 0; ) q[k * 2] = q[k * 2 + 1] = q[k];
         }
         mus_at += n; mus_w += n;
     }
@@ -2958,6 +2967,8 @@ static void result_begin(void);                 /* as_menu.h: the stage result's
 static int result_update(void);
 static void menu_enter(void);
 static void menu_to_title(void);
+static int sv_unlock;                           /* as_save.h: the cleared-game extras, part of the save */
+static void save_changed(void);
 static int cont_row;
 #include "as_demo.h"
 #include "as_scene.h"
@@ -3784,6 +3795,7 @@ static void draw_game_hud(void)
 }
 
 #include "as_menu.h"
+#include "as_save.h"
 
 #include "as_auto.h"
 
@@ -4033,7 +4045,7 @@ static void logic_step(void)
 int main(int argc, char **argv)
 {
     const char *e, *shot_prefix = getenv("AS_SHOT"), *shot_at = getenv("AS_SHOTAT");
-    int vsync = (e = getenv("AS_VSYNC")) ? atoi(e) : 1;
+    int vsync = (e = getenv("AS_VSYNC")) ? atoi(e) : 1, realtime = getenv("AS_REALTIME") != NULL;
     double limit = (e = getenv("AS_SECS")) ? atof(e) : 86400.0;
     double t0, tprev, tlast, worst = 0, quit_hold = 0, acc = 0;
     int frame = 0, running = 1, mh = 0, lastn = 0, i, next_shot = shot_at ? atoi(shot_at) : -1;
@@ -4173,10 +4185,12 @@ int main(int argc, char **argv)
     if (!script && !shot_prefix && !getenv("AS_NOTITLE") && !getenv("AS_BOSS")) { gstate = GS_TITLE; gstate_t = 0; }
     if (getenv("AS_TITLE")) { gstate = GS_TITLE; gstate_t = 0; }
     if (gstate == GS_TITLE) {
-        menu_enter(); music_track(14);
-        /* the program starts with the opening story, as the original does after its logos (not in a scripted
-           test, unless AS_INTRO asks for it; AS_NOINTRO leaves it out) */
-        if ((!script || getenv("AS_INTRO")) && !getenv("AS_NOINTRO")) scene_begin(9, 0);
+        menu_enter();
+        /* the program starts with the save panel on black (as_save.h: loading, or the question when there is no
+           save yet), then the opening story, as the original does after its logos (not in a scripted test, unless
+           AS_INTRO asks for it; AS_NOINTRO leaves it out); the title's music from then */
+        sv_intro = (!script || getenv("AS_INTRO")) && !getenv("AS_NOINTRO");
+        sv_begin(SVK_BOOT);
     }
     if ((e = getenv("AS_FLOORMAP"))) {              /* a test: the floor around x,z as text ('#' floor, '.' none), 10 units a cell */
         float cx = 0, cz = 0, st = 10;
@@ -4221,7 +4235,9 @@ int main(int argc, char **argv)
         /* logic runs in steps of 1/60 s; a slow frame runs several (at most 4) */
         acc += (now - tprev) * 60.0;
         tprev = now;
-        steps = shot_prefix ? 1 : (int)acc;
+        /* (a test run with pictures steps once a drawn frame, as fast as it draws; AS_REALTIME=1 keeps the clock's
+           pace there too: the sound written to a file by the mix test then has the game's own timing) */
+        steps = shot_prefix && !realtime ? 1 : (int)acc;
         if (steps < 1) steps = vsync ? 1 : 0;
         if (steps > 4) steps = 4;
         acc -= steps;

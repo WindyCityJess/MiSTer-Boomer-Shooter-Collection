@@ -27,7 +27,15 @@
  * Not from the game: the place of the unlocked extras; the name entry's controls.
  */
 #include <stdarg.h>
-enum { M_PRESS, M_MAIN, M_DIFF, M_MODE, M_PSEL, M_OPTIONS, M_RANKING };
+enum { M_PRESS, M_MAIN, M_DIFF, M_MODE, M_PSEL, M_OPTIONS, M_RANKING, M_BARE };    /* M_BARE: the dark title picture alone (behind a save panel) */
+/* the save data and the original's save screens (as_save.h, which follows this file) */
+enum { SVK_BOOT, SVK_OPTIONS, SVK_END };
+static int sv_on, sv_kind, sv_have, sv_unlock, sv_intro, sv_fadein;
+static void sv_begin(int kind);
+static void sv_update(void);
+static void sv_draw(void);
+static int save_read(void);
+static void save_changed(void);
 static int msub, mrow, mdiff = 1, mmode, mchar, mopt, mplayers = 1, m_idle, bgm_n, paused, pause_row;
 /* BGM TEST: the game's table at 0x2E01C0 gives the music track for each number 00..11 (tracks 0, 0x11, 0x0E, 1..8,
  * 0x0D of its music table): as BGM files 01, 14, 11, 02, 03, 04, 05, 06, 07, 09, 08, 10. The number wraps both ways
@@ -76,18 +84,9 @@ static RankEnt rank_tab[4][8];
 static const RankEnt rank_default[8] = { { 5000000, "MSR" }, { 4000000, "MNM" }, { 3000000, "YKT" }, { 2000000, "MIN" },
                                          { 1000000, "TKP" }, { 750000, "HUG" }, { 500000, "ASF" }, { 250000, "A/S" } };
 
-static void rank_save(void)
-{
-    char path[1200];
-    FILE *f;
-    int d, i;
-    snprintf(path, sizeof path, "%s/hiscore.txt", datadir);
-    if (!(f = fopen(path, "w"))) return;
-    for (i = 0; i < 5; i++) fprintf(f, "%d\n", rank_tab[1][i].score);
-    for (d = 0; d < 4; d++)
-        for (i = 0; i < 8; i++) fprintf(f, "R %d %d %d %s\n", d, i, rank_tab[d][i].score, rank_tab[d][i].name);
-    fclose(f);
-}
+/* (The ranking is part of the save file now, as_save.txt: as_save.h. hiscore.txt is only read, once, when there is
+ * no save yet.) */
+static void rank_save(void) { save_changed(); }
 
 /* puts a score into a difficulty's table; returns the place or -1 */
 static int rank_insert(int d, int score, const char *name)
@@ -108,10 +107,11 @@ static int rank_insert(int d, int score, const char *name)
 
 static void rank_load(void)
 {
-    FILE *f = data_open("hiscore.txt", 0);
+    FILE *f;
     int d, i, old[5], nold = 0, lines = 0;
     for (d = 0; d < 4; d++) memcpy(rank_tab[d], rank_default, sizeof rank_default);
-    if (f) {
+    if (save_read()) { hiscore = rank_tab[difficulty & 3][0].score; return; }       /* the save file (as_save.h) */
+    if ((f = data_open("hiscore.txt", 0))) {        /* no save yet: the older builds' file, carried into the save when it is made */
         char line[96], name[4];
         while (fgets(line, sizeof line, f)) {
             int sc;
@@ -147,7 +147,8 @@ static int menu_unlocked(void)
     const char *e = getenv("AS_UNLOCK");
     FILE *f;
     if (e && atoi(e) == 1) return 1;
-    if ((f = data_open("unlock.txt", 0))) { fclose(f); return 1; }
+    if (sv_unlock) return 1;                        /* from the save file, or the game cleared in this run */
+    if ((f = data_open("unlock.txt", 0))) { fclose(f); sv_unlock = 1; return 1; }      /* the older builds' mark: goes into the save */
     return 0;
 }
 
@@ -184,8 +185,10 @@ static void menu_to_title(void)
     scene_dirty = 0;
     stage_reset(0); gstate = GS_TITLE; gstate_t = 0; menu_stage = 0;
     se_stop_loops();
-    music_track(14);                                /* the title's music is BGM14 (the original's log: track 0x11 when the title comes) */
     menu_enter();
+    /* a game has ended: the save panel on black (the original's main loop, state 5), then the title and its music,
+       BGM14 (the original's log: track 0x11 when the title comes) */
+    sv_begin(SVK_END);
 }
 
 /* a change of screen through white, as the original's: the picture goes white in MFX_T frames, then to is done
@@ -220,6 +223,8 @@ static void menu_update(void)
         stop |= pad[i].select && !pad_prev[i].select;
     }
     any = up | down | left | right | ok | back;
+    if (sv_on) { sv_update(); return; }             /* a save panel (as_save.h): nothing else runs */
+    if (sv_fadein > 0) sv_fadein--;
     if (gstate_t < 20) return;
     if (m_fx > 0) {                                 /* going white: nothing else happens */
         white_step = 0; white_a = 1.0f - (float)(m_fx - 1) / MFX_T;
@@ -254,8 +259,10 @@ static void menu_update(void)
         } else {
             white_step = 0;
             white_a = m_nowait || m_tr_t < 28 ? 0 : m_tr_t < 80 ? (float)(m_tr_t - 28) / 52.0f : m_tr_t < 84 ? 1.0f : 1.0f - (float)(m_tr_t - 84) / 20.0f;
-            if (m_tr_t == 82) { msub = M_MAIN; music_track(14); }      /* back to the title's music (the original: track 0x11 after its memory card notice) */
-            if (m_tr_t >= 104 || (m_nowait && m_tr_t >= 82)) { m_tr = 0; white_a = 0; }
+            if (m_tr_t == 82) msub = M_BARE;        /* out of the white onto the bare title picture */
+            /* then the save panel; after it the main menu opens again with the title's music (as_save.h; the
+               original: its save task starts 156 frames after EXIT, track 0x11 is asked for when the panel has gone) */
+            if (m_tr_t >= 104 || (m_nowait && m_tr_t >= 82)) { m_tr = 0; white_a = 0; sv_begin(SVK_OPTIONS); }
         }
         return;
     }
@@ -357,6 +364,8 @@ take_input:
             if (stop) music_fade(60, 0);
         }
         if (back || (mopt == 3 && ok)) { m_tr = 3; m_tr_t = 0; }       /* out through the white, back to the title's music */
+        break;
+    case M_BARE:
         break;
     default:                                        /* the ranking: a difficulty's table */
         mrank = (mrank + down + (nd - 1) * up) % nd;
@@ -565,6 +574,11 @@ static void menu_draw(void)
     static const char *const main_item[4] = { "1PLAYER", "2PLAYERS", "OPTIONS", "RANKING" }, *const diff_item[4] = { "EASY", "NORMAL", "HARD", "RETRO" };
     char s[64];
     int i, nd = m_unlock ? 4 : 3;
+    if (sv_on && sv_kind != SVK_OPTIONS) {          /* a save panel at the program's start or after a game: on black */
+        rect(0, 0, 640, 480, 0x000000FF);
+        sv_draw();
+        return;
+    }
     if (demo == 9) {                                /* the opening: black bars and the story's text (places and times from op4_*) */
         /* the three pictures are layers of one text block: all at the same place, 539 x 219 at (40, 132) (measured: lines
            26.3 apart from 138 down, the first line from x 46 to 555) */
@@ -688,6 +702,9 @@ static void menu_draw(void)
         else if (mopt == 3) mhint(330, "o :OK x :BACK", 306, 323, 384, 401);
         else mhint(330, "l r :SELECT x :BACK", 193, 209, 225, 384, 401);
         break; }
+    case M_BARE:
+        sv_draw();                                  /* the save panel after the options screen, over the dark title picture */
+        break;
     default: {                                      /* the ranking */
         static const char *const place[8] = { "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th" };
         float ext = m_unlock ? 32.0f : 0.0f;
@@ -728,6 +745,7 @@ static void menu_draw(void)
         mhint(398, "u d l r :SELECT x :EXIT", 331, 346, 364, 380, 397, 478, 495);
         break; }
     }
+    if (sv_fadein > 0) rect(0, 0, 640, 480, (uint32_t)((float)sv_fadein * 255.0f / 60.0f));     /* out of the black after a game's save panel */
 }
 
 /* PLAYER SELECT shows the two in 3D: called in place of the world */

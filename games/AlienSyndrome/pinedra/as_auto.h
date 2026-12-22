@@ -15,7 +15,7 @@ static uint8_t auto_floor[AG * AG], auto_edge[AG * AG][2];     /* 0 not known, 1
 static int32_t auto_from[AG * AG];
 static float auto_last[3];
 static int auto_skip[MAXITEM], auto_goal_item, auto_mark_t;     /* prisoners given up on for a while; the one headed for */
-static int auto_log_t;
+static int auto_log_t, auto_trace = -1;
 
 static void auto_center(int c, float *p) { p[0] = ((float)(c % AG) - AG / 2 + 0.5f) * ACELL; p[1] = 100; p[2] = ((float)(c / AG) - AG / 2 + 0.5f) * ACELL; }
 static int auto_cell(const float *p)
@@ -135,6 +135,7 @@ static void autopilot(void)
     float goal[3] = { 0, 0, 0 }, best = 1e30f, d[3];
     int have = 0, i, next;
     memset(in, 0, sizeof *in);
+    if (auto_trace < 0) auto_trace = getenv("AS_AUTOLOG") != NULL;
     if (stage != auto_stage || room != auto_room) { memset(auto_skip, 0, sizeof auto_skip); memset(auto_floor, 0, sizeof auto_floor); memset(auto_edge, 0, sizeof auto_edge); auto_stage = stage; auto_room = room; }
     if (++auto_log_t % 600 == 0)
         printf("as_view: autopilot: frame %d stage %d room %d state %d demo %d, at %.0f %.0f, rescued %d of %d, score %d, lives %d\n", frame_no, stage + 1, room,
@@ -173,7 +174,27 @@ static void autopilot(void)
     /* where to: the nearest prisoner still held, or the exit once the quota is met */
     if (quota_met) {
         for (i = 0; i < ntrig; i++)
-            if (trig[i].id == 4) { goal[0] = (trig[i].mx[0] + trig[i].mn[0]) * 0.5f; goal[2] = (trig[i].mx[2] + trig[i].mn[2]) * 0.5f; have = 1; break; }
+            if (trig[i].id == 4) {
+                /* The exit takes the player as soon as he is inside its box, so the goal is the cell of the box
+                   with the shortest walk, not the box's middle: in stage 3 the middle lies behind a wall across the
+                   exit passage (the search found no way there and the autopilot stood at the nearest pit's edge
+                   for good: the flow check's "stage 3 stays in the stage"). The middle only when no cell is reached. */
+                float x0 = trig[i].mn[0] < trig[i].mx[0] ? trig[i].mn[0] : trig[i].mx[0], x1 = trig[i].mn[0] < trig[i].mx[0] ? trig[i].mx[0] : trig[i].mn[0];
+                float z0 = trig[i].mn[2] < trig[i].mx[2] ? trig[i].mn[2] : trig[i].mx[2], z1 = trig[i].mn[2] < trig[i].mx[2] ? trig[i].mx[2] : trig[i].mn[2];
+                int cx, cz, bd = 0x7FFFFFFF;
+                goal[0] = (x0 + x1) * 0.5f; goal[2] = (z0 + z1) * 0.5f; have = 1;
+                auto_flood(auto_cell(p->pos));
+                for (cz = 0; cz < AG; cz++)
+                    for (cx = 0; cx < AG; cx++) {
+                        float c[3];
+                        int dd = auto_dist[cz * AG + cx];
+                        if (dd < 0 || dd >= bd) continue;
+                        auto_center(cz * AG + cx, c);
+                        if (c[0] < x0 + 30 || c[0] > x1 - 30 || c[2] < z0 + 30 || c[2] > z1 - 30) continue;     /* well inside the box */
+                        bd = dd; goal[0] = c[0]; goal[2] = c[2];
+                    }
+                break;
+            }
     } else {
         /* the prisoner with the shortest walk (not the nearest as the crow flies: that one may be behind a wall) */
         int bd = 0x7FFFFFFF;
@@ -213,6 +234,27 @@ static void autopilot(void)
     if (next < 0 || next == auto_cell(goal)) { d[0] = goal[0] - p->pos[0]; d[2] = goal[2] - p->pos[2]; }
     else { float c[3]; auto_center(next, c); d[0] = c[0] - p->pos[0]; d[2] = c[2] - p->pos[2]; }
     { float l = sqrtf(d[0] * d[0] + d[2] * d[2]); if (l > 1) { in->mx = d[0] / l; in->mz = d[2] / l; } }
+    if (auto_trace == 1 && next < 0) {              /* once: what the search reaches from here ('o'), floor it does not reach ('#'), 100 a cell */
+        int x, z;
+        auto_trace = 2;
+        auto_flood(auto_cell(p->pos));
+        for (z = 20; z < 200; z += 2) {
+            char line[140];
+            for (x = 10; x < 210; x += 2) {
+                int c = z * AG + x;
+                line[(x - 10) / 2] = auto_dist[c] >= 0 ? 'o' : auto_is_floor(c) ? '#' : '.';
+            }
+            line[100] = 0;
+            printf("as_view: auto: reach z %6.0f %s\n", ((float)z - AG / 2) * ACELL, line);
+        }
+    }
+    if (auto_trace && frame_no % 120 == 0) {        /* AS_AUTOLOG=1: where it is, where it wants to go, what the search says */
+        float c[3] = { 0, 0, 0 };
+        if (next >= 0) auto_center(next, c);
+        printf("as_view: auto: frame %d at %.0f %.0f (floor %d) goal %.0f %.0f (floor %d) path %s next %.0f %.0f step %.2f %.2f ok %d\n", frame_no,
+            p->pos[0], p->pos[2], auto_is_floor(auto_cell(p->pos)), goal[0], goal[2], auto_is_floor(auto_cell(goal)), next < 0 ? "none" : "found",
+            c[0], c[2], in->mx, in->mz, auto_step_ok(p->pos, in->mx, in->mz));
+    }
     /* never a step toward where there is no floor (a pit): try the two sideways steps, else stand */
     if (!auto_step_ok(p->pos, in->mx, in->mz)) {
         float mx = in->mx, mz = in->mz;

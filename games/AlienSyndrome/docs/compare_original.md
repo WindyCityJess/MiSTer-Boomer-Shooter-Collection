@@ -16,7 +16,10 @@ not found and settled it by reading the game's program (RenderWare's material ef
 game's executable, the model files' render settings, the boss and effect routines) and by reading the running
 game's memory and its sound chip's registers out of save states: the environment maps' strength, the stage 6 sac,
 the texture animations' rates and directions, the stage 3 boss's collapse, the wide laser, the escape's fire ball,
-the sound's levels. What is left is listed, with its reason, at the end of each section.
+the sound's levels. A sixth pass added the original's save screens (the emulator was given a memory card) and set
+the original's real sound against the port's: the emulator's own output was recorded (its process alone, nothing
+else that played on the PC) and measured against the port's mix written to a file. What is left is listed, with
+its reason, at the end of each section.
 
 ## How the original was driven and measured
 
@@ -84,8 +87,8 @@ The scripts are not part of the repository (they hold local paths); the method a
 
 ## Left as it is in this part, with the reason
 
-- The memory card notices (after a game over, after the options screen, after the staff roll): the port has no
-  memory card and leaves them out on purpose.
+- The memory card notices (after a game over, after the options screen, after the staff roll) were left out at
+  first; they are in now: the section "The save screens" below.
 - The gift words' exact motion: the port lets the word climb past the points in half a second, which is what the
   pictures show. The game's popup task was not read, and the slow motion that would show the motion frame by frame
   changes it (the popup's timers do not follow the game's speed factor: tried).
@@ -201,8 +204,12 @@ Left as it is in stages 2 to 7, with the reason:
   against 104). The original's pictures there are 60 frames apart, which does not settle where the difference
   begins; the effect is the same code as in stages 3, 4 and 6, where the courses agree.
 - The death demos of stages 1, 2 and 5: the blood fountain's strength (180 of 255) is fitted to the pictures.
-- The port's stage 3 boss was only seen through test switches (the port's autopilot neither gets through stage 3
-  nor beats that boss).
+- The port's stage 3 boss was at first only seen through test switches: in the flow check the test autopilot
+  never left stage 3. Cause (sixth pass): it walked toward the middle of the exit's box, which in stage 3 lies
+  behind a wall across the exit passage, so its search found no way and it stood at the nearest pit's edge. The
+  exit takes a player anywhere in its box; the autopilot now heads for the box's nearest reachable cell and plays
+  stage 3 through its boss, the death demo and the result into stage 4 like the other stages. The game was not
+  changed.
 
 ## The scenes between the stages, the ending and the staff roll
 
@@ -249,7 +256,8 @@ the game's was not read).
 Left as it is, with the reason: the escape's debris is 640 dark triangles in the original and 360 here (160 on the
 MiSTer) to keep the slow GPU's load down; the first ending scene, whose clock in the original starts 24 frames
 before its picture comes up, shows those frames here (harmless, and the scene then matches frame for frame); the
-memory card question after the staff roll is left out by design; the staff roll's hyphen and copyright sign are
+save panel after the staff roll is the same one as after a game over ("The save screens" below; the staff roll's
+own end was not run again for it); the staff roll's hyphen and copyright sign are
 drawn by hand because the port's font sheet lacks them.
 
 The escape scenes of stages 2 to 5 and the approaches after them were run in the original in the fourth pass
@@ -301,8 +309,8 @@ walking apart.
 The emulator stayed muted. A patch at the entry of the game's sound functions (`hdAsSePlay`, `SePlayEx`, music
 play, fade, stop, voice stop) wrote every request with the game frame into a ring buffer that the test scripts
 read; the port prints the same from `AS_SELOG=2`. This shows which sample is asked for, when, how often and with
-which volume and pitch words. **It does not show how anything sounds**: nothing was listened to, in the original
-or in the port, and the port's mixing is untested by ear. In the fifth pass the levels, the pitch handling and the
+which volume and pitch words. **It does not show how anything sounds**: nothing was listened to by a person, in
+the original or in the port (the sixth pass recorded and measured both: "The real sound, recorded" below). In the fifth pass the levels, the pitch handling and the
 samples' loop points were settled without playing anything, from the sound chip's own registers and memory (the
 section "The sound chip's registers" below).
 
@@ -384,11 +392,51 @@ of the stage 6 boss's vomit) is not its file there. In both sound banks the chip
 first 1,024 bytes fifteen times over, without an end mark, so that a voice playing it runs on through the next
 sound's sample (0x30): 0.56 seconds of a 37 millisecond piece repeated, then 0.67 seconds of sound 0x30. Every
 other sound of both banks is its file. Whether a console does the same (a slip in the game's loading) or only the
-emulator (the timing of one transfer) is not known, so the port still plays the file as it is.
+emulator (the timing of one transfer) is not known; the port played the file as it is until the sixth pass (below).
+
+### The real sound, recorded (sixth pass)
+
+With the emulator's sound switched on, its output was recorded without sending it a key: Windows' application
+loopback (a capture of one process's sound, here the emulator's; a small recorder written for this) at 48 kHz
+stereo, while the game was driven through memory as before and its sound requests were logged against the game's
+frame counter. Three recordings: stage 1 from its start demo with no input for 128 seconds; fire, ten rescues, the
+exit, the boss's entry and 300 frames of the fight, the clock written low; and the stage's last half minute (the
+clock written to 1,900). The port's mix was written to a file by SDL's disk driver for the same events (now at
+the game's own pace: `AS_REALTIME=1`). Both were measured the same way: each sound file is looked for in the
+recording by correlation around its request; the gain is how strongly the file is in the recording (1 = as in
+the file), left and right apart. The emulator stretches its sound a little to keep step with the picture, which
+costs a few percent of a correlation; and nothing here is a person's ear.
+
+| What | The original's recording | The port's mix | |
+|---|---|---|---|
+| Music level | the title's BGM14 0.496 left / 0.491 right; the stage's BGM02 0.481 / 0.472; the boss room's BGM09 0.474 / 0.471; the start jingle 0.458 | 0.500 | the same (the chip's half) |
+| Effect level | a plain request (volume word 0x0AFF, 0.172 by the chip's rule): the voices 0x04 0.167, 0x05 0.170, 0x06 0.161 to 0.187, 0x07 0.160 to 0.180, the count 0.148 to 0.191 (two voices that fell on each other read 0.23 and 0.24, the one after them 0.13); a shot 0.163 / 0.170; a rescue's voice 0x14 0.162, 0x15 at 0x10FF 0.242 to 0.281 (0.266 by the rule); the rescue jingle 0x53 0.162; the hit 0x49 0.168 / 0.153; the kill 0x37 0.168; the quota's door 0x43 0.154 / 0.140; the boss room's hum 0x33 0.164 to 0.181 | 0.172 for 0x0AFF (the voice 0x04 0.172, the hum 0.172, shots 0.16 to 0.20 where they overlap) | the same: the fifth pass's levels, read from the chip's registers, are what comes out |
+| The siren 0x44 | from the request on (with CAUTION, at 30 seconds), its loop's gain 0.086 to 0.090, from 15 seconds 0.20 to 0.22, from 10 seconds 0.33 to 0.345, from 5 seconds 0.449 to 0.453, off at 0 | 0.081, 0.20 to 0.21, 0.30 to 0.35, 0.46 | the same four steps (0.086, 0.210, 0.334, 0.459 by the volume words) |
+| Left and right | equal for every effect, also for the 424 bites of enemies all over the screen (0.161 +- 0.007 left, 0.162 +- 0.007 right): the game does not place effects by position (its two sound calls write one volume word to both sides: read) | every effect in the middle | the same |
+| Pitch | a rescue voice asked at pitch 0x1300 fits its file played at 0x1300 (quality 0.62) and not at 3 % more or less (0.39, 0.45) or unpitched (0.19) | pitch / 0x1000 | the same |
+| The stage music's loop | BGM02's start is found twice, 102.792 seconds apart | 102.7914 seconds apart (4,933,985 sample frames, the game's table) | the same: the table's loop point is what is heard |
+| When a request sounds | 0.100 seconds after the request's frame (CAUTION, HURRY UP and every count voice, to the millisecond) | at once (plus the output's own buffer) | - |
+| Sound 0x2F (a Purple's bite and so on) | the recording holds the chip's content: the file's first 37 milliseconds fifteen times over, then sound 0x30 (gain 0.161 / 0.162 over 424 requests, quality up to 0.50); the file itself beyond its first 37 milliseconds is not there (0.025, quality 0.06) | the file as it is, 0.56 seconds | the port's `se_047.wav` is now what the game puts out: 1.23 seconds, the repeated piece and then 0x30 (`build-tools/make_port_data.py` builds it that way; equal to the chip's content sample for sample). Whether a console does the same is still not known: this is the emulator's output |
+| The jingles (stage start JGL02, boss entry JGL07, result JGL03) | the start jingle is in the recording at 0.458, its first sample 80 frames into the start demo | not in the mix at all: the three jingle files are mono and the music player took only stereo files, so no jingle had ever played; and the start jingle was asked for at the demo's frame 0 | mono files play (each sample to both sides); the start jingle begins at frame 80: in the port's mix now at 0.500 from frame 80 |
+
+Found and left, with the reason:
+
+- The boss room's music: in the original its first sample comes about 3 seconds after the request at the fight's
+  start (the stream is read from the disc first), in the port at once. The track's first two seconds are nearly
+  silent (35 dB under full scale), and the length of that wait is the emulated drive's, so it was not copied.
+- The stage's music after the start demo: its first sample lies at about frame 618 of the demo in the original, at
+  591 in the port (the game brings the stream up at 596; a stream starts 14 to 22 frames after it is brought up).
+  Inside the 60-frame fade-in; left.
+- In the boss room, with the clock written from 7,605 to 700 in one step, the siren was not heard until about 2.5
+  seconds after its request (CAUTION's voice on the same frame came at once). In the stage, with the clock running
+  down through 1,800, it starts with the request (table above). The jump is the test's, not the game's; not followed.
+- The time over's blasts (0x2C at chance pitches, 38 of them over each other) and the boss demo's 0x32 were not
+  measured one by one (too many sounds at once for the correlation).
+- The boss entry's and the result's jingles were not looked for in the recordings (they now play in the port; their
+  start frames are the port's as before).
 
 Left as it is, with the reason: fade lengths other than those the documents give are guesses (the fade function's
-length is a float register that the sound log does not carry); the music's loop points are the game's table and
-were not measured by signal (nothing was recorded); sound 0x2F is played from its file (above); stage 2's second form was logged with its hit points held at 1, where it moves at twice its speed, so its
+length is a float register that the sound log does not carry); stage 2's second form was logged with its hit points held at 1, where it moves at twice its speed, so its
 times were checked against the port's rule for that speed (48 frames of glide loop a round) and not at full hit
 points; the close swipe's own sound 0x30 (a player nearer than 600) and the stage 5 worms' swipe were not seen
 in the logged fights and follow the documents.
@@ -404,13 +452,70 @@ The original was left alone at its title and watched through one whole round (pi
 | The opening's space | a dense field of stars, with a few thin light streaks passing beside the ship | nearly black with a few streaks: the sheet that carries the streaks, see-through in the game, was opaque black in the port's scene file (made before the format carried texture alpha) and hid the star sphere; no black bars | `op_w.bin` made again; the sheet is blended over the ship; bars as in every scene. The whole picture's mean color is 12 / 16 / 15 in the original and 12 / 15 / 15 in the port at the same shot |
 | The ship's engines | a bright white-cyan ball just behind each nozzle (the game's sprite stream, seven shrinking sprites an engine) and the trail | one large dim and one small bright glow | the sprite stream (four sprites an engine on the MiSTer); the trail's brightness was already the original's (band means 29 / 65 / 77 against 27 / 62 / 77) |
 | After the scene: the logo | on black: 13 white letter pieces fly in one after the other, one every 11 frames, each from three times its size in 9 frames, landing with the shot sound 0x1F; then a red pattern comes up behind the letters over 120 frames while the white fades (music BGM01); 210 frames later the bevel comes up over 120; the picture goes white over 90 frames, stays white 150, and the title comes out of the white (music BGM14) | the title's finished logo fading in | the game's sequence from its title task (`0x1A6BD0`), its element table and its four pictures (new data files `logo_a1.bin` to `logo_a4.bin`): the pieces are in the same places as the original's at the same frames (pictures every 2 frames). The tweens are taken as straight lines |
-| Menus: how they open | the main menu's header comes in over frames 4 to 16 after Start, its items over 28 to 44, the cursor lights at about 84 and input is taken from about 100 (a press 50 frames in is ignored). OPTIONS: the menu fades out, the picture goes white from 60 to 156 frames, the options panel comes out of the white by about 200; input from about 180; the title's music is faded out. EXIT: white from 28 to 80 frames, then the bare title picture and the memory card notice, and the title's music again | at once | the same three transitions with these times and the same waits (scripted tests skip the waits); after EXIT the port goes straight back to the main menu (no memory card) |
+| Menus: how they open | the main menu's header comes in over frames 4 to 16 after Start, its items over 28 to 44, the cursor lights at about 84 and input is taken from about 100 (a press 50 frames in is ignored). OPTIONS: the menu fades out, the picture goes white from 60 to 156 frames, the options panel comes out of the white by about 200; input from about 180; the title's music is faded out. EXIT: white from 28 to 80 frames, then the bare title picture and the memory card notice, and the title's music again | at once | the same three transitions with these times and the same waits (scripted tests skip the waits); after EXIT the save panel on the bare title picture, then the main menu opens again ("The save screens" below) |
 | Options: BGM TEST | twelve numbers 00 to 11 that wrap (left from 00 gives 11); the game's table gives the tracks BGM01, 14, 11, 02, 03, 04, 05, 06, 07, 09, 08, 10; leaving the row or Triangle fades the music | the files 02 to 15 by their own numbers | 00 to 11 with the game's table |
 | Options: sounds | 0x46 for up and down and for left and right on SOUND and VIBRATION, nothing for left and right on BGM TEST, Circle answers only on EXIT (0x47) | 0x46 for every left and right, 0x47 for every OK | as the original |
 
 Left as it is, with the reason: the two company logos before the opening are left out on purpose; the easing of
 the logo pieces' flight and the red pattern's exact speed were not read (straight lines and the element's 120
-frames are used); the memory card notice after the options is left out by design.
+frames are used).
+
+## The save screens
+
+The original keeps one save on its memory card and shows a panel every time it touches the card. The comparison
+copy of the emulator was given an emulated card of its own (a blank, unformatted 8 MB card at first) and every
+panel that a working card can bring up was run, with the save task's states read from the game's memory each frame
+(its work area at `*0x3E0184`), pictures, and the sound request log.
+
+What the program does (read: the save task `0x2A3560`, its state table `0x39CF30`, the message table `0x3CE330`,
+the callers in the main loop `0x1436C0` and in the options' exit `0x160580`):
+
+- Three save points: the program's start (the card is checked; a save is loaded, or made when the card has none);
+  leaving the OPTIONS screen; and the end of a game (the main loop's state 5, reached after a game over and after
+  the staff roll; the pause menu's RETURN TO TITLE was not followed in the code and is taken to end the game the
+  same way), where the save is written.
+- Fourteen message pictures (`system_message_01` to `14` of `UI.TXD`, 256 x 128, drawn 376 x 176) on one panel
+  with the header CAUTION. With a working card five can come: 13 "Now loading from the memory card ...", 6 "Now
+  saving ...", 12 "Now creating a save file ..." (the card has no save yet), and on a blank card 2 "... is
+  unformatted. Format memory card ...?" with YES / NO, then 11 "NOW formatting ..." or 14 "Format cancelled. ...
+  press the O button". The other eight are for no pad, no card, a full card, a changed card, damaged data and a
+  failed save.
+- The save itself (`0x3E01D0`, 9,636 bytes, with a CRC-32 in its last word, `0x2A67F0`): the TOTAL SCORE ranking
+  (four difficulties of eight places), the STAGE ATTACK rankings (four difficulties, four kinds, six stages, eight
+  places), the sound and vibration options, and the top score (5,000,000 to begin with).
+
+What was measured (frames; the emulator's card answers at once, a console's is slower, so the busy panels'
+lengths are the emulator's):
+
+| Where | The original |
+|---|---|
+| The panel | fades in over 7 frames and out over 8; no sound for the cursor or for an answer (nothing in the request log); left / right move between YES and NO (NO is under the cursor at first), Circle answers; up, down and Cross do nothing |
+| Start, a save on the card | on black: the loading panel from frame 69 of the program, standing 17 frames, gone at 95; then the logos |
+| Start, a blank card | on black: the question at frame 43. NO: 12 frames later "Format cancelled", which waits for Circle; then the logos. Nothing is saved, and the question comes again at the next save point |
+| The question answered YES | (run after the options screen) the formatting panel 26 frames after the answer, standing 92; the creating panel 29 frames after it has gone, standing 128; the title's music is asked for when it has gone |
+| After OPTIONS | out of the white onto the dark title picture alone; the save task starts 156 frames after EXIT, the saving panel 26 frames later (the question 11 later, on a blank card), standing 38; when it has gone the music (track 0x11) is asked for and the main menu opens again as it does after Start |
+| After a game over | GAME OVER, black, NOW LOADING for about 190 frames, black; the saving panel 32 frames after the main loop's state changes, standing 37; then the title comes out of the black over about 60 frames, with its music |
+
+The port (`pinedra/as_save.h`): the same panel from the same pieces of the UI sheet and the game's message pictures
+(new data files `sysmsg02.bin`, `06`, `11`, `12`, `13`, `14`), at the same three save points, with these times. Laid
+over the original's picture of the question, every part of the panel (header, word, brackets, box, message, YES /
+NO) lies within half a pixel of the original's. "The card" is one file, `as_save.txt`, in the data folder: sound,
+vibration, the cleared-game extras, the top score and the four TOTAL SCORE tables, as text, closed by the game's
+own CRC-32 of the text. No file is the original's blank card: the question; YES makes the file (formatting,
+creating), NO keeps nothing until the question is answered YES at a later save point. With a file, a score that
+enters the ranking is also written at once (the console writes only at its save points; a MiSTer is switched off
+without leaving a game). The older `hiscore.txt` and `unlock.txt` are read when there is no save and carried into
+it. `AS_NOSAVESCREENS=1` leaves the panels out (the file is read, written and made as before); scripted tests and the
+autopilot leave them out unless `AS_MENUWAIT=1`. Port runs (`data/cmp_save.sh`, `data/cmp_saveend.sh`): the question,
+both answers, formatting and creating, loading (the title's music 98 frames after the program's start; the original
+leaves its save task at 95), saving after the options (the music 232 frames after EXIT; the original 231) with the
+changed sound option in the file, and saving after a game over.
+
+Left as it is, with the reason: the eight panels for a missing pad or card, a full or changed card, damaged data
+and a failed save cannot happen with a file and are not shown; the STAGE ATTACK tables are not in the port's save
+(the port keeps no such ranking); the panel after the staff roll and after RETURN TO TITLE was not run in the
+original (the same code path as after a game over); the busy panels stand as long as in the emulator, which is
+shorter than on a console (not measurable here); the port takes A, R or Start for the original's Circle.
 
 ---
 

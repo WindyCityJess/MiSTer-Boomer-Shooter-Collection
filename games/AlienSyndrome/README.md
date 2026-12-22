@@ -6,7 +6,9 @@ A native MiSTer (SuperStation one) port of the 3D remake of Alien Syndrome from 
 **Status: all seven stages and their bosses are playable from the title to an ending; all seven stages, their
 bosses and the screens around them have been compared with the original running in an emulator and corrected
 (`docs/compare_original.md`), as have the escape and ending scenes, the staff roll, two players, the opening and
-the sound (which sample is asked for when; nobody has listened to it yet).** On the MiSTer's Pinedra GPU core, at 640x480
+the sound (which sample is asked for when; and the original's output, recorded from the emulator, measured
+against the port's mix: levels, pitch, the music's loop, no left / right placement; no person has listened to it
+yet).** On the MiSTer's Pinedra GPU core, at 640x480
 from the game's camera: the game's title and menus (PRESS START BUTTON; MAIN MENU with 1PLAYER, 2PLAYERS, OPTIONS,
 RANKING; the difficulty; PLAYER SELECT between Ricky and Marie; a pause menu; CONTINUE? with its count down;
 the result screen with name entry for the ranking; all of them rebuilt from pictures of the original and the
@@ -23,7 +25,7 @@ come out of the floor and the hidden shell throwers) and its boss, which rises o
 its flame breath and fireballs among ten worms; stage 6 has its twists and crows, and its boss, which jumps
 about the room, vomits and drops helpers, with two weak points; stage 7 is the last boss alone, with its energy
 balls and its flame. A cleared stage leads to the next, the last to an ending; game over offers a continue, and
-the high score is kept. The map terminals show the stage map with the prisoners still to rescue. The rules and
+the ranking, the options and the unlocked extras are kept in a save file behind the original's save screens. The map terminals show the stage map with the prisoners still to rescue. The rules and
 numbers are the game's own, read from its program (`docs/`). The HUD is built from the game's own sheet (frames,
 life bar, timer digits, prisoner gauge, boss gauge), laid out after screenshots and a two-player video of the
 PlayStation 2 game; so are the map overlay, the "GO TO THE EXIT" message and the result screen, whose bonuses
@@ -52,8 +54,16 @@ fireballs, vomit and puddles; the ball for the spark bomb; the smoke for the las
 sprites where the game uses ribbons, rings and many-sprite trails. Only what a
 room needs stays loaded: a boss's models come with its room and go with the stage, so the program's memory stays
 level through a whole game (measured: about 113 MB on the PC build through two rounds of all stages, against a
-rise to 139 MB before). Not there: the
-memory card screens (the port keeps only the high score, in a file).
+rise to 139 MB before). The original's save screens are there too (`pinedra/as_save.h`): its CAUTION panel with
+the game's own message pictures when the program starts ("Now loading ..."; with no save yet the original's
+question for a blank memory card, YES / NO, then "NOW formatting ..." and "Now creating a save file ..."), after
+the OPTIONS screen and when a game ends ("Now saving ..."), at the original's places and times. The "memory card"
+is one file, `as_save.txt`, in the data folder: the options (sound, vibration), the ranking tables, the
+cleared-game extras and the top score, with the game's own checksum. An older `hiscore.txt` / `unlock.txt` is read
+once and carried over. Answering NO keeps nothing, as on the console, and the question comes again at the next
+save point. `AS_NOSAVESCREENS=1` leaves the panels out (the file is still read and written). Not there: the
+panels for a missing, full or damaged card (they cannot happen here), and the ranking tables of STAGE ATTACK that
+the original's save also holds (the port keeps the four TOTAL SCORE tables).
 
 Checked by machine, not by a person: a test autopilot (`AS_AUTOPILOT=1`, `pinedra/as_auto.h`) has played every
 stage from its start to its exit and beaten every boss through the game's own rules, on to the ending, the staff
@@ -75,7 +85,10 @@ roll, two players and the sound requests (the original's sound calls were logged
 last what was still listed as different: the rescue's gift word and glow, GO TO THE EXIT, CAUTION! and HURRY UP!
 with the siren and the spoken count, the time over, 2PLAYERS offered only with a second pad, NOW LOADING, the
 boss fights' camera rule and the game's view angle, the bosses' looping sounds and the opening. What still
-differs is listed in the document. Nobody has yet played it by hand or listened to it.
+differs is listed in the document. Last, the original's save screens were rebuilt, and its real sound was
+recorded (the emulator's own output, nothing else) and measured against the port's: the levels, the pitch and the
+music's loop agree; three jingles that had never played in the port (mono files) now do, and one sound (0x2F) is
+played as the game puts it out. Nobody has yet played it by hand or listened to it.
 
 You need your own copy of the game disc. No game data is in this repository.
 
@@ -105,6 +118,7 @@ You need your own copy of the game disc. No game data is in this repository.
 | `docs/PORT_APPROACH.md` | measurements and the plan for the port |
 | `docs/compare_original.md` | the port compared with the original running: method, what matched, what was changed, what is still open |
 | `pinedra/as_matfx.h`, `pinedra/as_menu.h` | the models' material effects (second texture, environment map); the title, menus, result screen and ranking |
+| `pinedra/as_save.h` | the save file (`as_save.txt` in the data folder) and the original's save screens |
 | `data/` | the game data, disc images and all converted output (not on GitHub) |
 
 ## Getting the data
@@ -132,6 +146,7 @@ Needs the Pinedra GPU core and Pinedra Collection on the MiSTer.
 | A / B | fire the way the player faces / fire without turning |
 | R | the option attack, when an option is in stock |
 | Start on the second pad | player 2 joins |
+| Left / right, then A, R or Start, on a save panel's YES / NO | choose and confirm (the busy panels take no input) |
 | Start + Select, 2 seconds | back to the menu |
 
 `build.sh host` makes a PC build (keys in `as_view.c`) for checking the picture; `AS_SCRIPT` and `AS_SHOTAT`

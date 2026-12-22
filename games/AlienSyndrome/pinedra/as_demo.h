@@ -120,7 +120,10 @@ static int demo_start(int kind)
            70 frames of the intro flag, then the shots run: cuts at 160, 250, 340, the last shot ends at 532 */
         for (i = 0; i < 4; i++) demo_cut[i] = DEMO1_LEAD + (float)i * 90;
         demo_end_t = DEMO1_LEAD + 270 + d->c[5].dur * 48;
-        music_track(102);
+        /* the jingle JGL02 starts 80 frames into the demo (demo_step): in a recording of the original's sound its
+           first sample lies 0.33 s after the demo's frame 60 (the game asks for the stream at about frame 36 and
+           brings it up at 66); silence until then */
+        music_fade(0, 0);
         pl[0].legs = 40; pl[0].anim_t = 0;          /* kneeling at the time bomb */
     } else {
         int first = kind == 2 ? 0 : 4;
@@ -186,6 +189,7 @@ static void demo_step(void)
     if (demo >= 4) { scene_step(); return; }
     demo_t += demo_rate;
 #define AT(x) (prev < (x) && demo_t >= (x))
+    if (demo == 1 && AT(80)) music_track(102);   /* the stage start's jingle (see demo_start) */
     while (demo_shot + 1 < demo_nshot && demo_t >= demo_cut[demo_shot + 1]) demo_shot++;
     if (demo_t < demo_lead - (demo == 2 ? 15 : 0)) fade = 1;    /* the black lead-in (stage start; the last stage's boss entry, which fades in before its first shot runs) */
     else if (fade > 0 && demo_blink <= 0 && (fade -= 0.05f) < 0) fade = 0;

@@ -226,7 +226,15 @@ def main():
                             (os.path.join(U, "OP.FBC", "Title.txd"), "title_animation_2", "logo_a2.bin"),
                             (os.path.join(U, "OP.FBC", "Title.txd"), "title_animation_3", "logo_a3.bin"),
                             (os.path.join(U, "OP.FBC", "Title.txd"), "title_animation_4", "logo_a4.bin"),
-                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:16 if st < 6 else 15]:
+                            # the save screens' messages (as_save.h): format?, now saving, now formatting, now
+                            # creating, now loading, format cancelled
+                            (os.path.join(disc, "UI", "UI.TXD"), "system_message_02", "sysmsg02.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "system_message_06", "sysmsg06.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "system_message_11", "sysmsg11.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "system_message_12", "sysmsg12.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "system_message_13", "sysmsg13.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "system_message_14", "sysmsg14.bin"),
+                            (os.path.join(disc, "UI", "UI.TXD"), "map_%02d" % (st + 1), "map%d.bin" % st))[:22 if st < 6 else 21]:
         if os.path.exists(src):
             for t in rwps2.textures(open(src, "rb").read()):
                 if t.name == tname:
@@ -303,6 +311,17 @@ def main():
                 if 3 in flags and 6 in flags:
                     loops.append("%s %d %d" % (prefix, slot, flags.index(6) * 28))
                 rate, _, pcm = vag2wav.decode(blob)
+                if slot == 0x2F:
+                    # Sound 0x2F (a Purple's bite, a launched Zako, the stage 6 boss's vomit) is not its file in the
+                    # running game: the sound chip's area for it holds the file's first 0x400 bytes fifteen times
+                    # over, without an end mark, so a voice runs on through the next sound, 0x30 (read in the
+                    # chip's memory out of an emulator save state, and heard in a recording of the emulator's
+                    # output: 0.56 s of a 37 ms piece repeated, then the 0.67 s of sound 0x30). The port plays
+                    # what the game's output is, so the file is made that way.
+                    nxt = [b for s2, n2, b in fbc_list.parse(open(os.path.join(snd, bank), "rb").read()) if s2 == 0x30]
+                    if nxt:
+                        body = blob[48:48 + 0x400] * 15 + nxt[0][48:]
+                        rate, _, pcm = vag2wav.decode(blob[:12] + struct.pack(">I", len(body)) + blob[16:48] + body)
                 if rate != 48000:               # the port's mixer plays 48 kHz
                     k = rate / 48000.0
                     pcm = array.array("h", (pcm[min(len(pcm) - 1, int(i * k))] for i in range(int(len(pcm) / k))))
