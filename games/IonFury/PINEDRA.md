@@ -446,7 +446,12 @@ less than half its speed.
   `MISTER_PND_RENDERTHREAD=auto`: the game starts on one thread; the view goes to its thread when a tic and a
   frame's drawing together take 28 ms or more (or three tics are dropped in two seconds), and comes back when a tic
   and a view together take under 24 ms (looked at every two seconds, at least five seconds after the last change).
-  The program is `shared/EDuke32/pinedra/eduke32` (md5 485a8906, on the SS1 as `games/dnk/EDuke32_PND/eduke32`).
+  The program is `shared/EDuke32/pinedra/eduke32`, on the SS1 as `games/dnk/EDuke32_PND/eduke32`. It has been
+  md5 c9e2225a since 2026-12-21, which leaves out the never-drawn indexed textures; it was 485a8906 before.
+  - NAM, E1L1 at 150 s: 461 textures before, 169 now; 13.6 MB on the CPU before, 3.8 MB now; 29.1 MB in the core
+    before, 9.3 MB now. About 30 % more frames, and the screenshots are the same.
+  - In play after the install: NAM, WWII GI, Duke Plus and Duke in D.C.
+  - The SS1 keeps the old program as `eduke32.b1221`.
 - **On one thread too** a frame was started inside every tic (the CON VM's preemption) even with another tic
   already due: two tics with a frame each took longer than two tics' time, and the tics still owed were dropped.
   Now no frame is started inside a tic while another tic is due.

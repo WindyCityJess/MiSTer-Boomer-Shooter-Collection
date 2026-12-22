@@ -1,7 +1,27 @@
 # Local patches to the Pinedra driver (libGL.so.1)
 
-Patches the collection carries on Pinedra's OpenGL 1.x driver (pinedra-gpu, LGPL-3.0, driver 0.5.82 of Pinedra GPU
-release 20261218). They are not sent upstream. Background: `../../docs/PINEDRA_GPU_MEMORY.md`.
+Patches the collection carries on Pinedra's OpenGL 1.x driver (pinedra-gpu, LGPL-3.0). Made on driver 0.5.82 (Pinedra
+GPU release 20261218), carried to 0.5.83 on 2026-12-21 (below). They are not sent upstream. Background:
+`../../docs/PINEDRA_GPU_MEMORY.md`.
+
+## Driver 0.5.83 (2026-12-21)
+
+- 0.5.83 (tag `driver-v0.5.83`, 2026-12-19) changed the ES2 profile's driver and `splash.c` (a turned splash for
+  vertical games). `gl_tex.c`, `gl_int.h` and `glue.c` are byte for byte 0.5.82's, so all three changes are still
+  needed, and the patch applies unchanged (also on `main` at 8cadfa3).
+- The unpatched rebuild matches the 0.5.83 SDK's `lib/libGL.so.1`, md5 `3729349022c30ad96c2933d0ce925988`.
+- The patched build is md5 `b559bb7d6ff9f906aa5626d3af4e6a98` (`bin/libGL.so.1`).
+- Checks on 0.5.83 (`tests/host_check.sh`, `tests/pc_checks.sh`):
+  - The release still overreads: lumrepro shows 2 / 2 / 0 / 0 reports, at `decode_texel` (gl_tex.c:2066) called from
+    `restore`. Patched: 0 / 0 / 0 / 0.
+  - texseq's sha1 is still `0e358afda47844485766e6a2a63510e2dd454ed4`.
+  - subcheck: 2,387 checks with 0 mismatches both ways, and no block changed while bound. Under ASan/UBSan it is
+    clean (521 checks).
+- Installed on the SS1 at 23:07 on 2026-12-21. Quake's attract demo ran at 60 fps with clean lightmaps, and
+  NAM, WWII GI, Duke Plus and Duke in D.C. were in play.
+  - `libGL.so.1.b1221` (the 0.5.82 release, `75fd67af…`) is still the backup.
+  - The SS1's `/media/fat/pinedra/VERSION` still says driver 0.5.82: it is the Pinedra Collection updater's file,
+    left alone.
 
 | Patch | What |
 |---|---|
