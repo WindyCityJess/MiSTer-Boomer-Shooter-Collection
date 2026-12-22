@@ -245,6 +245,14 @@ for each spinning fan each frame (an area query would cut it, but changes the or
 `R_MarkLights` walks the bmodels for every light. Test tools: `pinedra/agent_gunman.json` (the play test's profile);
 the scripts of the runs are kept outside the repo.
 
+**Installed and played** (2026-12-22): city3a 44.4 -> 47.6 fps (median 22.42 -> 20.98 ms), rust1 57.3 -> 59.4 fps
+(frames over 20 ms 474 -> 242), against the morning's survey. Play test (`tools/pad_tests/game_agent.py`, rust6a
+without God mode, 150 s, the monsters fought; three runs on the new build, one on the libraries before): two of the
+new build's runs played through (15 targets, 80 fire presses, 52 rumbles, 11 HUD hits in one), as did the run on the
+old libraries; **one run crashed** after 56 s (signal 11 inside `gunman_armv7hf.so`, called from the server's frame;
+the game library is unchanged, no renderer code on the stack; its frames could not be named, the load address was not
+recorded). Not seen again in two more runs; open, to watch for (the SDK is "Alpha 2").
+
 ### Suggested improvements, by what the measurements show
 
 1. **Frame pacing on the screen's refresh** (done in `userconfig.cfg`: `fps_max 62`, `sleeptime 5`): a third less
