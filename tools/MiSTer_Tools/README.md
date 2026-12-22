@@ -8,6 +8,7 @@ Downloader / Update All.
 | Tool | What it does | Docs |
 |---|---|---|
 | **update_all_check_first** | Runs Update All, but first shows what's new: new cores and scripts are installed, blocked for good, or deferred to the next run, by category, with a controller-friendly menu. | [README](tools/update_all_check_first/README.md) · [changes](tools/update_all_check_first/CHANGELOG.md) |
+| **perf_setup** | Puts perf, Linux's profiler, on the MiSTer (`/media/fat/perf`): Debian 11's ARM perf and the few libraries the MiSTer lacks, downloaded from Debian and checked against their checksums. For people tuning programs on the ARM side. | [README](tools/perf_setup/README.md) · [changes](tools/perf_setup/CHANGELOG.md) |
 | **ss1-game-recommendations** | Best-of lists for every system on the MiSTer matched against the library on the card: which recommended games are there and which are missing, in a spreadsheet. The lists, the inventory parser and the matcher. | [README](ss1-game-recommendations/README.md) |
 
 More tools will be added here as they are built.

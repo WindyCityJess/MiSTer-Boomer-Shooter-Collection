@@ -1,0 +1,4 @@
+# Files this tool installs, relative to /media/fat (one per line)
+Scripts/perf_setup.sh
+Scripts/.config/perf_setup/perf_setup.py
+Scripts/.config/perf_setup/perf_table.json

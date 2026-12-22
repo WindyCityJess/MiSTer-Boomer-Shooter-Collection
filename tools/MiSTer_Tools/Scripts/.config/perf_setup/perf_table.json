@@ -1,0 +1,164 @@
+{
+ "force": [
+  "libcrypt.so.1"
+ ],
+ "libs": {
+  "libaudit.so.1": {
+   "deb": "pool/main/a/audit/libaudit1_3.0-2_armhf.deb",
+   "member": "./lib/arm-linux-gnueabihf/libaudit.so.1.0.0",
+   "sha256": "33bddcaadde62f68c89740fde522c8a8ade0a010614f3f3b937f529cc11c9bae",
+   "size": 47320
+  },
+  "libbabeltrace-ctf.so.1": {
+   "deb": "pool/main/b/babeltrace/libbabeltrace1_1.5.8-1+b3_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libbabeltrace-ctf.so.1.0.0",
+   "sha256": "4f2b55ebe430d1303ace8510aaa3862de111e2020be2eada40262be107f01c45",
+   "size": 153916
+  },
+  "libbabeltrace.so.1": {
+   "deb": "pool/main/b/babeltrace/libbabeltrace1_1.5.8-1+b3_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libbabeltrace.so.1.0.0",
+   "sha256": "4f2b55ebe430d1303ace8510aaa3862de111e2020be2eada40262be107f01c45",
+   "size": 153916
+  },
+  "libbz2.so.1.0": {
+   "deb": "pool/main/b/bzip2/libbz2-1.0_1.0.8-4_armhf.deb",
+   "member": "./lib/arm-linux-gnueabihf/libbz2.so.1.0.4",
+   "sha256": "e897f1205f7b08edff033ae5403a5498f914e68efd14d288c27a3e1136fed58f",
+   "size": 44568
+  },
+  "libcap-ng.so.0": {
+   "deb": "pool/main/libc/libcap-ng/libcap-ng0_0.7.9-2.2+b1_armhf.deb",
+   "member": "./lib/arm-linux-gnueabihf/libcap-ng.so.0.0.0",
+   "sha256": "7c69d07de9daf5d2884e7b5b8c8027ab4254c84a4108102515c947af773b6497",
+   "size": 13468
+  },
+  "libcap.so.2": {
+   "deb": "pool/main/libc/libcap2/libcap2_2.44-1_armhf.deb",
+   "member": "./lib/arm-linux-gnueabihf/libcap.so.2.44",
+   "sha256": "b9ffbd6110f508dd90cb36a51e6f32dd6ac36fa794eab2a80db4734a802b1e20",
+   "size": 21180
+  },
+  "libcrypt.so.1": {
+   "deb": "pool/main/libx/libxcrypt/libcrypt1_4.4.18-4_armhf.deb",
+   "member": "./lib/arm-linux-gnueabihf/libcrypt.so.1.1.0",
+   "sha256": "317b174a75e2c2dd4f46eb9bd9c781e7dd70c4b0c6697032cd4832de8a069955",
+   "size": 95604
+  },
+  "libdw.so.1": {
+   "deb": "pool/main/e/elfutils/libdw1_0.183-1_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libdw-0.183.so",
+   "sha256": "1006694b61824e09121a883cdcc4d54f8580389d7bb9f6b5ae6978a2d07cde87",
+   "size": 216040
+  },
+  "libelf.so.1": {
+   "deb": "pool/main/e/elfutils/libelf1_0.183-1_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libelf-0.183.so",
+   "sha256": "2221b0d4efe90bf8fdc37af282b58e051a672d763e66e366780128e7a9e9de94",
+   "size": 160752
+  },
+  "libexpat.so.1": {
+   "deb": "pool/main/e/expat/libexpat1_2.2.10-2+deb11u5_armhf.deb",
+   "member": "./lib/arm-linux-gnueabihf/libexpat.so.1.6.12",
+   "sha256": "3fc1e266a32c8908cdfd5cff7cb8be01d677ae68c37c7a00133f74fa2f56666c",
+   "size": 78372
+  },
+  "libglib-2.0.so.0": {
+   "deb": "pool/main/g/glib2.0/libglib2.0-0_2.66.8-1+deb11u4_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libglib-2.0.so.0.6600.8",
+   "sha256": "ac0a5e9864337962322d17d6cacbfbdd5794313ac21f5a462d4c1ee358a82ff8",
+   "size": 1213336
+  },
+  "liblzma.so.5": {
+   "deb": "pool/main/x/xz-utils/liblzma5_5.2.5-2.1~deb11u1_armhf.deb",
+   "member": "./lib/arm-linux-gnueabihf/liblzma.so.5.2.5",
+   "sha256": "7cf7e55371340095497e13f5ead469caf63ea9ec73dc76c9603f063a78297ef5",
+   "size": 159084
+  },
+  "libnuma.so.1": {
+   "deb": "pool/main/n/numactl/libnuma1_2.0.12-1+b1_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libnuma.so.1.0.0",
+   "sha256": "d2025d5abc9fa1d82963b57c662c1693f0f9330cef4494b9dd8d1de8fb2e4402",
+   "size": 22716
+  },
+  "libopencsd.so.0": {
+   "deb": "pool/main/libo/libopencsd/libopencsd0_0.14.4-1_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libopencsd.so.0.14.4",
+   "sha256": "1cce744d3e511eb08dda73707712cfcf78d1cfdd57b4505d3a70f0452e54b3f1",
+   "size": 153088
+  },
+  "libopencsd_c_api.so.0": {
+   "deb": "pool/main/libo/libopencsd/libopencsd0_0.14.4-1_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libopencsd_c_api.so.0.14.4",
+   "sha256": "1cce744d3e511eb08dda73707712cfcf78d1cfdd57b4505d3a70f0452e54b3f1",
+   "size": 153088
+  },
+  "libpcre.so.3": {
+   "deb": "pool/main/p/pcre3/libpcre3_8.39-13_armhf.deb",
+   "member": "./lib/arm-linux-gnueabihf/libpcre.so.3.13.3",
+   "sha256": "8eb7af918cd369c190d1e118f2c2de78182c2560e9a64ced2c5fe8f5ea2c9f40",
+   "size": 321692
+  },
+  "libperl.so.5.32": {
+   "deb": "pool/main/p/perl/libperl5.32_5.32.1-4+deb11u3_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libperl.so.5.32.1",
+   "sha256": "ddfb11373e3c08c9a692f9b4d11e742b970e673ca7014af2b3d34daf25a1ecd4",
+   "size": 3406496
+  },
+  "libpython3.9.so.1.0": {
+   "deb": "pool/main/p/python3.9/libpython3.9_3.9.2-1_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libpython3.9.so.1.0",
+   "sha256": "814ab50caf4a1d8d679e6c7a9d4dbc220c481213a74fe4f8a6b6ebb29dcb1862",
+   "size": 1447236
+  },
+  "libslang.so.2": {
+   "deb": "pool/main/s/slang2/libslang2_2.3.2-5_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libslang.so.2.3.2",
+   "sha256": "de9364692e5b7ec0674c6b5fd39daf071ec6835736df60d49b160bbd4ba87373",
+   "size": 469980
+  },
+  "libunwind-arm.so.8": {
+   "deb": "pool/main/libu/libunwind/libunwind8_1.3.2-2_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libunwind-arm.so.8.0.1",
+   "sha256": "98b624357572388c2ab208e8c4e93f17ff7edd38b8349ef581dd2b1f490e4b50",
+   "size": 47980
+  },
+  "libunwind.so.8": {
+   "deb": "pool/main/libu/libunwind/libunwind8_1.3.2-2_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libunwind.so.8.0.1",
+   "sha256": "98b624357572388c2ab208e8c4e93f17ff7edd38b8349ef581dd2b1f490e4b50",
+   "size": 47980
+  },
+  "libuuid.so.1": {
+   "deb": "pool/main/u/util-linux/libuuid1_2.36.1-8+deb11u2_armhf.deb",
+   "member": "./usr/lib/arm-linux-gnueabihf/libuuid.so.1.3.0",
+   "sha256": "92ce55adfdd8f5d7d3272d7ab6841b57e77bedc8c797f71c3696a4b6a8678da5",
+   "size": 82884
+  },
+  "libz.so.1": {
+   "deb": "pool/main/z/zlib/zlib1g_1.2.11.dfsg-2+deb11u2_armhf.deb",
+   "member": "./lib/arm-linux-gnueabihf/libz.so.1.2.11",
+   "sha256": "6c30a8d2525b301765c320c2d49dc6c361e1d3cd2ca9225492c2a083e0b74ce4",
+   "size": 84980
+  }
+ },
+ "perf": {
+  "deb": "pool/main/l/linux/linux-perf-5.10_5.10.223-1_armhf.deb",
+  "member": "./usr/bin/perf_5.10",
+  "sha256": "e25a333e6da6a8b0ab1306eb11c7852cca69ab4ff4fba5697e1b5f0d151565c4",
+  "size": 2079436
+ },
+ "release": "bullseye",
+ "system": [
+  "ld-linux-armhf.so.3",
+  "libc.so.6",
+  "libdl.so.2",
+  "libgcc_s.so.1",
+  "libm.so.6",
+  "libpthread.so.0",
+  "librt.so.1",
+  "libstdc++.so.6",
+  "libutil.so.1"
+ ],
+ "version": "5.10.223-1"
+}
