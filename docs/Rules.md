@@ -18,6 +18,9 @@ The rules that stuck while building the collection.
   push.
 - Every check-in includes the compiled programs and cores it built (since 2026-12-16), in the set folders as
   they go to the card; [BINARIES.md](../BINARIES.md) lists them (`tools/binaries_manifest.py`).
+- `tools/checkin.py -m <message file> <paths>` does a check-in in one step: it commits only the given paths,
+  writes BINARIES.md again (only the rows of the files just committed), pushes, and prints how the workflow
+  runs of the pushed commit ended. The folder is shared, so never commit the whole working tree.
 - Game manuals stay in each game's `manual/` folder.
 - Every source gets a row in [ATTRIBUTION.md](../ATTRIBUTION.md) when it is added.
 - An engine is edited here; a fork that still backs a pull request gets the change cherry-picked
