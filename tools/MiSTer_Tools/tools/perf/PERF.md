@@ -482,3 +482,34 @@ The frame rates of the strokes and the scrolling include the quarter second the 
 **Found and left as it is.** At start-up one video tick takes 5.1 s (every run, before and after): the game's first present waits in the hybrid library until the core has handed the screen over. OpenDUNE then replays the game ticks it missed in one go (306 extra ticks, 75 a second averaged over the first 20 s), so whatever the intro shows first loses about 5 s of its time. Which picture that is was not looked at. A stall inside a timer callback also never prints the `s_timer_count` warning (the counter is cleared without the message), so "no warning" covers the game loop only; the stats line covers the video tick. Not reached with the virtual pad: a battle with explosions and units ordered to move.
 
 **Reading the pace line for games that draw on change.** A program of this kind could tell the library that a tick had nothing to draw, so that the frame after the pause is not counted as late; until then such a title belongs in this table with its own figures (ticks apart, presents apart while the picture moves) and not in the "late of 300" columns.
+
+### Alien Syndrome (Pinedra) on the SS1 at 1000 MHz (2026-12-22)
+
+The port (`games/AlienSyndrome`, program `as_view`, 640x480 on the Pinedra core, runtime 0.5.83) measured with its own frame counter, 40 s a run, sound on. "Worst 2 s" is the slowest of the log's two-second intervals. Nobody has played these by hand; the play runs use the port's test autopilot (`AS_AUTOPILOT=1`, no damage, no time limit, strongest weapon), the boss runs a player standing in the boss room.
+
+| Scene | Frames per second | Worst 2 s | Triangles a frame | Note |
+|---|---|---|---|---|
+| Stage 1, play | 58.3 | 54.2 | 9,046 | |
+| Stage 2, play | 51.7 | 41.0 | 12,155 | 59.6 with the effects left out |
+| Stage 3, play | 59.2 | 53.1 | 10,472 | |
+| Stage 4, play | 51.1 | 38.3 | 12,674 | 59.4 with the effects left out |
+| Stage 5, play | 56.2 | 50.2 | 10,009 | |
+| Stage 6, play | 58.9 | 52.6 | 11,712 | |
+| Stage 1 boss | 56.8 | | 19,361 | |
+| Stage 2 boss | 59.4 | | 14,930 | |
+| Stage 3 boss | 60.0 | | 13,142 | |
+| Stage 4 boss | 59.2 | 56.3 | 12,767 | |
+| Stage 5 boss | 57.1 | | 14,419 | |
+| Stage 6 boss | 59.7 | | 13,431 | |
+| Stage 7 boss | 48.4 / 49.0 | 44.2 / 47.3 | 16,490 | 58.7 without the boss's second (shine) passes |
+| Stage 7 boss's death scene to the ending | 52.7 over 62 s | 44.8 | | 45 to 48 while the boss is on screen, 60 in the scene's quiet parts |
+| Stage 2, standing at the start | 51.4 | | 21,021 | 49.7 without the two culls |
+| Escape scene (34 s) | 55.8 | 36.4 | | the blast's six seconds 36 to 40; 60 after it |
+
+What the runs showed:
+
+- **The test autopilot bent the first play figures.** Its floor searches ran every game step and took 6 to 9 ms a step on the ARM (`AS_SPIKELOG=1`: in the slow frames "logic 15 to 20 ms, autopilot 12"). With the old search the same runs gave 45.8 (stage 2) and 46.7 (stage 4), and the very first table had 41.7 to 51.5 with frames of 50 to 68 ms. The searches' results are now kept while the cells asked for stay the same (`AS_AUTONOCACHE=1` for the old way); on the PC the autopilot plays the same line for line either way. Figures taken with the autopilot before this date are too low.
+- **In play the effects are the rest of the cost** (blood sprites of hits and kills are the largest part by area, PC count): stages 2 and 4 reach 59.6 and 59.4 with `AS_DRAWSKIP=256`. Discarding effect pixels of zero alpha before blending (`AS_NOFXALPHATEST=1` turns it off) made no measurable difference on this GPU (45.3 against 45.4, 44.9 against 46.5, old autopilot).
+- **Stage 7's fight:** drawing the boss before its room, sorting the room's solid runs and the culls (`AS_NOBOSSFIRST`, `AS_NOROOMSORT`, `AS_NOROOMCULL`, `AS_NOMODELCULL`) keep the picture and are worth about 1 frame per second (48.4 and 49.0 against 47.5). By leaving one thing out at a time (`AS_DRAWSKIP`): without the boss 60.0, without its second passes 59.2, without the room 57.2, without the player models 59.2, without effects 49.7, without the HUD 50.2. Leaving out the boss's second passes as the bosses of stages 1, 3 and 5 already do on the MiSTer gives 58.7 but changes the picture; not applied.
+- **Escape blast:** the MiSTer's lighter blast (half the sprites, `AS_FULLFX=2` for the one before, `AS_FULLFX=1` for the original's full count) runs its six seconds at 36 to 40 against 31 to 36 before and far below that with the full count (44.2 over the whole scene, one interval at 6.7). The time is in the buffer swap (22 ms of a 26 ms frame), that is, the GPU filling about three screens of added blending.
+- Processor use of the menu program under a game (MiSTer_ConsoleMode main thread: 100 % of processor 1 at the menu, 57 % under the game) is by design of its polling loop and was left alone.
