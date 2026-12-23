@@ -13,6 +13,7 @@ export PATH=$W/bin:$PATH
 for t in gcc g++ strip ar ranlib ld objdump nm; do [ -e $W/bin/armv7-neon-linux-gnueabihf-$t ] || ln -s arm-linux-gnueabihf-$t $W/bin/armv7-neon-linux-gnueabihf-$t; done
 python3 $T/build-tools/patch_opendune_mister.py $R
 python3 $T/build-tools/patch_opendune_perf.py $R
+python3 $T/build-tools/patch_opendune_perf2.py $R   # the stats line and the 2026-12-22 speed work
 python3 $T/build-tools/patch_opendune_cheats.py $R
 python3 $T/build-tools/patch_opendune_logo.py $R   # the data check and the logo on the purple screen (2026-12-08)
 python3 $T/build-tools/patch_dunelogos.py $R   # the Westwood logo skipped, story intro kept (QOL.txt, 2026-12-16)
