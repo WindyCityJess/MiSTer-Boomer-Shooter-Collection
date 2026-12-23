@@ -308,9 +308,16 @@ recorded). Not seen again in two more runs; open, to watch for (the SDK is "Alph
   under the casing (health 7 did not show at 960x540): right aligned at the window's edge now, as the originals show
   every value. The hud.txt set (the 320 one at 640 wide, `ScreenWidth > 640` in `hud.cpp` and `ammo.cpp`) was
   already right: the gauss pistol's mode strip measured the same before and after (137 x 141 px, the 320 set's 32 px
-  label cells; 960x540: 225 px, the wide offsets). Still as the SDK has it, unlike the originals: the armour digits
-  are dim green (the SDK's fade alpha) where the originals show them bright. Client md5 757e086b (the one before kept
-  on the card as `client_armv7hf.so.b1222`).
+  label cells; 960x540: 225 px, the wide offsets). Client md5 757e086b (the one before kept on the card as
+  `client_armv7hf.so.b1222`).
+- **The armour digits glowing green with a dim green shadow** (2026-12-22, Jess): the SDK drew them in its faded
+  green (0,255,0 at `MIN_ALPHA`, bright only for a moment after a change). Now a steady bright green, no fade,
+  (100, 240, 76): the originals' digits measure about 88-118, 238, 72-80 (old-games.com 7 and 10); on the SS1 the
+  digits' core reads 110, 249, 84. Under them a dim green copy (28, 100, 22) 1 px right and 1 px down: the
+  originals' glow reaches further to the right of and below the strokes; it shows as a 1 px dim fringe on those sides.
+  Both casings (640x480 and 960x540); the health number is as before. `patch_arm.py`, the armour block's last
+  lines (`ARMOR_MAIN`, `ARMOR_SHADOW`, `ARMOR_SHADOW_PX`). Client md5 86860035 (757e086b kept on the card as
+  `client_armv7hf.so.b1222b`).
 - **The main menu**: `gameinfo.txt` has `gamemode "singleplayer_only"` (FWGS reads `gamemode` there, `type` only in
   `liblist.gam`), and the menu library of the Half-Life build (`games/HalfLife/pinedra/patch_pinedra.py`) leaves
   Multiplayer, Custom game and Previews out for a single-player-only game: New game, Configuration, Load game,

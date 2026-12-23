@@ -187,6 +187,28 @@ rep("cl_dll/battery.cpp",
 rep("cl_dll/battery.cpp",
     "\t\t\tgHUD.DrawHudNumber(x, y, DHN_3DIGITS | DHN_DRAWZERO, iArmor, r, g, b);\n",
     "\t\t\tgHUD.DrawHudNumber(x, bLargeHud ? y : iBigY, DHN_3DIGITS | DHN_DRAWZERO, iArmor, r, g, b); // MiSTer Pinedra\n")
+# The armour digits glowing green with a dim green shadow, as the originals (Jess, 2026-12-22): the SDK drew them in
+# its faded green (0,255,0 scaled to MIN_ALPHA, brighter only for a moment after a change). Now a steady bright green
+# (the originals' digits: about 88-118, 238, 72-80 in old-games.com 7 and 10), no fade, over a dim green copy 1 px
+# right and 1 px down (the originals' glow reaches further to the right of and below the strokes). Both casings;
+# the health number is left as it is.
+ARMOR_MAIN, ARMOR_SHADOW, ARMOR_SHADOW_PX = (100, 240, 76), (28, 100, 22), 1
+rep("cl_dll/battery.cpp",
+    "\tScaleColors(r, g, b, a);\n\n\tbool bLargeHud = ScreenWidth >= 641",
+    "\t(void)a; // MiSTer Pinedra: no fade: two passes below, the shadow, then the digits\n"
+    "\tfor (int iPass = 0; iPass < 2; ++iPass)\n\t{\n"
+    "\tconst int sh = iPass == 0 ? %d : 0; // MiSTer Pinedra: the shadow right and down\n"
+    "\tif (iPass == 0) { r = %d; g = %d; b = %d; } else { r = %d; g = %d; b = %d; }\n\n"
+    "\tbool bLargeHud = ScreenWidth >= 641" % ((ARMOR_SHADOW_PX,) + ARMOR_SHADOW + ARMOR_MAIN))
+rep("cl_dll/battery.cpp",
+    "\tconst int iRightEdge = bLargeHud ? (161 + 40) + 1 : %d;" % SMALL_RIGHT,
+    "\tconst int iRightEdge = (bLargeHud ? (161 + 40) + 1 : %d) + sh;" % SMALL_RIGHT)
+rep("cl_dll/battery.cpp", "\tconst int y = ScreenHeight - 54;", "\tconst int y = ScreenHeight - 54 + sh;")
+rep("cl_dll/battery.cpp", "ScreenHeight - 64, &rc10);", "ScreenHeight - 64 + sh, &rc10);")
+rep("cl_dll/battery.cpp", "\t\tconst int iBigY = ScreenHeight - 64;", "\t\tconst int iBigY = ScreenHeight - 64 + sh;")
+rep("cl_dll/battery.cpp",
+    "DHN_3DIGITS | DHN_DRAWZERO, iArmor, r, g, b); // MiSTer Pinedra\n\t}\n",
+    "DHN_3DIGITS | DHN_DRAWZERO, iArmor, r, g, b); // MiSTer Pinedra\n\t}\n\t} // MiSTer Pinedra: the two passes\n")
 
 rep("cl_dll/CMakeLists.txt",
     "target_link_libraries(client PRIVATE\n\tvgui\n",
