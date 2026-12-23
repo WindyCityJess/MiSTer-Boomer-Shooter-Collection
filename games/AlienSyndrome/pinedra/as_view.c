@@ -35,6 +35,9 @@
  * Built for the MiSTer with -DMISTER_PINEDRA (pad through the hybrid library's Pinedra bridge); without it,
  * a PC build with plain SDL2 for checking the picture.
  */
+#ifndef MISTER_PINEDRA
+#define GL_GLEXT_PROTOTYPES 1                   /* the PC build's AS_DRAWSTAT counts written pixels with occlusion queries */
+#endif
 #include <SDL2/SDL.h>
 #include <GL/gl.h>
 #include <math.h>
@@ -55,8 +58,9 @@
 
 typedef struct { float x, y, z, u, v; uint8_t r, g, b, a; } Vert;
 typedef struct { uint16_t a, b, c; int16_t tex; } Tri;
-typedef struct { int tex; uint32_t first, count; float bb[6]; int boxed; uint32_t nlong; } Batch;   /* a run of indices with one texture (and, in a split scene, its box) */
-typedef struct { uint32_t nv, nt; float bb[6]; Vert *v; uint16_t *idx; Batch *batch; uint32_t nbatch; } Mesh;
+typedef struct { int tex; uint32_t first, count; float bb[6]; int boxed; uint32_t nlong; float cen[3]; uint32_t sub0, nsub; } Batch;   /* a run of indices with one texture (and, in a split scene, its box; in a room, its triangles' middle and its parts by place) */
+typedef struct { uint32_t first, count; float bb[6]; } SubB;       /* a room's run, cut by place: the indices of one cell of the floor plan and their box */
+typedef struct { uint32_t nv, nt; float bb[6]; Vert *v; uint16_t *idx; Batch *batch; uint32_t nbatch; SubB *sub; } Mesh;
 
 static GLuint *texid;
 static uint8_t *tex_blend;              /* per scene texture: it has transparent texels (a grating floor) and is blended */
@@ -72,6 +76,16 @@ static float zfar = 30000.0f;
  * AS_FOV changes it for a test. */
 static float game_fov = 20.556f, fov_half_deg = 20.556f;
 static unsigned long long tris_drawn, batches_drawn;
+static unsigned long long begins_drawn;         /* glBegin .. glEnd groups (the effects, the HUD): draw calls too, counted apart */
+#define glBegin(mode) (begins_drawn++, (glBegin)(mode))
+/* AS_SPIKELOG=1 (a test, both builds): one line for every drawn frame that took over 30 ms (AS_SPIKELOG=<ms> for
+ * another limit): where its time went (logic, of it the autopilot; the world's drawing; the HUD; the buffer swap) and
+ * what it held: logic steps, particles, floor marks, shots, enemies, draw calls, glBegin groups, triangles, the
+ * effects' quads and blended screen area, and how many files were opened, textures uploaded and models loaded in it. */
+static int spike_ms, spike_files, spike_uploads, spike_models;
+static double spike_t_auto, t_auto;             /* the autopilot's time: this frame's, this log period's (part of the logic time) */
+static float fx_fill_last[3];                   /* the last frame's effect areas (floor marks, blended, added), in screens */
+static int fx_quads_last;
 static double t_pose, t_draw, t_logic, t_scene, t_swap;        /* where a frame's time goes (seconds, per log period) */
 static unsigned n_pose, n_skin, n_skin_verts, n_keys;
 static const char *datadir = ".";
@@ -92,6 +106,114 @@ static float frand(void)                    /* 0..1 */
     return (float)(rng >> 8) / 16777216.0f;
 }
 
+/* AS_DRAWSTAT=1 (a test): what a frame's picture is made of, by kind of drawing, printed once every 60 drawn frames as
+ * averages per frame: triangles sent, draw calls, "sent" = the screen area of the triangles that are rasterized (after
+ * the back-face test and cut to the screen; worked out on the processor, in screens: 1.00 = every pixel once) and, on
+ * the PC build, "written" = the pixels that passed the depth and alpha tests (occlusion queries, in screens too).
+ * sent - written = pixels the depth or alpha test threw away after they were rasterized. The effects and the HUD are
+ * drawn with glBegin: only their written pixels are counted.
+ * AS_DRAWSKIP=<bits> (a test, changes the picture): leaves kinds out, bit n = kind n of the list below (1 the room's
+ * solid pass, 2 its blended pass, 4 the boss's solid parts, 8 its see-through parts, 16 its second passes, 32 / 64 /
+ * 128 the same for all other models, 256 the effects, 512 the HUD): the time a kind costs on the MiSTer is the frame
+ * time with it minus the frame time without it. */
+enum { DS_ROOM, DS_ROOMBL, DS_BOSS, DS_BOSSBL, DS_BOSSFX, DS_MODEL, DS_MODELBL, DS_MODELFX, DS_EFFECTS, DS_HUD, DS_N };
+static const char *const ds_name[DS_N] = { "room solid", "room blended", "boss solid", "boss see-through", "boss 2nd passes",
+    "models solid", "models see-through", "models 2nd passes", "effects", "hud" };
+static int ds_on, ds_skip, ds_cat = -1, ds_boss, ds_nframes;
+static double ds_tris[DS_N], ds_calls[DS_N], ds_area[DS_N], ds_pass[DS_N], ds_fx[3], ds_fxq, ds_cnt[3];
+static float ds_fxtex[10];                      /* the particles' area by picture (as_vfx.h's VT_ list), summed over a block */
+static unsigned long long ds_b0;
+static int cnt_particles, cnt_decals, cnt_shots;        /* this frame's (main loop, for AS_DRAWSTAT and AS_SPIKELOG) */
+#ifndef MISTER_PINEDRA
+static GLuint ds_query;
+#endif
+#define DS_SKIP(cat) ((ds_skip >> (cat)) & 1)
+
+static void ds_set(int cat)
+{
+    if (!ds_on || cat == ds_cat) return;
+    if (ds_cat >= 0) ds_calls[ds_cat] += (double)(begins_drawn - ds_b0);
+    ds_b0 = begins_drawn;
+#ifndef MISTER_PINEDRA
+    if (ds_cat >= 0) { GLuint n = 0; glEndQuery(GL_SAMPLES_PASSED); glGetQueryObjectuiv(ds_query, GL_QUERY_RESULT, &n); ds_pass[ds_cat] += (double)n; }
+    if (cat >= 0) { if (!ds_query) glGenQueries(1, &ds_query); glBeginQuery(GL_SAMPLES_PASSED, ds_query); }
+#endif
+    ds_cat = cat;
+}
+
+/* one glDrawElements(GL_TRIANGLES) call's triangles, as the current matrices and culling state will draw them */
+static void ds_elems(const void *xyz, int stride, const uint16_t *idx, uint32_t count)
+{
+    float mv[16], pr[16], m[16];
+    GLint ff = GL_CCW;
+    int cull, r, c, k;
+    uint32_t j;
+    double sum = 0, ccw = 0, cw = 0;
+    if (!ds_on || ds_cat < 0) return;
+    glGetFloatv(GL_MODELVIEW_MATRIX, mv); glGetFloatv(GL_PROJECTION_MATRIX, pr);
+    for (c = 0; c < 4; c++) for (r = 0; r < 4; r++) { m[c * 4 + r] = 0; for (k = 0; k < 4; k++) m[c * 4 + r] += pr[k * 4 + r] * mv[c * 4 + k]; }
+    cull = glIsEnabled(GL_CULL_FACE); glGetIntegerv(GL_FRONT_FACE, &ff);
+    for (j = 0; j + 2 < count; j += 3) {
+        float a[12][4], b[12][4];
+        int n = 3, pl;
+        double s = 0;
+        for (k = 0; k < 3; k++) {
+            const float *v = (const float *)((const char *)xyz + (size_t)idx[j + k] * (size_t)stride);
+            for (r = 0; r < 4; r++) a[k][r] = m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r];
+        }
+        for (pl = 0; pl < 5 && n >= 3; pl++) {       /* cut by the near plane and the screen's four edges */
+            int nn = 0;
+            for (k = 0; k < n; k++) {
+                const float *p = a[k], *q = a[(k + 1) % n];
+                float dp = pl == 0 ? p[3] + p[2] : pl == 1 ? p[3] - p[0] : pl == 2 ? p[3] + p[0] : pl == 3 ? p[3] - p[1] : p[3] + p[1];
+                float dq = pl == 0 ? q[3] + q[2] : pl == 1 ? q[3] - q[0] : pl == 2 ? q[3] + q[0] : pl == 3 ? q[3] - q[1] : q[3] + q[1];
+                if (dp >= 0) { memcpy(b[nn++], p, 16); }
+                if ((dp >= 0) != (dq >= 0)) { float t = dp / (dp - dq); for (r = 0; r < 4; r++) b[nn][r] = p[r] + (q[r] - p[r]) * t; nn++; }
+            }
+            n = nn;
+            memcpy(a, b, sizeof(float) * 4 * (size_t)n);
+        }
+        if (n < 3) continue;
+        for (k = 0; k < n; k++) {
+            const float *p = a[k], *q = a[(k + 1) % n];
+            float pw = p[3] > 1e-6f ? p[3] : 1e-6f, qw = q[3] > 1e-6f ? q[3] : 1e-6f;
+            s += (double)(p[0] / pw) * (q[1] / qw) - (double)(q[0] / qw) * (p[1] / pw);
+        }
+        if (s > 0) ccw += s; else cw -= s;
+        if (cull && (s > 0) != (ff == GL_CCW)) continue;
+        sum += fabs(s);
+    }
+    if (ds_on > 1 && ds_nframes == 59)              /* AS_DRAWSTAT=2: also every draw call of the 60th frame, with its area by winding */
+        printf("as_view: drawcall %-18s %5u triangles, culling %s, counter-clockwise %.3f clockwise %.3f screens\n", ds_name[ds_cat], count / 3,
+            cull ? (ff == GL_CCW ? "ccw kept" : "cw kept") : "off", ccw / 8.0, cw / 8.0);
+    ds_tris[ds_cat] += count / 3; ds_calls[ds_cat] += 1; ds_area[ds_cat] += sum / 8.0;      /* (the picture is 2 x 2 in these units) */
+}
+
+static void ds_frame(int frame_no)
+{
+    int k;
+    if (!ds_on) return;
+    ds_set(-1);
+    for (k = 0; k < 3; k++) ds_fx[k] += fx_fill_last[k];
+    ds_fxq += fx_quads_last; ds_cnt[0] += cnt_particles; ds_cnt[1] += cnt_decals; ds_cnt[2] += cnt_shots;
+    if (++ds_nframes < 60) return;
+    for (k = 0; k < DS_N; k++) {
+        if (ds_tris[k] > 0 || ds_pass[k] > 0 || ds_calls[k] > 0)
+            printf("as_view: drawstat to frame %d: %-18s %6.0f triangles %5.1f calls, sent %.3f written %.3f screens\n", frame_no, ds_name[k],
+                ds_tris[k] / ds_nframes, ds_calls[k] / ds_nframes, ds_area[k] / ds_nframes, ds_pass[k] / ds_nframes / ((double)W * H));
+        ds_tris[k] = ds_calls[k] = ds_area[k] = ds_pass[k] = 0;
+    }
+    /* the particle effects apart (vfx_draw; part of "effects" above): quads sent and their area, before the depth test */
+    printf("as_view: drawstat to frame %d: particles: %.0f quads a frame, floor marks %.3f blended %.3f added %.3f screens sent; alive: %.0f particles, %.0f floor marks, %.0f shots\n",
+        frame_no, ds_fxq / ds_nframes, ds_fx[0] / ds_nframes, ds_fx[1] / ds_nframes, ds_fx[2] / ds_nframes, ds_cnt[0] / ds_nframes, ds_cnt[1] / ds_nframes, ds_cnt[2] / ds_nframes);
+    printf("as_view: drawstat to frame %d: particle area by picture: blood0 %.3f blood1 %.3f mince0 %.3f mince1 %.3f glow %.3f smoke %.3f shot %.3f muzzle %.3f explosion %.3f ball %.3f\n", frame_no,
+        ds_fxtex[0] / ds_nframes, ds_fxtex[1] / ds_nframes, ds_fxtex[2] / ds_nframes, ds_fxtex[3] / ds_nframes, ds_fxtex[4] / ds_nframes, ds_fxtex[5] / ds_nframes,
+        ds_fxtex[6] / ds_nframes, ds_fxtex[7] / ds_nframes, ds_fxtex[8] / ds_nframes, ds_fxtex[9] / ds_nframes);
+    for (k = 0; k < 10; k++) ds_fxtex[k] = 0;
+    ds_fx[0] = ds_fx[1] = ds_fx[2] = ds_fxq = ds_cnt[0] = ds_cnt[1] = ds_cnt[2] = 0;
+    ds_nframes = 0;
+}
+
 static float wrap360(float a)
 {
     a = fmodf(a, 360.0f);
@@ -104,6 +226,7 @@ static FILE *data_open(const char *name, int must)
     FILE *f;
     snprintf(path, sizeof path, "%s/%s", datadir, name);
     f = fopen(path, "rb");
+    spike_files++;
     if (!f && must) { fprintf(stderr, "as_view: cannot open %s\n", path); exit(1); }
     return f;
 }
@@ -111,6 +234,20 @@ static FILE *data_open(const char *name, int must)
 /* In a split scene the triangles of one texture are also grouped by place (cells of 1000 in x and z). */
 static int scene_split, scene_cull;
 static int scene_ps2cull;               /* load_scene: 1 = a room of the game (its large triangles are tested as the PS2 does, see draw_scene) */
+static int scene_is_room;               /* the scene loaded last is a room of the game (not a demo's) */
+#define ROOM_CELL 400.0f
+typedef struct { uint32_t key, n; uint16_t i[3]; } RoomTri;
+static int roomtri_cmp(const void *a, const void *b)
+{
+    const RoomTri *x = a, *y = b;
+    return x->key != y->key ? (x->key < y->key ? -1 : 1) : (x->n < y->n ? -1 : x->n > y->n);     /* within a cell: the order they had */
+}
+static int room_cull_off(void)
+{
+    static int off = -1;
+    if (off < 0) off = getenv("AS_NOROOMCULL") != NULL;
+    return off;
+}
 static const Vert *split_v;
 static int tri_cell(const Tri *t)
 {
@@ -132,6 +269,7 @@ static int tri_cmp(const void *a, const void *b)
 static void upload(uint8_t *px, uint32_t w, uint32_t h, int mip)
 {
     uint32_t level = 0;
+    spike_uploads++;
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -215,6 +353,7 @@ static Model *load_model(const char *name, int must)
     uint32_t i, k;
     Tri *t;
     if (!f) return NULL;
+    spike_models++;
     c = calloc(1, sizeof(Model));
     RD(magic, 4, f);
     if (memcmp(magic, "ASC2", 4)) die("not a model file (remake the data with make_port_data.py)");
@@ -541,12 +680,53 @@ static void pose_model(Model *c, const float *root, const Anim *a0, float t0, co
 
 static int cull_models = 1;             /* the models' back faces are not drawn (AS_CULL=0: drawn; 2: the other winding) */
 
+/* A model none of whose vertices is on the screen is not sent: every caller tests the model's place with a margin
+ * (a quarter to six tenths of the picture), so models that stand just off the picture's edge were drawn in full
+ * (stage 2's start: six models, 2,400 triangles, not one pixel). The test is exact on the safe side: the box of the
+ * posed vertices, under the model's matrix, wholly beyond one edge of the view. Only in the game's own view
+ * (model_cull_ok, set by draw_world). AS_NOMODELCULL=1: drawn as before. */
+static int model_cull_ok;
+static float eye[3], fwd[3];
+static int model_offscreen(const Model *c)
+{
+    static int off = -1;
+    const float *r = c->root;
+    float ky = tanf(RAD(fov_half_deg)), kx = ky * (float)W / (float)H, mn[3], mx[3];
+    int out[5] = { 0, 0, 0, 0, 0 }, i;
+    uint32_t k;
+    if (off < 0) off = getenv("AS_NOMODELCULL") != NULL;
+    if (off || !model_cull_ok || !c->nv) return 0;
+    {   /* its origin is in the picture: drawn, no need to look further */
+        float x = r[9] - eye[0], y = r[10] - eye[1], z = r[11] - eye[2];
+        float cz = x * fwd[0] + y * fwd[1] + z * fwd[2];
+        if (cz >= znear && fabsf(x * rgt[0] + y * rgt[1] + z * rgt[2]) <= cz * kx && fabsf(x * up[0] + y * up[1] + z * up[2]) <= cz * ky) return 0;
+    }
+    mn[0] = mx[0] = c->out[0].x; mn[1] = mx[1] = c->out[0].y; mn[2] = mx[2] = c->out[0].z;
+    for (k = 1; k < c->nv; k++) {
+        const Vert *v = &c->out[k];
+        if (v->x < mn[0]) mn[0] = v->x;
+        if (v->x > mx[0]) mx[0] = v->x;
+        if (v->y < mn[1]) mn[1] = v->y;
+        if (v->y > mx[1]) mx[1] = v->y;
+        if (v->z < mn[2]) mn[2] = v->z;
+        if (v->z > mx[2]) mx[2] = v->z;
+    }
+    for (i = 0; i < 8; i++) {
+        float lx = (i & 1) ? mx[0] : mn[0], ly = (i & 2) ? mx[1] : mn[1], lz = (i & 4) ? mx[2] : mn[2];
+        float x = lx * r[0] + ly * r[3] + lz * r[6] + r[9] - eye[0], y = lx * r[1] + ly * r[4] + lz * r[7] + r[10] - eye[1], z = lx * r[2] + ly * r[5] + lz * r[8] + r[11] - eye[2];
+        float cx = x * rgt[0] + y * rgt[1] + z * rgt[2], cy = x * up[0] + y * up[1] + z * up[2], cz = x * fwd[0] + y * fwd[1] + z * fwd[2];
+        out[0] += cz < znear; out[1] += cx < -cz * kx; out[2] += cx > cz * kx; out[3] += cy < -cz * ky; out[4] += cy > cz * ky;
+    }
+    return out[0] == 8 || out[1] == 8 || out[2] == 8 || out[3] == 8 || out[4] == 8;
+}
+
 static void draw_model(const Model *c)
 {
     uint32_t k;
     double t_in = seconds();
     const float *r = c->root;
     float m[16] = { r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0, r[9], r[10], r[11], 1 };
+    if (model_offscreen(c)) return;
     if (cull_models) { glEnable(GL_CULL_FACE); glFrontFace(cull_models == 1 ? GL_CCW : GL_CW); }
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
@@ -567,6 +747,7 @@ static void draw_model(const Model *c)
         const Batch *b = &c->batch[k];
         int shell = b->tex >= 0 && c->alpha[b->tex] == 2;
         if (shell != pass) { shells |= shell; continue; }
+        if (ds_on || ds_skip) { int cat = (ds_boss ? DS_BOSS : DS_MODEL) + pass; if (DS_SKIP(cat)) continue; ds_set(cat); }
         if (b->tex < 0) glDisable(GL_TEXTURE_2D);
         else {
             glEnable(GL_TEXTURE_2D);
@@ -576,6 +757,7 @@ static void draw_model(const Model *c)
             else glDisable(GL_ALPHA_TEST);
         }
         glDrawElements(GL_TRIANGLES, (GLsizei)b->count, GL_UNSIGNED_SHORT, c->idx + b->first);
+        if (ds_on) ds_elems(&c->out[0].x, sizeof(Vert), c->idx + b->first, b->count);
         tris_drawn += b->count / 3;
         batches_drawn++;
     }
@@ -721,7 +903,7 @@ static void load_scene(const char *name)
                 b->tex = tex;
                 b->first = k * 3;
                 b->count = 0;
-                b->boxed = scene_split; b->nlong = 0;
+                b->boxed = scene_split; b->nlong = 0; b->sub0 = b->nsub = 0;
                 b->bb[0] = b->bb[1] = b->bb[2] = 1e30f; b->bb[3] = b->bb[4] = b->bb[5] = -1e30f;
                 m->nbatch++;
             }
@@ -759,6 +941,69 @@ static void load_scene(const char *name)
                 b->nlong = nl;
                 free(tmp);
             }
+        /* A room of the game: the short triangles of every solid run are put in the order of the floor plan's cells
+           (ROOM_CELL a side) and each cell's part gets a box: draw_scene leaves out the parts whose box is off the
+           screen (in a stage most of a run's triangles are: one run is all the triangles of one texture in a whole
+           section of the stage). The blended runs keep their order (blending depends on it) and are drawn whole.
+           AS_NOROOMCULL=1: nothing is reordered or left out, as before. */
+        if (scene_ps2cull && !room_cull_off()) {
+            uint32_t ns = 0, cap = 0;
+            for (k = 0; k < m->nbatch; k++) {
+                Batch *b = &m->batch[k];
+                uint32_t nshort = b->count / 3 - b->nlong, j;
+                uint16_t *ix = m->idx + b->first;
+                RoomTri *rt;
+                b->sub0 = ns;
+                if ((b->tex >= 0 && tex_blend[b->tex]) || nshort < 48) continue;
+                rt = malloc(nshort * sizeof *rt);
+                for (j = 0; j < nshort; j++) {
+                    const Vert *a = &m->v[ix[j * 3]], *c = &m->v[ix[j * 3 + 1]], *d = &m->v[ix[j * 3 + 2]];
+                    int cx = (int)floorf((a->x + c->x + d->x) / (3.0f * ROOM_CELL)) + 512, cz = (int)floorf((a->z + c->z + d->z) / (3.0f * ROOM_CELL)) + 512;
+                    rt[j].key = (uint32_t)((cz < 0 ? 0 : cz > 1023 ? 1023 : cz) * 1024 + (cx < 0 ? 0 : cx > 1023 ? 1023 : cx));
+                    rt[j].n = j;
+                    rt[j].i[0] = ix[j * 3]; rt[j].i[1] = ix[j * 3 + 1]; rt[j].i[2] = ix[j * 3 + 2];
+                }
+                qsort(rt, nshort, sizeof *rt, roomtri_cmp);
+                for (j = 0; j < nshort; j++) {
+                    SubB *s;
+                    int c, q;
+                    ix[j * 3] = rt[j].i[0]; ix[j * 3 + 1] = rt[j].i[1]; ix[j * 3 + 2] = rt[j].i[2];
+                    if (j == 0 || rt[j].key != rt[j - 1].key) {
+                        if (ns == cap) { cap = cap * 2 + 64; m->sub = realloc(m->sub, cap * sizeof(SubB)); }
+                        s = &m->sub[ns++];
+                        s->first = b->first + j * 3; s->count = 0;
+                        s->bb[0] = s->bb[1] = s->bb[2] = 1e30f; s->bb[3] = s->bb[4] = s->bb[5] = -1e30f;
+                        b->nsub++;
+                    }
+                    s = &m->sub[ns - 1];
+                    s->count += 3;
+                    for (q = 0; q < 3; q++)
+                        for (c = 0; c < 3; c++) {
+                            float val = (&m->v[rt[j].i[q]].x)[c];
+                            if (val < s->bb[c]) s->bb[c] = val;
+                            if (val > s->bb[3 + c]) s->bb[3 + c] = val;
+                        }
+                }
+                free(rt);
+            }
+        }
+        scene_is_room = scene_ps2cull;
+        /* every run's middle, weighted by its triangles' areas (draw_scene's front-to-back order) */
+        for (k = 0; k < m->nbatch; k++) {
+            Batch *b = &m->batch[k];
+            const uint16_t *ix = m->idx + b->first;
+            double sum[3] = { 0, 0, 0 }, all = 0;
+            uint32_t j;
+            for (j = 0; j + 2 < b->count; j += 3) {
+                const Vert *a = &m->v[ix[j]], *c = &m->v[ix[j + 1]], *d = &m->v[ix[j + 2]];
+                float e0[3] = { c->x - a->x, c->y - a->y, c->z - a->z }, e1[3] = { d->x - a->x, d->y - a->y, d->z - a->z };
+                float nx = e0[1] * e1[2] - e0[2] * e1[1], ny = e0[2] * e1[0] - e0[0] * e1[2], nz = e0[0] * e1[1] - e0[1] * e1[0];
+                double ar = sqrt((double)nx * nx + (double)ny * ny + (double)nz * nz);
+                sum[0] += ar * (a->x + c->x + d->x); sum[1] += ar * (a->y + c->y + d->y); sum[2] += ar * (a->z + c->z + d->z);
+                all += ar * 3.0;
+            }
+            b->cen[0] = all > 0 ? (float)(sum[0] / all) : 0; b->cen[1] = all > 0 ? (float)(sum[1] / all) : 0; b->cen[2] = all > 0 ? (float)(sum[2] / all) : 0;
+        }
     }
     {   /* the UV animations, if the file has them */
         char mg[4];
@@ -784,7 +1029,7 @@ static void load_scene(const char *name)
 static void free_scene(void)
 {
     uint32_t i;
-    for (i = 0; i < nmesh; i++) { free(meshes[i].v); free(meshes[i].idx); free(meshes[i].batch); }
+    for (i = 0; i < nmesh; i++) { free(meshes[i].v); free(meshes[i].idx); free(meshes[i].batch); free(meshes[i].sub); }
     if (texid) glDeleteTextures((GLsizei)ntex, texid);
     for (i = 0; i < (uint32_t)scene_nanim; i++) { free(scene_anim[i].key); scene_anim[i].key = NULL; }
     scene_nanim = 0;
@@ -910,11 +1155,25 @@ static uint32_t ps2cull(const Mesh *m, const uint16_t *idx, uint32_t n)
     return kept;
 }
 
+/* Rooms whose solid pass is drawn nearest run first (by the distance from the camera to the middle of each run's
+ * triangles): what lies behind something already drawn fails the depth test and is not textured or written. The
+ * picture is the same in any order (the pass is solid and depth tested); checked on the PC build, picture for picture.
+ * Stage 7's boss room: its backdrop and lower parts were drawn first and then covered (AS_DRAWSTAT: 1.25 screens
+ * written for the room's solid pass, 1.00 in this order). AS_NOROOMSORT=1: the file's order, as before. */
+static int scene_front_first(void)
+{
+    static int off = -1;
+    if (off < 0) off = getenv("AS_NOROOMSORT") != NULL;
+    return !off && scene_is_room && room == 1 && stage == 6;
+}
+
 static int scene_pass = -1;             /* draw_scene: -1 both passes, 0 the opaque one only, 1 the blended one only */
 static void draw_scene(void)
 {
-    uint32_t i, k;
-    int bound = -2, pass, blended = 0, cur_an = 0;
+    static struct { float key; uint32_t mesh, batch; } *ord;
+    static uint32_t ord_cap;
+    uint32_t i, k, q, nord;
+    int bound = -2, pass, blended = 0, cur_an = 0, sort;
     /* a room that is seen from inside only (the ending's): its triangles that face away are left out */
     if (scene_cull) { glEnable(GL_CULL_FACE); glFrontFace(scene_cull == 1 ? GL_CCW : GL_CW); }
     glEnableClientState(GL_VERTEX_ARRAY);
@@ -929,22 +1188,47 @@ static void draw_scene(void)
     for (i = 0; i < ntex; i++) blended |= tex_blend[i];
     for (pass = 0; pass < 2; pass++) {
     if (scene_pass >= 0 && pass != scene_pass) continue;
+    if (DS_SKIP(DS_ROOM + pass)) continue;
+    if (pass == 1 && !blended) break;
+    ds_set(DS_ROOM + pass);
     if (pass == 1) {
-        if (!blended) break;
         glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.0f);
     }
+    /* the runs to draw, in the file's order; the solid pass of a room in scene_front_first()'s list nearest first */
+    nord = 0;
+    sort = pass == 0 && scene_front_first();
     for (i = 0; i < nmesh; i++) {
         const Mesh *m = &meshes[i];
         if (box_outside(m->bb)) continue;
-        glVertexPointer(3, GL_FLOAT, sizeof(Vert), &m->v[0].x);
-        glTexCoordPointer(2, GL_FLOAT, sizeof(Vert), &m->v[0].u);
-        glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vert), &m->v[0].r);
         for (k = 0; k < m->nbatch; k++) {
             const Batch *b = &m->batch[k];
             int bl = b->tex >= 0 && tex_blend[b->tex];
+            float key = 0;
+            uint32_t at;
             if (bl != pass) continue;
             if (b->boxed && box_outside(b->bb)) continue;
+            if (nord == ord_cap) { ord_cap = ord_cap * 2 + 256; ord = realloc(ord, ord_cap * sizeof *ord); }
+            if (sort) {
+                float dx = b->cen[0] - eye[0], dy = b->cen[1] - eye[1], dz = b->cen[2] - eye[2];
+                key = dx * dx + dy * dy + dz * dz;
+            }
+            for (at = nord; sort && at > 0 && ord[at - 1].key > key; at--) ord[at] = ord[at - 1];
+            ord[at].key = key; ord[at].mesh = i; ord[at].batch = k;
+            nord++;
+        }
+    }
+    {
+        const Mesh *cur = NULL;
+        for (q = 0; q < nord; q++) {
+            const Mesh *m = &meshes[ord[q].mesh];
+            const Batch *b = &m->batch[ord[q].batch];
+            if (m != cur) {
+                glVertexPointer(3, GL_FLOAT, sizeof(Vert), &m->v[0].x);
+                glTexCoordPointer(2, GL_FLOAT, sizeof(Vert), &m->v[0].u);
+                glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vert), &m->v[0].r);
+                cur = m;
+            }
             if (b->tex != bound) {
                 if (b->tex < 0) glDisable(GL_TEXTURE_2D);
                 else {
@@ -963,20 +1247,47 @@ static void draw_scene(void)
                     cur_an = an;
                 }
             }
+            if (b->nsub) {                          /* a solid run cut by place (load_scene): only its parts on the screen, in one call */
+                static uint16_t *part_idx;
+                static uint32_t part_cap;
+                const SubB *sb = m->sub + b->sub0;
+                const uint16_t *lg = m->idx + b->first + b->count - b->nlong * 3;
+                uint32_t n3 = 0, s, kl = b->nlong;
+                if (part_cap < b->count) { part_cap = b->count + 3000; part_idx = realloc(part_idx, part_cap * sizeof(uint16_t)); }
+                for (s = 0; s < b->nsub; s++) {
+                    if (box_outside(sb[s].bb)) continue;
+                    memcpy(part_idx + n3, m->idx + sb[s].first, sb[s].count * sizeof(uint16_t));
+                    n3 += sb[s].count;
+                }
+                if (b->nlong) {                     /* the large triangles: whole or not at all (ps2cull) */
+                    kl = ps2cull(m, lg, b->nlong);
+                    memcpy(part_idx + n3, kl != b->nlong ? ps2cull_idx : lg, kl * 3 * sizeof(uint16_t));
+                    n3 += kl * 3;
+                }
+                if (n3) {
+                    glDrawElements(GL_TRIANGLES, (GLsizei)n3, GL_UNSIGNED_SHORT, n3 == b->count ? m->idx + b->first : part_idx);
+                    if (ds_on) ds_elems(&m->v[0].x, sizeof(Vert), n3 == b->count ? m->idx + b->first : part_idx, n3);
+                    tris_drawn += n3 / 3;
+                    batches_drawn++;
+                }
+                continue;
+            }
             if (b->nlong) {                         /* the large triangles: whole or not at all (ps2cull) */
                 const uint16_t *lg = m->idx + b->first + b->count - b->nlong * 3;
                 uint32_t kept = ps2cull(m, lg, b->nlong);
                 if (kept != b->nlong) {
                     if (b->count > b->nlong * 3) {
                         glDrawElements(GL_TRIANGLES, (GLsizei)(b->count - b->nlong * 3), GL_UNSIGNED_SHORT, m->idx + b->first);
+                        if (ds_on) ds_elems(&m->v[0].x, sizeof(Vert), m->idx + b->first, b->count - b->nlong * 3);
                         batches_drawn++;
                     }
-                    if (kept) { glDrawElements(GL_TRIANGLES, (GLsizei)(kept * 3), GL_UNSIGNED_SHORT, ps2cull_idx); batches_drawn++; }
+                    if (kept) { glDrawElements(GL_TRIANGLES, (GLsizei)(kept * 3), GL_UNSIGNED_SHORT, ps2cull_idx); batches_drawn++; if (ds_on) ds_elems(&m->v[0].x, sizeof(Vert), ps2cull_idx, kept * 3); }
                     tris_drawn += b->count / 3 - b->nlong + kept;
                     continue;
                 }
             }
             glDrawElements(GL_TRIANGLES, (GLsizei)b->count, GL_UNSIGNED_SHORT, m->idx + b->first);
+            if (ds_on) ds_elems(&m->v[0].x, sizeof(Vert), m->idx + b->first, b->count);
             tris_drawn += b->count / 3;
             batches_drawn++;
         }
@@ -2214,7 +2525,7 @@ static void read_pads(int mh)
             pad[1].a = bt & 1; pad[1].b = (bt >> 1) & 1; pad[1].r = (bt >> 2) & 1; pad[1].start = (bt >> 3) & 1;
         } else script2 = NULL;
     }
-    if (auto_on) autopilot();                       /* AS_AUTOPILOT: the test player (as_auto.h) */
+    if (auto_on) { double t_in = seconds(); autopilot(); t_in = seconds() - t_in; spike_t_auto += t_in; t_auto += t_in; }     /* AS_AUTOPILOT: the test player (as_auto.h) */
     (void)i;
 }
 
@@ -3072,6 +3383,18 @@ static int sv_cleared[4];                       /* per difficulty: bit n = stage
 static void save_changed(void);
 static int cont_row;
 #include "as_demo.h"
+
+/* AS_FILLSTAT=1 (a test): what vfx_draw sent this frame, in screens; after every vfx_draw (the game's and the escape scene's) */
+static void fill_report(void)
+{
+    if (!vfx_fillstat) return;
+    if (vfx_fillstat == 1)
+        fprintf(stderr, "fill frame %d demo %d t %.0f: marks %.2f blended %.2f added %.2f sum %.2f screens, %d quads\n", frame_no, demo, demo_t,
+            vfx_fill[0], vfx_fill[1], vfx_fill[2], vfx_fill[0] + vfx_fill[1] + vfx_fill[2], vfx_fill_n);
+    fx_fill_last[0] = vfx_fill[0]; fx_fill_last[1] = vfx_fill[1]; fx_fill_last[2] = vfx_fill[2]; fx_quads_last = vfx_fill_n;
+    vfx_fill[0] = vfx_fill[1] = vfx_fill[2] = 0; vfx_fill_n = 0;
+}
+
 #include "as_scene.h"
 
 static void load_stage(int n)
@@ -3680,11 +4003,7 @@ static void draw_lights(void)
     if (demo == 2) demo_strands();
     if (demo == 0) { vfx_auras(); cure_draw(); }
     vfx_draw();
-    if (vfx_fillstat) {                             /* AS_FILLSTAT=1 (a test): what vfx_draw sent this frame, in screens */
-        fprintf(stderr, "fill frame %d demo %d t %.0f: marks %.2f blended %.2f added %.2f sum %.2f screens, %d quads\n", frame_no, demo, demo_t,
-            vfx_fill[0], vfx_fill[1], vfx_fill[2], vfx_fill[0] + vfx_fill[1] + vfx_fill[2], vfx_fill_n);
-        vfx_fill[0] = vfx_fill[1] = vfx_fill[2] = 0; vfx_fill_n = 0;
-    }
+    fill_report();
     if (0) {                                        /* (the port's first muzzle flash; as_vfx.h has the game's) */
         glBindTexture(GL_TEXTURE_2D, fx_tex);
         for (i = 0; i < 2; i++) {
@@ -4093,10 +4412,22 @@ static void draw_hud(void)
 
 static void draw_world(void)
 {
-    int i;
+    int i, boss_first;
     double t_in = seconds();
     if (demo >= 4) { scene_draw(); return; }
     if (gstate == GS_TITLE) { if (msub == M_PSEL) psel_draw3d(); return; }      /* the title's pattern covers the screen */
+    /* Stage 7's boss is drawn before its room: it stands over a fifth of the picture and has no see-through parts, so
+       the room behind it then fails the depth test in place of being textured, written and painted over (AS_DRAWSTAT:
+       0.33 screens less written by the room). The picture is the same: the boss's solid pass and its second passes
+       (depth "equal" on that pass) come out as before, and nothing blended is drawn between the room and the boss.
+       AS_NOBOSSFIRST=1: the room first, as before. */
+    {
+        static int off = -1;
+        if (off < 0) off = getenv("AS_NOBOSSFIRST") != NULL;
+        boss_first = !off && demo < 2 && room == 1 && stage == 6;
+    }
+    model_cull_ok = 1;
+    if (boss_first) { ds_boss = 1; boss_draw(); ds_boss = 0; }
     scene_pass = 0;
     draw_scene();
     scene_pass = -1;
@@ -4134,14 +4465,29 @@ static void draw_world(void)
     }
     else {
         enemies_draw();
-        if (room == 1) boss_draw();
+        if (room == 1 && !boss_first) { ds_boss = 1; boss_draw(); ds_boss = 0; }
         /* after the last boss the players are not shown (the original's empty room behind the score) */
         for (i = 0; i < 2; i++) if (!(boss_only && gstate == GS_CLEAR)) draw_player(i);
     }
+    model_cull_ok = 0;
     scene_pass = 1;                                /* the room's blended textures (gratings, glass) over the models */
     draw_scene();
     scene_pass = -1;
-    draw_lights();
+    ds_set(DS_EFFECTS);
+    if (!DS_SKIP(DS_EFFECTS)) {
+        /* The effects are blended quads of pictures with empty corners and rims (the blood, the glows, the floor
+           marks): a pixel whose alpha is nothing changes nothing when it is blended or added, so it is thrown away
+           before the blend (alpha test "greater than 0", as the room's blended pass has it): the same picture, and no
+           read and write of the frame buffer for those pixels. In play the blood of hits and kills is 1 to 1.6 screens
+           of blending a frame on average and 4 to 9 in the heaviest seconds (AS_DRAWSTAT).
+           AS_NOFXALPHATEST=1: every pixel blended, as before. */
+        static int off = -1;
+        if (off < 0) off = getenv("AS_NOFXALPHATEST") != NULL;
+        if (!off) { glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.0f); }
+        draw_lights();
+        if (!off) glDisable(GL_ALPHA_TEST);
+    }
+    ds_set(-1);
 }
 
 static int shots_alive(void)
@@ -4297,7 +4643,7 @@ int main(int argc, char **argv)
     grab_test = getenv("AS_GRABTEST") != NULL;
     mem_log = getenv("AS_MEMLOG") != NULL;
     auto_on = getenv("AS_AUTOPILOT") != NULL;
-    auto_dodge = getenv("AS_AUTODODGE") != NULL;
+    auto_dodge = getenv("AS_AUTODODGE") ? atoi(getenv("AS_AUTODODGE")) : 0;      /* 1 the dodge (as_auto.h), 2 the plain circling */
     no_timer = getenv("AS_NOTIMER") != NULL;
     if (getenv("AS_FOV")) game_fov = fov_half_deg = (float)atof(getenv("AS_FOV"));
     if (getenv("AS_UVRATE")) matfx_rate = (float)atof(getenv("AS_UVRATE"));
@@ -4318,6 +4664,11 @@ int main(int argc, char **argv)
     if (getenv("AS_LIGHTFX")) vfx_light_blast = vfx_light_fx = 1;      /* a test: what the MiSTer build draws */
 #endif
     vfx_fillstat = getenv("AS_FILLSTAT") != NULL;
+    ds_on = getenv("AS_DRAWSTAT") ? atoi(getenv("AS_DRAWSTAT")) : 0;
+    spike_ms = getenv("AS_SPIKELOG") ? atoi(getenv("AS_SPIKELOG")) : 0;
+    if (spike_ms == 1) spike_ms = 30;
+    if ((ds_on || spike_ms) && !vfx_fillstat) vfx_fillstat = 2;      /* the effects' areas are counted, not printed frame by frame */
+    ds_skip = getenv("AS_DRAWSKIP") ? atoi(getenv("AS_DRAWSKIP")) : 0;
     /* AS_EXPDEPTH=1 or 2 (a test): the explosion's sprite buffers drawn in their order with depth writes (as_vfx.h).
        Tried against the original's escape pictures and refuted: the ball goes dark and torn (mean red 74 against 148). */
     vfx_exp_depth = vfx_light_blast ? 0 : getenv("AS_EXPDEPTH") ? atoi(getenv("AS_EXPDEPTH")) : 1;
@@ -4415,7 +4766,8 @@ int main(int argc, char **argv)
     t0 = tprev = tlast = seconds();
     while (running) {
         SDL_Event ev;
-        double now = seconds();
+        double now = seconds(), sp_t[4], sp_swap0;
+        unsigned long long sp_tris, sp_calls, sp_begins;
         float cam[3], look_at[3];
         int steps;
         while (SDL_PollEvent(&ev))
@@ -4431,6 +4783,7 @@ int main(int argc, char **argv)
         if (steps > 4) steps = 4;
         acc -= steps;
         if (acc < 0 || acc > 4) acc = 0;
+        sp_tris = tris_drawn; sp_calls = batches_drawn; sp_begins = begins_drawn; sp_t[0] = seconds();
         t_logic -= seconds();
         for (i = 0; i < steps; i++) {
             read_pads(mh);
@@ -4477,10 +4830,22 @@ int main(int argc, char **argv)
         /* under a demo's bars nothing needs drawing: the 3D view is cut to the band between them */
         if (demo && demo != 8 && !getenv("AS_NOSCISSOR")) { glEnable(GL_SCISSOR_TEST); glScissor(0, H * 68 / 480, W, H - 2 * (H * 68 / 480)); }      /* the bars are 64 of the game's 448 lines: 68.6 of 480 (measured in the original's pictures: 68) */
         look(cam, look_at);
+        sp_t[1] = seconds();
         draw_world();
         glDisable(GL_SCISSOR_TEST);
         if (grab_request) grab_frame();
-        draw_hud();
+        sp_t[2] = seconds();
+        ds_set(DS_HUD);
+        if (!DS_SKIP(DS_HUD)) draw_hud();
+        if (ds_on || spike_ms) {
+            int q;
+            cnt_particles = cnt_decals = cnt_shots = 0;
+            for (q = 0; q < vp_max; q++) cnt_particles += vp[q].on != 0;
+            for (q = 0; q < MAXDECAL; q++) cnt_decals += decal[q].alpha > 0;
+            for (q = 0; q < MAXSHOT; q++) cnt_shots += shot[q].state != 0;
+        }
+        ds_frame(frame_no);
+        sp_t[3] = seconds();
         if (grab_late) { grab_frame(); grab_late = 0; }
         if (shot_prefix && frame_no == next_shot) {
             glFinish();
@@ -4491,10 +4856,23 @@ int main(int argc, char **argv)
 #ifdef MISTER_PINEDRA
         if (mh) MH_PndOverlay(W, H);
 #endif
+        sp_swap0 = seconds();
         t_swap -= seconds();
         SDL_GL_SwapWindow(win);
         t_swap += seconds();
         frame++;
+        if (spike_ms) {                             /* AS_SPIKELOG: a slow frame's times and what it held */
+            double end = seconds(), ms = (end - now) * 1000.0;
+            if (ms > spike_ms && frame > 1)
+                printf("as_view: spike frame %d (drawn %d): %.1f ms = logic %.1f (%d steps; autopilot %.1f) + world %.1f + hud %.1f + shot/overlay %.1f + swap %.1f; "
+                    "%d particles, %d floor marks, %d shots, %d enemies; %llu draw calls + %llu glBegin groups, %llu triangles; effects %d quads, "
+                    "%.2f + %.2f + %.2f screens (marks, blended, added); %d files opened, %d textures uploaded, %d models loaded; stage %d room %d state %d demo %d\n",
+                    frame_no, frame, ms, (sp_t[1] - sp_t[0]) * 1000.0, steps, spike_t_auto * 1000.0, (sp_t[2] - sp_t[1]) * 1000.0, (sp_t[3] - sp_t[2]) * 1000.0,
+                    (sp_swap0 - sp_t[3]) * 1000.0, (end - sp_swap0) * 1000.0, cnt_particles, cnt_decals, cnt_shots, enemies_alive(),
+                    batches_drawn - sp_calls, begins_drawn - sp_begins, tris_drawn - sp_tris, fx_quads_last, fx_fill_last[0], fx_fill_last[1], fx_fill_last[2],
+                    spike_files, spike_uploads, spike_models, stage + 1, room, gstate, demo);
+        }
+        spike_files = spike_uploads = spike_models = 0; spike_t_auto = 0;
 
         now = seconds();
         if (now - tprev > worst && frame > 1) worst = now - tprev;
@@ -4504,6 +4882,8 @@ int main(int argc, char **argv)
                 pl[0].pos[0], pl[0].pos[2], pl[0].hp, pl[0].score, enemies_alive());
             printf("as_view: per frame ms: logic %.2f, scene %.2f, pose %.2f, models %.2f, swap %.2f\n", t_logic * 1000 / (frame - lastn),
                 t_scene * 1000 / (frame - lastn), t_pose * 1000 / (frame - lastn), t_draw * 1000 / (frame - lastn), t_swap * 1000 / (frame - lastn));
+            if (auto_on) printf("as_view: per frame ms: of the logic, the autopilot (a test tool, AS_AUTOPILOT) takes %.2f\n", t_auto * 1000 / (frame - lastn));
+            t_auto = 0;
             printf("as_view: per frame: %u poses, %u skinned (%u vertices), %u keys looked through\n", n_pose / (unsigned)(frame - lastn),
                 n_skin / (unsigned)(frame - lastn), n_skin_verts / (unsigned)(frame - lastn), n_keys / (unsigned)(frame - lastn));
             n_pose = n_skin = n_skin_verts = n_keys = 0;

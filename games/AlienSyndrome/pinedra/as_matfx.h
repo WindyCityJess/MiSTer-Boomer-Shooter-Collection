@@ -217,6 +217,7 @@ static void matfx_draw(const Model *c)
         const FxEffect *e = &x->fx[r->fx];
         if (e->kind != FX_ENV && e->kind != FX_DUAL) continue;
         if (e->tex < 0 || !r->count) continue;
+        if (ds_on || ds_skip) { int cat = ds_boss ? DS_BOSSFX : DS_MODELFX; if (DS_SKIP(cat)) continue; ds_set(cat); }
         if (!drawn++) {
             glEnable(GL_BLEND);
             glDepthMask(GL_FALSE);
@@ -297,6 +298,9 @@ static void matfx_draw(const Model *c)
         }
         glBindTexture(GL_TEXTURE_2D, x->tex[e->tex]);
         glDrawElements(GL_TRIANGLES, (GLsizei)(r->count * 3), GL_UNSIGNED_SHORT, c->idx + r->first * 3);
+        if (ds_on > 1 && ds_nframes == 59)
+            printf("as_view: drawcall (next: a second pass of kind %u, coefficient %.3f, blend %u + %u, texture %d)\n", e->kind, e->coef, e->src, e->dst, e->tex);
+        if (ds_on) ds_elems(&c->out[0].x, sizeof(Vert), c->idx + r->first * 3, r->count * 3);
         if (colptr) { glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vert), &c->out[0].r); colptr = 0; }
         tris_drawn += r->count; matfx_tris += r->count;
         batches_drawn++;

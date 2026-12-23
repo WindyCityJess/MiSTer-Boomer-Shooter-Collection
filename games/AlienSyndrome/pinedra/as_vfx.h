@@ -832,6 +832,23 @@ static void vfx_fountain_boss(const float *at, float frames)
  * its few sprites held at full strength for most of their life to stand for the many (a stand-in, not measured on
  * the hardware): every glow and smoke sprite is a blended layer over a third of the picture. */
 static void vfx_sparklines_dir(const float *at, int n, const float *base, float l0, float l1, float s0, float s1, float spread, float grav, float alpha, float life0, float life1, uint32_t rgb);
+/* a layer's color when half as many layers stand for the blast: green and blue times esc_gain (red is full already),
+   so that where the layers do not add up to white the ball keeps its lightness (AS_ESCGAIN=<times 100>, a test) */
+static uint32_t esc_rgb(uint32_t c)
+{
+    static float gain = -1;
+    uint32_t g, b;
+    if (gain < 0) gain = getenv("AS_ESCGAIN") ? (float)atof(getenv("AS_ESCGAIN")) / 100.0f : 1.2f;
+    g = (uint32_t)((float)(c >> 8 & 255) * gain); b = (uint32_t)((float)(c & 255) * gain);
+    return (c & 0xFF0000) | (g > 255 ? 255 : g) << 8 | (b > 255 ? 255 : b);
+}
+/* and how much longer such a layer is held at full strength (its alpha above 255; AS_ESCHOLD=<times 100>, a test) */
+static float esc_hold(void)
+{
+    static float hold = -1;
+    if (hold < 0) hold = getenv("AS_ESCHOLD") ? (float)atof(getenv("AS_ESCHOLD")) / 100.0f : 2.0f;
+    return hold;
+}
 static void vfx_explode(const float *at, float s)
 {
     int i, k, g, nfrag = vfx_light_blast ? 160 : 0;
@@ -845,7 +862,10 @@ static void vfx_explode(const float *at, float s)
             vfx_sparklines_dir(at, 64, D, 16 * s, 48 * s, 2 * s, 16 * s, 1.0f, 0, 255, 360, 420, 0xFFFFFF);
         }
     vfx_rays(at, vfx_light_blast ? 24 : 48, 1600 * s, 2400 * s, 32 * s, 30, 0xFFE0C0);
-    if (vfx_light_blast) vp_scatter(VT_GLOW, 1, 6, at, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 1 * s, 2 * s, 1 * s, 3 * s, 0, 0, 0.5f, 0, -1e9f, 240, 300, 0xFFC080, 520, 0);
+    /* (the lighter effects, vfx_light_fx: the MiSTer's default, AS_FULLFX=2 for the level before: 3 glow sprites for
+       6 and 12 smoke sprites for 24, see vfx_explode_smoke) */
+    if (vfx_light_blast) vp_scatter(VT_GLOW, 1, vfx_light_fx ? 3 : 6, at, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 1 * s, 2 * s, 1 * s, 3 * s, 0, 0, 0.5f, 0, -1e9f, 240, 300,
+        vfx_light_fx ? esc_rgb(0xFFC080) : 0xFFC080, vfx_light_fx ? 520 * esc_hold() : 520, 0);
     else {
         vfx_exp_base = vfx_bufs(10) - 1;
         vp_grp = vfx_exp_depth ? vfx_exp_base + 9 : 0;
@@ -935,8 +955,9 @@ static void vfx_explode_smoke(const float *at, float s, int k)
     norm(c);
     for (j = 0; j < 3; j++) c[j] = at[j] + c[j] * 128 * s;
     if (vfx_light_blast) {
-        vp_scatter(VT_SMOKE, 1, 3, c, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 0.75f * s, 1.5f * s, 1 * s, 4 * s, 1 * s, 1 * s, 0.5f, 0, -1e9f,
-            300, 360, col[k & 3], (k & 3) < 2 ? 400 : 560, 0);
+        /* lighter again (vfx_light_fx): 2 sprites in the even bursts and 1 in the odd ones, 12 for 24 */
+        vp_scatter(VT_SMOKE, 1, vfx_light_fx ? 2 - (k & 1) : 3, c, vfx_any, 1.0f, 256 * s, 480 * s, 800 * s, 0.75f * s, 1.5f * s, 1 * s, 4 * s, 1 * s, 1 * s, 0.5f, 0, -1e9f,
+            300, 360, vfx_light_fx ? esc_rgb(col[k & 3]) : col[k & 3], ((k & 3) < 2 ? 400 : 560) * (vfx_light_fx ? esc_hold() : 1.0f), 0);
         return;
     }
     vp_grp = vfx_exp_depth ? vfx_exp_base + k + 1 : 0;
@@ -1297,7 +1318,7 @@ static void vfx_draw(void)
                     memcpy(c[3], c[2], sizeof c[3]);
                 }
             }
-            if (vfx_fillstat) vfx_fill_add(pass == 1 ? 2 : 1, c);
+            if (vfx_fillstat) { int w = pass == 1 ? 2 : 1; float was = vfx_fill[w]; vfx_fill_add(w, c); ds_fxtex[p->tex < 10 ? p->tex : 0] += vfx_fill[w] - was; }
             if (pass >= 3) {                    /* the game's rule: under half alpha the picture only, from half alpha on depth too */
                 int tw, ntw = p->kind == VK_FRAG ? 1 : 2;
                 uint32_t pc = vp_color(p, a);

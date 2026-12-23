@@ -644,6 +644,50 @@ Not settled, and why:
   original's at the frames compared (it pulses in both; its course was not measured).
 - Nothing of this pass has been tried on the MiSTer.
 
+## The stage 4 boss's damage rules, checked against the game's code
+
+The question was whether this fight is fair to a player who moves. Every number that decides whether an attack
+hits was read again in the decompiled routines (`0x1717A0` the boss, `0x16DB10` the wide laser, `0x170E70` the
+machine guns, `0x16F3C0` the spark bomb, `0x18EF00` / `0x18F020` the players' line and sphere tests, `0x1968F0`
+the player's hit) and set beside the port. Nothing was run in the original for this. Six rules differed, most of
+them against the player (the laser that came on already aimed, the bolts' double reach, the beams' tight turn, the
+blast's wider reach); all are now the game's.
+
+| What | The original (read) | The port had | Now |
+|---|---|---|---|
+| Wide laser: where the boss faces | The boss turns only in the 120 frames the beam fires, by 1.25 % of the angle left a frame, after the player who was nearest in the frame the beam came on (dropped if that player dies, not replaced). It does not turn while the laser charges (120 frames in phase 1, 60 in phase 2) or while the beam fades: the beam comes on straight ahead of the boss and then swings slowly | turned toward the nearest player through the whole charge, the firing and the fade: when the beam came on it was already 78 % of the way to a player who had not moved (53 % in phase 2), and it kept following during the fade | as the original |
+| The boss's facing between attacks | back to straight ahead by 2.5 % of the angle a frame, in the two idle states only | 1.25 % a frame in every state but the laser's | as the original |
+| Wide laser: the hit test | every frame the beam is on (180): the player's middle (height 135) within 0.3 x 135 + 512 x 0.6 x width = 40.5 + 307.2 x width of the line from the muzzle (height 164) to 3,000 ahead, measured in space. Width: exactly 1 in the frame the beam comes on; 1 with a chance tenth either way in each of the 120 firing frames (317 to 378); then 59 fading frames of 59/60 down to 1/60 with a chance twentieth either way. Damage 100 | the same line, radius formula, damage and frame count; the chance tenth also in the first frame, the chance twentieth around a full width in the frame after the firing, and a width under nothing set to nothing | the game's widths frame by frame (the picture's width still stops at nothing) |
+| Machine gun bolts | a bolt is a line 256 long; a player within 0.3 x 135 = 40.5 of that line is hit (20); it ends when the way from its old tail to its new head meets a wall. 8 bolts a gun, 8 frames apart, 48 a frame, 60 frames, 3 degrees of spread | a ball of 83.5 around the bolt's tail: twice the game's reach to either side, and the visible head did not count; the wall test at the tail | the game's line and reach |
+| Homing beams | the player nearest to the beam's start; it leaves along its bone (nearly straight ahead, a little upward); speed 20 falling by 0.25 a frame to 2 (72 frames), then 2, 0, 2, 4, 6 ... (it gains 2 a frame); it steers by 0.045 a frame at every speed; never under height 135; a player within 40.5 + 32 = 72.5 of the frame's path takes 50; 240 frames | a player picked by chance; sent steeply upward; the speed fell by 0.5 a frame (36 frames); steered four times as hard (0.18) once it sped up; flew down toward the player's height; the same reach and damage | as the original |
+| Spark bomb | the player nearest when it leaves; speed 24 falling by 0.4 a frame to 5; a player who can be hurt within 259.5 of it in space takes 50 and sets it off; the blast hurts within 67.5 + 0.4 x size (477 shrinking to 67.5 over 120 frames) of its middle, measured in space from the bomb's height (about 266) | a player picked by chance; the speed fell by 0.25 a frame (180 farther in its first 76 frames); the touch set it off without the test for a player who can be hurt; the blast measured on the floor plan (19 to 60 farther out than in space) | as the original |
+
+The same in both, checked: the laser's damage 100, its length and muzzle; the bolts' damage 20, count, pace and
+speed; the beams' and the bomb's damage 50 and their reaches; the body's touch (20 within 0.1 x 135 + 0.9 x 300 =
+283.5); the 120 frames in which a player who was hit cannot be hit again; the players' hit points (100 / 85 / 70 /
+1 by difficulty).
+
+Still different, and easier than the original, not harder: the seven touch spheres along the boss's head and tail
+(20 each) are not in the port; only the body hurts by touch.
+
+Whether the fight is fair, tried with the test autopilot on the PC build under the real rules (damage taken, the
+clock running, NORMAL: 85 hit points a life), three starts of the chance numbers each (they hardly change a
+fight): standing still where the fight starts; with a dodge that steps out of what a player sees coming (the
+laser's line from the first frame of its charge, the bolts' lines, the beams, the bomb) and keeps its distance
+(`AS_AUTODODGE=1`); and walking in plain circles (`AS_AUTODODGE=2`). Lives lost in the fight:
+
+| Boss | Weapon | Standing | Dodging | Circling |
+|---|---|---|---|---|
+| Stage 4 | weapon 5, six times the damage (`AS_WEAPON=5 AS_DMG=6`) | 4, 4, 4 (7 hits each; boss dead after about 3,140 frames) | 0, 0, 0 (0, 1, 0 hits; dead after about 2,200) | 1, 1, 1 |
+| Stage 4 | the starting weapon, plain damage | 12, 11, 12 in 11,500 frames, the boss still alive | 0, 0, 0 (2 hits each; dead after about 5,600) | 5, 5, 5 (dead after about 7,900) |
+| Stage 5 | weapon 5, six times the damage | 1, 1, 1 (5 hits each) | 0, 0, 1 (2, 2, 3 hits) | 2, 1, 1 |
+| Stage 5 | the starting weapon, plain damage | 6, 4, 4 (19, 13, 13 hits; dead after about 5,800 frames) | 3, 2, 2 (9, 8, 8 hits; dead after 9,300 to 10,400) | not run to the end |
+
+So the stage 4 boss punishes standing still (every wide laser kills the player who stays in its line) and does
+almost nothing to a player who steps aside when the charge starts; the stage 5 boss costs a moving player a third
+to a half of what it costs a standing one. The dodge for stage 5's room looks at the flame's puffs, the fireballs
+and the worms that are up. These numbers are the port's with the rules above; the original was not played for them.
+
 ---
 
 Part of the [MiSTer Boomer Shooter Collection](../../../README.md). This project was developed with the assistance of AI.

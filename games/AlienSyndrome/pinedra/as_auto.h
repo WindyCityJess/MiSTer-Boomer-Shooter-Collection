@@ -9,7 +9,7 @@
  */
 #define AG 256                                  /* the grid: AG x AG cells of ACELL, the world's middle at its middle */
 #define ACELL 50.0f
-static int auto_dodge;                           /* AS_AUTODODGE: it moves in the boss rooms too */
+static int auto_dodge;                           /* AS_AUTODODGE: it moves in the boss rooms too (1: out of the way of what is coming, 2: in circles) */
 static int auto_stage = -1, auto_room = -1, auto_stuck, auto_wander;
 static uint8_t auto_floor[AG * AG], auto_edge[AG * AG][2];     /* 0 not known, 1 yes, 2 no; edges: to +x, to +z */
 static int32_t auto_from[AG * AG];
@@ -47,7 +47,20 @@ static int auto_open(int a, int dir)
 }
 
 /* the next cell on the shortest way from `from` to `to` (or -1), a few cells ahead */
+static int auto_path_search(int from, int to);
+static int auto_cache_off = -1, auto_path_key[2] = { -1, -1 }, auto_path_val, auto_flood_key = -1;
+/* The searches depend only on the room's fixed floor and walls, so their results are kept while the same cells are
+ * asked for (on the MiSTer a search every game step took 6 to 9 ms, which bent every frame rate measured with the
+ * autopilot). AS_AUTONOCACHE=1: a search every step, as before. Forgotten with the floor notes on a room change. */
 static int auto_path(int from, int to)
+{
+    if (auto_cache_off < 0) auto_cache_off = getenv("AS_AUTONOCACHE") != NULL;
+    if (!auto_cache_off && from == auto_path_key[0] && to == auto_path_key[1]) return auto_path_val;
+    auto_path_val = auto_path_search(from, to);
+    auto_path_key[0] = from; auto_path_key[1] = to;
+    return auto_path_val;
+}
+static int auto_path_search(int from, int to)
 {
     static int32_t queue[AG * AG];
     int head = 0, tail = 0, c, k;
@@ -112,6 +125,9 @@ static void auto_flood(int from)
 {
     static int32_t queue[AG * AG];
     int head = 0, tail = 0, c, k;
+    if (auto_cache_off < 0) auto_cache_off = getenv("AS_AUTONOCACHE") != NULL;
+    if (!auto_cache_off && from == auto_flood_key) return;
+    auto_flood_key = from;
     for (c = 0; c < AG * AG; c++) auto_dist[c] = -1;
     if (!auto_is_floor(from)) return;
     auto_dist[from] = 0;
@@ -132,6 +148,62 @@ static void auto_flood(int from)
     }
 }
 
+/* The boss rooms' dodge (AS_AUTODODGE=1): how dangerous it is to stand at q in the next half second or so. What it
+ * looks at is what a player sees coming: the lines of the enemy shots in the air (the stage 4 boss's machine gun
+ * bolts), every living enemy part's body, and in stage 4's room the wide laser's line from the moment it starts to
+ * charge (the boss's facing shows where it will be), the homing beams and the spark bomb with its blast. */
+static float auto_danger(const float *q)
+{
+    float d = 0, c[3] = { q[0], PRADIUS, q[2] };
+    int i;
+    for (i = 0; i < MAXESHOT; i++)
+        if (eshot[i].on) {
+            const EShot *s = &eshot[i];
+            float reach = s->speed * 45 + (s->dash ? 256 : 0), a[3] = { s->pos[0], PRADIUS, s->pos[2] };
+            float b[3] = { s->pos[0] + s->dir[0] * reach, PRADIUS, s->pos[2] + s->dir[2] * reach }, m = seg_point_dist(a, b, c);
+            if (m < 230) d += (230 - m) * 4;
+        }
+    for (i = 0; i < MAXENEMY; i++) {
+        const Enemy *e = &enemy[i];
+        float dx, dz, m;
+        if (e->state != EN_ALIVE || !e->active) continue;
+        dx = e->pos[0] - q[0]; dz = e->pos[2] - q[2]; m = sqrtf(dx * dx + dz * dz) - e->radius;
+        if (m < 260) d += (260 - m) * 3;
+    }
+    if (stage == 3 && b3_on && !b3_dead && !no_enemy) {
+        if (b3_state == B3_LASER && b3_laser_frame >= frame_no - 1 && b3_laser_t < 180) {
+            float a[3] = { b3_muzzle[0], PRADIUS, b3_muzzle[2] }, b[3] = { b3_end[0], PRADIUS, b3_end[2] }, m = seg_point_dist(a, b, c);
+            if (m < 560) d += (560 - m) * 12;
+        }
+        for (i = 0; i < 6; i++)
+            if (b3_beam[i].on) {
+                float dx = b3_beam[i].pos[0] - q[0], dz = b3_beam[i].pos[2] - q[2], m = sqrtf(dx * dx + dz * dz);
+                if (m < 380) d += (380 - m) * 3;
+            }
+        if (b3_bomb.state) {
+            float dx = b3_bomb.pos[0] - q[0], dz = b3_bomb.pos[2] - q[2], m = sqrtf(dx * dx + dz * dz);
+            float r = b3_bomb.state == 1 ? 520 : 67.5f + (477.0f - 67.5f) * b3_bomb.timer / 120.0f + 120;
+            if (m < r) d += (r - m) * 6;
+        }
+    }
+    if (stage == 4 && b4_on && !b4_dead && !no_enemy) {     /* stage 5's room: the flame's puffs, the fireballs where they will be, the worms' swipes */
+        for (i = 0; i < MAXFIRE; i++)
+            if (b4_fire[i].on) {
+                const Fire *f = &b4_fire[i];
+                float reach = f->kind ? 91.5f : 0.5f * PRADIUS + 0.4f * f->size * (1.0f - f->age / f->life), m;
+                float a[3] = { f->pos[0], PRADIUS, f->pos[2] }, b[3] = { f->pos[0] + f->dir[0] * f->speed * 30, PRADIUS, f->pos[2] + f->dir[2] * f->speed * 30 };
+                m = seg_point_dist(a, b, c) - reach;
+                if (m < 170) d += (170 - m) * 4;
+            }
+        for (i = 0; i < 10; i++)
+            if (b4worm[i] && b4worm[i]->state == EN_ALIVE && worm_state[i] != H_HIDDEN && worm_state[i] != H_DEAD) {
+                float dx = b4worm[i]->pos[0] - q[0], dz = b4worm[i]->pos[2] - q[2], m = sqrtf(dx * dx + dz * dz);
+                if (m < 420) d += (420 - m) * 4;
+            }
+    }
+    return d;
+}
+
 static void autopilot(void)
 {
     Pad *in = &pad[0];
@@ -140,7 +212,7 @@ static void autopilot(void)
     int have = 0, i, next;
     memset(in, 0, sizeof *in);
     if (auto_trace < 0) auto_trace = getenv("AS_AUTOLOG") != NULL;
-    if (stage != auto_stage || room != auto_room) { memset(auto_skip, 0, sizeof auto_skip); memset(auto_floor, 0, sizeof auto_floor); memset(auto_edge, 0, sizeof auto_edge); auto_stage = stage; auto_room = room; }
+    if (stage != auto_stage || room != auto_room) { memset(auto_skip, 0, sizeof auto_skip); memset(auto_floor, 0, sizeof auto_floor); memset(auto_edge, 0, sizeof auto_edge); auto_path_key[0] = auto_flood_key = -1; auto_stage = stage; auto_room = room; }
     if (++auto_log_t % 600 == 0)
         printf("as_view: autopilot: frame %d stage %d room %d state %d demo %d, at %.0f %.0f, rescued %d of %d, score %d, lives %d\n", frame_no, stage + 1, room,
             gstate, demo, p->pos[0], p->pos[2], pl[0].prisoners, quota, p->score, p->lives);
@@ -164,7 +236,28 @@ static void autopilot(void)
         float aim[3] = { 0, 0, -1 };
         if (best < 1e29f) { float l = sqrtf(best); aim[0] = d[0] / (l > 1 ? l : 1); aim[2] = d[2] / (l > 1 ? l : 1); in->fx = aim[0]; in->fz = aim[2]; }
         else { in->fx = 0; in->fz = -1; }
-        if (auto_dodge) {
+        if (auto_dodge == 1) {
+            /* The dodge: of standing and a step in each of eight directions it takes the one that is least dangerous
+               (auto_danger at the step's end and halfway), over the floor with no wall in the way, and nearest to the
+               distance it keeps from the nearest part (AS_AUTODIST, 650); the direction it is already walking in is
+               preferred a little, so that it does not dither. It keeps firing at the nearest part all the while. */
+            static int last = 8;
+            float l = best < 1e29f ? sqrtf(best) : 0, keep = getenv("AS_AUTODIST") ? (float)atof(getenv("AS_AUTODIST")) : 650, bs = 1e30f;
+            float tgt[3] = { p->pos[0] + (best < 1e29f ? d[0] : 0), 0, p->pos[2] + (best < 1e29f ? d[2] : 0) };
+            int k, pick = 8;
+            for (k = 0; k < 9; k++) {
+                float a = (float)k * (PI / 4), dir[2] = { k < 8 ? sinf(a) : 0, k < 8 ? cosf(a) : 0 };
+                float q[3] = { p->pos[0] + dir[0] * 150, 100, p->pos[2] + dir[1] * 150 }, h[3] = { p->pos[0] + dir[0] * 75, 100, p->pos[2] + dir[1] * 75 };
+                float from[3] = { p->pos[0], 100, p->pos[2] }, sc, dq;
+                if (k < 8 && (!over_floor(q) || !over_floor(h) || seg_hits_walls(from, q, NULL) >= 0)) continue;
+                dq = best < 1e29f ? sqrtf((tgt[0] - q[0]) * (tgt[0] - q[0]) + (tgt[2] - q[2]) * (tgt[2] - q[2])) : keep;
+                sc = auto_danger(q) + 0.5f * auto_danger(h) + fabsf(dq - keep) * 0.2f + (k == last ? 0.0f : 12.0f);
+                if (sc < bs) { bs = sc; pick = k; }
+            }
+            last = pick;
+            if (pick < 8) { in->mx = sinf((float)pick * (PI / 4)); in->mz = cosf((float)pick * (PI / 4)); }
+            (void)l; (void)turn; (void)still; (void)was;
+        } else if (auto_dodge) {                    /* AS_AUTODODGE=2: the plain circling it had before */
             float l = best < 1e29f ? sqrtf(best) : 0, keep = getenv("AS_AUTODIST") ? (float)atof(getenv("AS_AUTODIST")) : 650, radial = l > keep + 150 ? 0.6f : l < keep - 150 ? -0.8f : 0;
             if (fabsf(p->pos[0] - was[0]) + fabsf(p->pos[2] - was[2]) < 2.0f) still++; else still = 0;
             memcpy(was, p->pos, 12);

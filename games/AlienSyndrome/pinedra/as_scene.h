@@ -396,7 +396,7 @@ static void scene_draw(void)
             float g = (demo_t - 120) / 80.0f;
             spark(sc_blast, 400 + 3000 * g, 0xFFE0A000 | (uint32_t)(255.0f * (1.0f - g)));
         }
-        if (demo == 5) vfx_draw();
+        if (demo == 5) { vfx_draw(); fill_report(); }
         glDepthMask(GL_TRUE);
         glDisable(GL_BLEND);
         glColor4ub(255, 255, 255, 255);

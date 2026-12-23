@@ -392,10 +392,21 @@ static void eshots_update(void)
         }
         for (k = 0; k < 3; k++) s->pos[k] += s->dir[k] * s->speed;
         if (!s->dash) add_fx(1, s->pos, NULL, 15, 26, s->homing > 0 ? 0xC0FF40 : 0xC040FF);
+        if (s->dash) {
+            /* a machine gun bolt is a line 256 long, pos its tail: a player within hitr of the line is hit, and it ends
+               when the way from its old tail to its new head meets a wall (HdAsBoss03SMGProc 0x170E70) */
+            float head[3] = { s->pos[0] + s->dir[0] * 256, s->pos[1] + s->dir[1] * 256, s->pos[2] + s->dir[2] * 256 };
+            if (seg_hits_walls(old, head, NULL) >= 0 || s->pos[1] <= 0) end = 1;
+            for (k = 0; k < 2; k++) {
+                float c[3] = { pl[k].pos[0], PRADIUS, pl[k].pos[2] };
+                if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && seg_point_dist(s->pos, head, c) < s->hitr) { player_hit(&pl[k], s->dmg); end = 1; }
+            }
+        } else {
         if (seg_hits_walls(old, s->pos, NULL) >= 0 || s->pos[1] <= 0) end = 1;
         for (k = 0; k < 2; k++) {
             float c[3] = { pl[k].pos[0] - s->pos[0], PRADIUS - s->pos[1], pl[k].pos[2] - s->pos[2] };
             if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < s->hitr) { player_hit(&pl[k], s->dmg); end = 1; }
+        }
         }
         if (end || (s->life -= 1) <= 0) { burst(s->pos, 8, 7, 12, s->dash ? 0xFF8020 : 0xC040FF); s->on = 0; }
     }

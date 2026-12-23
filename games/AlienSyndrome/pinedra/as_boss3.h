@@ -50,6 +50,8 @@ static int b3_done(void) { return (!b3_on || no_enemy) ? boss_wait > 600 : (b3_d
 
 static Loop b3_laser_snd;                    /* the wide laser's loop 0x3C */
 static int b3_laser_frame;                   /* the last frame the laser ran (its loop ends when it no longer does) */
+static int b3_laser_target = -1;             /* the player the firing beam turns after (nearest when it came on), -1 none */
+static float b3_par[6][3];                   /* the parent bones of the six beam origins (a beam leaves along parent -> origin) */
 
 static int b3_camera(float *pos)
 {
@@ -175,18 +177,28 @@ static void b3_beam_draw(const float *a, const float *b, float w)
 static void b3_laser(float charge)
 {
     float f[3];
-    Player *tp = nearest_player(b3->pos, 1);
     int k;
     /* The first frame of the laser: its charge time and the charge sound, 0x23 at pitch 0x200 (the original's log:
        SePlayEx(0x23, 0xAFF, 0x200) 120 frames before the firing). b3_t is 1 here on the state's first frame (it is
        stepped before the states run), so the old test for 0 never held: the laser fired at once, with no charge
        and none of its sounds. */
-    if (b3_t <= 1) { b3_laser_charge = charge; se_play_ex(0x23, 0xAFF, 0x200); }
-    if (tp) b3->yaw = turn_toward(b3->yaw, atan2f(tp->pos[0] - b3->pos[0], tp->pos[2] - b3->pos[2]) * 180.0f / PI, 0.0125f);
+    if (b3_t <= 1) { b3_laser_charge = charge; se_play_ex(0x23, 0xAFF, 0x200); b3_laser_target = -1; }
+    b3_laser_t = b3_t - b3_laser_charge;                         /* < 0 charging, 0 the frame it fires, 1..120 firing, 121..179 fading */
+    /* The boss turns only while the beam fires, and after the player who was nearest to it in the frame the beam
+       came on: 1.25 % of the angle left a frame (the game's laser task 0x16DB10, state 2; the target is dropped when
+       that player dies and not replaced). While it charges and while the beam fades the boss does not turn: the beam
+       comes on straight ahead of the boss, wherever the players stand, and then swings slowly. (The port had turned
+       the boss toward the nearest player through the whole charge as well, by now 78 % of the way in phase 1: the
+       beam came on already aimed at a player who had not moved, and followed during the fade too.) */
+    if (b3_laser_t >= 0 && b3_laser_t < 1) { Player *tp = nearest_player(b3->pos, 1); b3_laser_target = tp ? (int)(tp - pl) : -1; }
+    if (b3_laser_target >= 0 && !en_player_ok(&pl[b3_laser_target])) b3_laser_target = -1;
+    if (b3_laser_t >= 1 && b3_laser_t < 121 && b3_laser_target >= 0) {
+        const Player *tp = &pl[b3_laser_target];
+        b3->yaw = turn_toward(b3->yaw, atan2f(tp->pos[0] - b3->pos[0], tp->pos[2] - b3->pos[2]) * 180.0f / PI, 0.0125f);
+    }
     en_forward(b3, f);
     b3_muzzle[0] = b3->pos[0] + f[0] * 380; b3_muzzle[1] = 164; b3_muzzle[2] = b3->pos[2] + f[2] * 380;
     b3_end[0] = b3_muzzle[0] + f[0] * 3000; b3_end[1] = 164; b3_end[2] = b3_muzzle[2] + f[2] * 3000;
-    b3_laser_t = b3_t - b3_laser_charge;                         /* < 0 charging, 0..120 firing, 120..180 fading */
     b3_laser_frame = frame_no;
     /* the laser's 0x3C is a loop from the firing to the end of the fade (180 frames) */
     if (b3_laser_t >= 0 && b3_laser_t < 1) { se_play_ex(0x29, 0xAFF, 0x200); loop_on(&b3_laser_snd, 0x3C, 0xAFF, 0x1000); shake = 10; trail(0.88f, 120); }
@@ -194,9 +206,14 @@ static void b3_laser(float charge)
     if (b3_laser_t >= 0 && b3_laser_t < 180) {
         /* the drawn width, which is also the width that hurts: 1 with a flicker of a tenth either way while it fires,
            falling over the 60 frames of the fade with a flicker of a twentieth (the game's states 2 and 3) */
-        float w = b3_laser_t < 120 ? 1.0f + rnd11() * 0.1f : 1.0f - (b3_laser_t - 120) / 60.0f + rnd11() * 0.05f;
-        if (w < 0) w = 0;
-        b3_laser_w = w;
+        /* The game's widths frame by frame (0x16DB10): exactly 1 in the frame the beam comes on, 1 with a chance tenth
+           either way in each of the 120 firing frames, then 59 fading frames of 59/60 down to 1/60 with a chance
+           twentieth either way; the damage line is tested in every one of those 180 frames with that frame's width:
+           the player's middle (height 135) within 0.3 * 135 + 512 * 0.6 * width of the line from the muzzle (height
+           164) to 3000 ahead, in space (hdAsPlayersHitByLine 0x18EF00). In the last fading frames the chance part can
+           make the width less than nothing: the reach is then under 40.5, as in the game (the picture's width stops at 0). */
+        float w = b3_laser_t < 1 ? 1.0f : b3_laser_t < 121 ? 1.0f + rnd11() * 0.1f : 1.0f - (b3_laser_t - 120) / 60.0f + rnd11() * 0.05f;
+        b3_laser_w = w < 0 ? 0 : w;
         for (k = 0; k < 2; k++) {
             float c[3] = { pl[k].pos[0], PRADIUS, pl[k].pos[2] };
             if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && seg_point_dist(b3_muzzle, b3_end, c) < 512 * 0.6f * w + 0.3f * PRADIUS) player_hit(&pl[k], 100);
@@ -208,8 +225,8 @@ static void b3_update(void)
 {
     const Model *m = m_kind[K_B3BODY];
     float want = 0, top, f[3];
+    int i, j, k, slow = 0;
     if (b3_laser_snd.on && frame_no - b3_laser_frame > 1) loop_off(&b3_laser_snd);
-    int i, k, slow = 0;
     if (!b3_on) { if (gstate == GS_PLAY) boss_wait += 1; return; }
     if (b3_dead) { b3_dead_t += 1; return; }
     if (gstate != GS_PLAY || enemy_scale <= 0) return;
@@ -246,7 +263,9 @@ static void b3_update(void)
                         EShot *s = &eshot[k];
                         float a = RAD((frand() * 2 - 1) * 3), side = i ? -72.0f : 72.0f;
                         memset(s, 0, sizeof *s);
-                        s->on = 1; s->life = 60; s->speed = 48; s->dmg = 20; s->hitr = 0.5f * PRADIUS + 16; s->target = -1;
+                        /* the game's bolt hurts within 0.3 * 135 = 40.5 of its 256-long line, tail to head
+                           (hdAsPlayersHitByLine(0, head, tail), 0x170E70); the port had a ball of 83.5 around the tail */
+                        s->on = 1; s->life = 60; s->speed = 48; s->dmg = 20; s->hitr = 0.3f * PRADIUS; s->target = -1;
                         s->dash = 1;                            /* the game's bolt: one quad 256 long, no trail (0x170E70; ninth pass) */
                         s->rgb = 0xFF8020; s->alpha = 255;      /* orange (255, 128, 32): the boss document's color, and the original's picture o7b3_e4B (eighth pass); the port had the humans' purple */
                         if (b3_nodes_ok) { s->pos[0] = b3_node[i][0]; s->pos[2] = b3_node[i][2]; }
@@ -281,13 +300,20 @@ static void b3_update(void)
                 for (k = 0; k < 6; k++)
                     if (!b3_beam[k].on) {
                         Beam *bm = &b3_beam[k];
-                        int n = 2 + b3_volleys * 2 + i, t = (int)(frand() * 2) & 1;
+                        int n = 2 + b3_volleys * 2 + i;
+                        Player *tp;
                         memset(bm, 0, sizeof *bm);
                         bm->on = 1; bm->speed = 20; bm->life = 240;
-                        bm->target = en_player_ok(&pl[t]) ? t : en_player_ok(&pl[1 - t]) ? 1 - t : -1;
                         if (b3_nodes_ok) memcpy(bm->pos, b3_node[n], 12);
                         else { bm->pos[0] = b3->pos[0] + (i ? -250.0f : 250.0f); bm->pos[1] = 380; bm->pos[2] = b3->pos[2] + 300; }
-                        bm->dir[0] = (bm->pos[0] - b3->pos[0]) * 0.004f; bm->dir[1] = 0.5f; bm->dir[2] = 0.6f;
+                        /* its player is the one nearest to where it starts, and it leaves along the bone it starts
+                           from (origin minus the bone before it: nearly straight ahead, a little upward); 0x1717A0.
+                           (The port had picked a player by chance and sent the beam steeply up.) */
+                        tp = nearest_player(bm->pos, 1);
+                        bm->target = tp ? (int)(tp - pl) : -1;
+                        if (b3_nodes_ok) { for (j = 0; j < 3; j++) bm->dir[j] = bm->pos[j] - b3_par[n - 2][j]; }
+                        else { bm->dir[0] = 0; bm->dir[1] = 0.12f; bm->dir[2] = 1; }
+                        if (dot3(bm->dir, bm->dir) < 1e-6f) { bm->dir[0] = 0; bm->dir[1] = 0.12f; bm->dir[2] = 1; }
                         norm(bm->dir);
                         break;
                     }
@@ -298,18 +324,21 @@ static void b3_update(void)
         break;
     case B3_BOMB:                                                 /* the spark bomb leaves at game frame 104 */
         if (b3_t >= 104 && b3_t < 105) {
-            int t = (int)(frand() * 2) & 1;
+            Player *tp;
             b3_bomb.state = 1; b3_bomb.speed = 24; b3_bomb.timer = 240;
-            b3_bomb.target = en_player_ok(&pl[t]) ? t : en_player_ok(&pl[1 - t]) ? 1 - t : -1;
             if (b3_nodes_ok) memcpy(b3_bomb.pos, b3_node[8], 12); else memcpy(b3_bomb.pos, b3->pos, 12);
             b3_bomb.pos[1] = 266;
+            tp = nearest_player(b3_bomb.pos, 1);        /* the player nearest to the bomb when it leaves (0x16F3C0; the port had picked one by chance) */
+            b3_bomb.target = tp ? (int)(tp - pl) : -1;
             en_forward(b3, b3_bomb.dir);
             se_play(0x2B);
         }
         if (b3_t >= 160) b3_start(B3_IDLE, 2);
         break;
     }
-    if (b3_state != B3_LASER) b3->yaw = turn_toward(b3->yaw, want, 0.0125f);
+    /* back to straight ahead by 2.5 % of the angle a frame, in the two idle states only (0x1717A0: states 0 and 4);
+       in every other state the boss keeps its facing (the port had 1.25 % in every state but the laser's) */
+    if (b3_state == B3_IDLE) b3->yaw = turn_toward(b3->yaw, want, 0.025f);
     /* the figure eight; the pace builds up slowly and falls off during the laser, the beams and the change */
     top = b3_phase == 1 ? 0.0075f : 0.01f;
     b3_rate += slow ? -0.0001f : 0.0001f;
@@ -328,44 +357,59 @@ static void b3_update(void)
         int end = 0;
         if (!bm->on) continue;
         if (bomb_owner >= 0) { bm->on = 0; continue; }
-        if (bm->stage == 0) { if ((bm->speed -= 0.5f) <= 2) bm->stage = 1; } else bm->speed += 2;
-        if (bm->target >= 0 && en_player_ok(&pl[bm->target])) {
-            d[0] = pl[bm->target].pos[0] - bm->pos[0]; d[1] = PRADIUS - bm->pos[1]; d[2] = pl[bm->target].pos[2] - bm->pos[2];
-            norm(d);
-            for (k = 0; k < 3; k++) bm->dir[k] += d[k] * 0.045f * (bm->stage ? 4.0f : 1.0f);
-            norm(bm->dir);
-        }
+        /* A beam's frame in the game's order (0x1717A0): its player is dropped when dead; it moves by the size of its
+           speed and is kept at height 135 or above; a player within 40.5 + 32 of the frame's path is hit (50); a wall
+           on the path ends it; then the speed: above 2 it falls by 0.25 a frame (20 to 2 in 72 frames), from 2 on it
+           falls by 2 a frame and the move takes its size (2, 0, 2, 4, 6, ...: it stalls for a frame and then gains 2 a
+           frame without limit); then it steers by 0.045 toward its player, at every speed; 240 frames at most.
+           (The port had the speed fall twice as fast, steered four times as hard in the fast part and flew toward
+           the player's height from above: the beams came sooner and turned much tighter than the game's.) */
+        if (bm->target >= 0 && !en_player_ok(&pl[bm->target])) bm->target = -1;
         memcpy(old, bm->pos, 12);
-        for (k = 0; k < 3; k++) bm->pos[k] += bm->dir[k] * bm->speed;
+        for (k = 0; k < 3; k++) bm->pos[k] += bm->dir[k] * fabsf(bm->speed);
+        if (bm->pos[1] <= PRADIUS) bm->pos[1] = PRADIUS;
         add_fx(1, bm->pos, NULL, 18, 34, 0xFF60C0);
-        if (seg_hits_walls(old, bm->pos, NULL) >= 0 || bm->pos[1] <= 0) end = 1;
         for (k = 0; k < 2; k++) {
             float c[3] = { pl[k].pos[0], PRADIUS, pl[k].pos[2] };
-            if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && seg_point_dist(old, bm->pos, c) < 72.5f) { player_hit(&pl[k], 50); end = 1; }
+            if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && seg_point_dist(bm->pos, old, c) < 0.3f * PRADIUS + 32.0f) { player_hit(&pl[k], 50); end = 1; }
+        }
+        if (seg_hits_walls(old, bm->pos, NULL) >= 0) end = 1;
+        if (bm->speed <= 2.0f) bm->speed -= 2.0f; else bm->speed -= 0.25f;
+        if (bm->target >= 0) {
+            d[0] = pl[bm->target].pos[0] - bm->pos[0]; d[1] = PRADIUS - bm->pos[1]; d[2] = pl[bm->target].pos[2] - bm->pos[2];
+            norm(d);
+            for (k = 0; k < 3; k++) bm->dir[k] += d[k] * 0.045f;
+            norm(bm->dir);
         }
         if (end || (bm->life -= 1) <= 0) { burst(bm->pos, 10, 9, 16, 0xFF60C0); bm->on = 0; }
     }
     /* the spark bomb: follows its player, bursts on touch or after 240 frames; the blast shrinks over 120 frames */
     if (b3_bomb.state == 1) {
         float d[3];
-        if (b3_bomb.speed > 5) b3_bomb.speed -= 0.25f;
-        if (b3_bomb.target >= 0 && en_player_ok(&pl[b3_bomb.target])) {
-            d[0] = pl[b3_bomb.target].pos[0] - b3_bomb.pos[0]; d[1] = 0; d[2] = pl[b3_bomb.target].pos[2] - b3_bomb.pos[2];
-            norm(d);
-            b3_bomb.dir[0] += d[0] * 0.04f; b3_bomb.dir[2] += d[2] * 0.04f; b3_bomb.dir[1] = 0;
-            norm(b3_bomb.dir);
-        }
-        b3_bomb.pos[0] += b3_bomb.dir[0] * b3_bomb.speed; b3_bomb.pos[2] += b3_bomb.dir[2] * b3_bomb.speed;
+        /* The flying bomb's frame in the game's order (0x16F3C0): it moves level, its speed falls by 0.4 a frame from
+           24 to 5 (48 frames; the port had 0.25: 76 frames, 180 farther in that time), a player who can be hurt within
+           0.5 * 135 + 0.4 * 480 = 259.5 of it in space takes 50 and sets it off, then it steers by 0.04. */
         b3_bomb.timer -= 1;
+        b3_bomb.dir[1] = 0;
+        b3_bomb.pos[0] += b3_bomb.dir[0] * b3_bomb.speed; b3_bomb.pos[2] += b3_bomb.dir[2] * b3_bomb.speed;
+        if ((b3_bomb.speed -= 0.4f) < 5) b3_bomb.speed = 5;
         for (k = 0; k < 2; k++) {
             float c[3] = { pl[k].pos[0] - b3_bomb.pos[0], PRADIUS - b3_bomb.pos[1], pl[k].pos[2] - b3_bomb.pos[2] };
-            if (en_player_ok(&pl[k]) && sqrtf(dot3(c, c)) < 259.5f) b3_bomb.timer = 0;
+            if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < 259.5f) { player_hit(&pl[k], 50); b3_bomb.timer = 0; }
+        }
+        if (b3_bomb.target >= 0 && en_player_ok(&pl[b3_bomb.target])) {
+            d[0] = pl[b3_bomb.target].pos[0] - b3_bomb.pos[0]; d[1] = PRADIUS - b3_bomb.pos[1]; d[2] = pl[b3_bomb.target].pos[2] - b3_bomb.pos[2];
+            norm(d);
+            b3_bomb.dir[0] += d[0] * 0.04f; b3_bomb.dir[1] += d[1] * 0.04f; b3_bomb.dir[2] += d[2] * 0.04f;
+            norm(b3_bomb.dir);
         }
         if (b3_bomb.timer <= 0 || bomb_owner >= 0) { b3_bomb.state = bomb_owner >= 0 ? 0 : 2; b3_bomb.timer = 120; shake = 20; se_play(0x29); se_play(0x2E); }
     } else if (b3_bomb.state == 2) {
         float reach = 67.5f + (477.0f - 67.5f) * b3_bomb.timer / 120.0f;
         for (k = 0; k < 2; k++) {
-            float c[3] = { pl[k].pos[0] - b3_bomb.pos[0], 0, pl[k].pos[2] - b3_bomb.pos[2] };
+            /* in space, from the blast's middle at the bomb's height (about 266) to the player's middle at 135
+               (hdAsPlayersHitBySphere 0x18F020); the port had measured on the floor plan, 19 to 60 farther out */
+            float c[3] = { pl[k].pos[0] - b3_bomb.pos[0], PRADIUS - b3_bomb.pos[1], pl[k].pos[2] - b3_bomb.pos[2] };
             if (en_player_ok(&pl[k]) && pl[k].inv <= 0 && sqrtf(dot3(c, c)) < reach) player_hit(&pl[k], 50);
         }
         if ((b3_bomb.timer -= 1) <= 0) b3_bomb.state = 0;
@@ -386,6 +430,7 @@ static void b3_draw(void)
     tmp = *b3; tmp.pos[1] = 0;
     en_draw_one(&tmp, m, a, t, 0, s35);         /* posed also in a flash frame: the muzzles' places come from it */
     for (i = 0; i < 9; i++) if ((uint32_t)b3_bones[i] < m->nb) { memcpy(b3_node[i], &m->world[b3_bones[i]][9], 12); b3_nodes_ok = 1; }
+    for (i = 0; i < 6; i++) if ((uint32_t)b3_bones[2 + i] < m->nb) memcpy(b3_par[i], &m->world[b3_bones[2 + i] - 1][9], 12);
     if (sh && (b3_phase == 1 && b3_state != B3_CHANGE)) {
         /* the shell is drawn with the matrix of the boss's skeleton node 1 (docs/logic_boss03.md); at the boss's
            root it hung small at the side of the head, where the original shows it closed over the head */
