@@ -57,3 +57,9 @@ Installed: `libref_gl.so` md5 53bacb26, `libmh_pnd.so` fcc9d390 (the ones before
 other four files are unchanged (`libxash.so` 42102750, `xash3d` 7e2473e6, `libmenu.so` 0d31af46,
 `filesystem_stdio.so` c1aca442). The build's six files are in `games/HalfLife/games/dnk/Xash3D_PND/`. Half-Life's
 own `c1a0` with batching on and off: see the Gunman notes (checked after the install).
+
+Dynamic lights marked in the visible set only (2026-12-22, `patch_perf.py`): the world's light marks are read only
+while drawing a surface, so the light push comes after `R_MarkLeaves` and skips world nodes the view cannot see; every
+drawn surface gets the same marks. Gunman Chronicles rust1: frames over 20 ms 80 -> 65, the game's thread 0.1 ms a
+frame less. `PND_DLIGHT_PVS=0` as before, `PND_DLIGHT_PVS_AB=S` switches. Installed `libref_gl.so` 5a2acdaa (53bacb26
+kept as `Xash3D_PND/libref_gl.so.b1223`); the other five files unchanged.

@@ -253,6 +253,38 @@ old libraries; **one run crashed** after 56 s (signal 11 inside `gunman_armv7hf.
 the game library is unchanged, no renderer code on the stack; its frames could not be named, the load address was not
 recorded). Not seen again in two more runs; open, to watch for (the SDK is "Alpha 2").
 
+**The rust6a crash, found and fixed** (2026-12-22, Jess): five more play-test runs with the game library's load
+address recorded: 2 of 5 crashed, at the same place each time. Resolved with the unstripped library:
+`CGraph::FindShortestPath` (a load from the compressed route table, `m_pRouteInfo` + a garbage offset) <-
+`CBaseMonster::FGetNodeRoute` <- `BuildRoute` <- `FindCoverSearch` <- `FindCover` <- `StartTask` <- `CBeak::RunAI`:
+a beak's cover search. With our cover-search limit switched off (`GUNMAN_COVERCAP=0`) 0 of 5 runs crashed: the
+limit's searches over several thinks made the bad lookup likelier, but the fault is the SDK's node graph code.
+Route guards with a log (see `patch_arm.py`) then showed it: 5 runs, no crash, the guard hit in 3, every time
+`node 173 ... of 90 nodes`: `FindNearestNode` answered a node number past the end of rust6a's 90-node graph, and
+`FindCover`'s route test walked the route table from it. Fixed in `patch_arm.py`: `FindNearestNode` never answers a
+node outside the graph (its candidate check and its cache), and the route walk is bounds-checked (start and
+destination node, the route offset, the table's end; the SDK checked the start with `> m_cNodes`, one too far, and
+the destination not at all). Valid data takes the same path as before. Installed game library 4af22710 (6184ce70
+kept as `gunman_armv7hf.so.b1223`): 5 runs, no crash. In all: 3 crashes in 8 runs before, 0 in 10 with the guards.
+
+**city3a, cheaper physics and light marking** (2026-12-22, in-run A/B, both switched every 2 s, seconds 8-68):
+
+- The pushers' skip test first (`SV_PushMove` / `SV_PushRotate`: the hybrid build's `SV_PushMissesEntity`, a pure
+  test of an entity's box, flags and ground entity, moved before the validity and movetype tests, the box compared
+  first, so a skipped entity touches less memory; exact by construction): city3a median 19.57 / 19.45 ms on against
+  19.44 / 19.39 off in two runs. **No gain, not kept.** (An area query over the fans' boxes would skip more, but
+  non-solid entities are not in the area tree, so it would change which entities a fan pushes.)
+- **Dynamic lights marked in the visible set only** (`games/HalfLife/pinedra/patch_perf.py`, `libref_gl.so`): the
+  marks are read only while drawing a surface, and a world surface is drawn only from a node of the frame's visible
+  set, so the light push now comes after `R_MarkLeaves` and stops at world nodes outside it (brush entities as before):
+  every drawn surface gets the same marks. `PND_DLIGHT_PVS=0` as before, `PND_DLIGHT_PVS_AB=S` switches. rust1, two
+  runs: median 16.42 / 16.26 on against 16.45 / 16.43 off, frames over 20 ms 68 / 63 against 79 / 81, the game's
+  thread 18.88 against 18.99 ms a frame. city3a: no change (no dynamic lights there; `R_MarkLights` under 0.5 % of its
+  thread). Small, but the same in both runs: kept, installed (libref_gl 5a2acdaa, 53bacb26 kept as
+  `libref_gl.so.b1223`).
+- city3a stays at about 49-51 fps: its game thread is flat (studio models 8 %, lightmap blending 5 %, world batching
+  4 %, the fans 4 %, player moves 4 %); 60 fps would need about a fifth of it gone.
+
 ### Suggested improvements, by what the measurements show
 
 1. **Frame pacing on the screen's refresh** (done in `userconfig.cfg`: `fps_max 62`, `sleeptime 5`): a third less

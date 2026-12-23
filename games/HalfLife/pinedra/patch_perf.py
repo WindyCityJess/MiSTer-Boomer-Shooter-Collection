@@ -255,3 +255,65 @@ rep(R, """	for( int i = 0; i < num_sorted; i++ )
 			R_RenderBrushPoly( gpGlobals->draw_surfaces[i].surf, gpGlobals->draw_surfaces[i].cull );
 	}
 """)
+
+# ---- dynamic lights: the world's marking only where the view can see (2026-12-22) ----
+# R_PushDlights marked every world surface near each dynamic light, seen or not (rust1: R_MarkLights 4.8 % of the
+# game's thread). The marks are read only while drawing a surface (R_CheckLightMap, R_BuildLightMap,
+# R_AddDynamicLights), and a world surface is drawn only from a node of this frame's visible set (R_MarkLeaves:
+# node->visframe == tr.visframecount). So the push moves after R_MarkLeaves and the walk stops at world nodes outside
+# that set: every drawn surface gets the same marks. Brush entities (their own nodes, no visibility marks) as before.
+# PND_DLIGHT_PVS=0: as before; PND_DLIGHT_PVS_AB=S: on and off every S seconds of CLOCK_MONOTONIC.
+L = "ref/common/ref_light.c"
+rep(L, "static void R_MarkLights( const dlight_t *light, int bit, const mnode_t *node, model_t *model, int dlightframecount )\n{",
+    "#ifdef MISTER_PINEDRA\n"
+    "const model_t *pnd_dlight_pvs_model; // the world while its marking keeps to the visible nodes (gl_rmain.c)\n"
+    "int pnd_dlight_pvs_frame;\n"
+    "#endif\n"
+    "static void R_MarkLights( const dlight_t *light, int bit, const mnode_t *node, model_t *model, int dlightframecount )\n{")
+rep(L, "start:\n\tif( !node || node->contents < 0 )\n\t\treturn;\n",
+    "start:\n\tif( !node || node->contents < 0 )\n\t\treturn;\n"
+    "#ifdef MISTER_PINEDRA\n"
+    "\tif( model == pnd_dlight_pvs_model && node->visframe != pnd_dlight_pvs_frame )\n\t\treturn; // nothing under it is drawn\n"
+    "#endif\n")
+M = "ref/gl/gl_rmain.c"
+rep(M, "\ttr.dlightframecount = R_PushDlights( WORLDMODEL, tr.framecount );\n\n\tR_SetupFrustum();\n"
+       "\tR_SetupFrame();\n\tR_SetupGL( true );\n\tR_Clear( ~0 );\n\n\tR_MarkLeaves();\n",
+    "#ifdef MISTER_PINEDRA\n"
+    "\tconst qboolean pnd_pvs = R_DlightPvsOn();\n"
+    "\tif( !pnd_pvs )\n"
+    "#endif\n"
+    "\ttr.dlightframecount = R_PushDlights( WORLDMODEL, tr.framecount );\n\n\tR_SetupFrustum();\n"
+    "\tR_SetupFrame();\n\tR_SetupGL( true );\n\tR_Clear( ~0 );\n\n\tR_MarkLeaves();\n"
+    "#ifdef MISTER_PINEDRA\n"
+    "\tif( pnd_pvs ) // MiSTer Pinedra: after the visible set is known, the world's walk kept to it (patch_perf.py)\n\t{\n"
+    "\t\textern const model_t *pnd_dlight_pvs_model;\n\t\textern int pnd_dlight_pvs_frame;\n"
+    "\t\tpnd_dlight_pvs_model = WORLDMODEL;\n\t\tpnd_dlight_pvs_frame = tr.visframecount;\n"
+    "\t\ttr.dlightframecount = R_PushDlights( WORLDMODEL, tr.framecount );\n"
+    "\t\tpnd_dlight_pvs_model = NULL;\n\t}\n"
+    "#endif\n")
+rep(M, "void R_RenderScene( void )\n{",
+    r"""#ifdef MISTER_PINEDRA
+#include <time.h>
+static int pnd_pvs_mode = -1; // -1 not read, 0 off, 1 on, 2 A/B
+static double pnd_pvs_ab;
+static qboolean R_DlightPvsOn( void )
+{
+	if( pnd_pvs_mode < 0 )
+	{
+		const char *ab = getenv( "PND_DLIGHT_PVS_AB" ), *on = getenv( "PND_DLIGHT_PVS" );
+		pnd_pvs_ab = ab ? atof( ab ) : 0.0;
+		pnd_pvs_mode = pnd_pvs_ab > 0.0 ? 2 : ( on && on[0] == '0' ) ? 0 : 1;
+		gEngfuncs.Con_Printf( "pinedra: dynamic lights marked in the visible set only %s\n", pnd_pvs_mode == 2 ? "switched on and off (A/B)" : pnd_pvs_mode ? "on" : "off" );
+	}
+	if( pnd_pvs_mode == 2 )
+	{
+		struct timespec ts;
+		clock_gettime( CLOCK_MONOTONIC, &ts );
+		return ((long)(( ts.tv_sec + ts.tv_nsec * 1e-9 ) / pnd_pvs_ab ) & 1 ) == 0;
+	}
+	return pnd_pvs_mode;
+}
+#endif
+
+void R_RenderScene( void )
+{""")
