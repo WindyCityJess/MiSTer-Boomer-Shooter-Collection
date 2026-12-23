@@ -30,6 +30,8 @@
 games/Terminator/data/
 # Gunman Chronicles: its game data (a readme.txt in it matched the README.txt line, 2026-12-18)
 games/GunmanChronicles/data/
+# Klingon Honor Guard: its game data (the install disc carries a Readme.txt too, 2026-12-23)
+games/StarTrekTNGKlingon/data/
 # Unreal Tournament: the SurrealEngine hybrid core (UnrealTournament/README.md); the engine itself is the submodule
 !games/UnrealTournament/**
 # EDuke32: the core and the engine (EDuke32/README.md), merged in from the two forks
