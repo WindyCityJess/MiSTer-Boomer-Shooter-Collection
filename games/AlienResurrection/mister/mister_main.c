@@ -42,6 +42,7 @@
 #include "discinfo.h"
 #include "mister_hybrid.h"
 #include "mister_font.h"
+#include "present_rows.h"   /* build-tools/: a row of the display area to RGB565 */
 
 /* sio.c (patched in by build-tools/patch_alienres_mister.py): the DualShock motors as the game set them */
 void pad_get_motors(int port, uint8_t *small, uint8_t *large);
@@ -285,16 +286,11 @@ static void present_frame(const PresentArgs *a, const AutomapView *map) {
             int vy = (d.y + y * step) & 511;
             const uint16_t *row = &g_vram[vy * VRAM_W];
             uint16_t *dst = fb + (size_t)(y + top) * W;
-            if (d.rgb24) {
-                const uint8_t *bytes = (const uint8_t *)row;
-                for (int x = 0; x < W; x++) {
-                    int bo = d.x * 2 + xmap[x] * 3;
-                    dst[x] = rgb565(bytes[bo & 2047], bytes[(bo + 1) & 2047], bytes[(bo + 2) & 2047]);
-                }
-            } else {
-                for (int x = 0; x < W; x++)
-                    dst[x] = g_lut[row[(d.x + xmap[x]) & 1023] & 0x7FFF];
-            }
+            /* 8 pixels at a time (present_rows.h, 2026-12-23): the same values as the loops that were here */
+            if (d.rgb24)
+                present_row24(dst, (const uint8_t *)row, d.x, xmap, W, sw == W);
+            else
+                present_row15(dst, row, d.x, xmap, W, sw == W, g_lut);
         }
         int filled = top + (rows < H - top ? rows : H - top);
         if (filled < H)
