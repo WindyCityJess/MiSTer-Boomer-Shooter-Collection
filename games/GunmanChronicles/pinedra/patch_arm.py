@@ -396,3 +396,60 @@ rep("dlls/schedule.cpp",
 rep("dlls/schedule.cpp",
     "\t\tif (FindLateralCover(pevCover->origin, pevCover->view_ofs))\n",
     "\t\tif (!g_pndCoverResuming && FindLateralCover(pevCover->origin, pevCover->view_ofs)) // MiSTer Pinedra: once\n")
+
+# The node graph's route walk read outside its tables (Jess, 2026-12-22): rust6a's play test crashed (signal 11) in 2 of
+# 5 runs, always in CGraph::FindShortestPath -> NextNodeInRoute, reached from a beak's cover search (FindCover ->
+# BuildRoute -> FGetNodeRoute), at a load from m_pRouteInfo + m_pNodes[node].m_pNextBestNode[hull][cap] with a garbage
+# offset. The SDK checks the start node with `> m_cNodes` (one too far) and the destination not at all, and walks the
+# compressed route without bounds. Guards: a node outside 0..m_cNodes-1 or a route offset outside the table answers
+# "no route" (as for a node that cannot be reached), and the route walk stops at the table's end. Valid data takes the
+# same path as before. The first 8 cases are logged ("gunman route guard: ...", stderr) to find the cause.
+rep("dlls/nodes.cpp",
+    "\tif (iStart < 0 || iStart > m_cNodes)\n",
+    "\tif (iStart < 0 || iStart >= m_cNodes || iDest < 0 || iDest >= m_cNodes) // MiSTer Pinedra: was iStart > m_cNodes, iDest unchecked\n")
+rep("dlls/nodes.cpp",
+    "\tint iNext = iCurrentNode;\n\tint nCount = iDest + 1;\n"
+    "\tchar* pRoute = m_pRouteInfo + m_pNodes[iCurrentNode].m_pNextBestNode[iHull][iCap];\n",
+    "\tint iNext = iCurrentNode;\n\tint nCount = iDest + 1;\n"
+    "\t// MiSTer Pinedra: the nodes, hull, capability and route offset checked (a crash read outside the table)\n"
+    "\tstatic int s_iPndRouteGuardLog;\n"
+    "\tif (iCurrentNode < 0 || iCurrentNode >= m_cNodes || iDest < 0 || iDest >= m_cNodes || iHull < 0 ||\n"
+    "\t\tiHull >= MAX_NODE_HULLS || iCap < 0 || iCap >= 2 || !m_pRouteInfo)\n\t{\n"
+    "\t\tif (s_iPndRouteGuardLog++ < 8)\n"
+    "\t\t\tfprintf(stderr, \"gunman route guard: node %d dest %d hull %d cap %d of %d nodes\\n\", iCurrentNode, iDest, iHull, iCap, m_cNodes);\n"
+    "\t\treturn iCurrentNode;\n\t}\n"
+    "\tconst int iPndOffset = m_pNodes[iCurrentNode].m_pNextBestNode[iHull][iCap];\n"
+    "\tif (iPndOffset < 0 || iPndOffset >= m_nRouteInfo)\n\t{\n"
+    "\t\tif (s_iPndRouteGuardLog++ < 8)\n"
+    "\t\t\tfprintf(stderr, \"gunman route guard: node %d dest %d hull %d cap %d offset %d of %d bytes\\n\", iCurrentNode, iDest, iHull, iCap, iPndOffset, m_nRouteInfo);\n"
+    "\t\treturn iCurrentNode;\n\t}\n"
+    "\tchar* pRoute = m_pRouteInfo + iPndOffset;\n"
+    "\tchar* const pPndRouteEnd = m_pRouteInfo + m_nRouteInfo;\n")
+rep("dlls/nodes.cpp",
+    "\twhile (nCount > 0)\n\t{\n\t\tchar ch = *pRoute++;\n",
+    "\twhile (nCount > 0)\n\t{\n"
+    "\t\tif (pRoute >= pPndRouteEnd) // MiSTer Pinedra: never past the table\n\t\t\treturn iCurrentNode;\n"
+    "\t\tchar ch = *pRoute++;\n")
+rep("dlls/nodes.cpp",
+    "\t\t\tif (nCount <= ch + 1)\n",
+    "\t\t\tif (pRoute >= pPndRouteEnd) // MiSTer Pinedra: the phrase's second byte inside the table too\n\t\t\t\treturn iCurrentNode;\n"
+    "\t\t\tif (nCount <= ch + 1)\n")
+
+# ... the cause, found with those logs (5 more runs: no crash, the guard hit in 3, always "node 173 ... of 90 nodes"):
+# FindNearestNode answered node 173 on rust6a's 90-node graph. Its candidates come from the graph's sort tables
+# (m_di[].m_SortedBy), which held node numbers past the end of the loaded graph; CheckNode took them as they were (and
+# read m_pNodes / m_di past their ends), and FindCover's route test then walked the route table from that node. Now
+# CheckNode leaves out a node outside the graph, and a cached answer outside it counts as "no nearest node" (-1), which
+# every caller already handles (NO_NODE).
+rep("dlls/nodes.cpp",
+    "void CGraph::CheckNode(Vector vecOrigin, int iNode)\n{\n",
+    "void CGraph::CheckNode(Vector vecOrigin, int iNode)\n{\n"
+    "\tif (iNode < 0 || iNode >= m_cNodes) // MiSTer Pinedra: a sort-table entry past the graph's end (rust6a: 173 of 90)\n\t{\n"
+    "\t\tstatic int s_iPndCheckNodeLog;\n"
+    "\t\tif (s_iPndCheckNodeLog++ < 4)\n"
+    "\t\t\tfprintf(stderr, \"gunman node guard: candidate node %d of %d nodes left out\\n\", iNode, m_cNodes);\n"
+    "\t\treturn;\n\t}\n")
+rep("dlls/nodes.cpp",
+    "\tif (m_Cache[iHash].v == vecOrigin)\n\t{\n\t\t//ALERT(at_aiconsole, \"Cache Hit.\\n\");\n\t\treturn m_Cache[iHash].n;\n",
+    "\tif (m_Cache[iHash].v == vecOrigin)\n\t{\n\t\t//ALERT(at_aiconsole, \"Cache Hit.\\n\");\n"
+    "\t\treturn (m_Cache[iHash].n >= 0 && m_Cache[iHash].n < m_cNodes) ? m_Cache[iHash].n : -1; // MiSTer Pinedra: never a node past the end\n")
