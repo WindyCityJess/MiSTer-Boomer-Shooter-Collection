@@ -23,7 +23,7 @@ never here.
 | `games/Carmageddon/games/dnk/Dethrace/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
 | `games/Carmageddon/games/dnk/Dethrace/mh_message` | 546,024 | `a20c9a47339e43a3` | 84ca83cd5 2026-12-06 |
 | `games/Corridor7AlienInvasion/games/dnk/ECWolf_CORR7/ec7wolf` | 12,964,680 | `155bb8b8c6ccda0c` | 38faed703 2026-12-08 |
-| `games/Corridor8GalacticWars/games/dnk/jfSW_CORR8/jfcorr8` | 2,825,564 | `f0724ca133cd53b3` | c50e3f5c3 2026-12-17 |
+| `games/Corridor8GalacticWars/games/dnk/jfSW_CORR8/jfcorr8` | 2,825,652 | `2ceec3bf0aca61a3` | bcecfca76 2026-12-23 |
 | `games/DarkForces/_Other/dnk/dnk-TheForceEngine_20261028.rbf` | 3,967,668 | `88705293fc425968` | 84ca83cd5 2026-12-06 |
 | `games/DarkForces/games/dnk/TheForceEngine/TheForceEngine` | 6,299,904 | `9e4127e25ef714a9` | 75f29edde 2026-12-16 |
 | `games/DarkForces/games/dnk/TheForceEngine/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
@@ -120,7 +120,7 @@ never here.
 | `games/ShadowWarrior/games/dnk/jfSW/mh_message` | 546,024 | `2fe4ffc382587aa3` | 84ca83cd5 2026-12-06 |
 | `games/ShadowWarrior/jfSW_MiSTer/core/output_files/jfSW.rbf` | 3,981,904 | `9f51553b94331bd0` | 8b149c05f 2026-12-16 |
 | `games/Skilander/games/dnk/jfSW_SKILANDER/jfskilander` | 2,485,956 | `ba89441f9d8c876e` | 3ca94dc09 2026-12-17 |
-| `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,840,924 | `df801fd621107efc` | 3ca94dc09 2026-12-17 |
+| `games/TekWar/games/dnk/jfSW_TEKWAR/jftekwar` | 2,841,004 | `3eea2946ce3a6a13` | bcecfca76 2026-12-23 |
 | `games/Terminator/games/dnk/jfSW_FSHOCK/xnengine` | 1,064,484 | `6c755fc83567e90c` | 2e1da49d2 2026-12-17 |
 | `games/Terminator/games/dnk/jfSW_SKYNET/xnengine` | 1,064,484 | `6c755fc83567e90c` | 2e1da49d2 2026-12-17 |
 | `games/Turok/core/output_files/Turok.rbf` | 2,885,540 | `aa89d8b2eae80768` | 9baf44784 2026-12-09 |
@@ -130,8 +130,8 @@ never here.
 | `games/UnrealTournament/games/dnk/jfSW_UT/mh_message` | 4,563,880 | `99420b6c293adae9` | 5ef9139d0 2026-12-07 |
 | `games/UnrealTournament/games/dnk/jfSW_UT/surrealengine` | 11,050,464 | `19b0032a2521c967` | 6ef148b64 2026-12-17 |
 | `games/WWIIGI/games/dnk/EDuke32_WW2GI/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
-| `games/Witchaven/games/dnk/jfSW_WHAVEN/jfwhaven` | 2,578,324 | `6b39370933264713` | 54c1037ba 2026-12-17 |
-| `games/Witchaven2/games/dnk/jfSW_WHAVEN2/jfwhaven2` | 2,708,076 | `c24e83c70d070c1e` | 3ca94dc09 2026-12-17 |
+| `games/Witchaven/games/dnk/jfSW_WHAVEN/jfwhaven` | 2,578,436 | `c50d184ae977a886` | bcecfca76 2026-12-23 |
+| `games/Witchaven2/games/dnk/jfSW_WHAVEN2/jfwhaven2` | 2,708,192 | `444a991e7728c809` | bcecfca76 2026-12-23 |
 | `games/Wolf3D/_Other/dnk/dnk-ECWolf_20261028.rbf` | 2,880,056 | `f5669368884e7113` | 84ca83cd5 2026-12-06 |
 | `games/Wolf3D/games/dnk/ECWolf/ECWolf` | 6,116,532 | `14391ad4b4e4e092` | 1c0260c40 2026-12-08 |
 | `games/Wolf3D/games/dnk/ECWolf/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
