@@ -199,15 +199,18 @@ static void vfx_wall_hit(const float *at, const float *normal)
 static void vfx_enemy_hit(const float *at, float s)
 {
     static const float upv[3] = { 0, 1, 0 };
+    /* the lighter effects (vfx_light_fx, the MiSTer's default; Jess, 2026-12-22): half the blood sprites of hits and
+       of "into pieces" deaths, at full alpha instead of 192: in play with shooting they were the largest part of
+       the blended area (stages 2 and 4 ran 51 frames a second on the SS1, 59 with the effects left out) */
     if (frand() < 0.5f)
-        vp_scatter(VT_BLOOD0, 0, 6, at, upv, 1.0f, 0, 256 * s, 320 * s, 2 * s, 4 * s, 16 * s, 32 * s, 0, 0, 1, 0.075f, -10000, 10, 10, 0xFF0000, 192, 0);
+        vp_scatter(VT_BLOOD0, 0, vfx_light_fx ? 3 : 6, at, upv, 1.0f, 0, 256 * s, 320 * s, 2 * s, 4 * s, 16 * s, 32 * s, 0, 0, 1, 0.075f, -10000, 10, 10, 0xFF0000, vfx_light_fx ? 255 : 192, 0);
     else {
         float dir[3] = { rnd11(), 0.5f - 0.75f * frand(), rnd11() };
         int i;
         norm(dir);
-        for (i = 0; i < 6; i++) {               /* six in a row, each faster than the last */
+        for (i = 0; i < 6; i += vfx_light_fx ? 2 : 1) {     /* six in a row, each faster than the last (lighter: every other one) */
             float v = 4 + 4 * (float)i;
-            vp_scatter(VT_BLOOD0, 0, 1, at, dir, rr(0.1f, 0.2f), 0, 128 * s, 128 * s, s, s, v * s, (v + 4) * s, 0, 0, 1, 0.05f, 0, 30, 30, 0xFF0000, 192, 1);
+            vp_scatter(VT_BLOOD0, 0, 1, at, dir, rr(0.1f, 0.2f), 0, 128 * s, 128 * s, s, s, v * s, (v + 4) * s, 0, 0, 1, 0.05f, 0, 30, 30, 0xFF0000, vfx_light_fx ? 255 : 192, 1);
         }
     }
     decal_add(at[0] + 128 * rnd11(), at[2] + 128 * rnd11(), rr(128, 256) * s);
@@ -234,7 +237,7 @@ static void vfx_death(const float *at, uint32_t color, int weapon, float s)
     int choice = weapon == 2 || weapon == 5 ? 2 : weapon == 3 || weapon == 4 ? 3 : (int)(frand() * 2.999f), i, k;
     if (choice == 3) { vfx_explosion(at, 1, 512, 800, 16, 0xFFE0C0); return; }       /* burnt */
     if (choice == 2) {                          /* into pieces */
-        vp_scatter(VT_BLOOD0, 0, 16, at, upv, 0.5f, 320 * s, 320 * s, 480 * s, 2 * s, 4 * s, 4 * s, 8 * s, 0, 0, 1, 0.05f, 0, 30, 40, 0xFF0000, 192, 0);
+        vp_scatter(VT_BLOOD0, 0, vfx_light_fx ? 8 : 16, at, upv, 0.5f, 320 * s, 320 * s, 480 * s, 2 * s, 4 * s, 4 * s, 8 * s, 0, 0, 1, 0.05f, 0, 30, 40, 0xFF0000, vfx_light_fx ? 255 : 192, 0);
         decal_add(at[0], at[2], rr(320, 480) * s);
         for (i = 0; i < 6; i++) {
             VP *p = vp_new();

@@ -67,8 +67,10 @@ static int matfx_room_off(void)
      *   boss 3  15167 / 20563  (4876 /  6967)     boss 4  11389 / 13337  (1981 / 2343)
      *   boss 5  13060 / 24868  (1339 /  3351)     boss 6  11713 / 16079  (1058 / 1321)
      *   boss 7  14784 / 16632  (3966 /  4361)
-     * off where the busiest frame is over 19,000: bosses 1, 3 and 5. AS_MATFXALL=1 draws them there too. */
-    static const unsigned char boss_off[7] = { 1, 0, 1, 0, 1, 0, 0 };
+     * off where the busiest frame is over 19,000: bosses 1, 3 and 5. AS_MATFXALL=1 draws them there too.
+     * Boss 7 as well (Jess, 2026-12-22): on the SS1 its fight ran 48 to 49 frames a second with them and 58.7
+     * without (tools/MiSTer_Tools/tools/perf/PERF.md). */
+    static const unsigned char boss_off[7] = { 1, 0, 1, 0, 1, 0, 1 };
     static int all = -1;
     if (all < 0) all = getenv("AS_MATFXALL") != NULL;
     if (!all && room == 1 && stage >= 0 && stage < 7 && boss_off[stage]) return 1;
