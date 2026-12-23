@@ -109,6 +109,24 @@ fix.
 | Half-Life, `+map c1a2`, standing still, 100 fps, vsync-bound | about half of them (391 of 784) written in place, about 15.6 KB each instead of 64 KB each. In the copy-whole phase, 46.5 MB over 9,900 frames; in place, 30.1 MB over 10,440 | Frame time 10.02 ms in both phases (vsync), driver thread 1.23-1.24 ms in both: no difference measurable at this load. Screenshots identical across the phases |
 | Ion Fury, E1L1 | none (Polymost here makes no sub-image uploads) | The new statistics only |
 
+**Quake without the vertical sync (2026-12-22, for issue #45).** `tests/ss1_quake_ab.sh` runs QuakeSpasm's
+`+timedemo demo3` at 640 x 480 with `PND_VSYNC=0`, `PND_STATS=200` and `PND_FRAMELOG`, once with `PND_SUB_INPLACE=0`
+and twice with the in-place path on:
+
+| Run | Timedemo | Sub-image uploads over the demo | Driver thread in the busy parts |
+|---|---|---|---|
+| copy whole | 1,090 frames, 11.6 s, 93.8 fps | 2,407 copied whole, 0.25 MB each (about 0.55 MB a frame) | 9.2-10.6 ms a frame |
+| in place on | 94.2 fps | 2,380 copied whole, 27 in place | 9.2-10.8 ms a frame |
+| in place on | (stopped after the demo) | 2,381 copied whole, 26 in place | 9.3-10.7 ms a frame |
+
+- This is the heavy case the issue looked for: two to three lightmap pages a frame, each copied whole.
+- The in-place rule applies to about 1 % of them. QuakeSpasm binds its lightmap pages in every frame, and without
+  the vertical sync the frame before is still in flight when the next update comes. So there is no gain here.
+- In Half-Life half of the updates qualified only because that scene waits for the vertical sync.
+- The game's own output is buffered, so the script sees the timedemo's line only minutes after the demo ends; the
+  driver's lines of the first 1,200 frames are the demo.
+- Logs: `/media/fat/logs/subcow` on the SS1.
+
 **After installing, each game from its menu entry:**
 - Quake: the attract demo, 11 screenshots over 50 s at 60 fps, with dynamic lights, muzzle flashes and lightstyles.
   No lightmap garbage or flicker in any of them. The statistics are not available here: Quake's `run.sh` has no
