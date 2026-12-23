@@ -285,6 +285,25 @@ kept as `gunman_armv7hf.so.b1223`): 5 runs, no crash. In all: 3 crashes in 8 run
 - city3a stays at about 49-51 fps: its game thread is flat (studio models 8 %, lightmap blending 5 %, world batching
   4 %, the fans 4 %, player moves 4 %); 60 fps would need about a fifth of it gone.
 
+**city3a, studio models and lightmap blending** (2026-12-23, in-run A/B, switched every 2 s):
+
+- **Studio light colors once per normal** (`patch_perf.py`, `libref_gl.so`): `R_StudioSetColorArray` ran for every
+  strip vertex and, on a model with no local light, only scaled its normal's light value to bytes; those bytes are
+  now made once per normal with the same expression (and the alpha byte once per blend value). `PND_STUDIO_FAST=0` as
+  before, `_AB=S` switches, `=check` computes both and counts differences: 17.8 million vertex colors checked in
+  city3a, 0 different (the same bytes, so the same picture). city3a, two runs: median 20.04 / 19.79 ms on against
+  20.14 / 19.93 off, the game's thread 22.74 / 22.58 against 23.20 / 22.72 ms a frame. rust1 (its models have local
+  lights, the old path): no change. Small, the same in both runs: kept.
+- **Lightmap blending**: 60 % of `R_BlendLightmaps` (4.8 % of city3a's game thread) is the batch's copy of each
+  polygon's corners, and the driver copies them again when the draw is recorded (`record_draw` takes the arrays'
+  span between the lowest and the highest index). An index-only batch into one array of the whole map would make the
+  driver copy far more (the span of the map, not of the draw); keeping last frame's batches pays only while the view
+  stands still (the order of a chain changes as the player moves). No exact cheaper way found; not changed.
+- Line profile of the rest (`hotlines.py`, the samples of one function by source line): `R_StudioDrawPoints`' time
+  is the bones' vertex transform (`Matrix3x4_VectorTransform`, about a fifth) and the strip loop; a NEON version
+  would differ from the scalar one only for denormal numbers, but would need a check mode of its own for an exact
+  picture; not done (about 0.2 ms at best).
+
 ### Suggested improvements, by what the measurements show
 
 1. **Frame pacing on the screen's refresh** (done in `userconfig.cfg`: `fps_max 62`, `sleeptime 5`): a third less
@@ -361,6 +380,20 @@ kept as `gunman_armv7hf.so.b1223`): 5 runs, no crash. In all: 3 crashes in 8 run
   after `userconfig.cfg` ran: its default is "0" in `patch_arm.py` now.
 - Rumble is still unseen: in the scripted runs the player keeps the AI core (d-pad right and R1 did not switch to
   the weapons Give all added), and the AI core fires no events. Weapon switching on the pad: to check by hand.
+- **The weapon-select list never showed** (2026-12-23, traced: the pad's button -> Xash3D's binding -> the client's
+  command -> the HUD). The bindings are right (`bindlist`: d-pad right `invnext`, left `invprev`, L1 and the left
+  trigger `+custom`, R1 `+attack`), the virtual pad's presses arrive (they changed the weapon), and `invnext` opens a
+  choice (the SDK's `gm_info 1` log: `[list] sel=weapon_shotgun slot=2`). But `CHudAmmo::Draw` returned before
+  `DrawWList` whenever a choice was open: that early return, meant for the customize menu (bucket 9), took every
+  weapon choice too, so the list was never drawn, on any pad. With `hud_autoswitch 1` (the SDK's default, from the
+  retail client) the weapon changed at once anyway, which hid it. Fixed in `patch_arm.py` (only a bucket-9 choice
+  returns early); seen on the SS1: the glowing list at the top right after d-pad right. Client a19e4ca6.
+  The pistol's modes: the customize choice opens and selects `cust_1GaussPistolFireType` (`cmd=cust_11`, the SDK's
+  `gm_test_custom 1` log); the earlier scripted runs held the AI core, or `hud_autoswitch` had switched away from the
+  pistol. A real pad takes the same path as the virtual one (an evdev pad through SDL's game controller to the
+  engine's bindings). The SDK's debug cvars (`gm_info`, `gm_test_custom`) exist only once the HUD is up: on the
+  command line put them after the map (`+map x +wait 240 +gm_info 1`). `gm_test_custom 1` is an automatic test: it
+  opens the customize menu by itself every 138 frames.
 
 ---
 

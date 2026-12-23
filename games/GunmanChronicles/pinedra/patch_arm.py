@@ -453,3 +453,11 @@ rep("dlls/nodes.cpp",
     "\tif (m_Cache[iHash].v == vecOrigin)\n\t{\n\t\t//ALERT(at_aiconsole, \"Cache Hit.\\n\");\n\t\treturn m_Cache[iHash].n;\n",
     "\tif (m_Cache[iHash].v == vecOrigin)\n\t{\n\t\t//ALERT(at_aiconsole, \"Cache Hit.\\n\");\n"
     "\t\treturn (m_Cache[iHash].n >= 0 && m_Cache[iHash].n < m_cNodes) ? m_Cache[iHash].n : -1; // MiSTer Pinedra: never a node past the end\n")
+
+# The weapon-select list never showed (Jess, 2026-12-23): CHudAmmo::Draw returned early whenever a choice was open
+# (gpActiveSel), to show only the customization panel and hint (meant for the customize menu, bucket 9), so a weapon
+# choice (invnext / invprev / the slot keys) never reached DrawWList. With hud_autoswitch 1 (the default, from the
+# retail client) the weapon still changed at once, which hid the bug. Now only a choice in bucket 9 returns early.
+rep("cl_dll/ammo.cpp",
+    "\tif (gpActiveSel && gpActiveSel != (WEAPON*)1)\n\t{\n\t\tDrawCustomizationPanel();\n",
+    "\tif (gpActiveSel && gpActiveSel != (WEAPON*)1 && gpActiveSel->iSlot == 9) // MiSTer Pinedra: the customize choice only; a weapon choice shows the list below\n\t{\n\t\tDrawCustomizationPanel();\n")
