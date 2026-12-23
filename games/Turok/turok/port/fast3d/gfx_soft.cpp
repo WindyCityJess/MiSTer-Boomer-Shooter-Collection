@@ -23,6 +23,13 @@
  * RGBA, and codes the game's few combiner shapes directly; the generic path replicates the shader
  * formula for formula and handles the rest (texture 1, noise, grayscale, blur).
  *
+ * The second thread starts early (2026-12-22): in a level the main thread spent 18 ms of a frame's 84 handing
+ * the game's draw calls in, with the other processor idle, and only then did both draw (62 ms; perf on the
+ * MiSTer). Now the second thread draws its rows of each call as soon as the call is recorded, and has a larger
+ * part of the stripes than the main thread, which draws its own rows at the frame's end as before; the part is
+ * adjusted frame by frame until both finish together. The picture is the same whoever draws a row.
+ * TUROK_SOFT_STREAM=0: the second thread starts at the frame's end, with half the stripes, as before.
+ *
  * MiSTer port, 2026-11-29 (WindyCityJess, written with AI assistance). GPL-2.0-or-later like the rest of port/fast3d. */
 #include <cstdint>
 #include <climits>
@@ -35,6 +42,7 @@
 #include <memory>
 #include <utility>
 #include <algorithm>
+#include <atomic>
 #include <pthread.h>
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
 #include <arm_neon.h>
@@ -151,7 +159,19 @@ unsigned last_tris = 0, last_pixels = 0, last_uploads = 0, last_span = 0, last_f
 /* the two threads' rows: stripes of 1 << stripe_shift rows, alternating. 3 (8 rows) was the first choice; a wider
  * stripe lets a small triangle be set up by one thread only (TUROK_SOFT_STRIPE, 2026-12-05) */
 int stripe_shift = 3;
-inline bool row_mine(int py) { return tl_bands <= 1 || ((py >> stripe_shift) & 1) == tl_band; }
+/* which thread a row is (2026-12-22): row_owner[py], 0 the main thread, 1 the second. The second thread has
+ * band_share of 256 of the stripes, spread evenly (128: every other stripe, the odd ones, as it always was). The
+ * table is written by the main thread only while the second is idle (start_session), so both read it freely. */
+enum { MAX_ROWS = 1024 };
+uint8_t row_owner[MAX_ROWS];
+int band_share = 128;
+inline bool row_mine(int py) { return tl_bands <= 1 || row_owner[py] == tl_band; }
+static void make_row_owner(int rows) {
+    for (int py = 0; py < MAX_ROWS; py++) {
+        const int s = py >> stripe_shift;
+        row_owner[py] = (py < rows && (((s + 1) * band_share) >> 8) != ((s * band_share) >> 8)) ? 1 : 0;
+    }
+}
 
 inline uint32_t pack_rgba(int r, int g, int b, int a) {
     return (uint32_t)r | ((uint32_t)g << 8) | ((uint32_t)b << 16) | ((uint32_t)a << 24);
@@ -1638,7 +1658,7 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     if (span_skip == 7) return;
     /* both threads walk every triangle: one whose rows all lie in one stripe of 8 is the other thread's
      * half the time, and leaves before the setup below (2026-12-04, the perf goal) */
-    if (tl_bands > 1 && (miny >> stripe_shift) == ((maxy - 1) >> stripe_shift) && ((miny >> stripe_shift) & 1) != tl_band) return;
+    if (tl_bands > 1 && (miny >> stripe_shift) == ((maxy - 1) >> stripe_shift) && row_owner[miny] != tl_band) return;
 
     /* the whole triangle behind what is there (2026-12-05, the perf goal): its nearest depth (a vertex's: the depth is
      * linear on the screen) at or behind the coarse depth (the farthest depth kept per row and 16-pixel block, an
@@ -2000,8 +2020,16 @@ struct DrawCmd {
     size_t ntris;
 };
 
-std::vector<DrawCmd> frame_cmds;   /* the main thread records, the frame's end draws */
-size_t frame_ncmds = 0;            /* entries in use (the vectors keep their capacity) */
+/* The recorded calls, in chunks that never move (2026-12-22): the second thread reads call i while the main thread
+ * records call i + 1, so the storage must not be reallocated under it (a std::vector's would be). The table of
+ * chunks is fixed; a chunk is made once and kept (its calls' vectors keep their capacity, as before). */
+enum { CMD_CHUNK_SHIFT = 9, CMD_CHUNK = 1 << CMD_CHUNK_SHIFT, CMD_CHUNKS_MAX = 512 };   /* 262,144 calls */
+DrawCmd *cmd_chunks[CMD_CHUNKS_MAX];
+size_t cmd_chunks_n = 0;
+inline DrawCmd &cmd_at(size_t i) { return cmd_chunks[i >> CMD_CHUNK_SHIFT][i & (CMD_CHUNK - 1)]; }
+size_t frame_ncmds = 0;            /* calls recorded (the main thread's count) */
+/* what the second thread may read: the calls below this count are complete */
+std::atomic<size_t> cmd_published{0};
 /* the order the calls are drawn in (2026-12-05): each run of consecutive plain opaque calls (depth test and
  * update, no blend, no decal) sorted near to far by the mean depth of its vertices, so the depth test and the
  * coarse depth reject the hidden before it is shaded; everything else, and the runs' places, stay in the game's
@@ -2028,9 +2056,9 @@ static void make_frame_order(void) {
     keys.resize(frame_ncmds);
     size_t i = 0;
     while (i < frame_ncmds) {
-        if (!cmd_plain_opaque(frame_cmds[i])) { i++; continue; }
+        if (!cmd_plain_opaque(cmd_at(i))) { i++; continue; }
         size_t j = i;
-        while (j < frame_ncmds && cmd_plain_opaque(frame_cmds[j])) { keys[j] = cmd_depth_key(frame_cmds[j]); j++; }
+        while (j < frame_ncmds && cmd_plain_opaque(cmd_at(j))) { keys[j] = cmd_depth_key(cmd_at(j)); j++; }
         if (j - i > 1) std::sort(frame_order.begin() + i, frame_order.begin() + j, [](uint32_t a, uint32_t b) { return keys[a] < keys[b]; });
         i = j;
     }
@@ -2089,28 +2117,53 @@ static void clear_rows(bool clear_color, bool clear_depth) {
 
 struct BandStats { unsigned tris, pixels, span, fast_tris; unsigned px[3], us[3]; };
 
+/* one recorded call, this thread's rows of it (the calls in the game's order, or sorted: frame_order) */
+static bool session_sorted = false;   /* this session's calls are drawn in frame_order (TUROK_SOFT_SORT) */
+static inline void run_cmd(size_t i) {
+    const DrawCmd &c = cmd_at(session_sorted ? frame_order[i] : i);
+    load_state(c.st);
+    if (c.clear) clear_rows(c.clear_color, c.clear_depth);
+    else draw_cmd(c);
+}
+
 /* draw the recorded frame's rows of one band */
 static void run_band(int band, int bands, BandStats &out) {
     tl_band = band; tl_bands = bands;
-    for (size_t i = 0; i < frame_ncmds; i++) {
-        const DrawCmd &c = frame_cmds[frame_order[i]];
-        load_state(c.st);
-        if (c.clear) clear_rows(c.clear_color, c.clear_depth);
-        else draw_cmd(c);
-    }
+    for (size_t i = 0; i < frame_ncmds; i++) run_cmd(i);
     out.tris = stat_tris; out.pixels = stat_pixels; out.span = stat_span; out.fast_tris = stat_fast_tris;
     for (int k = 0; k < 3; k++) { out.px[k] = stat_px[k]; out.us[k] = stat_us[k]; }
 }
 
 /* the worker: one thread for the frame's second band, kept for the program's life and placed on CPU 1
  * (the hybrid library pins the game to CPU 0, and a thread made later inherits that: the first version
- * of this had both threads on one CPU). On CPU 1 it outranks Main_MiSTer, which lives there at nice 0. */
+ * of this had both threads on one CPU). On CPU 1 it outranks Main_MiSTer, which lives there at nice 0.
+ *
+ * A session (2026-12-22) is the calls from one execute_frame() to the next. The second thread is started for it
+ * (worker_state 1) at its first call, or at its end when it is not streamed, and draws every published call's rows
+ * of its band; when it has caught up it sleeps until another call is published or the session is closed. The
+ * main thread closes the session in execute_frame(), draws its own band and waits for worker_state 2.
+ * No wake-up is lost: the second thread says it is about to sleep (worker_waiting) before it looks at the count
+ * and the closed flag once more, under the mutex; the main thread changes those first and looks at
+ * worker_waiting after, and signals under the same mutex. */
 static pthread_t worker_thread;
 static pthread_mutex_t worker_mx = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t worker_cv = PTHREAD_COND_INITIALIZER;
 static int worker_state = 0;        /* 0 idle, 1 go, 2 done */
 static bool worker_up = false;
 static BandStats worker_stats;
+static std::atomic<bool> session_closed{false};   /* no call will be added to this session */
+static std::atomic<bool> worker_waiting{false};
+static uint64_t worker_done_us = 0;               /* when the second thread finished the session */
+static bool session_started = false;              /* the second thread has been started for this session */
+static int stream_enabled = 1;                    /* TUROK_SOFT_STREAM */
+static int share_fixed = 0;                       /* TUROK_SOFT_SHARE: the second thread's part of 256, not adjusted */
+
+static void worker_wake(void) {
+    if (!worker_waiting.load()) return;
+    pthread_mutex_lock(&worker_mx);
+    pthread_cond_broadcast(&worker_cv);
+    pthread_mutex_unlock(&worker_mx);
+}
 
 static void *worker_main(void *) {
     {
@@ -2125,13 +2178,40 @@ static void *worker_main(void *) {
         pthread_mutex_unlock(&worker_mx);
         stat_tris = stat_pixels = stat_span = stat_fast_tris = 0;
         for (int k = 0; k < 3; k++) stat_px[k] = stat_us[k] = 0;
-        run_band(1, 2, worker_stats);
+        tl_band = 1; tl_bands = 2;
+        size_t i = 0;
+        for (;;) {
+            const size_t n = cmd_published.load();
+            while (i < n) run_cmd(i++);
+            if (session_closed.load()) {
+                if (i == cmd_published.load()) break;
+                continue;
+            }
+            worker_waiting.store(true);
+            pthread_mutex_lock(&worker_mx);
+            while (i == cmd_published.load() && !session_closed.load()) pthread_cond_wait(&worker_cv, &worker_mx);
+            pthread_mutex_unlock(&worker_mx);
+            worker_waiting.store(false);
+        }
+        worker_stats.tris = stat_tris; worker_stats.pixels = stat_pixels; worker_stats.span = stat_span; worker_stats.fast_tris = stat_fast_tris;
+        for (int k = 0; k < 3; k++) { worker_stats.px[k] = stat_px[k]; worker_stats.us[k] = stat_us[k]; }
+        worker_done_us = now_us();
         pthread_mutex_lock(&worker_mx);
         worker_state = 2;
         pthread_cond_broadcast(&worker_cv);
         pthread_mutex_unlock(&worker_mx);
     }
     return nullptr;
+}
+
+/* the second thread started for this session (the rows' owners settled first: it reads them from now on) */
+static void start_session(void) {
+    make_row_owner(fb_h);
+    session_started = true;
+    pthread_mutex_lock(&worker_mx);
+    worker_state = 1;
+    pthread_cond_broadcast(&worker_cv);
+    pthread_mutex_unlock(&worker_mx);
 }
 
 static void worker_start_once(void) {
@@ -2146,36 +2226,65 @@ static void execute_frame(void) {
     const uint64_t t_raster0 = now_us();
     DrawState saved;
     snapshot_state(saved);
-    make_frame_order();
     BandStats mine = {};
-    if (worker_up) {
-        pthread_mutex_lock(&worker_mx);
-        worker_state = 1;
-        pthread_cond_broadcast(&worker_cv);
-        pthread_mutex_unlock(&worker_mx);
+    if (worker_up && fb_h <= MAX_ROWS) {
+        if (!session_started) {   /* not streamed: the second thread starts now, with every call there */
+            session_sorted = sort_opaque != 0;
+            if (session_sorted) make_frame_order();
+            start_session();
+        }
+        session_closed.store(true);
+        worker_wake();
         run_band(0, 2, mine);
+        const uint64_t main_done_us = now_us();
         pthread_mutex_lock(&worker_mx);
         while (worker_state != 2) pthread_cond_wait(&worker_cv, &worker_mx);
         worker_state = 0;
         pthread_mutex_unlock(&worker_mx);
         stat_pixels += worker_stats.pixels; stat_span += worker_stats.span;   /* the triangles are counted by both: keep the main thread's */
         for (int k = 0; k < 3; k++) { stat_px[k] += worker_stats.px[k]; stat_us[k] += worker_stats.us[k]; }
+        /* the second thread's part of the stripes, for the next session: a little more when it finished well
+         * before the main thread, a little less when the main thread had to wait for it */
+        if (stream_enabled && !share_fixed && frame_ncmds > 64) {
+            const int64_t late = (int64_t)worker_done_us - (int64_t)main_done_us;
+            if (late > 1500 && band_share > 96) band_share -= 2;
+            else if (late < -1500 && band_share < 216) band_share += 2;
+        }
     } else {
+        session_sorted = sort_opaque != 0;
+        if (session_sorted) make_frame_order();
         run_band(0, 1, mine);
     }
     tl_band = 0; tl_bands = 1;
     load_state(saved);
     for (int t = 0; t < 2; t++) tex_cur[t] = nullptr;
+    /* the second thread is idle again: the next session starts empty */
     frame_ncmds = 0;
+    cmd_published.store(0);
+    session_closed.store(false);
+    session_started = false;
+    session_sorted = false;
     raster_us_frame += now_us() - t_raster0;
 }
 
-static DrawCmd &new_cmd(void) {
-    if (frame_ncmds == frame_cmds.size()) frame_cmds.emplace_back();
-    DrawCmd &c = frame_cmds[frame_ncmds++];
+/* the next call's slot, to be filled and then published with commit_cmd() */
+static DrawCmd &next_cmd(void) {
+    if (frame_ncmds == cmd_chunks_n * CMD_CHUNK) {
+        if (cmd_chunks_n == CMD_CHUNKS_MAX) execute_frame();   /* the table is full: what is recorded is drawn now */
+        else cmd_chunks[cmd_chunks_n++] = new DrawCmd[CMD_CHUNK];
+    }
+    DrawCmd &c = cmd_at(frame_ncmds);
     c.clear = false; c.clear_color = c.clear_depth = false;
     c.prg = nullptr; c.ntris = 0;
     return c;
+}
+
+/* the slot is complete: the second thread may draw it (and is started for the session at its first call) */
+static void commit_cmd(void) {
+    cmd_published.store(++frame_ncmds);
+    if (!worker_up || !stream_enabled || sort_opaque || fb_h > MAX_ROWS) return;
+    if (!session_started) start_session();
+    else worker_wake();
 }
 
 /* ------------------------------------------------------------------ the API */
@@ -2332,11 +2441,12 @@ void soft_set_use_alpha(bool use_alpha, bool modulate) { st_blend = use_alpha; s
 
 void soft_draw_triangles(float buf_vbo[], size_t buf_vbo_len, size_t buf_vbo_num_tris) {
     if (!cur_prg || buf_vbo_num_tris == 0) return;
-    DrawCmd &c = new_cmd();
+    DrawCmd &c = next_cmd();
     snapshot_state(c.st);
     c.prg = cur_prg;
     c.ntris = buf_vbo_num_tris;
     c.vbo.assign(buf_vbo, buf_vbo + buf_vbo_len);
+    commit_cmd();
 }
 
 void resize_frame(int w, int h) {
@@ -2365,6 +2475,8 @@ void soft_init(void) {
     { const char *e = getenv("TUROK_SOFT_OCCLUDE"); if (e && *e) occlude = atoi(e); }
     { const char *e = getenv("TUROK_SOFT_SORT"); if (e && *e) sort_opaque = atoi(e); }
     { const char *e = getenv("TUROK_SOFT_STRIPE"); if (e && *e) stripe_shift = atoi(e); }
+    { const char *e = getenv("TUROK_SOFT_STREAM"); if (e && *e) stream_enabled = atoi(e) != 0; }
+    { const char *e = getenv("TUROK_SOFT_SHARE"); if (e && *e) { share_fixed = 1; band_share = std::min(240, std::max(16, atoi(e))); } }
     worker_start_once();
     resize_frame(fb_w, fb_h);
     fprintf(stderr, "[soft] software rasterizer %dx%d (integer pixel path%s, %d thread%s)\n", fb_w, fb_h,
@@ -2373,7 +2485,7 @@ void soft_init(void) {
 #else
             "",
 #endif
-            worker_up ? 2 : 1, worker_up ? "s, the second on CPU 1" : "");
+            worker_up ? 2 : 1, worker_up ? (stream_enabled ? "s, the second on CPU 1 from the frame's first call" : "s, the second on CPU 1") : "");
 }
 
 void soft_on_resize(void) {}
@@ -2410,8 +2522,9 @@ void soft_copy_framebuffer(int fb_dst, int fb_src, int left, int top, bool flip_
 }
 
 void soft_clear_framebuffer(bool clear_color, bool clear_depth) {
-    DrawCmd &c = new_cmd();
+    DrawCmd &c = next_cmd();
     c.clear = true; c.clear_color = clear_color; c.clear_depth = clear_depth;
+    commit_cmd();
 }
 
 void soft_resolve_msaa_color_buffer(int fb_id_target, int fb_id_source) { (void)fb_id_target; (void)fb_id_source; }
