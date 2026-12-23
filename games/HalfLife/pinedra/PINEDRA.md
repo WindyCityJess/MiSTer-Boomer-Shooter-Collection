@@ -89,3 +89,8 @@ Opposing Force and Blue Shift use the same code, so their game libraries are reb
 
 Checked on the SS1: 3 fights each in c2a5, of2a5 and ba_yard4 (game_agent), no crash, no engine error. Installed
 2026-12-23; the files before are kept as `.b1223h` beside them in `Xash3D_PND/data/<game>/dlls/` and `run.sh.b1223h`.
+
+Dynamic lights in the visible set, checked in Half-Life, Opposing Force and Blue Shift (2026-12-23): a paused level
+with `PND_DLIGHT_PVS_AB` switching, 6 screenshots with it on and 6 with it off in c2a5, c1a1, of2a5, of1a1, ba_yard4
+and ba_security1, the flashlight on (not in Opposing Force: its key is night vision, which moves): all 72 pictures
+identical within each level.
