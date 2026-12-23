@@ -13,13 +13,20 @@ D=$(for d in /media/usb[0-7]/games/dnk/Xash3D "$G"; do [ -d "$d/$GAME" ] && { ec
 [ -n "$D" ] || exit 1
 mkdir -p "$B/data" && cd "$B/data" || exit 1
 # the game's libraries beside this build's own files: the engine did not load them through XASH3D_RODIR
-# ("can't initialize client", 2026-12-14); copied when missing or changed in size
+# ("can't initialize client", 2026-12-14); copied when missing or changed in size. A library of this build's own
+# (gamelibs/<game>/<sub>/, build_gamelibs.sh: the node graph's guards, 2026-12-23) takes the place of the set's and is
+# compared by content (the guarded build can have the same size as the set's)
 for sub in cl_dlls dlls; do
     mkdir -p "$B/data/$GAME/$sub"
     for f in "$D/$GAME/$sub"/*.so; do
         [ -f "$f" ] || continue
         t="$B/data/$GAME/$sub/$(basename "$f")"
-        [ -f "$t" ] && [ "$(stat -c %s "$f")" = "$(stat -c %s "$t")" ] || cp -f "$f" "$t"
+        o="$B/gamelibs/$GAME/$sub/$(basename "$f")"
+        if [ -f "$o" ]; then
+            cmp -s "$o" "$t" || cp -f "$o" "$t"
+        else
+            [ -f "$t" ] && [ "$(stat -c %s "$f")" = "$(stat -c %s "$t")" ] || cp -f "$f" "$t"
+        fi
     done
 done
 export LD_LIBRARY_PATH=$B:/media/fat/pinedra/lib

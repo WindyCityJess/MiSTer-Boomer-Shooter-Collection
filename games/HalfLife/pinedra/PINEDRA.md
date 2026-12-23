@@ -69,3 +69,23 @@ vertex's color is its normal's light value as bytes; those bytes are now made on
 expression. `PND_STUDIO_FAST=0` as before, `_AB=S` switches, `=check` compares both ways (17.8 million colors in
 Gunman Chronicles' city3a, 0 different). city3a: the game's thread 0.1-0.5 ms a frame less. Installed `libref_gl.so`
 2b4abacb (5a2acdaa kept as `Xash3D_PND/libref_gl.so.b1223b`).
+
+## The node graph's guards in the game libraries (2026-12-23)
+
+Valve's SDK `nodes.cpp` can hand the monsters' route search a node past the end of the graph (Gunman Chronicles'
+rust6a: node 173 of 90, a crash in `CGraph::FindShortestPath`; `games/GunmanChronicles/pinedra/patch_arm.py`). Half-Life,
+Opposing Force and Blue Shift use the same code, so their game libraries are rebuilt with the same guards:
+
+- `patch_nodes.py <tree> [tag]`: the guards for any SDK tree (both `if( x )` and `if (x)` spacing). Valid graphs take
+  the same path as before; a bad node becomes "no node" / "no path" / "no route", logged once on stderr.
+- `build_gamelibs.sh [patched|plain]`: hlsdk-portable as Danik's Xash3D release built it (the same branches and
+  flags, Debian bullseye's arm-linux-gnueabihf GCC 10.2.1-6). `plain` gives Danik's files byte for byte, which shows
+  the build matches his; `patched` adds the guards.
+- The libraries are in `games/HalfLife/games/dnk/Xash3D_PND/gamelibs/<game>/dlls/` (valve `hl_armv7hf.so` 184e6145,
+  gearbox `opfor_armv7hf.so` a7e10fc6, bshift `hl_armv7hf.so` and `bshift_armv7hf.so` 6185e02c). `run.sh` copies a
+  library from `Xash3D_PND/gamelibs` over the set's when present, compared by content (the guarded build can have the
+  same size). `install_on_ss1.sh` does not copy `gamelibs`; put the folder in `Xash3D_PND/` by hand.
+- Only this build's `Xash3D_PND` uses them; Danik's hybrid core (`Xash3D/<game>`) is unchanged.
+
+Checked on the SS1: 3 fights each in c2a5, of2a5 and ba_yard4 (game_agent), no crash, no engine error. Installed
+2026-12-23; the files before are kept as `.b1223h` beside them in `Xash3D_PND/data/<game>/dlls/` and `run.sh.b1223h`.
