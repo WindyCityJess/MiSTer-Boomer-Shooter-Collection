@@ -115,11 +115,15 @@ static float frand(void)                    /* 0..1 */
  * AS_DRAWSKIP=<bits> (a test, changes the picture): leaves kinds out, bit n = kind n of the list below (1 the room's
  * solid pass, 2 its blended pass, 4 the boss's solid parts, 8 its see-through parts, 16 its second passes, 32 / 64 /
  * 128 the same for all other models, 256 the effects, 512 the HUD): the time a kind costs on the MiSTer is the frame
- * time with it minus the frame time without it. */
+ * time with it minus the frame time without it.
+ * AS_FXSKIP=<bits> (a test, changes the picture): leaves parts of the effects pass out: 1 the blob shadows, 2 the
+ * players' shots, 4 the floor marks, 8 the particles blended normally, 16 the particles added as light, 32 debris,
+ * numbered buffers and thin lines, 64 the bursts of the fx list, 128 the enemies' shots, 256 boss lights, bomb and
+ * shield, 512 auras and the cure effect. */
 enum { DS_ROOM, DS_ROOMBL, DS_BOSS, DS_BOSSBL, DS_BOSSFX, DS_MODEL, DS_MODELBL, DS_MODELFX, DS_EFFECTS, DS_HUD, DS_N };
 static const char *const ds_name[DS_N] = { "room solid", "room blended", "boss solid", "boss see-through", "boss 2nd passes",
     "models solid", "models see-through", "models 2nd passes", "effects", "hud" };
-static int ds_on, ds_skip, ds_cat = -1, ds_boss, ds_nframes;
+static int ds_on, ds_skip, fx_skip, ds_cat = -1, ds_boss, ds_nframes;
 static double ds_tris[DS_N], ds_calls[DS_N], ds_area[DS_N], ds_pass[DS_N], ds_fx[3], ds_fxq, ds_cnt[3];
 static float ds_fxtex[10];                      /* the particles' area by picture (as_vfx.h's VT_ list), summed over a block */
 static unsigned long long ds_b0;
@@ -3955,16 +3959,16 @@ static void draw_lights(void)
         float g[3] = { a_pos[0], 0, a_pos[2] };
         disc(g, 2, 256, 0x00000060);
     }
-    for (i = 0; i < 2 && demo < 2; i++)
+    for (i = 0; i < 2 && demo < 2 && !(fx_skip & 1); i++)
         if (pl[i].active && !(pl[i].flags & (PF_HIDDEN | PF_EXITED | PF_OUT | PF_FALL))) disc(pl[i].pos, 2, PRADIUS * 0.5f, 0x00000070);
-    for (i = 0; i < MAXENEMY; i++)
+    for (i = 0; i < MAXENEMY && !(fx_skip & 1); i++)
         if (enemy[i].state == EN_ALIVE && enemy[i].active && enemy[i].hp > 0 && enemy[i].pos[1] > 0 && !enemy_is_part(&enemy[i])
             && on_screen(enemy[i].pos, 0.2f)) {
             float g[3] = { enemy[i].pos[0], 0, enemy[i].pos[2] };
             disc(g, 2, enemy[i].radius * 0.6f, 0x00000070);
         }
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-    for (i = 0; i < MAXSHOT; i++) {
+    for (i = 0; i < MAXSHOT && !(fx_skip & 2); i++) {
         const Shot *s = &shot[i];
         if (!s->state) continue;
         switch (s->kind) {
@@ -4001,7 +4005,7 @@ static void draw_lights(void)
         }
     }
     if (demo == 2) demo_strands();
-    if (demo == 0) { vfx_auras(); cure_draw(); }
+    if (demo == 0 && !(fx_skip & 512)) { vfx_auras(); cure_draw(); }
     vfx_draw();
     fill_report();
     if (0) {                                        /* (the port's first muzzle flash; as_vfx.h has the game's) */
@@ -4023,7 +4027,7 @@ static void draw_lights(void)
         }
         glBindTexture(GL_TEXTURE_2D, glow_tex);
     }
-    for (i = 0; i < MAXFX; i++) {
+    for (i = 0; i < MAXFX && !(fx_skip & 64); i++) {
         const Fx *f = &fx[i];
         uint32_t a;
         if (f->life <= 0) continue;
@@ -4071,15 +4075,15 @@ static void draw_lights(void)
         }
         spark(f->pos, 1.8f * f->size * (f->kind == 1 ? 2.0f - f->life / f->life0 : 0.4f + 0.6f * f->life / f->life0), f->rgb << 8 | a);
     }
-    eshots_draw();
-    if (room == 1) boss_lights();
-    if (bomb_owner >= 0) {
+    if (!(fx_skip & 128)) eshots_draw();
+    if (room == 1 && !(fx_skip & 256)) boss_lights();
+    if (bomb_owner >= 0 && !(fx_skip & 256)) {
         float n = bomb_t - 45, r = n > 0 ? 128 + 0.075f * n * (n - 1) : 60 + bomb_t * 2;
         if (r > 1600) r = 1600;
         disc(bomb_pos, 30, r, bomb_t < 196 ? 0x80C0FF50 : 0x80C0FF20);
         disc(bomb_pos, 32, r * 0.92f, 0x2040A040);
     }
-    for (i = 0; i < 2; i++)
+    for (i = 0; i < 2 && !(fx_skip & 256); i++)
         if (pl[i].active && pl[i].shield > 0 && !(pl[i].flags & (PF_HIDDEN | PF_EXITED | PF_OUT)))
             disc(pl[i].pos, 140, PRADIUS * 1.2f, 0x60FFA040);
     glDepthMask(GL_TRUE);
@@ -4669,6 +4673,7 @@ int main(int argc, char **argv)
     if (spike_ms == 1) spike_ms = 30;
     if ((ds_on || spike_ms) && !vfx_fillstat) vfx_fillstat = 2;      /* the effects' areas are counted, not printed frame by frame */
     ds_skip = getenv("AS_DRAWSKIP") ? atoi(getenv("AS_DRAWSKIP")) : 0;
+    fx_skip = getenv("AS_FXSKIP") ? atoi(getenv("AS_FXSKIP")) : 0;
     /* AS_EXPDEPTH=1 or 2 (a test): the explosion's sprite buffers drawn in their order with depth writes (as_vfx.h).
        Tried against the original's escape pictures and refuted: the ball goes dark and torn (mean red 74 against 148). */
     vfx_exp_depth = vfx_light_blast ? 0 : getenv("AS_EXPDEPTH") ? atoi(getenv("AS_EXPDEPTH")) : 1;

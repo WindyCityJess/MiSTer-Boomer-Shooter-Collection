@@ -1229,7 +1229,7 @@ static void vfx_draw(void)
     glBindTexture(GL_TEXTURE_2D, fx_tex);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glBegin(GL_QUADS);
-    for (i = 0; i < MAXDECAL; i++) {
+    for (i = 0; i < MAXDECAL && !(fx_skip & 4); i++) {
         float cs, sn, c[4][3];
         if (decal[i].alpha <= 0) continue;
         /* the game's size word for a floor mark is its half DIAGONAL: the corners lie that far out on the mark's
@@ -1251,6 +1251,7 @@ static void vfx_draw(void)
     for (pass = 0; pass < npass; pass++) {
         int add = pass == 1;
         nord = 0;
+        if (fx_skip & (pass == 0 ? 8 : pass == 1 ? 16 : 32)) continue;
         if (pass < 3) { for (i = 0; i < vp_max; i++) if (vp[i].on && !vp[i].grp) ord[nord++] = (short)i; }
         else {                                  /* the numbered buffers in their order, each far to near, writing depth by the game's rule */
             for (i = 0; i < vp_max; i++)
@@ -1366,7 +1367,7 @@ static void vfx_draw(void)
         if (begun) glEnd();
         if (pass >= 3) { glDepthMask(GL_FALSE); glDisable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.0f); }
     }
-    vline_draw();
+    if (!(fx_skip & 32)) vline_draw();
     glBlendFunc(GL_SRC_ALPHA, GL_ONE);
     glBindTexture(GL_TEXTURE_2D, glow_tex);
 }

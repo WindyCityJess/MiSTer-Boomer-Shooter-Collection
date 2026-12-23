@@ -642,7 +642,28 @@ Not settled, and why:
 - A worm's swipe hurts by the worm's posed bones: a swiping worm outside the picture hurts nobody in the port
   (the game poses it all the same). The menus' cursor frame is brighter in the port's pictures than in the
   original's at the frames compared (it pulses in both; its course was not measured).
-- Nothing of this pass has been tried on the MiSTer.
+- STAGE ATTACK's GAME OVER: the title comes 287 frames after the voice in the port (PC build and MiSTer alike:
+  voice at frame 1433, title at 1720 of the test run), where the entry above says "the voice and 300 frames";
+  from which frame the game counts its 300 was not read again.
+
+Tried on the MiSTer (2026-12-23, the SuperStation one at 1000 MHz, the program's own pictures at given logic
+frames; 330 pictures, test switches as in the entries above). Of the 17 entries of this pass, 15 show there as
+written: the boss death's rays (stages 3, 4 and 7 to the frame, stage 6 in one picture), the machine guns' bolts,
+the second form's frame counts (hum off at 333, 0x32 to the hum 123, glide 93), the worm's swipe (0x30 on the
+41st frame, no hit), the opening logo (lit rows 119 to 327, the added white layer), the staff roll's font (rows
+217 to 256, columns 211 to 497), the MODE and STAGE menus with locks (all 26 states, the 27 sound requests), BACK
+and END, the last stage's score screen and name entry (38 frames after END), the life panel sliding out, the boss
+gauge's fill, STAGE ATTACK's GAME OVER, the music fade's plateaus 0.4 s apart (in the program's mixed sound
+written to a file), and Start putting a player back before PRESS START shows (the player put out by a test
+switch, Start from the scripted pad). The other two exist only with `AS_FULLFX=1`, as "left out on purpose"
+says: the stage 5 fireballs' color course (seen with the switch: orange tongues with broad violet tails) and the
+depth rule. The escape's fire ball is about half as bright and fades about 30 frames sooner with the MiSTer's
+lighter effects; with `AS_FULLFX=1` it is within 10 units of the PC's numbers (at 5.9 to 10.5 frames a second
+during the blast). The logic frames equal the PC build's to the frame in every run without chance. Runs with
+chance part ways after a while: the lighter effects draw from the game's chance numbers (the PC build with
+`AS_LIGHTFX=1` follows the MiSTer's log far longer). Not tried there: stage 6's rays to the frame, the depth rule
+in stage 2's death demo, the second form's close swipe, a rejoin after a real death, the staff roll's dedication,
+brackets and ampersand. Nothing was heard.
 
 ## The stage 4 boss's damage rules, checked against the game's code
 
