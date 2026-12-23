@@ -29,6 +29,7 @@ python3 "$EDUKE32/games/TekWar/build-tools/patch_tekstats.py" $T || exit 1   # t
 python3 "$EDUKE32/games/TekWar/build-tools/patch_tektest.py" $T || exit 1   # kills in the log, TEKWAR_TEST_NEAR test switch (2026-12-17)
 python3 "$EDUKE32/games/TekWar/build-tools/patch_tekcdmusic.py" $T || exit 1   # the manual's CD music keys, tracks as music/trackNN.ogg (2026-12-17)
 python3 "$EDUKE32/games/TekWar/build-tools/patch_teklogos.py" $T || exit 1   # the publisher logo film skipped, the title and Shatner intro kept (QOL.txt, 2026-12-17)
+python3 "$EDUKE32/games/TekWar/build-tools/patch_tekexit.py" $T || exit 1   # the game leaves on SIGTERM: tekwar.ini and the run log are kept (2026-12-23)
 # the crash reporter (mister_crash.c, 2026-11-19)
 cp "$EDUKE32/shared/jf-mister-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
 R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix

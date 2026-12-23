@@ -39,3 +39,9 @@
 #include "corr8.h"
 #include "c8port.h"
 #include "c8design.h"   /* the design packet features (2026-12-14) */
+
+#ifdef MISTER_HYBRID
+// MiSTer: the game leaves on the engine's quit event: another core was loaded, or SIGTERM (patch_c8exit.py, 2026-12-23)
+int mister_handleevents(void);
+#define handleevents mister_handleevents
+#endif

@@ -16,6 +16,8 @@ TekWar on the MiSTer through **jftekwar** on [`../jfbuild`](../../shared/jfbuild
 
 Playing. L3 = Conceal Weapon. Upstream PR jonof/jftekwar#7.
 
+Since 2026-12-23 the game leaves by itself when another core is loaded (`build-tools/patch_tekexit.py`: a mission and the films now read the engine's quit event too, and the game takes the steps of its own end, writing `tekwar.ini`). Before, it played on until the launcher killed it, and the run log never reached `logs/dnk/jfSW_TEKWAR/`. Measured on the SS1: gone 0.16 s after a SIGTERM, 0.9 s after the menu core's load command.
+
 ---
 
 Part of the [MiSTer Boomer Shooter Collection](../../README.md). Game data is never in the repository: bring your own copy. Licenses and origins: [ATTRIBUTION.md](../../ATTRIBUTION.md).

@@ -501,3 +501,9 @@ void netrestartplayer(struct player *plr);
 #ifdef MISTER_HYBRID
 #include "mister_port.h"
 #endif
+
+#ifdef MISTER_HYBRID
+// MiSTer: the game leaves on the engine's quit event: another core was loaded, or SIGTERM (patch_wh2exit.py, 2026-12-23)
+int mister_handleevents(void);
+#define handleevents mister_handleevents
+#endif

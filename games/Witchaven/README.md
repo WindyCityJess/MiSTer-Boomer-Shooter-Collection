@@ -17,6 +17,8 @@ Witchaven on the MiSTer through **jfwhaven** on [`../jfbuild`](../../shared/jfbu
 
 Playing. The loader logo is remade from the title screen. Upstream PR jonof/jfwhaven#2.
 
+Since 2026-12-23 the game leaves by itself when another core is loaded (`build-tools/patch_whexit.py`: it now reads the engine's quit event and takes its own way out, writing `whaven.ini`). Before, it played on until the launcher killed it, and the run log never reached `logs/dnk/jfSW_WHAVEN/`. Measured on the SS1: gone 0.27 s after a SIGTERM, about 1 s after the menu core's load command.
+
 ---
 
 Part of the [MiSTer Boomer Shooter Collection](../../README.md). Game data is never in the repository: bring your own copy. Licenses and origins: [ATTRIBUTION.md](../../ATTRIBUTION.md).

@@ -18,6 +18,7 @@ The unfinished 1996 Corridor 8 prototype, ported here onto [`../jfbuild`](../../
 | `build-tools/c8drive.py` | the test tour's virtual pad: presses on the menu screens the game logs (C8_TEST, or C8_MENULOG=1), then fires every weapon, or plays for a demo recording (`--play N`) |
 | `build-tools/patch_c8rename.py` | the last build step: the source's Corridor 7 file names and texts become Corridor 8, the game reads CORR8.INI |
 | `build-tools/patch_c8weapsets.py` | each side its own weapons: the alien set (`[ALIENWEAPON1-7]` in corr8.ini, written by `make_design_art.py`) for the Axis player and the Allied side's enemies |
+| `build-tools/patch_c8exit.py` | the game leaves by itself when another core is loaded (2026-12-23): it reads the engine's quit event and takes its normal shutdown, which writes the control settings to `corr8.ini`. Before, it played on until the launcher killed it, and the run log never reached `logs/dnk/jfSW_CORR8/`. Measured on the SS1: gone 0.06 s after a SIGTERM, 0.8 s after the menu core's load command |
 | `build-tools/publish_port.py` | after a build: refreshes `jfcorr8/src`, `CMakeLists.txt` and the script copy in `jfcorr8/build-tools` |
 | `build-tools/shrink_sounds.py, patch_c8mvtrap.py` | smaller sound files; a debug-build trap for the mixer (`C8DEBUG=1 C8TREE=... q_c8full.sh`) |
 | `build-tools/q_c8full.sh` | the full build |

@@ -542,3 +542,29 @@ Play is unchanged. Standing on the map: 23.2 / 23.1 / 23.0 frames a second to th
 Not tried: a present that waits in the library during play (if opening the core's menu makes it wait, the game now stands still for that time instead of running the missed ticks at once afterwards; inferred from the code, not tested).
 
 Later the same evening (WindyCityJess's decisions after seeing the figures): Alien Syndrome draws the full blood sprite count again (half of it had gained about 1 frame per second); the stage 7 boss room stays without second passes. Dune II's rule "the start-up wait is not replayed" is off unless `MISTER_DUNE2_STALL=1`: with it the title came 7 s after the start instead of 5 s, and no picture of the intro is lost without it; the even timers stay on.
+
+## Leaving on the quit event (2026-12-23)
+
+Witchaven, Witchaven II, TekWar and Corridor 8 never read the engine's quit event (TekWar only in two screens), so when the menu core was loaded they played on until the launcher's SIGKILL, and the run log's last lines (the pace lines among them) never reached the SD card. Measured on the SS1 at 1000 MHz with the old programs: still running 6 s after a SIGTERM, the main thread at about 100 % of a processor; the daemon's kill came 2.5 s (TekWar, Corridor 8), 4.5 s (Witchaven) and 8.4 s (Witchaven II) after its stop line (its 20 waits of 0.1 s stretch under that load). Each game now takes its own way out on the quit event (`patch_whexit.py`, `patch_wh2exit.py`, `patch_tekexit.py`, `patch_c8exit.py`).
+
+| Title | Before | After: bare SIGTERM, game / launcher gone | After: menu load command to game gone, in play |
+|---|---|---|---|
+| Witchaven | killed 4.5 s after the daemon's stop | 0.27 / 0.37 s | 0.97 s and 1.13 s |
+| Witchaven II | killed 8.4 s after | 0.23 / 0.37 s | 2.91 s and 1.55 s |
+| TekWar | killed 2.5 s after | 0.16 / 0.25 s | 0.90 s |
+| Corridor 8 | killed 2.5 s after | 0.06 / 0.14 s | 0.77 s |
+
+No "had to kill" line in any run after the change; the SD logs are complete; `whaven.ini`, `pref.dat` and `tekwar.ini` are byte-identical after an exit. Not tried: an exit during a level load, a film or a menu. Witchaven II's first run (2.91 s) was still inside the daemon's limit; why it was slower than the second was not found. The same symptom shows in the daemon's log for `jfSW_ROTT` and `jfSW_ROTTTARA` (Rise of the Triad, another engine): not looked into. Descent II and the other fast titles leave because they notice the core is gone, before any signal.
+
+## Dune II in a small fight at 1000 MHz (2026-12-23)
+
+Only a small fight could be reached by the virtual pad (Ordos mission 1: two trikes against a Harkonnen trooper, then three soldiers firing on the player's own construction yard; the set has no saved game). A large battle (many units, rockets, vehicle explosions) is still unmeasured.
+
+| Scene | Game / video ticks per s | Video ticks over 20 ms apart | Presents per s | Draw mean / max ms | Present mean / max ms | CPU |
+|---|---|---|---|---|---|---|
+| Two trikes attack a trooper | 59.96 / 59.96 | 0 | 34.9 | 0.41 / 1.03 | 0.25 / 2.28 | 12.2 % |
+| Three soldiers firing, no input | 59.97 / 59.97 | 0 | 22.9 | 0.59 / 2.73 | 0.25 / 2.31 | 9.7 % |
+| The same with edge scrolling | 59.97 / 59.97 | 0 | 44.9 | 0.34 / 1.05 | 0.24 / 1.33 | 13.2 % |
+
+Correction to the 2026-12-22 start-up figure: started through the menu entry, the title animation begins 7.9 and 8.6 s after the program starts (about 10.5 s after the core's load command), not 5 s; the 5 s was measured with the core already loaded before the program started. Outside the measured scenes two stretches lost video ticks (211 to 297 per 5 s instead of 301) while game ticks held 300: other jobs were reading the SD card at the time; cause not shown. D-pad and right-stick scrolling moves one tile per press and does not repeat while held.
+

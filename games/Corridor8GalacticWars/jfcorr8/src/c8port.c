@@ -337,3 +337,27 @@ int app_main(int argc, char const * const argv[]) {
     ExtInit();
     return 0;
 }
+
+#ifdef MISTER_HYBRID
+// MiSTer (patch_c8exit.py, 2026-12-23): every handleevents() of the game comes through here (icorp.h). On the
+// engine's quit event (the hybrid SDL driver sends it when the core is gone, SDL on a SIGTERM) the game takes its
+// own way out, the crash("normal shutdown") that follows gameMain() when QUIT is chosen in the title menu: the
+// control settings written, shutdown(), exit. Before, nothing read quitevent: the game ran on until the
+// launcher's SIGKILL, and the run log never reached the SD card.
+#undef handleevents
+extern int handleevents(void);
+void crash(char *fmt,...);
+int mister_handleevents(void)
+{
+    static int leaving;
+    int r = handleevents();
+
+    if (quitevent && !leaving && gameModeFlag) {
+        leaving = 1;
+        buildprintf("mister: quit event (another core was loaded, or SIGTERM): saving the settings and leaving\n");
+        crash("normal shutdown");
+        exit(0);
+    }
+    return r;
+}
+#endif

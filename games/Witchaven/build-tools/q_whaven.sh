@@ -24,6 +24,7 @@ python3 "$EDUKE32/games/Witchaven/build-tools/patch_whquicksave.py" $T || exit 1
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_whstats.py" $T || exit 1   # the level's kills on the map (QOL.txt, 2026-12-16)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_whtest.py" $T || exit 1   # kills in the log, WH_TEST_NEAR test switch (2026-12-17)
 python3 "$EDUKE32/games/Witchaven/build-tools/patch_tier2crosshair.py" $T wh || exit 1   # the cross where the shot lands (2026-12-04)
+python3 "$EDUKE32/games/Witchaven/build-tools/patch_whexit.py" $T || exit 1   # the game leaves on SIGTERM: whaven.ini and the run log are kept (2026-12-23)
 # the crash reporter (mister_crash.c, 2026-11-19)
 cp "$EDUKE32/shared/jf-mister-tools/mister_crash.c" $T/src/; grep -q mister_crash.c $T/CMakeLists.txt || sed -i "s|\tsrc/mister_port.c|\tsrc/mister_port.c\n\tsrc/mister_crash.c|" $T/CMakeLists.txt
 R=~/ionfury/EDuke32_MiSTer; PREFIX=$R/build/sdl/mister/prefix

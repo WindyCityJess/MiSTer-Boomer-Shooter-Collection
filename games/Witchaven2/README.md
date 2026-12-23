@@ -17,6 +17,8 @@ Witchaven II, ported here from Capstone's released source onto the jfwhaven tree
 
 Playing. Fixed: the DOS `rand()` range (the jump-scare face fired every frame), an orb-array overrun, the fancy-font crash, the FGSFDS level fixes.
 
+Since 2026-12-23 the game leaves by itself when another core is loaded (`build-tools/patch_wh2exit.py`: it now reads the engine's quit event and takes its own way out, writing `pref.dat`). Before, it played on until the launcher killed it, and the run log never reached `logs/dnk/jfSW_WHAVEN2/`. Measured on the SS1: gone 0.23 s after a SIGTERM, 1.6 s and 2.9 s after the menu core's load command in two runs (the slower one 1.4 s after the launcher's SIGTERM, inside its 2 s).
+
 Open: a stutter report.
 
 ---
