@@ -17,8 +17,9 @@ timer.c   No replay of a stalled callback. At start-up the first present waits 5
           handed over; and the text step after the title ran 4.25 s instead of 5.0 s. No picture was skipped: what
           was lost is the black lead-in and 0.75 s of that text step. A callback that
           takes over 100 ms (the longest in play is 3.4 ms) has its time taken out of the next signal's time; shorter
-          delays are caught up as before. MISTER_DUNE2_STALL=0 replays as before. (With MISTER_DUNE2_TIMER=0 the
-          old arithmetic is whole, replay included.)
+          delays are caught up as before. OFF unless MISTER_DUNE2_STALL=1 (Jess, 2026-12-22: with the rule the
+          title comes 2 s later, 7 s after the start instead of 5, and nothing of the intro's pictures was lost
+          without it). (With MISTER_DUNE2_TIMER=0 the old arithmetic is whole, replay included.)
 cutscene.c  With the stats on, the start and the end of every animation step in real time and game ticks.
 Measuring (off unless asked for):
 MISTER_DUNE2_STATS=1   every 5 s one line on stderr: loop iterations and the longest one, game ticks (Timer_Tick,
@@ -75,18 +76,18 @@ edit('timer.c', [
      ' * until the core hands the screen over) is time in which the game could not run. Replayed as game ticks, as\n'
      ' * the original does with every late signal, it made the story intro lose its first seconds. A callback that\n'
      ' * takes longer than MH_STALL_US has its whole time taken out of the next signal\'s time; anything shorter (the\n'
-     ' * longest callback measured in play is 3.4 ms) is caught up exactly as before. MISTER_DUNE2_STALL=0: replayed. */\n'
+     ' * longest callback measured in play is 3.4 ms) is caught up exactly as before. Only with MISTER_DUNE2_STALL=1; replayed otherwise. */\n'
      '#define MH_STALL_US 100000u\n'
      'static int s_mh_stall = -1;\n'
      'static uint32 s_mh_skip_us = 0;\n'
      'static void mh_call(void (*cb)(void))\n{\n'
      '\tuint32 t0, d;\n'
-     '\tif (s_mh_stall < 0) s_mh_stall = !(getenv("MISTER_DUNE2_STALL") != NULL && atoi(getenv("MISTER_DUNE2_STALL")) == 0);\n'
+     '\tif (s_mh_stall < 0) s_mh_stall = getenv("MISTER_DUNE2_STALL") != NULL && atoi(getenv("MISTER_DUNE2_STALL")) != 0;\n'
      '\tt0 = MH_Usec();\n\tcb();\n\td = MH_Usec() - t0;\n'
      '\tif (d > MH_STALL_US && d < 2000000000u) {\n'
      '\t\tif (s_mh_stall) s_mh_skip_us += d;\n'
      '\t\tfprintf(stderr, "mister: a timer callback took %u ms: %s\\n", (unsigned)(d / 1000),\n'
-     '\t\t        s_mh_stall ? "that time is not replayed as game ticks" : "replayed as game ticks (MISTER_DUNE2_STALL=0)");\n'
+     '\t\t        s_mh_stall ? "that time is not replayed as game ticks" : "replayed as game ticks (MISTER_DUNE2_STALL=1 leaves it out)");\n'
      '\t}\n}\n'
      '\n/* MiSTer: MISTER_DUNE2_STATS=1, the start and the end of every step of an animation (the intro), in real time\n'
      ' * and in game ticks */\n'
