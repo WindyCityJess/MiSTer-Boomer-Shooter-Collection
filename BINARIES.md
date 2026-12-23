@@ -142,7 +142,7 @@ never here.
 | `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261218/pinedra-config` | 514,320 | `5400f944428f6a6b` | d0aa4c864 2026-12-19 |
 | `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261219/pinedra-config` | 526,624 | `102814779e5e428e` | d0aa4c864 2026-12-19 |
 | `shared/Hybrid_MiSTer/pinedra/collection_launcher/bin/20261220/pinedra-config` | 543,032 | `5ed291a6cced40f1` | 7e5397c6a 2026-12-20 |
-| `shared/Hybrid_MiSTer/pinedra/driver-patches/bin/libGL.so.1` | 783,476 | `e8a1c8fb0ebd5e2c` | a8c6762d6 2026-12-21 |
+| `shared/Hybrid_MiSTer/pinedra/driver-patches/bin/libGL.so.1` | 783,476 | `1afb90b35d956069` | 3405dfa7c 2026-12-22 |
 | `shared/Hybrid_MiSTer/pinedra/out/guard_test_hybrid` | 234,872 | `f24bbecf87d92e54` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/guard_test_pinedra` | 416,624 | `1115fde4b876a8e3` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/mister_hybrid_hybrid.o` | 127,628 | `ede91d50b1f6dcf0` | 5d4df29a4 2026-12-14 |
