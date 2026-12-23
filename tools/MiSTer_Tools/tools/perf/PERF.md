@@ -568,3 +568,24 @@ Only a small fight could be reached by the virtual pad (Ordos mission 1: two tri
 
 Correction to the 2026-12-22 start-up figure: started through the menu entry, the title animation begins 7.9 and 8.6 s after the program starts (about 10.5 s after the core's load command), not 5 s; the 5 s was measured with the core already loaded before the program started. Outside the measured scenes two stretches lost video ticks (211 to 297 per 5 s instead of 301) while game ticks held 300: other jobs were reading the SD card at the time; cause not shown. D-pad and right-stick scrolling moves one tile per press and does not repeat while held.
 
+
+## Alien Syndrome: the effects pass by kind (2026-12-23)
+
+Which kind of effect holds stage 2 and stage 4 play at about 51 frames per second (without the whole effects pass: 59)? Test switch `AS_FXSKIP=<bits>` leaves one part of the pass out. SS1 at 1000 MHz, 40 s runs, the test autopilot with weapon 5, the same chance seed, the baseline three times per stage. The logic is the same in every run; only the drawing differs.
+
+| Left out | Stage 2 fps | Stage 4 fps |
+|---|---|---|
+| Nothing (three runs) | 50.6, 53.2, 51.7 | 51.1, 52.1, 51.4 |
+| The whole pass (1023) | 59.6 | 59.4 |
+| Blended particles: blood, smoke (8) | 56.3 | 55.6 |
+| Floor marks (4) | 55.6 | 53.5 |
+| Added particles (16) | 54.3 | 53.0 |
+| Enemy shots (128) | 54.0 | 51.6 |
+| Debris, numbered buffers, thin lines (32) | 53.5 | 50.6 |
+| Blob shadows (1) | 53.3 | 52.1 |
+| Player shots (2) | 53.1 | 52.0 |
+| Bursts of the fx list (64) | 53.0 | 51.9 |
+| Auras, cure (512) | 52.3 | 50.3 |
+
+The baseline varies by about 2.5 frames per second from run to run, so only two rows stand clear of it: the blended particles (about 4 more) and the floor marks (about 2 to 4 more). No single kind is the cause; the cost is the sum of the blended area of all of them (the earlier test with half the blood sprites gained about 1). A first batch the same night is not used: other jobs ran on the SS1 alongside it and the SS1 restarted during it.
+
