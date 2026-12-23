@@ -62,6 +62,45 @@ Over SSH:
 - A program needs its symbols (not stripped) for function names. The kernel's names come from `/proc/kallsyms`.
 - `perf trace` prints nothing on the MiSTer.
 
+## Helper scripts
+
+[`helpers/`](helpers) has the scripts the profiles of the collection's ports were made with. They are not
+installed by the database: copy the ones you want to the MiSTer (anywhere, for example `/media/fat/perf/`) and
+run them over SSH. Each one writes only a folder of its own in `/tmp`, which it removes at the end.
+
+| Script | Where | What it prints |
+|---|---|---|
+| `perf_port.sh <program> [seconds] [menu entry] [wait]` | MiSTer | The whole machine by process, then one program by processor, object and function. With a menu entry (`.mgl`) it loads the entry first and the menu afterwards, and only when the menu is the loaded core. `PERF_SYM=<file>` gives function names for a stripped program; `PERF_IPS=<file>` writes the sampled addresses for `perf_lines.py`. |
+| `perf_main.sh [seconds]` | MiSTer | The MiSTer main program: by object, by function, callers, system calls a second. |
+| `perf_sched.sh [seconds] [names]` | MiSTer | How long processes wait for a processor (the ten longest waits, the main program, and the names you give). |
+| `perf_forks.sh [seconds]` (with `perf_forks.py`) | MiSTer | Which background scripts start programs, how many a minute, and the processor time that costs. |
+| `perf_buildid.py <installed program> <folder>` | PC | Which build in a folder is the program installed on the MiSTer (same GNU build id), and whether it has symbols and debug info. |
+| `perf_lines.py <ips file> <program with debug info>` | PC | The samples by source file, function and source line (`addr2line`; set `ADDR2LINE` to the cross tool). |
+
+A profile down to the source line:
+
+```
+# PC: fetch the installed program and find the build it came from
+scp root@mister:/media/fat/games/mygame/mygame installed
+python3 helpers/perf_buildid.py installed ~/build
+
+# MiSTer: the game is running; the build with symbols was copied to /tmp
+PERF_SYM=/tmp/mygame.sym PERF_IPS=/tmp/ips.txt ./perf_port.sh mygame 20
+
+# PC: the addresses by source line
+scp root@mister:/tmp/ips.txt .
+ADDR2LINE=arm-linux-gnueabihf-addr2line python3 helpers/perf_lines.py ips.txt ~/build/mygame.sym
+```
+
+Two things learned the slow way:
+
+- perf's reports are made after the recording, on the MiSTer. Beside a game that takes both processors they need
+  minutes instead of seconds. Give `perf_port.sh` the menu entry: it then loads the game, records, loads the menu
+  again and makes the reports there.
+- `/tmp` is memory (246 MB on the SuperStation One). A build with debug information can be tens of megabytes; for
+  `PERF_SYM` the symbol table is enough: `arm-linux-gnueabihf-strip --strip-debug -o mygame.sym mygame.full`
+  keeps the build id and the names. `perf_lines.py` on the PC still needs the full file.
+
 ## Notes and limits
 
 - Tried on one machine: a SuperStation One (MiSTer kernel 6.18.38, glibc 2.31). perf's user program need not
