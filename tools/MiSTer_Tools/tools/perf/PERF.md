@@ -519,3 +519,24 @@ Decided by Jess the same evening and measured again (40 s each, same runs):
 - **Stage 7 boss room without the second passes on the MiSTer** (as bosses 1, 3 and 5; `AS_MATFXALL=1` draws them): the fight runs 59.7 (worst 2 s 58.0) against 48.3 with them. The boss loses its shine layer.
 - **Half the blood sprites at full alpha** for hits and "into pieces" deaths on the MiSTer (`AS_FULLFX=2` for the full count): stage 2 play 52.3 against 51.2, stage 4 play 51.9 against 51.4, that is, about 1 frame per second, within the spread between runs. The blood sprites are therefore not what holds stages 2 and 4 at 51; what does among the effects (floor marks, shots, explosions) is not yet split up.
 - Stage 1 play with the starting weapon: 59.7 (worst 2 s 56.5).
+
+#### Dune II: the start-up wait is no longer replayed as game ticks (2026-12-22, addition)
+
+The 5.1 s video tick at start-up (the game's first present waits in the hybrid library until the core has handed the screen over) was followed by OpenDUNE running the 306 game ticks of that time in one go. With the stats line on, the program now also logs the start and the end of every animation step, which shows what that cost. The intro's first step is 2 s of black before the title (120 ticks). It had just begun when the wait started and was over, with 307 ticks, when the wait ended: the title animation started the moment the screen was handed over. The text step after the title then ran 4.25 s instead of its 5.0 s (why that step and not another was not looked into). No picture of the intro was skipped; what was lost is the black lead-in and 0.75 s of that text step.
+
+`patch_opendune_perf2.py` now leaves the time of a stalled timer callback out of the game's clock: a callback that takes over 100 ms has its whole time taken off the next signal's time. The bound is 30 times the longest callback measured in play (3.4 ms) and a fiftieth of the wait it is meant for, so nothing in play reaches it; every shorter delay is caught up exactly as before. `MISTER_DUNE2_STALL=0` replays as before. Same course as above, same program for both columns (the switch off, then on), and the installed file as a second run with the rule on:
+
+| At start-up | Replayed (`MISTER_DUNE2_STALL=0`) | Not replayed (test build) | Not replayed (installed) |
+|---|---|---|---|
+| The stalled video tick | 5101 ms | 5102 ms | 5090 ms |
+| Game ticks per 120 Hz signal over the whole run | 0.5134 (11,739 / 22,864: 306 extra) | 0.5001 (11,434 / 22,864) | 0.5000 (11,434 / 22,866) |
+| Step 0, black before the title (planned 2.0 s, 120 ticks) | 5.10 s, 307 ticks: all of it inside the wait | 7.08 s, 120 ticks: the wait, then 2.0 s | 7.07 s, 120 ticks |
+| Step 1, title animation `INTRO1` (planned 4.5 s) | 4.42 s, 265 ticks | 4.42 s, 265 ticks | 4.42 s, 265 ticks |
+| Step 2, text (planned 5.0 s) | 4.25 s, 255 ticks | 5.02 s, 301 ticks | 5.02 s, 301 ticks |
+| Step 3, `INTRO2` (planned 8.0 s) | 7.86 s, 471 ticks | 7.86 s, 471 ticks | 7.86 s, 471 ticks |
+| Step 4 (planned 2.0 s) | 1.25 s, 75 ticks | 1.25 s, 75 ticks | 1.25 s, 75 ticks |
+| Screenshot 2.7 s after the wait | the title "DUNE II" turning in | black | black (8 pixels of the title's first frame) |
+
+Play is unchanged. Standing on the map: 23.2 / 23.1 / 23.0 frames a second to the core, no video tick over 20 ms after the one before, presents under 12 / 12 to 21 / 21 to 29 ms apart 0 / 63 / 0, 0 / 55 / 0 and 0 / 61 / 0, 9.2 / 9.1 / 9.3 % of a processor. Map scrolling: 39.7 / 39.0 / 39.4 frames a second, 0 / 714 / 0, 0 / 682 / 0 and 0 / 704 / 0, pace lines same field / next / later 10 / 633 / 257, 7 / 635 / 258 and 8 / 635 / 257, 11.8 / 11.7 / 11.7 % of a processor. Pointer strokes: 0 / 413 / 0, 0 / 418 / 0 and 0 / 420 / 0. Sixty game ticks and sixty video ticks a second in every scene, video ticks at most 18.8 ms apart in play (one of 26.0 and one of 22.4 ms in the last seconds of the two runs with the rule on, as in the table above), longest loop iteration 3.9, 4.0 and 5.3 ms. The end screenshots show the same scene; they differ in where one infantry figure stands (124 to 344 pixels) and, in two of the four runs compared (one with the switch off, one with it on), in the view having ended two tiles further down, which is the pad course and not the program.
+
+Not tried: a present that waits in the library during play (if opening the core's menu makes it wait, the game now stands still for that time instead of running the missed ticks at once afterwards; inferred from the code, not tested).

@@ -10,6 +10,16 @@ timer.c   Even timers. The timer signal comes every 8333 us (120 Hz) and Timer_I
           timer runs at the signal nearest to its due time (due within half a signal period), the remainder
           carried, so the mean rates are exactly what they were: 60 game ticks and 60 video ticks a second.
           MISTER_DUNE2_TIMER=0 gives the old arithmetic back, for comparing.
+timer.c   No replay of a stalled callback. At start-up the first present waits 5.1 s in the hybrid library (the
+          core's screen handover), inside Video_Tick, a timer callback. OpenDUNE then ran the 306 game ticks of that
+          time at once. Measured: the intro's first step (2 s of black before the title, 120 ticks) had just begun
+          and was over with 307 ticks when the wait ended, so the title animation started the moment the screen was
+          handed over; and the text step after the title ran 4.25 s instead of 5.0 s. No picture was skipped: what
+          was lost is the black lead-in and 0.75 s of that text step. A callback that
+          takes over 100 ms (the longest in play is 3.4 ms) has its time taken out of the next signal's time; shorter
+          delays are caught up as before. MISTER_DUNE2_STALL=0 replays as before. (With MISTER_DUNE2_TIMER=0 the
+          old arithmetic is whole, replay included.)
+cutscene.c  With the stats on, the start and the end of every animation step in real time and game ticks.
 Measuring (off unless asked for):
 MISTER_DUNE2_STATS=1   every 5 s one line on stderr: loop iterations and the longest one, game ticks (Timer_Tick,
                        60 a second nominal), video ticks (60 a second nominal), how many came over 20 ms after the
@@ -32,6 +42,25 @@ def edit(rel, pairs):
     if n: open(p, 'w', encoding='utf-8', errors='surrogateescape', newline='').write(s)
     print(rel, 'patched (perf2)' if n else 'already (perf2)')
 
+# a tree that has the first version of this patch (2026-12-22, before the stall rule): its text cannot be upgraded in place
+_t = open(os.path.join(root, 'src', 'timer.c'), encoding='utf-8', errors='surrogateescape').read()
+if 's_mh_even' in _t and 'mh_call' not in _t:
+    sys.exit('patch_opendune_perf2.py: the tree has the first version of this patch; in the tree run '
+             '"git checkout -- src/timer.c src/video/video_sdl2.c" and build again')
+
+# ---- cutscene.c: the animation steps for the stats
+edit('cutscene.c', [
+    ('static void GameLoop_PlayAnimation(const HouseAnimation_Animation *animation)\n{\n',
+     'extern void MH_AnimStep(int step, const char *name, uint32 ticks, int end);   /* MiSTer (patch_opendune_perf2.py), timer.c */\n'
+     'static void GameLoop_PlayAnimation(const HouseAnimation_Animation *animation)\n{\n'),
+    ('\t\tDebug("GameLoop_PlayAnimation() %2d %-8.8s mode=%d flags=%03x\\n", animationStep, animation->string, mode, animation->flags & ~3);\n',
+     '\t\tDebug("GameLoop_PlayAnimation() %2d %-8.8s mode=%d flags=%03x\\n", animationStep, animation->string, mode, animation->flags & ~3);\n'
+     '\t\tMH_AnimStep(animationStep, animation->string, (uint32)animation->duration * 6, 0);\n'),
+    ('\t\tanimationStep++;\n\t\tanimation++;\n\n\t\twhile (timeout2 > g_timerGUI) sleepIdle();\n',
+     '\t\tMH_AnimStep(animationStep, NULL, 0, 1);\n'
+     '\t\tanimationStep++;\n\t\tanimation++;\n\n\t\twhile (timeout2 > g_timerGUI) sleepIdle();\n'),
+])
+
 # ---- timer.c: counters, a microsecond clock, even timers
 edit('timer.c', [
     ('static const uint32 s_timerSpeed = 1000000 / 120; /* Our timer runs at 120Hz */\n',
@@ -41,7 +70,38 @@ edit('timer.c', [
      'static uint32 s_mh_leave_us = 0;\n'
      'static int s_mh_even = -1;        /* even timers (MISTER_DUNE2_TIMER=0: the old arithmetic) */\n'
      'static uint32 s_mh_last_us = 0;   /* the signal before, in microseconds */\n'
-     'uint32 MH_Usec(void)\n{\n\tstruct timeval tv;\n\tgettimeofday(&tv, NULL);\n\treturn (uint32)tv.tv_sec * 1000000u + (uint32)tv.tv_usec;\n}\n'),
+     'uint32 MH_Usec(void)\n{\n\tstruct timeval tv;\n\tgettimeofday(&tv, NULL);\n\treturn (uint32)tv.tv_sec * 1000000u + (uint32)tv.tv_usec;\n}\n'
+     '\n/* MiSTer: a timer callback that itself stood still (the first present waits about 5 s in the hybrid library\n'
+     ' * until the core hands the screen over) is time in which the game could not run. Replayed as game ticks, as\n'
+     ' * the original does with every late signal, it made the story intro lose its first seconds. A callback that\n'
+     ' * takes longer than MH_STALL_US has its whole time taken out of the next signal\'s time; anything shorter (the\n'
+     ' * longest callback measured in play is 3.4 ms) is caught up exactly as before. MISTER_DUNE2_STALL=0: replayed. */\n'
+     '#define MH_STALL_US 100000u\n'
+     'static int s_mh_stall = -1;\n'
+     'static uint32 s_mh_skip_us = 0;\n'
+     'static void mh_call(void (*cb)(void))\n{\n'
+     '\tuint32 t0, d;\n'
+     '\tif (s_mh_stall < 0) s_mh_stall = !(getenv("MISTER_DUNE2_STALL") != NULL && atoi(getenv("MISTER_DUNE2_STALL")) == 0);\n'
+     '\tt0 = MH_Usec();\n\tcb();\n\td = MH_Usec() - t0;\n'
+     '\tif (d > MH_STALL_US && d < 2000000000u) {\n'
+     '\t\tif (s_mh_stall) s_mh_skip_us += d;\n'
+     '\t\tfprintf(stderr, "mister: a timer callback took %u ms: %s\\n", (unsigned)(d / 1000),\n'
+     '\t\t        s_mh_stall ? "that time is not replayed as game ticks" : "replayed as game ticks (MISTER_DUNE2_STALL=0)");\n'
+     '\t}\n}\n'
+     '\n/* MiSTer: MISTER_DUNE2_STATS=1, the start and the end of every step of an animation (the intro), in real time\n'
+     ' * and in game ticks */\n'
+     'void MH_AnimStep(int step, const char *name, uint32 ticks, int end)\n{\n'
+     '\tstatic int on = -1;\n\tstatic uint32 t0 = 0, g0 = 0, planned = 0;\n'
+     '\tif (on < 0) on = getenv("MISTER_DUNE2_STATS") != NULL;\n'
+     '\tif (!on) return;\n'
+     '\tif (!end) {\n'
+     '\t\tt0 = MH_Usec(); g0 = g_timerGUI; planned = ticks;\n'
+     '\t\tfprintf(stderr, "mister: dune2 animation step %d %.8s starts: planned %u ticks (%.1fs)\\n", step, name ? name : "", (unsigned)ticks, ticks / 60.0);\n'
+     '\t} else {\n'
+     '\t\tfprintf(stderr, "mister: dune2 animation step %d ended after %.2fs and %u ticks (planned %.1fs)\\n", step,\n'
+     '\t\t        (MH_Usec() - t0) * 1e-6, (unsigned)(g_timerGUI - g0), planned / 60.0);\n'
+     '\t}\n}\n'),
+    ('#include <stdlib.h>\n', '#include <stdlib.h>\n#include <stdio.h>\n'),
     ('\tusec_delta = (new_time - s_timerLastTime) * 1000;\n\ts_timerLastTime = new_time;\n',
      '\tusec_delta = (new_time - s_timerLastTime) * 1000;\n\ts_timerLastTime = new_time;\n'
      '\t/* MiSTer: the time since the signal before in microseconds, not in whole milliseconds */\n'
@@ -51,6 +111,10 @@ edit('timer.c', [
      '\t\tif (u == 0) u = 1;\n'
      '\t\tif (s_mh_last_us != 0 && u - s_mh_last_us < 2000000000u) usec_delta = u - s_mh_last_us;\n'
      '\t\ts_mh_last_us = u;\n'
+     '\t\tif (s_mh_skip_us != 0) {   /* a callback stood still: that time is not the game\'s */\n'
+     '\t\t\tusec_delta = usec_delta > s_mh_skip_us ? usec_delta - s_mh_skip_us : 0;\n'
+     '\t\t\ts_mh_skip_us = 0;\n'
+     '\t\t}\n'
      '\t}\n'),
     ('\t\tif (node->usec_delay == 0) {\n\t\t\tnode->callback();\n\t\t\tcontinue;\n\t\t}\n',
      '\t\tif (node->usec_delay == 0) {\n\t\t\tnode->callback();\n\t\t\tcontinue;\n\t\t}\n'
@@ -65,7 +129,7 @@ edit('timer.c', [
      '\t\t\t\tif (left <= half) {\n'
      '\t\t\t\t\tdo left += delay; while (left <= half);\n'
      '\t\t\t\t\tnode->usec_left = (uint32)left;\n'
-     '\t\t\t\t\tif (arg == 0) cb();\n'
+     '\t\t\t\t\tif (arg == 0) mh_call(cb);\n'
      '\t\t\t\t} else {\n'
      '\t\t\t\t\tnode->usec_left = (uint32)left;\n'
      '\t\t\t\t}\n'
@@ -73,7 +137,7 @@ edit('timer.c', [
      '\t\t\t\tint n = 0;\n'
      '\t\t\t\twhile (left <= half) { left += delay; n++; }\n'
      '\t\t\t\tnode->usec_left = (uint32)left;\n'
-     '\t\t\t\twhile (n-- > 0) cb();\n'
+     '\t\t\t\twhile (n-- > 0) mh_call(cb);\n'
      '\t\t\t}\n'
      '\t\t\tnode = &s_timerNodes[i];\n'
      '\t\t\tcontinue;\n'
