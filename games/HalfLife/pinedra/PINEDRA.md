@@ -63,3 +63,9 @@ while drawing a surface, so the light push comes after `R_MarkLeaves` and skips 
 drawn surface gets the same marks. Gunman Chronicles rust1: frames over 20 ms 80 -> 65, the game's thread 0.1 ms a
 frame less. `PND_DLIGHT_PVS=0` as before, `PND_DLIGHT_PVS_AB=S` switches. Installed `libref_gl.so` 5a2acdaa (53bacb26
 kept as `Xash3D_PND/libref_gl.so.b1223`); the other five files unchanged.
+
+Studio models' light colors once per normal (2026-12-23, `patch_perf.py`): with no local light on a model, a strip
+vertex's color is its normal's light value as bytes; those bytes are now made once per normal with the same
+expression. `PND_STUDIO_FAST=0` as before, `_AB=S` switches, `=check` compares both ways (17.8 million colors in
+Gunman Chronicles' city3a, 0 different). city3a: the game's thread 0.1-0.5 ms a frame less. Installed `libref_gl.so`
+2b4abacb (5a2acdaa kept as `Xash3D_PND/libref_gl.so.b1223b`).

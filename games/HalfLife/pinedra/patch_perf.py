@@ -317,3 +317,79 @@ static qboolean R_DlightPvsOn( void )
 
 void R_RenderScene( void )
 {""")
+
+# ---- studio models: a vertex's light color once per normal (2026-12-23) ----
+# R_StudioSetColorArray ran once per strip vertex (vertices shared by strips again each time) and, with no local light
+# on the model (R_LightLambert's first case), only scaled the normal's light value to bytes. Those bytes are now made
+# once per normal, with the same expression, when R_StudioDrawPoints has the light values, and the alpha byte once per
+# blend value: the same bytes. PND_STUDIO_FAST=0: as before; PND_STUDIO_FAST_AB=S: on and off every S seconds.
+ST = "ref/gl/gl_studio.c"
+rep(ST, "static void R_StudioSetColorArray( short *ptricmds, vec3_t *pstudionorms, byte *color )\n{\n",
+    """#ifdef MISTER_PINEDRA
+#include <time.h>
+static byte pnd_normbytes[MAXSTUDIOVERTS][3];
+static qboolean pnd_studio_cur; // this R_StudioDrawPoints' bytes are made (no local light, the switch on)
+static float pnd_alpha_blend = -1.0f;
+static byte pnd_alpha_byte;
+static int pnd_studio_mode = -1; // -1 not read, 0 off, 1 on, 2 A/B
+static double pnd_studio_ab;
+static qboolean R_StudioFastOn( void )
+{
+	if( pnd_studio_mode < 0 )
+	{
+		const char *ab = getenv( "PND_STUDIO_FAST_AB" ), *on = getenv( "PND_STUDIO_FAST" );
+		pnd_studio_ab = ab ? atof( ab ) : 0.0;
+		pnd_studio_mode = pnd_studio_ab > 0.0 ? 2 : ( on && on[0] == '0' ) ? 0 : ( on && !strcmp( on, "check" )) ? 3 : 1;
+		gEngfuncs.Con_Printf( "pinedra: studio light colors once per normal %s\\n", pnd_studio_mode == 2 ? "switched on and off (A/B)" : pnd_studio_mode == 3 ? "on, each checked against the old way" : pnd_studio_mode ? "on" : "off" );
+	}
+	if( pnd_studio_mode == 2 )
+	{
+		struct timespec ts;
+		clock_gettime( CLOCK_MONOTONIC, &ts );
+		return ((long)(( ts.tv_sec + ts.tv_nsec * 1e-9 ) / pnd_studio_ab ) & 1 ) == 0;
+	}
+	return pnd_studio_mode;
+}
+#endif
+
+static void R_StudioSetColorArray( short *ptricmds, vec3_t *pstudionorms, byte *color )
+{
+#ifdef MISTER_PINEDRA
+	if( pnd_studio_cur )
+	{
+		const byte *c = pnd_normbytes[ptricmds[1]];
+		if( tr.blend != pnd_alpha_blend )
+		{
+			pnd_alpha_blend = tr.blend;
+			pnd_alpha_byte = tr.blend * 255;
+		}
+		color[0] = c[0]; color[1] = c[1]; color[2] = c[2];
+		color[3] = pnd_alpha_byte;
+		if( pnd_studio_mode == 3 ) // PND_STUDIO_FAST=check: the old way too, the bytes compared
+		{
+			static unsigned long pnd_checked, pnd_differ;
+			byte old[4];
+			old[3] = tr.blend * 255;
+			R_LightLambert( g_studio.lightpos[ptricmds[0]], pstudionorms[ptricmds[1]], (float *)g_studio.lightvalues[ptricmds[1]], old );
+			pnd_checked++;
+			if( memcmp( old, color, 4 ))
+				pnd_differ++;
+			if(( pnd_checked & 0xfffff ) == 0 )
+				gEngfuncs.Con_Printf( "pinedra: studio colors checked %lu, differ %lu\\n", pnd_checked, pnd_differ );
+		}
+		return;
+	}
+#endif
+""")
+rep(ST, "\tif( r_studio_sort_textures.value && need_sort )\n",
+    """#ifdef MISTER_PINEDRA
+	// the light values' bytes once per normal (R_LightLambert without local lights: VectorScale( color, 255, out ))
+	pnd_studio_cur = !g_studio.numlocallights && R_StudioFastOn();
+	if( pnd_studio_cur )
+	{
+		for( int n = 0; n < k; n++ )
+			VectorScale( g_studio.lightvalues[n], 255.0f, pnd_normbytes[n] );
+	}
+#endif
+	if( r_studio_sort_textures.value && need_sort )
+""")
