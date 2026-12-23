@@ -1635,6 +1635,54 @@ static SpanFn pick_span(int ck, int ak, bool tex, bool fog) {
         default:           return nullptr;
     }
 }
+
+/* a small triangle, set up once and drawn: the edges and the depth as planes, the attributes affinely (their true
+ * values at the vertices, linear in the screen) as fixed-point values at the box's top-left pixel centre with x and
+ * y steps. Of fa the small spans read the textures and fv->zadj only. */
+static inline __attribute__((always_inline)) void draw_small(const ShaderProgram &p, const FastArgs &fa, SmallFn sf,
+        const ScreenVtx &v0, const ScreenVtx &v1, const ScreenVtx &v2, const float A[3], const float B[3], const float C[3],
+        const Plane &pd, float zoff, int minx, int maxx, int miny, int maxy) {
+    SmallTri st;
+    const float xc0 = (float)minx + 0.5f, yc0 = (float)miny + 0.5f, ES = 8388608.f;
+    for (int k = 0; k < 3; k++) {
+        st.e[k] = (int32_t)(clampf(A[k] * xc0 + B[k] * yc0 + C[k], -255.f, 255.f) * ES);
+        st.dex[k] = (int32_t)(clampf(A[k], -255.f, 255.f) * ES); st.dey[k] = (int32_t)(clampf(B[k], -255.f, 255.f) * ES);
+    }
+    st.d = depth_fixed(clampf(pd.A * xc0 + pd.B * yc0 + pd.C + zoff, -1.9f, 1.9f));
+    st.ddx = depth_fixed(clampf(pd.A, -1.9f, 1.9f)); st.ddy = depth_fixed(clampf(pd.B, -1.9f, 1.9f));
+    const float w0 = 1.f / v0.iw, w1 = 1.f / v1.iw, w2 = 1.f / v2.iw;
+    auto affine = [&](int off, float scale, int &val, int &dx, int &dy) {
+        const Plane pl2 = make_plane(v0.a[off] * w0, v1.a[off] * w1, v2.a[off] * w2, A, B, C);
+        val = ifloor((pl2.A * xc0 + pl2.B * yc0 + pl2.C) * scale); dx = (int)(pl2.A * scale); dy = (int)(pl2.B * scale);
+    };
+    st.u = st.v = st.u1 = st.v1 = 0; st.dux = st.duy = st.dvx = st.dvy = st.du1x = st.du1y = st.dv1x = st.dv1y = 0;
+    if (fa.has_tex) { affine(p.off_tc[0], fa.su, st.u, st.dux, st.duy); affine(p.off_tc[0] + 1, fa.sv, st.v, st.dvx, st.dvy); }
+    if (fa.has_tex1) { affine(p.off_tc[1], fa.su1, st.u1, st.du1x, st.du1y); affine(p.off_tc[1] + 1, fa.sv1, st.v1, st.dv1x, st.dv1y); }
+    const float CS = 255.f * 65536.f;
+    auto affine4 = [&](int off, bool has, bool with_alpha, int32x4_t &val, int32x4_t &dx, int32x4_t &dy) {
+        float vv[4] = { 0, 0, 0, with_alpha ? 0.f : CS }, dxx[4] = { 0, 0, 0, 0 }, dyy[4] = { 0, 0, 0, 0 };
+        if (has)
+            for (int c = 0; c < (with_alpha ? 4 : 3); c++) {
+                const Plane pl2 = make_plane(v0.a[off + c] * w0, v1.a[off + c] * w1, v2.a[off + c] * w2, A, B, C);
+                vv[c] = (pl2.A * xc0 + pl2.B * yc0 + pl2.C) * CS + 0.5f; dxx[c] = pl2.A * CS; dyy[c] = pl2.B * CS;
+            }
+        val = vcvtq_s32_f32(vld1q_f32(vv)); dx = vcvtq_s32_f32(vld1q_f32(dxx)); dy = vcvtq_s32_f32(vld1q_f32(dyy));
+    };
+    affine4(p.off_in[0], fa.ninputs > 0, fa.in_alpha, st.q0, st.q0x, st.q0y);
+    affine4(p.off_in[1], fa.ninputs > 1, fa.in_alpha, st.q1, st.q1x, st.q1y);
+    affine4(p.off_fog, fa.has_fog, true, st.qf, st.qfx, st.qfy);
+    sf(p, fa, st, minx, maxx, miny, maxy);
+}
+
+/* What the first drawn triangle of a recorded call found out about the call (2026-12-23, the perf goal). A level-1
+ * frame is some 3,200 triangles of about 52 pixels, nearly all of them on the small path, and each one went through
+ * the whole setup first: the combiner plan, the classification, every attribute's plane, the fast-path arguments,
+ * their vectors and the choice of the span, none of which the small path reads. Whether a triangle may take the
+ * small path depends on the shader and the state, the same for the whole call (load_state() once per call and
+ * thread), but for its size and its texture clamp limits, which are looked at per triangle. draw_cmd() forgets
+ * this at each call. */
+struct CallSetup { bool valid, small; SmallFn sf; FastArgs fa; FastVec fv; };
+thread_local CallSetup tl_setup;
 #endif
 
 void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVtx &v1, const ScreenVtx &v2) {
@@ -1685,6 +1733,31 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
 
     /* every interpolated quantity as a plane: depth, 1/w and the attributes (already / w) */
     const Plane pd = make_plane(v0.d, v1.d, v2.d, A, B, C);
+#ifdef SOFT_NEON
+    /* a call known to take the small path: this triangle too if it is small and no texture clamp limit applies
+     * (the same conditions as below, where the first triangle of the call went) */
+    if (tl_setup.valid && tl_setup.small && span_skip == 0 && maxx - minx <= small_max && maxy - miny <= small_max) {
+        const FastArgs &cfa = tl_setup.fa;
+        bool plain = true;
+        const float cw0 = 1.f / v0.iw;   /* the clamp limits are the same at every vertex */
+        if (cfa.has_tex) {
+            if (p.off_clamp[0][0] >= 0 && ifloor(v0.a[p.off_clamp[0][0]] * cw0 * cfa.su) >= 0) plain = false;
+            if (p.off_clamp[0][1] >= 0 && ifloor(v0.a[p.off_clamp[0][1]] * cw0 * cfa.sv) >= 0) plain = false;
+        }
+        if (cfa.has_tex1) {
+            if (p.off_clamp[1][0] >= 0 && ifloor(v0.a[p.off_clamp[1][0]] * cw0 * cfa.su1) >= 0) plain = false;
+            if (p.off_clamp[1][1] >= 0 && ifloor(v0.a[p.off_clamp[1][1]] * cw0 * cfa.sv1) >= 0) plain = false;
+        }
+        if (plain) {
+            const float czoff = st_depth_decal ? -(2.f * std::max(std::fabs(pd.A), std::fabs(pd.B)) + 2.f * (1.f / 16777216.f)) : 0.f;
+            stat_tris++; stat_fast_tris++;
+            debug_pixels = 0;
+            PathTimer path_timer(0);
+            draw_small(p, cfa, tl_setup.sf, v0, v1, v2, A, B, C, pd, czoff, minx, maxx, miny, maxy);
+            return;
+        }
+    }
+#endif
     const Plane piw = make_plane(v0.iw, v1.iw, v2.iw, A, B, C);
     Plane pa[MAX_ATTR];
     for (int i = 0; i < nattr; i++) pa[i] = make_plane(v0.a[i], v1.a[i], v2.a[i], A, B, C);
@@ -1796,6 +1869,7 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     FastVec fvec;
     int sel_ck = CK_GENERIC, sel_ak = AK_GENERIC, sel_filt = 0, sel_filt1 = 0, sel_pl = 0;
     bool sel_mask = false;
+    bool call_plain = false, call_atest = false, call_span2 = false;   /* for tl_setup: the same for the whole call */
     if (fast && neon_enabled) {
         const int ck = fast2 ? ck2 : plan.ck, ak = fast2 ? ak2 : plan.ak;
         if (ck != CK_GENERIC) {
@@ -1810,6 +1884,8 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
                     const bool plain = fvec.dtest && fvec.dupdate && !fa.blend && !(p.cc.opt_alpha && p.cc.opt_invisible)
                                        && fa.umax < 0 && fa.vmax < 0 && fa.u1max < 0 && fa.v1max < 0;
                     span_fn = pick_span2(ck, ak, fa.has_fog, filt, filt1, mask, plain ? (atest ? 2 : 1) : 0);
+                    call_plain = fvec.dtest && fvec.dupdate && !fa.blend && !(p.cc.opt_alpha && p.cc.opt_invisible);
+                    call_atest = atest; call_span2 = span_fn != nullptr;
                     if (span_fn) { fa.fv = &fvec; sel_ck = ck; sel_ak = ak; sel_filt = filt; sel_filt1 = filt1; sel_mask = mask; sel_pl = plain ? (atest ? 2 : 1) : 0; }
                     else {   /* once per shader: why not (the log's "-> generic" is classify_fast's word, not this path's) */
                         static int noted = 0;
@@ -1823,6 +1899,18 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     }
     if (fast2 && !span_fn) { fast = false; stat_fast_tris--; }   /* the generic path, as before */
     const bool direct = span_fn != nullptr;
+    if (!tl_setup.valid && span_skip == 0) {   /* the call's first drawn triangle: what holds for the others too */
+        tl_setup.valid = true; tl_setup.small = false;
+        if (call_span2 && call_plain && !call_atest) {
+            const SmallFn sf0 = pick_small(sel_ck, sel_ak, fa.has_fog, sel_filt, sel_filt1, sel_mask);
+            if (sf0) {
+                tl_setup.small = true; tl_setup.sf = sf0;
+                tl_setup.fa = fa; tl_setup.fv = fvec;
+                tl_setup.fa.fv = &tl_setup.fv;
+                tl_setup.fa.A = tl_setup.fa.B = tl_setup.fa.C = nullptr;   /* this triangle's: not read by the small spans */
+            }
+        }
+    }
 #else
     const bool direct = false;
 #endif
@@ -1836,38 +1924,7 @@ void raster_triangle(const ShaderProgram &p, const ScreenVtx &v0, const ScreenVt
     if (direct && sel_pl == 1 && maxx - minx <= small_max && maxy - miny <= small_max) {
         const SmallFn sf = pick_small(sel_ck, sel_ak, fa.has_fog, sel_filt, sel_filt1, sel_mask);
         if (sf) {
-            /* the triangle once: the edges and the depth as planes, the attributes affinely (their true values at the
-             * vertices, linear in the screen) as fixed-point values at the box's top-left pixel centre with x and y steps */
-            SmallTri st;
-            const float xc0 = (float)minx + 0.5f, yc0 = (float)miny + 0.5f, ES = 8388608.f;
-            for (int k = 0; k < 3; k++) {
-                st.e[k] = (int32_t)(clampf(A[k] * xc0 + B[k] * yc0 + C[k], -255.f, 255.f) * ES);
-                st.dex[k] = (int32_t)(clampf(A[k], -255.f, 255.f) * ES); st.dey[k] = (int32_t)(clampf(B[k], -255.f, 255.f) * ES);
-            }
-            st.d = depth_fixed(clampf(pd.A * xc0 + pd.B * yc0 + pd.C + zoff, -1.9f, 1.9f));
-            st.ddx = depth_fixed(clampf(pd.A, -1.9f, 1.9f)); st.ddy = depth_fixed(clampf(pd.B, -1.9f, 1.9f));
-            const float w0 = 1.f / v0.iw, w1 = 1.f / v1.iw, w2 = 1.f / v2.iw;
-            auto affine = [&](int off, float scale, int &val, int &dx, int &dy) {
-                const Plane pl2 = make_plane(v0.a[off] * w0, v1.a[off] * w1, v2.a[off] * w2, A, B, C);
-                val = ifloor((pl2.A * xc0 + pl2.B * yc0 + pl2.C) * scale); dx = (int)(pl2.A * scale); dy = (int)(pl2.B * scale);
-            };
-            st.u = st.v = st.u1 = st.v1 = 0; st.dux = st.duy = st.dvx = st.dvy = st.du1x = st.du1y = st.dv1x = st.dv1y = 0;
-            if (fa.has_tex) { affine(p.off_tc[0], fa.su, st.u, st.dux, st.duy); affine(p.off_tc[0] + 1, fa.sv, st.v, st.dvx, st.dvy); }
-            if (fa.has_tex1) { affine(p.off_tc[1], fa.su1, st.u1, st.du1x, st.du1y); affine(p.off_tc[1] + 1, fa.sv1, st.v1, st.dv1x, st.dv1y); }
-            const float CS = 255.f * 65536.f;
-            auto affine4 = [&](int off, bool has, bool with_alpha, int32x4_t &val, int32x4_t &dx, int32x4_t &dy) {
-                float vv[4] = { 0, 0, 0, with_alpha ? 0.f : CS }, dxx[4] = { 0, 0, 0, 0 }, dyy[4] = { 0, 0, 0, 0 };
-                if (has)
-                    for (int c = 0; c < (with_alpha ? 4 : 3); c++) {
-                        const Plane pl2 = make_plane(v0.a[off + c] * w0, v1.a[off + c] * w1, v2.a[off + c] * w2, A, B, C);
-                        vv[c] = (pl2.A * xc0 + pl2.B * yc0 + pl2.C) * CS + 0.5f; dxx[c] = pl2.A * CS; dyy[c] = pl2.B * CS;
-                    }
-                val = vcvtq_s32_f32(vld1q_f32(vv)); dx = vcvtq_s32_f32(vld1q_f32(dxx)); dy = vcvtq_s32_f32(vld1q_f32(dyy));
-            };
-            affine4(p.off_in[0], fa.ninputs > 0, fa.in_alpha, st.q0, st.q0x, st.q0y);
-            affine4(p.off_in[1], fa.ninputs > 1, fa.in_alpha, st.q1, st.q1x, st.q1y);
-            affine4(p.off_fog, fa.has_fog, true, st.qf, st.qfx, st.qfy);
-            sf(p, fa, st, minx, maxx, miny, maxy);
+            draw_small(p, fa, sf, v0, v1, v2, A, B, C, pd, zoff, minx, maxx, miny, maxy);
             return;
         }
     }
@@ -2095,6 +2152,9 @@ static void draw_cmd(const DrawCmd &c) {
     if (nattr < 0 || nattr > MAX_ATTR) return;
     const float *v = c.vbo.data();
     Vtx tri[3];
+#ifdef SOFT_NEON
+    tl_setup.valid = false;   /* another call: another shader and state */
+#endif
     for (size_t t = 0; t < c.ntris; t++) {
         for (int i = 0; i < 3; i++, v += stride) {
             tri[i].x = v[0]; tri[i].y = v[1]; tri[i].z = v[2]; tri[i].w = v[3];
