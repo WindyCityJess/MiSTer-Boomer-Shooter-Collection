@@ -50,7 +50,7 @@ never here.
 | `games/DukeNukem3D/games/dnk/EDuke32/danik_hybrid_ports_ui` | 402,676 | `37bfeb80b5888849` | 84ca83cd5 2026-12-06 |
 | `games/DukeNukem3D/games/dnk/EDuke32/mh_message` | 546,024 | `3fb0b8e6817ca1f1` | 84ca83cd5 2026-12-06 |
 | `games/DukePlus/games/dnk/EDuke32_DUKEPLUS/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
-| `games/Dune2/games/dnk/ECWolf_DUNE2/opendune` | 7,831,836 | `5b0670a3bfd9bac2` | 75f29edde 2026-12-16 |
+| `games/Dune2/games/dnk/ECWolf_DUNE2/opendune` | 7,832,284 | `4fcfcbba03731ca6` | da0352c2f 2026-12-22 |
 | `games/ElectricHighways/games/dnk/EDuke32_EHIGHWAYS/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
 | `games/ExtremePaintbrawl/games/dnk/EDuke32_PAINTBRAWL/eduke32` | 5,225,832 | `f4ba1fb31d60b19a` | e9e57b7af 2026-12-17 |
 | `games/Fate/games/dnk/jfSW_FATE/jffate` | 2,862,752 | `53419e035cd0a8a2` | 37dbb7c9c 2026-12-17 |
