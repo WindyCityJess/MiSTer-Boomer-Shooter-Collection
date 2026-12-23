@@ -68,6 +68,10 @@ never here.
 | `games/HalfLife/games/dnk/Xash3D/valve/cl_dlls/client_armv7hf.so` | 800,708 | `9275672c563a6928` | 84ca83cd5 2026-12-06 |
 | `games/HalfLife/games/dnk/Xash3D/valve/dlls/hl_armv7hf.so` | 1,315,600 | `b15bc42c1d86568a` | 84ca83cd5 2026-12-06 |
 | `games/HalfLife/games/dnk/Xash3D_PND/filesystem_stdio.so` | 298,160 | `cf39c6a40cf1b119` | 61f9e3424 2026-12-22 |
+| `games/HalfLife/games/dnk/Xash3D_PND/gamelibs/bshift/dlls/bshift_armv7hf.so` | 1,328,120 | `9e9f1a7bdbfae3d9` | 83b250866 2026-12-23 |
+| `games/HalfLife/games/dnk/Xash3D_PND/gamelibs/bshift/dlls/hl_armv7hf.so` | 1,328,120 | `9e9f1a7bdbfae3d9` | 83b250866 2026-12-23 |
+| `games/HalfLife/games/dnk/Xash3D_PND/gamelibs/gearbox/dlls/opfor_armv7hf.so` | 1,798,648 | `817afb526ab3cec3` | 83b250866 2026-12-23 |
+| `games/HalfLife/games/dnk/Xash3D_PND/gamelibs/valve/dlls/hl_armv7hf.so` | 1,319,696 | `421a0bcc46db854e` | 83b250866 2026-12-23 |
 | `games/HalfLife/games/dnk/Xash3D_PND/libmenu.so` | 748,364 | `22d2859a1d663f30` | 61f9e3424 2026-12-22 |
 | `games/HalfLife/games/dnk/Xash3D_PND/libmh_pnd.so` | 236,088 | `2511538a12acb178` | 61f9e3424 2026-12-22 |
 | `games/HalfLife/games/dnk/Xash3D_PND/libref_gl.so` | 356,236 | `1eac12753f0e8e0f` | 58a9fb312 2026-12-23 |
@@ -150,7 +154,7 @@ never here.
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe` | 267,084 | `6008739e8efb7f95` | 5d4df29a4 2026-12-14 |
 | `shared/Hybrid_MiSTer/pinedra/out/pnd_probe_hybrid` | 242,360 | `b9da934f6a85c7f3` | 5d4df29a4 2026-12-14 |
 
-143 files.
+147 files.
 
 ---
 
