@@ -21,6 +21,9 @@ void rt_prepare_thread(GuestThread* t);
 
 static uint32_t regs[REG_COUNT];
 static uint32_t ring_ptr, ring_dwords, read_index, rptr_writeback;
+// guest memory for a packet that goes over the ring's end (64 KB at most): above both heaps' limits (rt_kernel.c:
+// virtual to 0x88000000, physical to 0x0E000000), so no allocation moves (the screen texture's address is known)
+static const uint32_t ring_copy = 0x8EF00000u;
 static uint32_t interrupt_callback, interrupt_data;
 static GuestThread gpu_thread;          // the guest state the interrupt callback runs on
 static unsigned frames, draws_this_frame, packets;
@@ -326,6 +329,12 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
                 fprintf(stderr, "gpu: the command stream is out of step at %08x (%08x), frame %u; the packets before:\n", p, head, frames);
                 show_history();
             }
+            if (said <= 4 && getenv("RT_STEP_DUMP")) {
+                extern uint32_t rt_exec_at, rt_exec_dwords;
+                fprintf(stderr, "gpu: out of step at %08x, frame %u, inside the buffer %08x of %u dwords (ring read %u):", p, frames, rt_exec_at, rt_exec_dwords, read_index);
+                for (int i = -24; i < 40; i++) fprintf(stderr, "%s%08x", (i & 7) == 0 ? "\n  " : " ", M32(p + (uint32_t)(i * 4)));
+                fprintf(stderr, "\n");
+            }
             return 1;
         }
         for (uint32_t m = 0; m < count && m + 1 < available; m++) write_register(one ? base : base + m, M32(p + 4 + m * 4));
@@ -481,8 +490,12 @@ static uint32_t packet_at(uint32_t p, uint32_t available) {
     return count + 1;
 }
 
+uint32_t rt_exec_at, rt_exec_dwords;    // the indirect buffer being read (for the out-of-step report)
 static void execute(uint32_t address, uint32_t dwords) {
+    uint32_t at = rt_exec_at, n = rt_exec_dwords;
+    rt_exec_at = address; rt_exec_dwords = dwords;
     for (uint32_t i = 0; i < dwords;) i += packet_at(address + i * 4, dwords - i);
+    rt_exec_at = at; rt_exec_dwords = n;
 }
 
 // ---- the GPU's thread: packets as the write pointer moves, a vertical blank interrupt 60 times a second
@@ -499,7 +512,23 @@ static void* gpu_host_thread(void* arg) {
             unsigned guard = 0;
             while (read_index != write_index && guard++ < 100000) {
                 uint32_t available = write_index > read_index ? write_index - read_index : ring_dwords - read_index;
-                uint32_t used = packet_at(ring_ptr + read_index * 4, available);
+                uint32_t at = ring_ptr + read_index * 4;
+                // A packet that goes over the ring's end continues at its start: it is read from a copy in one
+                // piece. (Read straight on, an INDIRECT_BUFFER packet there took its length from the memory behind
+                // the ring: thousands of dwords of other data were then read as packets, "out of step", and one
+                // of them was sooner or later an INTERRUPT packet the program did not expect: its Direct3D stopped
+                // with "Unanticipated CPU_INTERRUPT". The ring is 8192 dwords and a quiet frame takes 4, so that
+                // was first possible some 34 seconds after the start and then every 34 seconds; 2026-12-23.)
+                {
+                    uint32_t head = M32(at), kind = head >> 30;
+                    uint32_t need = kind == 1 ? 3 : kind == 2 ? 1 : ((head >> 16) & 0x3FFF) + 2;
+                    if (need > ring_dwords - read_index && ring_copy) {
+                        for (uint32_t i = 0; i < need; i++) W32(ring_copy + i * 4, M32(ring_ptr + ((read_index + i) % ring_dwords) * 4));
+                        at = ring_copy;
+                        available = need;
+                    }
+                }
+                uint32_t used = packet_at(at, available);
                 read_index = (read_index + used) % ring_dwords;
                 if (rptr_writeback) W32(rptr_writeback, read_index);
                 write_index = M32(MMIO(REG_CP_RB_WPTR)) % ring_dwords;
