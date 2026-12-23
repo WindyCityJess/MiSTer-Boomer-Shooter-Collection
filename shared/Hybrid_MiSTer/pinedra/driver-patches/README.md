@@ -25,6 +25,9 @@ still carries all three parts and stays on 0.5.83.
   distro has no gcc): lumrepro 0 / 0 / 0 / 0; subcheck -O2 and ASan/UBSan clean both ways.
 - On the SS1 the b1221 build (`b559bb7d…`) is kept as `libGL.so.1.b1222`; `libGL.so.1.b1221` (the 0.5.82 release)
   stays. The restore copy in `.ss1tool/pinedra_patch` is the new build, and ucf watches its md5.
+- Installed 22:37 on 2026-12-22. Check: QuakeSpasm `+timedemo demo3`, `PND_VSYNC=0 PND_STATS=60`, 45 s headless
+  (3,480 frames): 59 statistics lines, "0 waits for room" in each and in the summary, texture heap 164 MB free, up
+  to 26.5 MB used. Log: `/media/fat/logs/libgl_b1222_quake.log` on the SS1.
 
 ## After a Pinedra Collection update (2026-12-22)
 
