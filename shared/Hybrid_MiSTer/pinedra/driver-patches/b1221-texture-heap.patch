@@ -41,7 +41,16 @@ diff -ru a/driver/src/gl_tex.c b/driver/src/gl_tex.c
  static void heap_insert(uint32_t base, uint32_t size)
  {
      size_t i = 0;
-@@ -217,10 +225,68 @@
+@@ -120,6 +128,8 @@
+ void tex_init(void)
+ {
+     nfree = nlater = 0;
++    up_full = up_sub_cow = up_sub_inplace = 0;
++    n_sub_cow = n_sub_inplace = waits_mark = 0;     /* g->st starts at 0 with each context */
+     /* from 0x3500_0000, or behind a bin heap of more than 16 MB in the window (dev.c, pnd_tex_start) */
+     heap_insert(pnd_tex_start(), PND_TEX + PND_TEX_SIZE - pnd_tex_start());
+     stage_reset();                      /* an offer of the context before named a block of its heap */
+@@ -217,10 +227,68 @@
      return n;
  }
  
@@ -110,7 +119,7 @@ diff -ru a/driver/src/gl_tex.c b/driver/src/gl_tex.c
  }
  
  /* ---------------------------------------------------------- objects */
-@@ -1563,12 +1629,14 @@
+@@ -1563,12 +1631,14 @@
      free(t->img);
      t->img = NULL, t->sub_only = 0, t->img_pad_w = 0, t->lv_stale = 0, t->eager = 0, t->keep = 1, t->dropped = 0;
      memset(t->sub_rect, 0, sizeof t->sub_rect);
@@ -125,7 +134,7 @@ diff -ru a/driver/src/gl_tex.c b/driver/src/gl_tex.c
      if (again)
          stage_offer(t);
  }
-@@ -1698,6 +1766,7 @@
+@@ -1698,6 +1768,7 @@
                            xoff, yoff, swap);
              if (t->img_pad_w)
                  pad_edges(t, rr, pixels, row_bytes, xoff, yoff, swap);
@@ -133,7 +142,7 @@ diff -ru a/driver/src/gl_tex.c b/driver/src/gl_tex.c
              t->lv_stale |= 1u << lvl;
              t->dirty = 1;
              return;
-@@ -2063,7 +2132,8 @@
+@@ -2063,7 +2134,8 @@
     repeated below), which encode_texel turns into the same 16 bits again. */
  static void decode_texel(int fmt, const uint8_t *s, uint8_t *c)
  {
@@ -143,7 +152,7 @@ diff -ru a/driver/src/gl_tex.c b/driver/src/gl_tex.c
      switch (fmt) {
      case FMT_RGBA8888: memcpy(c, s, 4); return;
      case FMT_LA88: c[0] = c[1] = c[2] = s[0], c[3] = s[1]; return;
-@@ -2470,16 +2540,62 @@
+@@ -2470,16 +2542,62 @@
  static int upload_sub(gltex *t)
  {
      int w = t->lv[0].w;
@@ -208,7 +217,7 @@ diff -ru a/driver/src/gl_tex.c b/driver/src/gl_tex.c
      uint32_t base = heap_alloc(size);
      if (!base && tex_evict())
          base = heap_alloc(size);
-@@ -2698,6 +2814,7 @@
+@@ -2698,6 +2816,7 @@
      t->dirty = 0, t->eager = 0;
      g->st.tex_uploads++;
      g->st.tex_upload_bytes += used;
@@ -216,7 +225,7 @@ diff -ru a/driver/src/gl_tex.c b/driver/src/gl_tex.c
  }
  
  /* PND_KEEP_TEXTURES=1: no texture's levels released (comparisons) */
-@@ -2968,6 +3085,7 @@
+@@ -2968,6 +3087,7 @@
          t->img_pad_w = padded ? w : 0;
          memcpy(t->img_off, off, sizeof off[0] * (size_t)n);
          memset(t->sub_rect, 0, sizeof t->sub_rect);

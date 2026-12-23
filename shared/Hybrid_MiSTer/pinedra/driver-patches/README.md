@@ -10,6 +10,22 @@ Offered upstream on 2026-12-22, from the fork WindyCityJess/pinedra-gpu:
 
 Once a change is merged and released, drop it from the local patch.
 
+## Counters reset with each context (2026-12-22)
+
+catallo merged #43 and #44 on 2026-12-22 and added commit 7ef3d59 to #44: the statistics' counters are static, so a
+program that closed its context and opened another printed "4294967291 waits for room" (`waits_mark` above
+`g->st.tex_heap_waits`, which starts at 0 again). The fix sets them to 0 in `tex_init`. The local patch now does the
+same with its own counter names (`up_full`, `up_sub_cow`, `up_sub_inplace`, `n_sub_cow`, `n_sub_inplace`,
+`waits_mark`), with catallo's comment. Neither merge is in a release yet (latest `driver-v0.5.83`), so the patch
+still carries all three parts and stays on 0.5.83.
+- Built with `build_driver.sh` on the `driver-v0.5.83` tag: the release's build `3729349022c30ad96c2933d0ce925988`
+  (the SDK's), the patched one `da7655cd039f399218b37de041ad0fdb` (`bin/libGL.so.1`).
+- `tests/host_check.sh`: texseq sha1 `0e358afda47844485766e6a2a63510e2dd454ed4`; subcheck 2,387 checks, 0 mismatches
+  and no block changed while bound, both ways. `tests/pc_checks.sh` (run inside the `pinedra-arm` image; the
+  distro has no gcc): lumrepro 0 / 0 / 0 / 0; subcheck -O2 and ASan/UBSan clean both ways.
+- On the SS1 the b1221 build (`b559bb7d…`) is kept as `libGL.so.1.b1222`; `libGL.so.1.b1221` (the 0.5.82 release)
+  stays. The restore copy in `.ss1tool/pinedra_patch` is the new build, and ucf watches its md5.
+
 ## After a Pinedra Collection update (2026-12-22)
 
 An update through Update All puts its own `libGL.so.1` back. Two things on the SS1 cover this:
