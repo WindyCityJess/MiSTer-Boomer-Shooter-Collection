@@ -12,6 +12,8 @@ cabinet); the 1.1 patch, the Life Support patches and the UMX music are beside i
 |---|---|---|
 | `build-tools/extract_archives.py` | unpacks the downloaded zips into `data/`, checks every file against the zip's CRC32, removes each zip that checked out | yes |
 | `build-tools/unpack_nested.py` | second pass: the nested `.7z` files compared and unpacked, the discs' data tracks unpacked to `files/` (its own ISO 9660 / Joliet reader, straight from the BIN) | yes |
+| `build-tools/unpack_cab.sh` | third pass, in WSL with `unshield`: the install disc's InstallShield cabinet `data1.cab` unpacked to `data/khg` | yes |
+| `data/khg/` | the game's 136 files from `data1.cab`: `System/` (42: `Klingons.exe`, the engine DLLs, `.u` / `.int` / `.ini`, `UnrealEd.exe`), `Maps/` (41 `.unr`), `Textures/` (33 `.utx`), `Sounds/` (2 `.uax`), `Editor/` (18 Windows controls UnrealEd installs) | **no** |
 | `manual/CheatCodes.txt` | the console cheat codes | yes |
 | `data/cd1/` | the Install Disc (US): BIN/CUE, the master copy, and `files/` (349 files: the installer with `data1.cab`, `intro.avi`, DirectX, Glide, `Readme.txt`) | **no** |
 | `data/cd2/` | the Game Disc (US): BIN/CUE with 1 data track and 7 audio tracks (the CD music), and `files/Avi/` (35 briefing and cutscene videos) | **no** |
