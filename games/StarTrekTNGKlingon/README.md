@@ -3,9 +3,8 @@
 MicroProse's 1998 shooter, built on an early version of the Unreal engine (maps are `.unr`, music is `.umx`).
 
 **Status (2026-12-23): no port yet.** The folder holds the game data, unpacked and checked, ready for a port to
-start from. The game's own files (`System`, `Maps`, `Textures`, `Sounds`) are still inside the install disc's
-InstallShield cabinet, `data/cd1/files/data1.cab`: unpacking it needs `unshield` (or running the installer), which
-is the next step.
+start from. `data/khg/` is the game as the installer lays it out (version 1.0, straight from the install disc's
+cabinet); the 1.1 patch, the Life Support patches and the UMX music are beside it and not applied.
 
 ## Layout
 
