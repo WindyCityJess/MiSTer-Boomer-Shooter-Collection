@@ -23,6 +23,10 @@ patches, kept in case they are wanted again after a later update.
   driver (`restore_driver.sh` would do just that: use it only on a 0.5.83 install). To apply the in-place part
   again: take the newer release's source, drop the two merged parts from the patch, build with `build_driver.sh`,
   run `tests/host_check.sh` and `tests/pc_checks.sh`, then install.
+- On the SS1 (checked 2026-12-29): the official driver of Pinedra Collection `20261225b` is installed (md5
+  `a490d3f4…`, put there by the Update All run of 2026-12-25). The restore copy in
+  `/media/fat/Scripts/.ss1tool/pinedra_patch` is deleted and update_all_check_first no longer watches the file, so
+  the sections below that mention them describe the past.
 - The branches in the fork WindyCityJess/pinedra-gpu hold the two merged changes as they were offered.
 
 ## Counters reset with each context (2026-12-22)
