@@ -14,7 +14,7 @@ D=${1:-$HERE/../carpocalypse2}
 mkdir -p "$D"
 D=$(cd "$D" && pwd)
 rsync -a --delete --delete-excluded \
-    --exclude='*.lib' --exclude='.git' --exclude='.github' --exclude='/UPSTREAM.txt' --exclude='/external/libtiff/libtiff-3.4' \
+    --exclude='*.lib' --exclude='.git' --exclude='.github' --exclude='.gitignore' --exclude='.gitattributes'--exclude='/UPSTREAM.txt' --exclude='/external/libtiff/libtiff-3.4' \
     --include='/CMakeLists.txt' --include='/LICENSE' --include='/README.md' --include='/.editorconfig' \
     --include='/cmake/***' --include='/docs/***' \
     --include='/src/' --include='/src/brender/***' --include='/src/carma2/***' \

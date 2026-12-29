@@ -6,8 +6,16 @@ verified starting point (an open decompilation that builds, runs on the PC up to
 cross-compiles for the MiSTer's CPU) and the plan from there.
 
 Dethrace (the Carmageddon port in `games/Carmageddon`) does not play this game; Carmageddon II is a different
-executable on a later BRender. Nothing of this game is in the repository: no data, no binaries, and the
-decompiled source stays outside it for now (see "Where the source lives").
+executable on a later BRender. No data and no binaries of this game are in the repository. The Carpocalypse2 source
+is, since 2026-12-29 (see "Where the source lives").
+
+**Do the two Carmageddon ports share an engine?** The same engine family, not the same code. Both games are built on
+Argonaut's BRender, and Carmageddon II's own code grew out of the first game's: 52 of Dethrace's 58 game source
+files have a file of the same name here (`car.c`, `crush.c`, `pedestrn.c`, `opponent.c`...), beside 111 new ones.
+But the two projects carry different BRender sources: of 90 BRender core files with the same name none is the same,
+and of the software renderer's 39 none either. Only the OpenGL driver (`glrend`) is common ground: 24 files of the
+same name, 7 identical and 5 nearly so. So the fixed-function path written for Dethrace can be carried over with
+moderate work, and nothing else can be shared as it is.
 
 ## The route: Carpocalypse2
 
@@ -138,6 +146,15 @@ this game draws more at 640 x 480. Worth it only as a check of the platform laye
   `build_c2.sh` does now), or vendor `src/carma2` and `src/brender` (22 MB) with libtiff and zlib as
   `games/Carmageddon2/carpocalypse2/`, leaving the Windows material out. WindyCityJess to decide before stage 2
   writes into the tree.
+  **Decided 2026-12-29: in the repository.** `build-tools/vendor_c2.sh` copies the pinned upstream into
+  `carpocalypse2/` (34 MB; `UPSTREAM.txt` there has the commit): the top `CMakeLists.txt`, `LICENSE`, `README.md`,
+  `cmake/`, `docs/`, `src/brender`, `src/carma2`, and of `external/` the small stand-ins the build includes on every
+  platform (`dummyqt`, `iforce2`, `smackw32` without their import libraries, `libsmacker`) with libtiff 4.7.1 and
+  zlib 1.3.1 as plain files. Left out: `external/dxsdk`, `src/msvc500`, the old libtiff 3.4 of the Windows matching
+  build, every `.lib`, packaging, the comparison reports, CI, and the trees' own `.gitignore` files (libtiff's hid
+  its `build/` folder, which its CMake needs). The copy builds for the PC as upstream does (`build_c2.sh host` now
+  builds it, from a copy in `~/carma2-work/src`; `C2_SRC=upstream` builds the clone). The port's changes go into
+  this copy.
 
 ## Files
 
