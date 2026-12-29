@@ -80,10 +80,21 @@ index 624e3cf..0e21544 100644
  #endif
      }
 diff --git a/source/blood/src/blood.cpp b/source/blood/src/blood.cpp
-index 58dec75..9ae8253 100644
+index 58dec75..89407bc 100644
 --- a/source/blood/src/blood.cpp
 +++ b/source/blood/src/blood.cpp
-@@ -887,6 +887,15 @@ static void DoQuickSave(void)
+@@ -120,6 +120,10 @@ double g_gameUpdateAvgTime = 0.001;
+ 
+ int gSaveGameNum;
+ bool gQuitGame;
++#ifdef MISTER_PINEDRA
++#include <signal.h>
++static volatile sig_atomic_t gPndTerm;   // SIGTERM came (pnd quit flag)
++#endif
+ int gQuitRequest;
+ bool gPaused;
+ bool gSaveGameActive;
+@@ -887,6 +891,15 @@ static void DoQuickSave(void)
  {
      if (gGameStarted && !gGameMenuMgr.m_bActive && gPlayer[myconnectindex].pXSprite->health != 0)
      {
@@ -99,7 +110,7 @@ index 58dec75..9ae8253 100644
          if (gQuickSaveSlot != -1)
          {
              QuickSaveGame();
-@@ -1856,7 +1865,7 @@ int app_main(int argc, char const * const * argv)
+@@ -1856,7 +1869,7 @@ int app_main(int argc, char const * const * argv)
      netInitialize(true);
  #ifdef MISTER_HYBRID
      // the OSD's Resolution, in the core's 8-bit modes
@@ -108,8 +119,29 @@ index 58dec75..9ae8253 100644
      {
          misterScreenSize(&gSetup.xdim, &gSetup.ydim);
          gSetup.bpp = 8;
+@@ -1928,8 +1941,20 @@ RESTART:
+     }
+     ready2send = 1;
+     static bool frameJustDrawn;
++#ifdef MISTER_PINEDRA
++    // pnd quit: the core was taken away (Quit to Pinedra Collection): leave as for Quit, the settings written
++    signal(SIGTERM, [](int) { gPndTerm = 1; });
++    signal(SIGINT, [](int) { gPndTerm = 1; });
++#endif
+     while (!gQuitGame)
+     {
++#ifdef MISTER_PINEDRA
++        if (gPndTerm)
++        {
++            gQuitGame = true;
++            break;
++        }
++#endif
+         bool bDraw;
+         if (gGameStarted)
+         {
 diff --git a/source/blood/src/mister_port.cpp b/source/blood/src/mister_port.cpp
-index 794f086..a7dd411 100644
+index 794f086..d488d4d 100644
 --- a/source/blood/src/mister_port.cpp
 +++ b/source/blood/src/mister_port.cpp
 @@ -25,6 +25,8 @@ static void UpdateResolution(void)
@@ -121,6 +153,65 @@ index 794f086..a7dd411 100644
      misterScreenSize(&x, &y);
      if (!in3dmode() || (x == xdim && y == ydim))
          return;
+@@ -134,6 +136,49 @@ static void UpdateCheats(void)
+ }
+ 
+ // The sticks' sensitivity: the game's own setting of each axis times the OSD's
++// Game Speed (patch_nbloodspeed.py): the game's clock at 100, 150, 200, 50 or 75 % of 120 Hz while a level is
++// played alone; 120 Hz again in the menus, demos and the title
++static void UpdateSpeed(void)
++{
++    static int const percent[8] = { 100, 150, 200, 50, 75, 100, 100, 100 };
++    static int applied = 120;
++    int const play = gGameStarted && !gDemo.at1 && gGameOptions.nGameType == kGameTypeSinglePlayer
++                     && gInputMode == INPUT_MODE_0 && !gGameMenuMgr.m_bActive;
++    int const want = play ? 120 * percent[misterOption(MISTER_OPT_SPEED, 3)] / 100 : 120;
++    if (want == applied)
++        return;
++    timerInit(want);
++    applied = want;
++}
++
++// Difficulty (patch_nblooddifficulty.py): the number picked on the OSD becomes the game's difficulty, once, when the
++// line changes (picked in the title: once a game runs)
++static void UpdateDifficulty(void)
++{
++    static int last = -1;
++    int const want = misterOption(MISTER_OPT_SKILL, 3);
++    int const playing = gGameStarted && !gDemo.at1 && gGameOptions.nGameType == kGameTypeSinglePlayer
++                        && gInputMode != INPUT_MODE_3;
++    if (last < 0)
++        last = want;    // the setting the game started with is no change
++    if (!playing || want == last)
++        return;
++    last = want;
++    if (want == 0 || want > 5)
++        return;         // As chosen
++    static char const *const names[5] = { "Still Kicking", "Pink On The Inside", "Lightly Broiled", "Well Done",
++                                          "Extra Crispy" };
++    int const d = want - 1;
++    gSkill = d;
++    gGameOptions.nDifficulty = gGameOptions.nDifficultyQuantity = gGameOptions.nDifficultyHealth = d;
++    for (int i = 0; i < kDudeMax - kDudeBase; i++)   // the enemies' damage, as actInit does it
++        for (int j = 0; j < kDamageMax; j++)
++            dudeInfo[i].curDamage[j] = mulscale8(DudeDifficulty[d], dudeInfo[i].startDamage[j]);
++    static char msg[64];
++    Bsnprintf(msg, sizeof(msg), "Difficulty: %s", names[d]);
++    viewSetMessage(msg);
++}
++
+ static void UpdateSticks(void)
+ {
+     for (int axis = 0; axis < 4; axis++)
+@@ -155,6 +200,8 @@ void MiSTer_UpdateOptions(void)
+     UpdateResolution();
+     UpdateSticks();
+     UpdateCheats();
++    UpdateSpeed();
++    UpdateDifficulty();
+     // the d-pad Main_MiSTer presses with the left stick moves the menus, and
+     // not the player, whom the stick moves itself
+     misterStickDpad = gGameMenuMgr.m_bActive || !gGameStarted || gInputMode != INPUT_MODE_0 || gDemo.at1;
 diff --git a/source/blood/src/mister_port.h b/source/blood/src/mister_port.h
 index 8ca5914..e0aba1c 100644
 --- a/source/blood/src/mister_port.h
@@ -213,7 +304,7 @@ index 6b67867..46c4eb6 100644
  int32_t polymost_voxdraw(voxmodel_t *m, tspriteptr_t const tspr);
  
 diff --git a/source/build/include/mister.h b/source/build/include/mister.h
-index 6eaec75..deba9a4 100644
+index 6eaec75..c7c32ef 100644
 --- a/source/build/include/mister.h
 +++ b/source/build/include/mister.h
 @@ -13,6 +13,17 @@
@@ -234,6 +325,15 @@ index 6eaec75..deba9a4 100644
  // The core's joystick 1 (its "J1" list, core/NBlood.sv) is read by the
  // engine and shown to the game as a game controller (sdlayer.cpp,
  // misterJoyUpdate()), so that the menus take Menu OK and Menu Back from A and
+@@ -130,6 +141,8 @@ enum
+     MISTER_OPT_BLOOD_AKIMBO  = 43, // Guns Akimbo + Weapons (BUNZ; TEQUILA takes the akimbo away)
+     MISTER_OPT_BLOOD_GIVE    = 44, // 3 bits, given once when picked: Nothing, Medkit (FRANKENSTEIN), 200% Health
+                                    // (SPORK), Health + Suit (COUSTEAU), 200% Armor (GRISWOLD), All Armor (CLARICE)
++    MISTER_OPT_SPEED         = 47, // 3 bits, every game: Game Speed 100/150/200/50/75 % (patch_nbloodspeed.py)
++    MISTER_OPT_SKILL         = 50, // 3 bits: Difficulty, As chosen, 1..5 (patch_nblooddifficulty.py)
+ };
+ // Triggers T[56..59], bits of MH_OSDTriggers(): the Cheats page's
+ enum
 diff --git a/source/build/include/polymost.h b/source/build/include/polymost.h
 index 77d6116..b11b5fe 100644
 --- a/source/build/include/polymost.h
@@ -248,10 +348,22 @@ index 77d6116..b11b5fe 100644
  
  int32_t polymost_maskWallHasTranslucency(uwalltype const * const wall);
 diff --git a/source/build/src/baselayer.cpp b/source/build/src/baselayer.cpp
-index dff7397..292eea4 100644
+index dff7397..9e37373 100644
 --- a/source/build/src/baselayer.cpp
 +++ b/source/build/src/baselayer.cpp
-@@ -568,6 +568,10 @@ void fill_glinfo(void)
+@@ -244,6 +244,11 @@ void engineSetupLogging(int &argc, char **argv)
+     loguru::Options initopts;
+     initopts.verbosity_flag = nullptr;
+     initopts.signal_options.unsafe_signal_handler = false;
++#ifdef MISTER_PINEDRA
++    // the game ends itself on SIGTERM (the core taken away), so that its settings are written (pnd quit)
++    initopts.signal_options.sigterm = false;
++    initopts.signal_options.sigint = false;
++#endif
+     loguru::init(argc, argv, initopts);
+ }
+ 
+@@ -568,6 +573,10 @@ void fill_glinfo(void)
      glinfo.bufferstorage    = !!Bstrstr(glinfo.extensions, "GL_ARB_buffer_storage");
      glinfo.debugoutput      = !!Bstrstr(glinfo.extensions, "GL_ARB_debug_output");
      glinfo.depthclamp       = !!Bstrstr(glinfo.extensions, "GL_ARB_depth_clamp");
@@ -262,7 +374,7 @@ index dff7397..292eea4 100644
      glinfo.glsl             = !!Bstrstr(glinfo.extensions, "GL_ARB_shader_objects");
      glinfo.multitex         = !!Bstrstr(glinfo.extensions, "GL_ARB_multitexture");
      glinfo.occlusionqueries = !!Bstrstr(glinfo.extensions, "GL_ARB_occlusion_query");
-@@ -896,7 +900,7 @@ int engineFPSLimit(bool const throttle)
+@@ -896,7 +905,7 @@ int engineFPSLimit(bool const throttle)
      // waits for the field (SDL_MISTER_VSYNC). The others (menus, loading
      // screens) only once the field of the last frame is over, so that they
      // do not wait for it.
@@ -1539,6 +1651,20 @@ index c15a965..969e4ae 100644
          return ((ydim << 15) + 32768 + mulscale16(y + rotatesprite_y_offset - (200 << 15), rotatesprite_yxaspect)
                  + (rotatesprite_mister_yofs << 16)) >> 16;
  #endif
+diff --git a/source/exhumed/src/exhumed.cpp b/source/exhumed/src/exhumed.cpp
+index 0382e66..31734f4 100644
+--- a/source/exhumed/src/exhumed.cpp
++++ b/source/exhumed/src/exhumed.cpp
+@@ -1691,6 +1691,9 @@ static void GameDisplay(void)
+ 
+ static void GameMove(void)
+ {
++#ifdef MISTER_HYBRID
++    MiSTer_Playing();   // a level is being played (patch_nbloodspeed.py)
++#endif
+     FixPalette();
+ 
+     if (levelnum == kMap20)
 diff --git a/source/exhumed/src/init.cpp b/source/exhumed/src/init.cpp
 index d41cdd5..1027857 100644
 --- a/source/exhumed/src/init.cpp
@@ -1553,7 +1679,7 @@ index d41cdd5..1027857 100644
          misterScreenSize(&gSetup.xdim, &gSetup.ydim);
          gSetup.bpp = 8;
 diff --git a/source/exhumed/src/mister_port.cpp b/source/exhumed/src/mister_port.cpp
-index 762c933..c7988bb 100644
+index 762c933..7f5cb04 100644
 --- a/source/exhumed/src/mister_port.cpp
 +++ b/source/exhumed/src/mister_port.cpp
 @@ -32,6 +32,8 @@ static void UpdateResolution(void)
@@ -1565,6 +1691,38 @@ index 762c933..c7988bb 100644
      misterScreenSize(&x, &y);
      if (!in3dmode() || (x == xdim && y == ydim))
          return;
+@@ -79,6 +81,23 @@ static void UpdateCheats(void)
+ }
+ 
+ // The sticks' sensitivity: the game's own setting of each axis times the OSD's
++void timerhandler();
++
++// Game Speed (patch_nbloodspeed.py): the game's clock at 100, 150, 200, 50 or 75 % of 120 Hz while a level is
++// played alone; 120 Hz again in the menus, demos and the title
++static void UpdateSpeed(void)
++{
++    static int const percent[8] = { 100, 150, 200, 50, 75, 100, 100, 100 };
++    static int applied = 120;
++    int const play = PlayingSeen && !bInDemo && !nNetPlayerCount;
++    int const want = play ? 120 * percent[misterOption(MISTER_OPT_SPEED, 3)] / 100 : 120;
++    if (want == applied)
++        return;
++    timerInit(want);
++    timerSetCallback(timerhandler);
++    applied = want;
++}
++
+ static void UpdateSticks(void)
+ {
+     for (int axis = 0; axis < 4; axis++)
+@@ -135,6 +154,7 @@ void MiSTer_UpdateOptions(void)
+     UpdateResolution();
+     UpdateSticks();
+     UpdateCheats();
++    UpdateSpeed();
+     UpdateMenuKeys();
+     // the d-pad Main_MiSTer presses with the left stick moves the menus, and
+     // not the player, whom the stick moves itself
 diff --git a/source/exhumed/src/object.cpp b/source/exhumed/src/object.cpp
 new file mode 100644
 index 0000000..9fc9c40
@@ -4525,7 +4683,7 @@ index 04dc2cc..3851097 100644
  #endif
  
 diff --git a/source/rr/src/mister_port.cpp b/source/rr/src/mister_port.cpp
-index 51ccb0f..b99926d 100644
+index 51ccb0f..5531120 100644
 --- a/source/rr/src/mister_port.cpp
 +++ b/source/rr/src/mister_port.cpp
 @@ -11,7 +11,7 @@
@@ -4546,6 +4704,65 @@ index 51ccb0f..b99926d 100644
      misterScreenSize(&x, &y);
      if (!in3dmode() || (x == xdim && y == ydim))
          return;
+@@ -148,6 +150,49 @@ static void UpdateCheats(void)
+ }
+ 
+ // The sticks' sensitivity: the game's own setting of each axis times the OSD's
++// Game Speed (patch_nbloodspeed.py): the game's clock at 100, 150, 200, 50 or 75 % of 120 Hz while a level is
++// played alone; 120 Hz again in the menus, demos and the title
++static void UpdateSpeed(void)
++{
++    static int const percent[8] = { 100, 150, 200, 50, 75, 100, 100, 100 };
++    static int applied = 120;
++    int const play = (g_player[myconnectindex].ps->gm & MODE_GAME)
++                     && !(g_player[myconnectindex].ps->gm & (MODE_DEMO | MODE_MENU | MODE_EOL))
++                     && numplayers < 2 && ud.recstat == 0;
++    int const want = play ? 120 * percent[misterOption(MISTER_OPT_SPEED, 3)] / 100 : 120;
++    if (want == applied)
++        return;
++    G_InitTimer(want);
++    applied = want;
++}
++
++// Difficulty (patch_nblooddifficulty.py): the number picked on the OSD becomes the game's difficulty, once, when the
++// line changes (picked in the title: once a game runs)
++static void UpdateDifficulty(void)
++{
++    static int last = -1;
++    int const want = misterOption(MISTER_OPT_SKILL, 3);
++    auto const pPlayer = g_player[myconnectindex].ps;
++    int const playing = (pPlayer->gm & MODE_GAME) && !(pPlayer->gm & (MODE_DEMO | MODE_EOL | MODE_RESTART))
++                        && numplayers < 2 && ud.recstat == 0;
++    if (last < 0)
++        last = want;    // the setting the game started with is no change
++    if (!playing || want == last)
++        return;
++    last = want;
++    if (want == 0 || want > 5)
++        return;         // As chosen
++    int skills = 0;
++    while (skills < MAXSKILLS && g_skillNames[skills][0])
++        skills++;
++    int const skill = want < skills ? want : skills;
++    if (skill < 1)
++        return;
++    ud.player_skill = ud.m_player_skill = skill;
++    Bsprintf(apStrings[QUOTE_RESERVED4], "Difficulty: %s", g_skillNames[skill - 1]);
++    P_DoQuote(QUOTE_RESERVED4, pPlayer);
++}
++
+ static void UpdateSticks(void)
+ {
+     for (int axis = 0; axis < 4; axis++)
+@@ -179,6 +224,8 @@ void MiSTer_UpdateOptions(void)
+     UpdateResolution();
+     UpdateSticks();
+     UpdateCheats();
++    UpdateSpeed();
++    UpdateDifficulty();
+     // the d-pad Main_MiSTer presses with the left stick moves the menus, and
+     // not the player, whom the stick moves itself
+     int const gm = g_player[myconnectindex].ps->gm;
 diff --git a/source/rr/src/premap.cpp b/source/rr/src/premap.cpp
 index ccca613..1d9d8fc 100644
 --- a/source/rr/src/premap.cpp

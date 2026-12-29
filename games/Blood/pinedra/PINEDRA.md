@@ -30,6 +30,13 @@ searches); the engine's 2D scaling for 240 lines letterboxed the picture; VoidSW
 Open: the checklist of `QOL.txt` for each game, the cheat maps (`NBLOOD_PND_BITMAP`), Redneck Rampage's music
 (track02.ogg not found), a hand test.
 
+2026-12-29: Blood ends cleanly when its core is taken away (`build-tools/patch_nblood_pnd_quit.py`: the game's own
+SIGTERM handler, the main loop leaves through `ShutDown()`). Before, the log library's handler ended it at once and
+`nblood.cfg` was never written unless the game was left through its own Quit. In `nblood-pinedra.patch` now, which is
+the tree's whole difference again (`git diff HEAD` in `~/nblood-pinedra/nblood`); built as the package of
+`shared/Hybrid_MiSTer/pinedra/collection_titles/blood` (0.1.1, program bef394ca). The collection's own entry
+(`games/dnk/NBlood_PND/nblood`, 3b00371a) and the other NBlood programs do not have it yet.
+
 A core name longer than 31 characters is cut by Main_MiSTer (the daemon then finds no program): the menu names are short.
 
 This build was developed with the assistance of AI.
