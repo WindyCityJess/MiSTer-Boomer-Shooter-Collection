@@ -11,7 +11,7 @@ set -e
 TARGET=${1:-arm}
 KIND=${2:-release}
 W=$HOME/nblood-pinedra
-REPO=/mnt/c/Users/Jess/Desktop/EDUKE32
+REPO=${REPO:-$(cd "$(dirname "$0")/../../.." && pwd)}   # the collection repository (this file's)
 R=${PINEDRA_RUNTIME:-$HOME/pinedra/runtime/pinedra-runtime-dev-0.5.74/runtime}
 GLINC=$HOME/pinedra/glinc
 export PATH=$HOME/ionfury/bin:$PATH

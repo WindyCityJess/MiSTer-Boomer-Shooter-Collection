@@ -80,7 +80,7 @@ index 624e3cf..0e21544 100644
  #endif
      }
 diff --git a/source/blood/src/blood.cpp b/source/blood/src/blood.cpp
-index 58dec75..89407bc 100644
+index 58dec75..e984cd6 100644
 --- a/source/blood/src/blood.cpp
 +++ b/source/blood/src/blood.cpp
 @@ -120,6 +120,10 @@ double g_gameUpdateAvgTime = 0.001;
@@ -110,7 +110,20 @@ index 58dec75..89407bc 100644
          if (gQuickSaveSlot != -1)
          {
              QuickSaveGame();
-@@ -1856,7 +1869,7 @@ int app_main(int argc, char const * const * argv)
+@@ -1061,7 +1074,12 @@ void LocalKeys(void)
+     else if (CONTROL_JoystickEnabled)
+     {
+         static int32_t joyold = 0;
++#ifdef MISTER_PINEDRA
++        // Start opens the menu whatever else is held (pnd start any)
++        int32_t joy = (JOYSTICK_GetControllerButtons() & (1 << CONTROLLER_BUTTON_START)) != 0;
++#else
+         int32_t joy = JOYSTICK_GetControllerButtons() == (1 << CONTROLLER_BUTTON_START);
++#endif
+         if (joy && !joyold)
+         {
+             JOYSTICK_ClearAllButtons();
+@@ -1856,7 +1874,7 @@ int app_main(int argc, char const * const * argv)
      netInitialize(true);
  #ifdef MISTER_HYBRID
      // the OSD's Resolution, in the core's 8-bit modes
@@ -119,7 +132,7 @@ index 58dec75..89407bc 100644
      {
          misterScreenSize(&gSetup.xdim, &gSetup.ydim);
          gSetup.bpp = 8;
-@@ -1928,8 +1941,20 @@ RESTART:
+@@ -1928,8 +1946,20 @@ RESTART:
      }
      ready2send = 1;
      static bool frameJustDrawn;
@@ -225,6 +238,20 @@ index 8ca5914..e0aba1c 100644
  
  // Limit Vertical Look: half as far up and down
  #define MISTER_LOOK(angle) (misterLimitLook() ? (angle) / 2 : (angle))
+diff --git a/source/blood/src/view.cpp b/source/blood/src/view.cpp
+index edd9d0c..f225847 100644
+--- a/source/blood/src/view.cpp
++++ b/source/blood/src/view.cpp
+@@ -3992,7 +3992,8 @@ RORHACK:
+ #ifdef MISTER_HYBRID
+                 // the projected crosshair: where the player's aim vector (the auto aim in it) lands
+                 // (WindyCityJess, 2026-12-04)
+-                if (gView->pSprite && gView->pSprite->sectnum >= 0)
++                // not before a level's first tic has made the aim vector (zero aim: HitScan asserts)
++                if (gView->pSprite && gView->pSprite->sectnum >= 0 && (gView->aim.dx != 0 || gView->aim.dy != 0))
+                 {
+                     // from the camera of the frame (cX, cY, cZ: the view between two tics), not the sprite's
+                     // tic position, or the point jumps between two spots every frame; HitScan reads the
 diff --git a/source/build/include/glbuild.h b/source/build/include/glbuild.h
 index ebd5084..7840db3 100644
 --- a/source/build/include/glbuild.h
@@ -1235,7 +1262,7 @@ index 124ccd7..31cded3 100644
      {
          polymost_dorotatespritemodel(sx, sy, z, a, picnum, dashade, dapalnum, dastat, daalpha, dablend, uniqid);
 diff --git a/source/build/src/sdlayer.cpp b/source/build/src/sdlayer.cpp
-index 58feebc..13e19ef 100644
+index 58feebc..948e6a4 100644
 --- a/source/build/src/sdlayer.cpp
 +++ b/source/build/src/sdlayer.cpp
 @@ -368,7 +368,7 @@ int32_t wm_msgbox(const char *name, const char *fmt, ...)
@@ -1247,7 +1274,7 @@ index 58feebc..13e19ef 100644
      {
          LOG_F(ERROR, "%s: %s", name, buf);
          MH_UI_Message(name, buf, MH_UI_WAIT | MH_UI_ERROR);
-@@ -1120,11 +1120,171 @@ static int numjoysticks;
+@@ -1120,11 +1120,174 @@ static int numjoysticks;
  // item instead (Inventory_Left / Inventory_Right) and the d-pad does not turn;
  // let go without that, Use Item uses it, held for a few fields so that a
  // tic of the game sees it.
@@ -1311,6 +1338,7 @@ index 58feebc..13e19ef 100644
 +    }
 +    {
 +        static int menuWas, combo, pulse, l3Was, r3Was;
++        static uint32_t pulseUntil;   // pnd start menu's end
 +        int const menu = button(PND_START);
 +
 +        if (menu)
@@ -1320,12 +1348,14 @@ index 58feebc..13e19ef 100644
 +        }
 +        else
 +        {
-+            if (menuWas && !combo) pulse = 2;
++            // pnd start menu: shown for 250 ms or until the game took it, not for two polls
++            if (menuWas && !combo) pulse = 1, pulseUntil = timerGetTicks() + 250;
 +            combo = 0;
 +            if (r3) bits |= 1 << MISTER_CB_R3;
 +            if (l3 && !l3Was && !getenv("MISTER_NO_ADS")) misterAds ^= 1;
 +        }
-+        if (pulse) { bits |= 1 << MISTER_CB_MENU; pulse--; }
++        if (pulse && (int32_t)(pulseUntil - timerGetTicks()) <= 0) pulse = 0;
++        if (pulse) bits |= 1 << MISTER_CB_MENU;
 +        menuWas = menu; l3Was = l3; r3Was = r3;
 +        misterPaddles();
 +    }
@@ -1419,7 +1449,7 @@ index 58feebc..13e19ef 100644
      if (!joydev || !joystick.isGameController || controller)
          return;
      if (!appactive)
-@@ -1241,6 +1401,30 @@ void joyScanDevices()
+@@ -1241,6 +1404,30 @@ void joyScanDevices()
          joydev = nullptr;
      }
  
@@ -1450,7 +1480,7 @@ index 58feebc..13e19ef 100644
      numjoysticks = SDL_NumJoysticks();
  
      if (numjoysticks < 1)
-@@ -1809,7 +1993,7 @@ void videoGetModes(int display)
+@@ -1809,7 +1996,7 @@ void videoGetModes(int display)
      // The core's modes that are 15kHz with one frame per field (320x200,
      // 640x200, 320x240, 640x240), of those the loaded core has: its display
      // modes. Not 640x400 and 640x480, which are interlaced on a 15kHz screen.
@@ -1459,7 +1489,7 @@ index 58feebc..13e19ef 100644
      {
          for (i = 0; i < SDL_GetNumDisplayModes(display); i++)
          {
-@@ -2169,7 +2353,7 @@ int setvideomode_sdlcommonpost(int32_t x, int32_t y, int32_t c, int32_t fs, int3
+@@ -2169,7 +2356,7 @@ int setvideomode_sdlcommonpost(int32_t x, int32_t y, int32_t c, int32_t fs, int3
  
  #ifdef MISTER_HYBRID
      // the size of the window picks the core's video mode (hybrid/sdl2)
@@ -1468,7 +1498,7 @@ index 58feebc..13e19ef 100644
      {
          SDL_SetWindowSize(sdl_window, x, y);
          refreshfreq = 59.64;
-@@ -2297,6 +2481,11 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+@@ -2297,6 +2484,11 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
              int32_t value;
          } sdlayer_gl_attributes[] =
          {
@@ -1480,7 +1510,7 @@ index 58feebc..13e19ef 100644
                { SDL_GL_CONTEXT_FLAGS,
  #ifndef NDEBUG
                SDL_GL_CONTEXT_DEBUG_FLAG |
-@@ -2308,6 +2497,7 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+@@ -2308,6 +2500,7 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
                { SDL_GL_STENCIL_SIZE, 1 },
                { SDL_GL_ACCELERATED_VISUAL, 1 },
                { SDL_GL_DEPTH_SIZE, 24 },
@@ -1488,7 +1518,7 @@ index 58feebc..13e19ef 100644
            };
  
          SDL_GL_ATTRIBUTES(i, sdlayer_gl_attributes);
-@@ -2334,11 +2524,22 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+@@ -2334,11 +2527,22 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
  #else
          gladLoadGLES2Loader(SDL_GL_GetProcAddress);
  #endif
@@ -1511,7 +1541,7 @@ index 58feebc..13e19ef 100644
  
          if (nogl)
          {
-@@ -2350,7 +2551,10 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+@@ -2350,7 +2554,10 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
          SDL_GL_SetSwapInterval(sdlayer_getswapinterval(vsync_renderlayer));
          vsync_renderlayer = sdlayer_checkvsync(vsync_renderlayer);
  
@@ -1522,7 +1552,7 @@ index 58feebc..13e19ef 100644
      }
      else
  #endif  // defined USE_OPENGL
-@@ -2358,7 +2562,7 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
+@@ -2358,7 +2565,7 @@ int32_t videoSetMode(int32_t x, int32_t y, int32_t c, int32_t fs)
          // init
  #ifdef MISTER_HYBRID
          // the size of the window picks the core's video mode (hybrid/sdl2)
@@ -1531,7 +1561,7 @@ index 58feebc..13e19ef 100644
              sdl_window = SDL_CreateWindow("", 0, 0, x, y, 0);
          else
  #endif
-@@ -2563,6 +2767,57 @@ void videoShowFrame(int32_t w)
+@@ -2563,6 +2770,57 @@ void videoShowFrame(int32_t w)
          }
  #endif
  
@@ -1589,7 +1619,7 @@ index 58feebc..13e19ef 100644
          {
              MICROPROFILE_SCOPEI("Engine", "SDL_GL_SwapWindow", MP_GREEN3);
  #if SDL_MAJOR_VERSION >= 2
-@@ -2640,7 +2895,7 @@ void videoShowFrame(int32_t w)
+@@ -2640,7 +2898,7 @@ void videoShowFrame(int32_t w)
      // copied as it is and the core looks the palette up. SDL_MISTER_VSYNC
      // makes SDL_UpdateWindowSurface() wait for the field, or, drawing ahead,
      // the frame is shown at the field it was drawn for.

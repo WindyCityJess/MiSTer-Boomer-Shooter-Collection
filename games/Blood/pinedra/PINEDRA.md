@@ -37,6 +37,22 @@ the tree's whole difference again (`git diff HEAD` in `~/nblood-pinedra/nblood`)
 `shared/Hybrid_MiSTer/pinedra/collection_titles/blood` (0.1.1, program bef394ca). The collection's own entry
 (`games/dnk/NBlood_PND/nblood`, 3b00371a) and the other NBlood programs do not have it yet.
 
+2026-12-29, two faults WindyCityJess found playing (program 21bf9991, package 0.1.2; installed as
+`games/dnk/NBlood_PND/nblood` too, `nblood.prev` = 3b00371a):
+
+- **Start did not always open the menu** (`build-tools/patch_nblood_pnd_startmenu.py`). The pad code showed the game
+  its Menu button for two input polls after Start was released, which the game could miss, and Blood opened the menu
+  only when Start was the one button down (a held fire button or d-pad direction blocked it). Now the button stays
+  shown for 250 ms or until the game took it, and Start counts whatever else is held. On the SS1: three presses in a
+  level opened, closed and opened the menu.
+- **A crash when the level restarted after dying**: "Assertion failed: dx != 0 || dy != 0 in file
+  source/blood/src/gameutil.cpp at line 392". The projected crosshair asked `HitScan` along the player's aim vector,
+  which is still zero in a restarted level's first frame (`build-tools/patch_nblood_crosshair_zeroaim.py`; the check
+  is in `patch_crosshair_projected.py` too, so the hybrid core's next build has it). Not reproduced by a test: the fix
+  follows from the assertion and the one caller that passes the aim vector before a tic.
+
+Rednukem and PCExhumed share the pad code and are not rebuilt yet; `build.sh` finds the repository by its own place now.
+
 A core name longer than 31 characters is cut by Main_MiSTer (the daemon then finds no program): the menu names are short.
 
 This build was developed with the assistance of AI.

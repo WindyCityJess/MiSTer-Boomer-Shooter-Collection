@@ -132,8 +132,9 @@ edit('source/blood/src/view.cpp', [
                 int chx = 160<<16, chy = defaultHoriz<<16;
 #ifdef MISTER_HYBRID
                 // the projected crosshair: where the player's aim vector (the auto aim in it) lands
-                // (WindyCityJess, 2026-12-04)
-                if (gView->pSprite && gView->pSprite->sectnum >= 0)
+                // (WindyCityJess, 2026-12-04). Not before the first tic of a level has made the aim vector: it is
+                // zero then, and HitScan asserts on that (the crash when a level restarted after dying, 2026-12-29)
+                if (gView->pSprite && gView->pSprite->sectnum >= 0 && (gView->aim.dx != 0 || gView->aim.dy != 0))
                 {
                     // from the camera of the frame (cX, cY, cZ: the view between two tics), not the sprite's
                     // tic position, or the point jumps between two spots every frame; HitScan reads the
