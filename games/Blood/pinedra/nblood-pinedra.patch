@@ -1262,7 +1262,7 @@ index 124ccd7..31cded3 100644
      {
          polymost_dorotatespritemodel(sx, sy, z, a, picnum, dashade, dapalnum, dastat, daalpha, dablend, uniqid);
 diff --git a/source/build/src/sdlayer.cpp b/source/build/src/sdlayer.cpp
-index 58feebc..948e6a4 100644
+index 58feebc..abcf6ff 100644
 --- a/source/build/src/sdlayer.cpp
 +++ b/source/build/src/sdlayer.cpp
 @@ -368,7 +368,7 @@ int32_t wm_msgbox(const char *name, const char *fmt, ...)
@@ -1628,6 +1628,44 @@ index 58feebc..948e6a4 100644
      {
          sdl_surface = SDL_GetWindowSurface(sdl_window);
          if (!sdl_surface || !sdl_surface->format->palette)
+@@ -3008,7 +3266,12 @@ int32_t handleevents_sdlcommon(SDL_Event *ev)
+             quitevent = 1;
+ #ifdef MISTER_HYBRID
+             // another core was loaded: the game goes at once
++#ifdef MISTER_PINEDRA
++            // pnd core quit: no window to close here, so SDL_QUIT is the driver's SIGTERM
++            if (misterCoreGone)
++#else
+             if (misterCoreGone && !MH_IsOpen())
++#endif
+                 misterCoreGone();
+ #endif
+             return -1;
+@@ -3376,6 +3639,24 @@ int32_t handleevents(void)
+ #ifdef MISTER_HYBRID
+     misterJoyUpdate();
+ #endif
++#ifdef MISTER_PINEDRA
++    {
++        // pnd sigterm: the driver's SIGTERM (the core taken away) noted, the game's own exit run from here
++        static volatile sig_atomic_t term;
++        static int installed, done;
++        if (!installed)
++        {
++            installed = 1;
++            signal(SIGTERM, [](int) { term = 1; });
++        }
++        if (term && !done && misterCoreGone)
++        {
++            done = 1;
++            quitevent = 1;
++            misterCoreGone();
++        }
++    }
++#endif
+ 
+     inputchecked = 0;
+     timerUpdateClock();
 diff --git a/source/build/src/timer.cpp b/source/build/src/timer.cpp
 index c97a96a..d1911e9 100644
 --- a/source/build/src/timer.cpp

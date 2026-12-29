@@ -51,7 +51,23 @@ the tree's whole difference again (`git diff HEAD` in `~/nblood-pinedra/nblood`)
   is in `patch_crosshair_projected.py` too, so the hybrid core's next build has it). Not reproduced by a test: the fix
   follows from the assertion and the one caller that passes the aim vector before a tic.
 
-Rednukem and PCExhumed share the pad code and are not rebuilt yet; `build.sh` finds the repository by its own place now.
+The same day, the other games (WindyCityJess: "fix the same crashes in the other games"):
+
+- **Redneck Rampage and PowerSlave** do not have the crash: their projected crosshairs call the engine's `hitscan`
+  with a direction made from the player's angle, never Blood's `HitScan` with its assertion. They share the pad code,
+  so both are rebuilt with the Start fix (rednukem f41d2de5, pcexhumed 53a69504, in `games/dnk/NBlood_PND/`, the old
+  ones beside them as `.prev`).
+- **Every game leaves through its own exit when the core is taken away** (`build-tools/patch_nblood_pnd_corequit.py`):
+  the layer takes the driver's SIGTERM and calls the games' `misterCoreGone` hook from the next input poll. Redneck
+  Rampage ended with status 143 and wrote nothing before; now status 0 with "Wrote rednukem.cfg", PowerSlave the
+  same with `pcexhumed.cfg`. (SDL did not turn the signal into `SDL_QUIT` here, which the first version relied on.)
+- **The hybrid Blood** (`games/dnk/NBloodD/nblood-bin`) had the crash too and is rebuilt with the check (c8462b65,
+  the old one beside it as `nblood-bin.before_zeroaim`); it ran 80 s through the menus on its core.
+- Tried on the SS1: Redneck Rampage into E1L1, Start opens the menu there; PowerSlave through its menus (not seen in
+  a level this time). Shadow Warrior, TekWar and Witchaven use the same layer and are not rebuilt.
+
+`build.sh` finds the repository by its own place now. Blood's package 0.1.2 was built before the SIGTERM change in
+the layer (Blood has its own handler), so `nblood-pinedra.patch` is a little ahead of that package's source archive.
 
 A core name longer than 31 characters is cut by Main_MiSTer (the daemon then finds no program): the menu names are short.
 
