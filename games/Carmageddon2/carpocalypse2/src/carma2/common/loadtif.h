@@ -1,0 +1,30 @@
+#ifndef GUARD_LOADTIF_H
+#define GUARD_LOADTIF_H
+
+#include "brender/brender.h"
+
+extern br_pixelmap* C2_HOOK_FASTCALL CreatePalettePixelmapFromRGBChannels(br_uint_16* pRed_channel, br_uint_16* pGrn_channel, br_uint_16* pBlu_channel, int pRGB555);
+
+extern br_pixelmap* C2_HOOK_FASTCALL LoadTiffPixelmap(const char* path, int flags);
+
+br_pixelmap* C2_HOOK_FASTCALL LoadTiffTexture_Ex2(const char* pDirectory, const char* pFile_stem, br_pixelmap* pPalette, int pFlags, int* pError_code, int pTiff_palette);
+
+br_pixelmap* C2_HOOK_FASTCALL LoadTiffTexture_Ex(const char* pDirectory, const char* pFile_stem, br_pixelmap* pPalette, int pFlags, int* pError_code);
+
+extern int C2_HOOK_FASTCALL WriteFileLink(const char* pLink_dest, const char* pLink_source);
+
+extern int C2_HOOK_FASTCALL ReadFileLink(char* pDest, const char* pPath);
+
+extern int C2_HOOK_FASTCALL PDmkdir(const char *pPath);
+
+extern br_pixelmap* C2_HOOK_FASTCALL LoadTiff8bit(const char *pPath, int pFlags, int *pError_code);
+
+extern br_pixelmap* C2_HOOK_FASTCALL LoadTiff16bit(const char *pPath, int pFlags, int *pError_code);
+
+
+
+extern int C2_HOOK_FASTCALL DRstrrcasestr(int* pOffset, const char* pHaystack, int pLength_haystack, const char* pNeedle);
+
+extern int C2_HOOK_FASTCALL FindPaletteColour(br_colour pRgb, br_pixelmap *pPalette);
+
+#endif // GUARD_LOADTIF_H

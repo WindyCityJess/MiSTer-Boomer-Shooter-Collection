@@ -1,0 +1,12 @@
+#include "frontend_changecar.h"
+
+#include "frontend.h"
+#include "frontend_loadgame.h"
+#include "frontend_main.h"
+#include "frontend_quit.h"
+#include "frontend_wrecks.h"
+#include "globvars.h"
+#include "graphics.h"
+#include "input.h"
+#include "platform.h"
+#include "sound.h"

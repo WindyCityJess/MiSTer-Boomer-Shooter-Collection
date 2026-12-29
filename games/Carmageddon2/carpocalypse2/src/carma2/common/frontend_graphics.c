@@ -1,0 +1,12 @@
+#include "frontend_graphics.h"
+
+#include "brucetrk.h"
+#include "controls.h"
+#include "depth.h"
+#include "frontend.h"
+#include "frontend_options.h"
+#include "frontend_quit.h"
+#include "globvars.h"
+#include "graphics.h"
+#include "loading.h"
+#include "world.h"

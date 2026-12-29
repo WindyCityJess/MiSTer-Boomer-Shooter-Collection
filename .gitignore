@@ -25,6 +25,9 @@
 !.github/**
 # Turok: the whole scaffold of the Turok hybrid core (Turok/README.md), the bundle it came as stays out
 !games/Turok/**
+# Carmageddon II: the Carpocalypse2 source (GPL-3.0) as vendor_c2.sh copies it, and the port's notes and tools; no
+# game data is in it, and none goes there (2026-12-29)
+!games/Carmageddon2/**
 # Terminator (SkyNET / Future Shock): the MiSTer port project folder (tools, notes); the game data stays out
 !games/Terminator/**
 games/Terminator/data/

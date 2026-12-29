@@ -1,0 +1,15 @@
+#include "frontend_credits.h"
+
+#include "errors.h"
+#include "frontend.h"
+#include "frontend_main.h"
+#include "globvars.h"
+#include "intrface.h"
+#include "loading.h"
+#include "platform.h"
+#include "polyfont.h"
+#include "sound.h"
+#include "utility.h"
+
+#include "c2_stdlib.h"
+#include "c2_string.h"
