@@ -17,7 +17,7 @@ mkdir -p "$1"
 W=$(cd "$1" && pwd)
 V=$(cat "$HERE/VERSION")
 REPO=WindyCityJess/MiSTer-Boomer-Shooter-Collection
-SHA=0a68174537729107f127df1a83010d5b4964fffa3a3b13ce417d7e987aa8e3bb    # blood-pinedra-collection-0.1.0.tar.gz
+SHA=d775e704658ead7985e17597d2ed3b0b063434279c198533322ff70e900dfa16     # blood-pinedra-collection-0.1.1.tar.gz
 PKG=blood-pinedra-collection-$V.tar.gz
 URL=https://github.com/$REPO/releases/download/blood-pinedra-$V/$PKG
 [ -f "$W/$PKG" ] || curl -fsSL -m 300 -o "$W/$PKG" "$URL"
