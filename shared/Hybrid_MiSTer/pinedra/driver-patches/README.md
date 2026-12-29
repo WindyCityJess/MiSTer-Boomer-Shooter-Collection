@@ -10,6 +10,21 @@ Offered upstream on 2026-12-22, from the fork WindyCityJess/pinedra-gpu:
 
 Once a change is merged and released, drop it from the local patch.
 
+## Status: kept as a backup, not installed (2026-12-29)
+
+WindyCityJess's decision on 2026-12-29: the SS1 stays on the official driver. This folder is the backup of the
+patches, kept in case they are wanted again after a later update.
+
+- The overread fix (#43) and the statistics (#44, with catallo's counter reset) are in the official driver since
+  `driver-v0.5.84` (checked against the tags 0.5.84, 0.5.85 and 0.5.86). Neither is needed from here any more.
+- The only part that is still local is the in-place path for `glTexSubImage2D` (issue #45, open). The Quake
+  measurement below showed no gain from it, which is why it is not carried further for now.
+- `b1221-texture-heap.patch` and `bin/libGL.so.1` are for driver **0.5.83**. Do not put that build over a newer
+  driver (`restore_driver.sh` would do just that: use it only on a 0.5.83 install). To apply the in-place part
+  again: take the newer release's source, drop the two merged parts from the patch, build with `build_driver.sh`,
+  run `tests/host_check.sh` and `tests/pc_checks.sh`, then install.
+- The branches in the fork WindyCityJess/pinedra-gpu hold the two merged changes as they were offered.
+
 ## Counters reset with each context (2026-12-22)
 
 catallo merged #43 and #44 on 2026-12-22 and added commit 7ef3d59 to #44: the statistics' counters are static, so a
