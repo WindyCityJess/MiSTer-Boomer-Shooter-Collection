@@ -17,13 +17,15 @@ It follows the rules in CONTRIBUTING.md:
 - The controller: a pad's Start and A through the menus into a level.
 - The program's download: `pinedra_engine.py pinned blood` with this folder's `source.txt` fetched, checked and unpacked the 0.1.2 package on the MiSTer.
 - Leaving by a core change: the game ends with status 0 and writes `nblood.cfg`.
+- Move, done by hand as `settings.sh` reads it (the Move button needs the title in a build): the data folder copied to a USB drive's `games/pinedra/blood`, the card's folder taken away, `data.blood=` recorded in `settings/paths.cfg`. The game started from the drive, reached a level and wrote its settings there; nothing was made on the card. With the recorded drive absent, `run.sh` ended at once with status 1 and made no folder anywhere.
+- Played by hand for a while: two faults found that way are fixed in 0.1.2 (the pad's Start did not always open the menu; a crash when a level restarted after dying).
 
 **Could not try:**
 
-- Sound by ear. The game opens `/dev/MrAudio` through the driver's SDL and its log shows the sound system starting, but nobody listened.
+- Sound was not checked on purpose. The game opens `/dev/MrAudio` through the driver's SDL and its log shows the sound system starting; it was played by hand without a complaint about sound, but I have no note that says it was listened for.
 - An install of the game files through Pinedra Collection itself, as the title is not in a build yet. The rules pass their host test (`ports/blood/install_test.sh`) on made-up files with the real names and sizes.
 - The start animation on and off, and Quit chosen in the OSD by hand (the tests changed the core by command).
-- Move to a USB drive: none at hand.
+- A restart of the MiSTer with the game on the drive, and the Move button itself.
 - GOG's setup file as it is: `source` is `gog-installed`, the installed game's folder. The CD's music is only played from `blood02.ogg` to `blood09.ogg` if the player puts them there; I don't know the names of GOG's disc image files and did not guess a `rip-cd-music` step.
 
 **What a tester needs:** One Unit Whole Blood, version 1.21 (GOG's, or the CD's): `BLOOD.RFF` (9,570,681 bytes), `SOUNDS.RFF` (28,552,775 bytes), `GUI.RFF`, `SURFACE.DAT`, `BLOOD.INI`, `TILES000.ART` to `TILES017.ART`; for Cryptic Passage `CRYPTIC.INI`, `CP*.MAP`, `CPART07.AR_` (1,170,729 bytes) and `CPART15.AR_` (3,335,444 bytes) from the same folder.

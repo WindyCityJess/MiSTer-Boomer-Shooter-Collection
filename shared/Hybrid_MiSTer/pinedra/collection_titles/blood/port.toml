@@ -30,6 +30,11 @@ https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection
 """
 size-mb = 95
 
+[[game.source]]
+reference = ["developer", "publisher", "year"]
+url = "https://en.wikipedia.org/wiki/Blood_(video_game)"
+note = "GT Interactive; Eidos Interactive published it in Europe"
+
 [game.data]
 missing-msg = "BLOOD.RFF and the other files of One Unit Whole Blood"
 editions = [{ edition = "Full game", file = "BLOOD.RFF" }]
@@ -117,6 +122,11 @@ four more for Bloodbath. It comes with One Unit Whole Blood and needs Blood's fu
 """
 expands = "blood"
 size-mb = 12
+
+[[game.source]]
+reference = ["developer", "publisher", "year"]
+url = "https://en.wikipedia.org/wiki/Blood_(video_game)"
+note = "The page's section on the add-on names Sunstorm Interactive as its publisher; other pages have WizardWorks"
 
 [game.data]
 missing-msg = "cryptic/CRYPTIC.INI and the other files of Cryptic Passage"
