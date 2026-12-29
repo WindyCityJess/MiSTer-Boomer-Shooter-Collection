@@ -18,7 +18,7 @@ What changes against the collection's own entries (`pinedra/cores.d/boomer_shoot
 | Title | State |
 |---|---|
 | `blood/` | Blood and Cryptic Passage (NBlood). Checked with the parent's tests; both seen in a level on the SS1 on the stock core (Pinedra Collection 20261228c), 2026-12-29. Offered: [pinedra-collection/collection#258](https://github.com/pinedra-collection/collection/pull/258) |
-| `carmageddon/` | Carmageddon and the Splat Pack (Dethrace). Checked with the parent's tests; both seen in a race on the SS1 on the stock core, the pad through the menus, Start pauses, 2026-12-29. On the stock core's own button order the program's mapping is the one that fits (the collection's entry uses the library's, with its own input map) |
+| `carmageddon/` | Carmageddon and the Splat Pack (Dethrace). Checked with the parent's tests; both seen in a race on the SS1 on the stock core, the pad through the menus, Start pauses, 2026-12-29. On the stock core's own button order the program's mapping is the one that fits (the collection's entry uses the library's, with its own input map). Offered: [pinedra-collection/collection#262](https://github.com/pinedra-collection/collection/pull/262) |
 
 In each folder, `package.sh` makes the release's package (the program and licences, no game data) and is not part of
 what is offered upstream; the rest is the title's folder as it goes into `ports/<id>/`.
