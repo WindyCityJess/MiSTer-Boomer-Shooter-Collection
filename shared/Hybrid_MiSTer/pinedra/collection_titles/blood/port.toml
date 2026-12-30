@@ -24,8 +24,10 @@ blurb = """
 Monolith's 1997 horror shooter on the Build engine: the undead gunslinger Caleb against the cult that betrayed
 him, with a pitchfork, flare gun, dynamite and voodoo doll, through four episodes and the Plasma Pak's fifth.
 This is NBlood, drawn by the Pinedra GPU. It needs the files of your own One Unit Whole Blood (version 1.21),
-GOG's or the CD's. The left stick moves, the right one looks; the buttons are set in the game's Options. To leave,
-open the OSD and choose Quit to Pinedra Collection. WindyCityJess's port:
+GOG's or the CD's. The left stick moves, the right one looks. R or R2 fires, L2 is the other fire, A jumps, B
+opens, L crouches, Y takes the next weapon, X uses the item (X held with left or right picks it), Select is the
+map, Start the menu, R3 turns around; the game sets these at every start. To leave, open the OSD and choose Quit
+to Pinedra Collection. WindyCityJess's port:
 https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection
 """
 size-mb = 95
@@ -212,8 +214,14 @@ Cryptic Passage is installed from the same folder: `CRYPTIC.INI`, the `CP*.MAP`
 files, `CPART07.AR_` and `CPART15.AR_`. The program is downloaded when you
 install the game, so the MiSTer has to be online then. The game plays its MIDI
 music; the CD's music is played from `blood02.ogg` to `blood09.ogg` in the
-game's folder where you put them there. To leave, open the OSD and choose Quit
-to Pinedra Collection. The port:
+game's folder where you put them there, with Redbook Audio switched on in the
+game's Options, Sound. The pad: the left stick moves, the right one looks; R or
+R2 fires, L2 is the other fire, A jumps, B opens, L crouches, Y takes the next
+weapon, X uses the item (X held with left or right picks it), Select is the
+map, Start the menu, R3 turns around. The game sets the buttons at every start,
+so a change in Options, Controls lasts until you leave; the picture's settings
+(texture filter, models) are set at every start too. To leave, open the OSD and
+choose Quit to Pinedra Collection. The port:
 https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection
 """
 
@@ -225,4 +233,4 @@ WindyCityJess's port of NBlood (nukeykt's port of Blood, on EDuke32's engine) fo
 MiSTer port of it, with NBlood's nblood.pk3
 """
 from = "github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection"
-licence = "GPL 2 (the game code), the BUILD licence (the engine)"
+licence = "GPL 2 (the game code), and the Build engine's licence (buildlic.txt, Ken Silverman: free copies only)"

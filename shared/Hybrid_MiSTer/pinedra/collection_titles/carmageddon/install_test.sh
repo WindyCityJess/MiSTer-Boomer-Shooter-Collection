@@ -15,15 +15,17 @@ plan() { "$T/insttest" "$T/$1" "$2" carmageddon "$T/tools" ${3:-} > "$T/$1.$2.ou
 head1() { head -n 1 "$T/$1.$2.out"; }
 # the Max Pack's two folders, with a few of their files: FOLDER
 carma_tree() {
-    mkdir -p "$1/CARMA/DATA/RACES" "$1/CARMA/DATA/32X20X8/CARS" "$1/CARMA/MUSIC"
+    mkdir -p "$1/CARMA/DATA/RACES" "$1/CARMA/DATA/32X20X8/CARS" "$1/CARMA/DATA/PIXELMAP" "$1/CARMA/MUSIC"
     truncate -s 3976 "$1/CARMA/DATA/GENERAL.TXT"; echo demo > "$1/CARMA/DATA/DEMOFILE.TXT"; echo c > "$1/CARMA/DATA/RACES.TXT"
+    echo c > "$1/CARMA/DATA/PIXELMAP/SMOKE.PIX"
     echo c > "$1/CARMA/DATA/RACES/CITYA1.TXT"; echo c > "$1/CARMA/DATA/32X20X8/CARS/BLKEAGLE.TXT"
     for n in 2 3 4 5 6 7 8 9; do echo c > "$1/CARMA/MUSIC/Track0$n.ogg"; done
     echo x > "$1/CARMA/CARMA.EXE"
 }
 splat_tree() {
-    mkdir -p "$1/CARSPLAT/DATA/RACES" "$1/CARSPLAT/MUSIC"
+    mkdir -p "$1/CARSPLAT/DATA/RACES" "$1/CARSPLAT/DATA/PIXELMAP" "$1/CARSPLAT/MUSIC"
     truncate -s 4288 "$1/CARSPLAT/DATA/GENERAL.TXT"; echo s > "$1/CARSPLAT/DATA/RACES.TXT"; echo s > "$1/CARSPLAT/DATA/PATHS.TXT"
+    echo s > "$1/CARSPLAT/DATA/PIXELMAP/SMOKE.PIX"
     echo s > "$1/CARSPLAT/DATA/RACES/MAYANA1.TXT"
     for n in 2 3 4; do echo s > "$1/CARSPLAT/MUSIC/Track0$n.ogg"; done
     echo x > "$1/CARSPLAT/CARMA.EXE"; echo x > "$1/CARSPLAT/CARMAGV.EXE"
@@ -37,7 +39,7 @@ case "$(head1 whole carmageddon)" in *"complete 1, missing '',"*) ;; *) fail "wh
 G=$T/whole/carmageddon
 [ "$(stat -c %s "$G/DATA/GENERAL.TXT")" = 3976 ] || fail "whole: DATA/GENERAL.TXT is not Carmageddon's"
 is "$G/DATA/RACES.TXT" c whole; is "$G/DATA/RACES/CITYA1.TXT" c whole; is "$G/DATA/32X20X8/CARS/BLKEAGLE.TXT" c whole
-is "$G/MUSIC/Track02.ogg" c whole; is "$G/MUSIC/Track09.ogg" c whole
+is "$G/MUSIC/Track02.ogg" c whole; is "$G/MUSIC/Track09.ogg" c whole; is "$G/DATA/PIXELMAP/SMOKE.PIX" c whole
 [ ! -e "$G/DATA/RACES/MAYANA1.TXT" ] && [ ! -e "$G/DATA/PATHS.TXT" ] || fail "whole: a Splat Pack file is in Carmageddon's DATA"
 [ ! -e "$G/SPLATPAK" ] || fail "whole: Carmageddon's install took the Splat Pack"
 [ -f "$T/whole/install/Carmageddon Max Pack/CARSPLAT/DATA/GENERAL.TXT" ] || fail "whole: the Splat Pack's files left the install folder"
@@ -52,12 +54,23 @@ plan whole splatpack; case "$(head1 whole splatpack)" in *"complete 1,"*) ;; *) 
 # 2 the Splat Pack's folder alone: no Carmageddon, and its files stay
 mkdir -p "$T/splat/install"; splat_tree "$T/splat/install"
 plan splat carmageddon install
-case "$(head1 splat carmageddon)" in *"complete 0, missing 'general.txt'"*) ;; *) fail "splat alone (carmageddon): $(head1 splat carmageddon)";; esac
+case "$(head1 splat carmageddon)" in *"complete 0, missing 'general.txt"*) ;; *) fail "splat alone (carmageddon): $(head1 splat carmageddon)";; esac
 [ ! -e "$T/splat/carmageddon/DATA/GENERAL.TXT" ] || fail "splat alone: the Splat Pack's GENERAL.TXT was taken as Carmageddon's"
 plan splat splatpack; case "$(head1 splat splatpack)" in *"complete 1,"*) ;; *) fail "splat alone (splatpack): $(head1 splat splatpack)";; esac
 # 3 Carmageddon's folder alone: no Splat Pack
 mkdir -p "$T/carma/install"; carma_tree "$T/carma/install"
-plan carma splatpack; case "$(head1 carma splatpack)" in *"complete 0, missing 'general.txt'"*) ;; *) fail "carma alone (splatpack): $(head1 carma splatpack)";; esac
+plan carma splatpack; case "$(head1 carma splatpack)" in *"complete 0, missing 'general.txt"*) ;; *) fail "carma alone (splatpack): $(head1 carma splatpack)";; esac
 plan carma carmageddon; case "$(head1 carma carmageddon)" in *"complete 1,"*) ;; *) fail "carma alone (carmageddon): $(head1 carma carmageddon)";; esac
 grep -q " -> /carmageddon/SPLATPAK" "$T/carma.splatpack.out" && fail "carma alone: Carmageddon's files are in the Splat Pack's plan"
+# 4 a copy without the 3dfx files (the free demo, a CD without the 3dfx patch): not the full game, nothing ready
+mkdir -p "$T/demo/install"; carma_tree "$T/demo/install"; rm "$T/demo/install/CARMA/DATA/PIXELMAP/SMOKE.PIX"
+plan demo carmageddon install
+case "$(head1 demo carmageddon)" in *"complete 0,"*) ;; *) fail "without the 3dfx files: $(head1 demo carmageddon)";; esac
+# 5 part of a copy: the DATA folder without DEMOFILE.TXT, and the Splat Pack's DATA folder without its folder
+mkdir -p "$T/part/install"; carma_tree "$T/part/install"; rm "$T/part/install/CARMA/DATA/DEMOFILE.TXT"
+plan part carmageddon install
+case "$(head1 part carmageddon)" in *"complete 0,"*) ;; *) fail "DATA without DEMOFILE.TXT: $(head1 part carmageddon)";; esac
+mkdir -p "$T/spart/install"; splat_tree "$T/spart/install"; rm "$T/spart/install/CARSPLAT/CARMAGV.EXE"
+plan spart splatpack install
+case "$(head1 spart splatpack)" in *"complete 0,"*) ;; *) fail "the Splat Pack's DATA alone: $(head1 spart splatpack)";; esac
 echo "carmageddon_install: ok"

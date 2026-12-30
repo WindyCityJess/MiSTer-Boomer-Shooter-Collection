@@ -61,8 +61,19 @@ target-folder = "DATA"
 case = "upper"
 releases = [{ size = 3976 }]
 
+# of the 3dfx files, which the program draws with: the free demo and a CD without the 3dfx patch have none, and
+# would install as the full game and not start
+[[game.install.file]]
+match = "PIXELMAP/SMOKE.PIX"
+in = "DATA"
+beside = "../DEMOFILE.TXT"
+required = true
+target-folder = "DATA"
+case = "upper"
+
 [[game.install.file]]
 folder-with = "DATA/DEMOFILE.TXT"
+required = "RACES"
 target-folder = "DATA"
 
 [[game.install.file]]
@@ -135,6 +146,7 @@ releases = [{ size = 4288 }]
 
 [[game.install.file]]
 folder-with = "CARMAGV.EXE"
+required = "DATA"
 target-folder = "SPLATPAK"
 
 [[game.install.step]]
@@ -167,9 +179,12 @@ for Carmageddon (its `DATA` folder, with `GENERAL.TXT` of 3,976 bytes, and
 `MUSIC` for the CD's music), the folder `CARSPLAT` for the Splat Pack (its
 `DATA` folder's `GENERAL.TXT` has 4,288 bytes). Copy the folders whole. The
 program is downloaded when you install the game, so the MiSTer has to be
-online then. The game runs in its 3dfx mode at 640 x 480. Saved games and
-options are kept in the game's `DATA` folder. To leave, open the OSD and
-choose Quit to Pinedra Collection. The port:
+online then. The game runs in its 3dfx mode at 640 x 480 and needs the 3dfx
+files of the full game (`DATA/PIXELMAP/SMOKE.PIX` is one): the free demo and a
+CD without the 3dfx patch do not have them. Saved games and options are kept
+in the game's `DATA` folder. In the menus A takes and B goes back. To leave,
+open the OSD and choose Quit to Pinedra Collection; that ends the game at once
+and saves nothing, so save in the game's own menu first. The port:
 https://github.com/WindyCityJess/MiSTer-Boomer-Shooter-Collection
 """
 
