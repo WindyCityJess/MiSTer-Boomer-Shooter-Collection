@@ -13,6 +13,11 @@ Installed as `games/dnk/Carmageddon2` (`DATA/`, `MUSIC/`, `pinedra/Carmageddon2`
 on the collection's core copy, through a line in `pinedra/cores.d/convention_test.txt` (not yet in the collection's
 own list). Program a2a97a3e that evening, 7dd61c49 since "Later the same evening" below.
 
+Permanent entry since 2026-12-30 (`build-tools/install_on_ss1.sh`, files only, not yet played by hand):
+`_Pinedra Collection/_Boomer Shooter Collection/Carmageddon II (Pinedra).mgl`, its line in
+`pinedra/cores.d/boomer_shooter_collection.txt`, the launcher's picture `cores.d/pictures/carmageddon_ii.png` (a race
+on the SS1) and the 8BitDo pad map; the trial entry in `_Other` and its `convention_test.txt` line are gone.
+
 ### What it took
 
 | Found on the SS1 | Fix |
@@ -112,7 +117,7 @@ Found on the way:
    that ends drops to the menu without its summary until then.
 6. **The collection's OSD lines** (cheats, volumes) and a permanent entry in
    `pinedra/cores.d/boomer_shooter_collection.txt` with a picture for the launcher (`build-tools/install_on_ss1.sh`
-   does the entry; not run yet: it waits for the play by hand).
+   does the entry; run on 2026-12-30, see "On the SS1" above; the OSD lines are still to do).
 7. **A fixed scene for measuring**: `C2_GL1_BATCH_AB` shows the way (a switch flipped inside one race); a scripted
    drive with fixed steps would let two builds be compared, as Dethrace's `bench.txt` does.
 8. The films, if anyone wants them: see the table.

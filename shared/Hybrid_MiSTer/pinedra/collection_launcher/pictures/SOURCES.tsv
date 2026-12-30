@@ -40,3 +40,4 @@ zombie_crisis	replaced	local game file + local repo art	games\ZombieCrisis\data\
 plunder_and_pillage	kept	none found	PIRATE.GRP: no clean title tile (2493 is a cabin scene, 2492 "Petrilla Entertainment presents")		current is usable
 awol	kept	none found	awol.grp is a zip whose TILES000.ART is not a classic ART file (not decoded)		current is usable
 dark_forces	replaced	internet title screen	https://raw.githubusercontent.com/libretro-thumbnails/DOS/master/Named_Titles/Star%20Wars_%20Dark%20Forces.png	320x200	big logo instead of a small one low on a starfield
+carmageddon_ii	new 2026-12-30	capture on the MiSTer	a screenshot of the collection's own port (games\Carmageddon2, the Pinedra build) running on the MiSTer: a race, the car from behind with the game's HUD; used as captured	640x480	the entry's first picture; shows the game, not a title: no title art was looked for yet
