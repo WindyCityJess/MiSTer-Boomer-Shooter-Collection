@@ -14864,6 +14864,7 @@ void C2_NAKED C2_HOOK_FASTCALL TeleportOpponentToNearestSafeLocation(tOpponent_s
     br_vector3 intersect;
     int section_counter;
     int found_safe_place;
+    int mister_steps = 0;
 
     found_safe_place = 0;
     section_no = FindNearestGeneralSection(NULL, &pOpponent_spec->car_spec->car_master_actor->t.t.translate.t, &direction_v, &intersect, &distance);
@@ -14881,6 +14882,20 @@ void C2_NAKED C2_HOOK_FASTCALL TeleportOpponentToNearestSafeLocation(tOpponent_s
         BrVector3Copy(&pOpponent_spec->car_spec->car_master_actor->t.t.translate.t, &gProgram_state.AI_vehicles.path_nodes[gProgram_state.AI_vehicles.path_sections[pOpponent_spec->next_sections[section_counter].section_no].node_indices[pOpponent_spec->next_sections[section_counter].direction]].pos);
         CalcOpponentConspicuousnessWithAViewToCheatingLikeFuck(pOpponent_spec);
         if (pOpponent_spec->player_to_oppo_d > gIn_view_distance) {
+            found_safe_place = 1;
+        }
+        /* Not the original's (WindyCityJess, 2026-12-29): this walk along random sections never found a place out
+         * of the player's view in a race on the MiSTer and ran for good (the game stood still and could not even
+         * be left: 70 % of a profile in this function, TopUpRandomRoute and rand). After 20,000 steps the opponent
+         * stays where the walk is, and the log says with which distances, for whoever looks for the cause. */
+        if (!found_safe_place && ++mister_steps > 20000) {
+            static int reported;
+
+            if (!reported) {
+                reported = 1;
+                fprintf(stderr, "TeleportOpponentToNearestSafeLocation gave up after 20000 steps: distance %g, in view below %g, %d sections in the route\n",
+                    (double)pOpponent_spec->player_to_oppo_d, (double)gIn_view_distance, (int)pOpponent_spec->nnext_sections);
+            }
             found_safe_place = 1;
         }
         section_counter++;

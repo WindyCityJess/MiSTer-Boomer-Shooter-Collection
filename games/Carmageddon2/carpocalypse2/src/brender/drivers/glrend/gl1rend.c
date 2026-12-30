@@ -44,6 +44,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
 #define OVERLAY_KEY BR_COLOUR_565(31, 0, 31)
@@ -162,6 +163,11 @@ br_matrix4* VIDEOI_D3DtoGLProjection(br_matrix4* m) {
     return m;
 }
 
+/* the batches of small opaque groups (batch_add): how many states at once, and the size of one */
+#define BATCH_SLOTS 256
+#define BATCH_VERTICES 1024
+#define BATCH_INDICES 4096
+
 /*
  * Settings from the environment (read once)
  */
@@ -171,13 +177,16 @@ static struct {
     int fog;     /* C2_GL1_FOG=0: none */
     int stats;   /* C2_GL1_STATS=n: a line every n frames */
     int queue;   /* C2_GL1_SORT=0: blended groups drawn where they come */
+    int direct;        /* C2_GL1_DIRECT=0: a whole-screen picture goes through the overlay like any other 2D */
+    int batch;         /* C2_GL1_BATCH=n: groups up to n vertices are drawn together; 0 (as it comes): every group its own draw */
     int skip_same;     /* C2_GL1_SAME=0: a map marked updated is sent again even with the same picture */
     int dynamic_nomip; /* C2_GL1_DYNMIP=1: a map that keeps changing gets mipmaps at every upload */
 } cfg;
 
 static struct {
-    br_uint_32 frames, draws, triangles, uploads, same, queued, env_groups;
-    br_uint_32 flushes, tiles_drawn, tiles_defined, bands_read;
+    br_uint_32 frames, draws, triangles, uploads, same, queued, env_groups, batched;
+    br_uint_32 batch_draws, batch_projections, batch_ordered; /* batches sent; sent early for a new projection, for a draw that has its place */
+    br_uint_32 flushes, tiles_drawn, tiles_defined, bands_read, direct;
 } stats;
 
 /*
@@ -332,6 +341,16 @@ void GL1_Begin(br_device_pixelmap* screen) {
     cfg.stats = env != NULL ? atoi(env) : 0;
     env = getenv("C2_GL1_SORT");
     cfg.queue = env == NULL || atoi(env) != 0;
+    env = getenv("C2_GL1_DIRECT");
+    cfg.direct = env == NULL || atoi(env) != 0;
+    env = getenv("C2_GL1_BATCH");
+    /* off unless asked for: measured on the SS1 in one and the same scene it saved a third to two thirds of the
+     * draws and no time (17.5 to 18.1 ms a frame one by one, 18.1 to 18.4 together at 2,000 triangles; 51.7 either
+     * way at 13,000 with 1,517 against 518 draws) */
+    cfg.batch = env == NULL ? 0 : atoi(env);
+    if (cfg.batch > BATCH_VERTICES) {
+        cfg.batch = BATCH_VERTICES;
+    }
     env = getenv("C2_GL1_SAME");
     cfg.skip_same = env == NULL || atoi(env) != 0;
     env = getenv("C2_GL1_DYNMIP");
@@ -674,7 +693,7 @@ typedef struct gl1_draw {
     /* the arrays */
     const GLfloat* positions;
     const GLfloat* uvs;
-    GLsizei vertex_stride, uv_stride;
+    GLsizei vertex_stride, uv_stride, colour_stride;
     const br_uint_8* colours; /* RGBA, or NULL: the constant colour */
     const br_uint_16* indices;
     GLsizei count;
@@ -746,7 +765,7 @@ static void execute(const gl1_draw* d) {
     }
 
     if (d->colours != NULL) {
-        glColorPointer(4, GL_UNSIGNED_BYTE, 0, d->colours);
+        glColorPointer(4, GL_UNSIGNED_BYTE, d->colour_stride, d->colours);
         client(GL_COLOR_ARRAY, 1, &gs.colour_array);
     } else {
         client(GL_COLOR_ARRAY, 0, &gs.colour_array);
@@ -762,6 +781,197 @@ static void execute(const gl1_draw* d) {
     glDrawElements(GL_TRIANGLES, d->count, GL_UNSIGNED_SHORT, d->indices);
     stats.draws++;
     stats.triangles += (br_uint_32)d->count / 3;
+}
+
+/*
+ * Small opaque groups drawn together. A race is some 500 groups of about eight
+ * triangles each, and what costs is the call, not the triangles. A group that
+ * is opaque, depth-tested and depth-writing can be drawn in any order, so its
+ * vertices are moved into eye space here and added to a batch of the groups
+ * with the same state (texture, key, fog, culling); the batches go out with the
+ * model-view the identity, before anything that does depend on the order.
+ * C2_GL1_BATCH=n switches it on, for groups of up to n vertices (96 was tried). It is off as it comes: it
+ * did what it says and the frame took as long (GL1_Begin has the numbers).
+ */
+typedef struct {
+    GLfloat p[3];
+    GLfloat uv[2];
+    br_uint_8 c[4];
+} batch_vertex;
+
+typedef struct {
+    int used;
+    gl1_draw key;
+    batch_vertex* vertices;
+    br_uint_16* indices;
+    int nvertices, nindices;
+} batch_slot;
+
+static batch_slot batch[BATCH_SLOTS];
+static int batch_used;
+static GLfloat batch_projection[16];
+
+static const GLfloat identity16[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 };
+
+static void batch_flush_slot(batch_slot* s) {
+    if (s->used && s->nindices > 0) {
+        gl1_draw d = s->key;
+
+        memcpy(d.projection, batch_projection, sizeof(d.projection));
+        memcpy(d.modelview, identity16, sizeof(d.modelview));
+        d.tex_identity = 1;
+        d.positions = &s->vertices[0].p[0];
+        d.vertex_stride = sizeof(batch_vertex);
+        d.uvs = d.texture != 0 ? &s->vertices[0].uv[0] : NULL;
+        d.uv_stride = sizeof(batch_vertex);
+        d.colours = &s->vertices[0].c[0];
+        d.colour_stride = sizeof(batch_vertex);
+        d.indices = s->indices;
+        d.count = s->nindices;
+        execute(&d);
+        stats.batch_draws++;
+    }
+    s->used = 0;
+    s->nvertices = 0;
+    s->nindices = 0;
+}
+
+static void batch_flush_all(void) {
+    int i;
+
+    if (batch_used == 0) {
+        return;
+    }
+    for (i = 0; i < BATCH_SLOTS; i++) {
+        if (batch[i].used) {
+            batch_flush_slot(&batch[i]);
+        }
+    }
+    batch_used = 0;
+}
+
+static int batch_same_state(const gl1_draw* a, const gl1_draw* b) {
+    if (a->texture != b->texture || a->alpha_test != b->alpha_test || a->cull != b->cull || a->fog != b->fog
+        || a->depth_func != b->depth_func || a->z_offset != b->z_offset) {
+        return 0;
+    }
+    if (a->texture != 0 && (a->alpha_modulate != b->alpha_modulate || a->alpha != b->alpha)) {
+        return 0;
+    }
+    if (a->cull && a->front != b->front) {
+        return 0;
+    }
+    if (a->fog && (a->fog_start != b->fog_start || a->fog_end != b->fog_end
+            || memcmp(a->fog_colour, b->fog_colour, sizeof(a->fog_colour)) != 0)) {
+        return 0;
+    }
+    return 1;
+}
+
+/* can this draw wait and go out in any order among the opaque ones? */
+static int batch_takes(const gl1_draw* d, int nvertices) {
+    const GLfloat* m = d->modelview;
+
+    if (cfg.batch <= 0 || nvertices > cfg.batch || d->count > BATCH_INDICES) {
+        return 0;
+    }
+    if (d->blend || d->depth_test != 1 || !d->depth_write || !d->colour_write) {
+        return 0;
+    }
+    if (d->depth_func != GL_LESS && d->depth_func != GL_LEQUAL) {
+        return 0;
+    }
+    /* eye space by three rows only: the model-view has to be affine */
+    return m[3] == 0.0f && m[7] == 0.0f && m[11] == 0.0f && m[15] == 1.0f;
+}
+
+static void batch_add(const gl1_draw* d, int nvertices) {
+    const GLfloat* m = d->modelview;
+    size_t vstride = d->vertex_stride ? (size_t)d->vertex_stride : 3 * sizeof(GLfloat);
+    size_t tstride = d->uv_stride ? (size_t)d->uv_stride : 2 * sizeof(GLfloat);
+    batch_slot* s = NULL;
+    batch_vertex* v;
+    br_uint_16* ix;
+    br_uint_8 cc[4];
+    int i, base;
+
+    if (batch_used > 0 && memcmp(batch_projection, d->projection, sizeof(batch_projection)) != 0) {
+        stats.batch_projections++;
+        batch_flush_all();
+    }
+    if (batch_used == 0) {
+        memcpy(batch_projection, d->projection, sizeof(batch_projection));
+    }
+    for (i = 0; i < BATCH_SLOTS; i++) {
+        if (batch[i].used && batch_same_state(&batch[i].key, d)) {
+            s = &batch[i];
+            break;
+        }
+    }
+    if (s != NULL && (s->nvertices + nvertices > BATCH_VERTICES || s->nindices + d->count > BATCH_INDICES)) {
+        batch_flush_slot(s);
+        batch_used--;
+        s = NULL;
+    }
+    if (s == NULL) {
+        if (batch_used == BATCH_SLOTS) {
+            batch_flush_all();
+        }
+        for (i = 0; i < BATCH_SLOTS; i++) {
+            if (!batch[i].used) {
+                s = &batch[i];
+                break;
+            }
+        }
+        if (s->vertices == NULL) {
+            s->vertices = malloc(sizeof(batch_vertex) * BATCH_VERTICES);
+            s->indices = malloc(sizeof(br_uint_16) * BATCH_INDICES);
+        }
+        s->used = 1;
+        s->key = *d;
+        s->nvertices = 0;
+        s->nindices = 0;
+        batch_used++;
+    }
+
+    cc[0] = (br_uint_8)(d->colour[0] * 255.0f + 0.5f);
+    cc[1] = (br_uint_8)(d->colour[1] * 255.0f + 0.5f);
+    cc[2] = (br_uint_8)(d->colour[2] * 255.0f + 0.5f);
+    cc[3] = (br_uint_8)(d->colour[3] * 255.0f + 0.5f);
+    base = s->nvertices;
+    v = s->vertices + base;
+    for (i = 0; i < nvertices; i++, v++) {
+        const GLfloat* p = (const GLfloat*)((const br_uint_8*)d->positions + (size_t)i * vstride);
+
+        v->p[0] = p[0] * m[0] + p[1] * m[4] + p[2] * m[8] + m[12];
+        v->p[1] = p[0] * m[1] + p[1] * m[5] + p[2] * m[9] + m[13];
+        v->p[2] = p[0] * m[2] + p[1] * m[6] + p[2] * m[10] + m[14];
+        if (d->texture != 0 && d->uvs != NULL) {
+            const GLfloat* t = (const GLfloat*)((const br_uint_8*)d->uvs + (size_t)i * tstride);
+
+            if (d->tex_identity) {
+                v->uv[0] = t[0];
+                v->uv[1] = t[1];
+            } else {
+                v->uv[0] = t[0] * d->tex_matrix[0] + t[1] * d->tex_matrix[4] + d->tex_matrix[12];
+                v->uv[1] = t[0] * d->tex_matrix[1] + t[1] * d->tex_matrix[5] + d->tex_matrix[13];
+            }
+        } else {
+            v->uv[0] = v->uv[1] = 0.0f;
+        }
+        if (d->colours != NULL) {
+            memcpy(v->c, d->colours + (size_t)i * (d->colour_stride ? (size_t)d->colour_stride : 4), 4);
+        } else {
+            memcpy(v->c, cc, 4);
+        }
+    }
+    ix = s->indices + s->nindices;
+    for (i = 0; i < d->count; i++) {
+        ix[i] = (br_uint_16)(d->indices[i] + base);
+    }
+    s->nvertices += nvertices;
+    s->nindices += d->count;
+    stats.batched++;
 }
 
 /* the shader's SurfaceMapEnvironment() for each vertex, then the map transform */
@@ -935,6 +1145,7 @@ br_boolean GLQueueTransparent(br_renderer* renderer, const struct v11group* grou
 void GLFlushTransparent(br_renderer* renderer) {
     gl_transparent_draw* q;
 
+    batch_flush_all();
     while ((q = renderer->transparent_head) != NULL) {
         execute(&q->draw);
         renderer->transparent_head = q->next;
@@ -1146,7 +1357,17 @@ void GL1_RenderGroup(br_geometry_stored* self, br_renderer* renderer, const gl_g
     }
     if (wants_queue(state, d.blend)) {
         queue_draw(renderer, &d, g);
+    } else if (batch_takes(&d, g->nvertices)) {
+        batch_add(&d, g->nvertices);
     } else {
+        /* an opaque depth-tested draw may go before the waiting batches; anything else comes after them */
+        if (d.blend || d.depth_test != 1 || !d.depth_write || !d.colour_write
+            || (d.depth_func != GL_LESS && d.depth_func != GL_LEQUAL)) {
+            if (batch_used > 0) {
+                stats.batch_ordered++;
+            }
+            batch_flush_all();
+        }
         execute(&d);
     }
     GL_CHECK_ERROR();
@@ -1406,6 +1627,7 @@ void GLBackFlushOverlay(br_device_pixelmap* self) {
     br_uint_16* px;
     int w, h, tx, ty, ntx, nty, state_set = 0;
 
+    batch_flush_all();
     if (root->use_type != BRT_OFFSCREEN || root->asBack.lockedPixels == NULL) {
         return;
     }
@@ -1514,12 +1736,35 @@ void GLBackFlushOverlay(br_device_pixelmap* self) {
 /* a frame is out (devpmglf.c's doubleBuffer) */
 void GL1_FrameEnd(void) {
     if (cfg.stats > 0 && ++stats.frames >= (br_uint_32)cfg.stats) {
-        float n = (float)stats.frames;
+        static struct timespec last;
+        static int batch_ab = -1, batch_set;
+        struct timespec now;
+        float n = (float)stats.frames, ms = 0.0f;
 
-        BrLogPrintf("GLREND: gl1: a frame: %.1f draws (%.1f sorted, %.1f with environment maps), %.0f triangles, %.2f uploads (%.2f the same, not sent); "
-                    "overlay: %.1f flushes, %.1f bands read, %.1f tiles drawn, %.2f defined\n",
-            stats.draws / n, stats.queued / n, stats.env_groups / n, stats.triangles / n, stats.uploads / n, stats.same / n,
-            stats.flushes / n, stats.bands_read / n, stats.tiles_drawn / n, stats.tiles_defined / n);
+        /* the time a frame took over these frames, and for a comparison in one and the same scene
+         * (C2_GL1_BATCH_AB=1) the drawing together switched off and on from one line to the next */
+        clock_gettime(CLOCK_MONOTONIC, &now);
+        if (last.tv_sec != 0) {
+            ms = (float)((now.tv_sec - last.tv_sec) * 1000.0 + (now.tv_nsec - last.tv_nsec) / 1e6) / n;
+        }
+        last = now;
+        BrLogPrintf("GLREND: gl1: %.2f ms a frame (drawing together %s)\n", ms, cfg.batch > 0 ? "on" : "off");
+        if (batch_ab < 0) {
+            const char* env = getenv("C2_GL1_BATCH_AB");
+            batch_ab = env != NULL && atoi(env) != 0;
+            batch_set = cfg.batch;
+        }
+        if (batch_ab) {
+            batch_flush_all();
+            cfg.batch = cfg.batch > 0 ? 0 : batch_set;
+        }
+
+        BrLogPrintf("GLREND: gl1: a frame: %.1f draws (%.1f groups drawn together in %.1f; sent early: %.1f times for a projection, %.1f for a draw with its place; "
+                    "%.1f sorted, %.1f with environment maps), %.0f triangles, %.2f uploads (%.2f the same, not sent); "
+                    "overlay: %.1f flushes, %.1f bands read, %.1f tiles drawn, %.2f defined, %.2f whole pictures drawn directly\n",
+            stats.draws / n, stats.batched / n, stats.batch_draws / n, stats.batch_projections / n, stats.batch_ordered / n,
+            stats.queued / n, stats.env_groups / n, stats.triangles / n, stats.uploads / n, stats.same / n,
+            stats.flushes / n, stats.bands_read / n, stats.tiles_drawn / n, stats.tiles_defined / n, stats.direct / n);
         memset(&stats, 0, sizeof(stats));
     }
 }
@@ -1564,6 +1809,82 @@ br_error GLBackRectangleFill(br_device_pixelmap* self, br_rectangle* rect, br_ui
     return BRE_OK;
 }
 
+/*
+ * A whole-screen 565 picture (the menus copy theirs to the screen every frame) drawn at once, from where it is:
+ * through the overlay it was copied in (600 KB, with a fault a band for the write tracking), read for the key,
+ * compared, drawn and set back to the key. Here it is compared with the tiles' textures and drawn, nothing else;
+ * the tiles and the key are the overlay's own, so the picture is the same. C2_GL1_DIRECT=0: through the overlay.
+ */
+static int draw_whole_565(br_device_pixelmap* root, const br_uint_8* pixels, size_t row_bytes) {
+    static const GLfloat uv[8] = { 0, 0, 1, 0, 1, 1, 0, 1 };
+    static br_uint_32 rgba[TILE * TILE];
+    int w = root->pm_width, h = root->pm_height;
+    int ntx = (w + TILE - 1) / TILE, nty = (h + TILE - 1) / TILE, tx, ty;
+
+    if (ntx > MAX_TILES_X || nty > MAX_TILES_Y) {
+        return 0;
+    }
+    if (tiles == NULL) {
+        tiles = calloc(MAX_TILES_X * MAX_TILES_Y, sizeof(*tiles));
+    }
+    overlay_state(w, h);
+    for (ty = 0; ty < nty; ty++) {
+        int y0 = ty * TILE, th = h - y0 < TILE ? h - y0 : TILE;
+
+        for (tx = 0; tx < ntx; tx++) {
+            int x0 = tx * TILE, tw = w - x0 < TILE ? w - x0 : TILE;
+            overlay_tile* t = &tiles[ty * MAX_TILES_X + tx];
+            int y, x, same = t->valid;
+            GLfloat quad[8];
+
+            for (y = 0; y < th && same; y++) {
+                same = memcmp(t->last + y * TILE, pixels + (size_t)(y0 + y) * row_bytes + (size_t)x0 * 2, tw * sizeof(br_uint_16)) == 0;
+            }
+            if (t->texture == 0) {
+                glGenTextures(1, &t->texture);
+            }
+            bind_texture(t->texture);
+            if (!same) {
+                memset(rgba, 0, sizeof(rgba));
+                for (y = 0; y < th; y++) {
+                    br_uint_16* last = t->last + y * TILE;
+                    br_uint_32* dst = rgba + y * TILE;
+
+                    memcpy(last, pixels + (size_t)(y0 + y) * row_bytes + (size_t)x0 * 2, tw * sizeof(br_uint_16));
+                    for (x = 0; x < tw; x++) {
+                        br_uint_32 c = last[x];
+                        br_uint_32 r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
+
+                        dst[x] = c == OVERLAY_KEY ? 0u : ((r << 3 | r >> 2) | (g << 2 | g >> 4) << 8 | (b << 3 | b >> 2) << 16 | 0xff000000u);
+                    }
+                }
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP);
+                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP);
+                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, TILE, TILE, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+                t->valid = 1;
+                stats.tiles_defined++;
+            }
+            quad[0] = (GLfloat)x0;
+            quad[1] = (GLfloat)y0;
+            quad[2] = (GLfloat)(x0 + TILE);
+            quad[3] = (GLfloat)y0;
+            quad[4] = (GLfloat)(x0 + TILE);
+            quad[5] = (GLfloat)(y0 + TILE);
+            quad[6] = (GLfloat)x0;
+            quad[7] = (GLfloat)(y0 + TILE);
+            glTexCoordPointer(2, GL_FLOAT, 0, uv);
+            glVertexPointer(2, GL_FLOAT, 0, quad);
+            glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+            stats.tiles_drawn++;
+        }
+    }
+    stats.direct++;
+    GL_CHECK_ERROR();
+    return 1;
+}
+
 /* memory pixelmap -> device: written into the CPU overlay */
 br_error GLBackRectangleCopyTo(br_device_pixelmap* self, br_point* p, br_device_pixelmap* src, br_rectangle* sr) {
     br_device_pixelmap* root = root_of(self);
@@ -1581,6 +1902,15 @@ br_error GLBackRectangleCopyTo(br_device_pixelmap* self, br_point* p, br_device_
     }
     if (src->pm_pixels == NULL) {
         return BRE_FAIL;
+    }
+    if (cfg.direct && src->pm_type == BR_PMT_RGB_565 && self->pm_base_x + dp.x == 0 && self->pm_base_y + dp.y == 0
+        && r.w == root->pm_width && r.h == root->pm_height) {
+        /* what the game wrote before this picture goes in first, as the order was */
+        GLBackFlushOverlay(self);
+        if (draw_whole_565(root, (const br_uint_8*)src->pm_pixels + (size_t)(src->pm_base_y + r.y) * src->pm_row_bytes
+                    + (size_t)(src->pm_base_x + r.x) * 2, (size_t)src->pm_row_bytes)) {
+            return BRE_OK;
+        }
     }
     GLBackEnsureOverlay(root);
     if (src->pm_type == BR_PMT_INDEX_8) {

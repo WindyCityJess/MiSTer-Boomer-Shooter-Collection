@@ -1931,6 +1931,13 @@ void C2_NAKED C2_HOOK_FASTCALL DoProgram(void) {
 #endif
     gProgram_state.frank_or_anniness = eFrankie;
 
+    /* WindyCityJess, 2026-12-29: this path starts in the main screen and never came by the opening film
+     * (DoLogos, which the original's loop above runs first). C2_INTRO=1 plays it here, for a trial: the film's
+     * player (PlaySmackerFile) had not been run on this path before. */
+    if (!gNoCutscenes && getenv("C2_INTRO") != NULL && atoi(getenv("C2_INTRO")) != 0) {
+        DoOpeningAnimation();
+    }
+
     do {
         switch (gProgram_state.prog_status) {
         case eProg_intro:

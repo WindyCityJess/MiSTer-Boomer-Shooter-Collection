@@ -3542,7 +3542,9 @@ int C2_NAKED C2_HOOK_FASTCALL S3ReleaseSound(int pSound_id) {
 // FUNCTION: CARMA2_HW 0x00566454
 double C2_HOOK_STDCALL S3FRandomBetween(double pMin, double pMax) {
 
-    return (pMax - pMin) * (double)rand() / 32767.0 + pMin;
+    /* (WindyCityJess, 2026-12-29: rand() as it is goes to 2^31 where RAND_MAX is not Windows' 0x7fff, and this
+     * was 65,538 times the range) */
+    return (pMax - pMin) * (double)(rand() & 0x7fff) / 32767.0 + pMin;
 }
 
 // FUNCTION: CARMA2_HW 0x00564278
@@ -6113,7 +6115,9 @@ short C2_HOOK_CDECL FUN_0056b440(void* pMedia, void* pCompressed_frame, int pOff
 // FUNCTION: CARMA2_HW 0x0056432c
 double C2_HOOK_STDCALL S3FRandomBetween2(double pMin, double pMax) {
 
-    return (pMax - pMin) * (double)rand() / 32767.0 + pMin;
+    /* (WindyCityJess, 2026-12-29: rand() as it is goes to 2^31 where RAND_MAX is not Windows' 0x7fff, and this
+     * was 65,538 times the range) */
+    return (pMax - pMin) * (double)(rand() & 0x7fff) / 32767.0 + pMin;
 }
 
 // FUNCTION: CARMA2_HW 0x005642b5

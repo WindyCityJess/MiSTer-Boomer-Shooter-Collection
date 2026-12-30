@@ -2,8 +2,8 @@
 
 Status (2026-12-29 evening, WindyCityJess): **it runs on the SS1.** Menus, a race with traffic, pedestrians and car
 damage, the pad, the pause menu, the sound device and a clean exit were seen there; a race draws 40 to 50 pictures
-a second (60 in light scenes), the menus 47.6. Not yet played by hand. "On the SS1" below has what was found, fixed
-and measured, and what to do next. "The Pinedra build" describes the code; the sections before it are the research
+a second (60 in light scenes, 20 to 25 in the widest views), the menus 47.6. The left stick steers by how far it
+is pushed. Not yet played by hand. "On the SS1" below has what was found, fixed and measured, and what to do next. "The Pinedra build" describes the code; the sections before it are the research
 that led here, as written before the build existed.
 
 ## On the SS1 (2026-12-29)
@@ -11,7 +11,7 @@ that led here, as written before the build existed.
 Installed as `games/dnk/Carmageddon2` (`DATA/`, `MUSIC/`, `pinedra/Carmageddon2`, `pinedra/run.sh` =
 `build-tools/pinedra_run.sh`, `pinedra/env.sh` for test switches), started from `_Other/Carmageddon II (Pinedra).mgl`
 on the collection's core copy, through a line in `pinedra/cores.d/convention_test.txt` (not yet in the collection's
-own list). Program a2a97a3e.
+own list). Program a2a97a3e that evening, 7dd61c49 since "Later the same evening" below.
 
 ### What it took
 
@@ -49,7 +49,7 @@ PND_STATS=60`, the processor at 1000 MHz):
 | Race, pictures a second | 40 to 50 over 2-second intervals (38 lowest, 60 in light scenes); one run's mean 41.1, another's 49.0 |
 | Race, a frame | 400 to 680 draws, 3,200 to 5,700 triangles (Carmageddon 1: about 100 draws, 760 triangles) |
 | Race, time | 20 to 25 ms a frame; the game's thread is the limit (the driver's thread 7 to 14 ms, the GPU core 6 to 10 ms, no waiting for either) |
-| Menus | 47.6 a second, 21 ms a frame, also bound by the game's thread: a menu rewrites the whole 640 x 480 2D layer every frame (8 bands read, 80 tiles compared and drawn) |
+| Menus | 47.6 a second, 21 ms a frame. That is the game's own pace for its menus, not a limit of the machine: the PC build shows the same 47.6 (found later the same evening; first taken for the cost of rewriting the whole 640 x 480 2D layer every frame) |
 | Machine | no idle time while it runs: the game's thread fills one core, the driver's thread and MiSTer's main program the other |
 
 The sampling profiler on a race (30 s, both threads) is flat: `memcpy` 7.4 %, `memcmp` 2.6 %, the Pinedra driver's
@@ -70,26 +70,52 @@ long tail. No single function to fix.
 The frame rate did not move beyond what two runs differ by anyway (the traffic is not the same twice): this took
 work out of every frame, it did not find the missing 10 ms.
 
+### Later the same evening: what the recommendations came to
+
+Program 7dd61c49 (installed). Five of the recommendations below were tried; this is what each came to.
+
+| Tried | Result |
+|---|---|
+| **Fewer draws** (2): small opaque groups moved into eye space and drawn together by state (`batch_add` in `gl1rend.c`, `C2_GL1_BATCH=96`) | It does what it says: a third to two thirds fewer draws (600 to about 280; 1,517 to 518 in a wide view). **The frame takes as long.** Measured in one and the same race with the switch flipped every 120 frames (`C2_GL1_BATCH_AB=1`, the renderer's own "ms a frame" line): 17.5 to 18.1 ms one by one against 18.1 to 18.4 together at 2,000 triangles, 51.71 against 51.70 ms at 13,000. The draws are not the cost; the time follows the triangles (about 18 ms at 2,000, 22 at 4,000, 40 at 6,800, 50 at 13,000). Left in, **off as it comes** |
+| **The 2D layer** (3) | Not at half size (the menus' art is 640 x 480). Instead a whole-screen picture, which the menus copy to the screen every frame, is drawn straight from where it is (`draw_whole_565`, `C2_GL1_DIRECT=0` for the old way): no copy into the overlay, no write-tracking faults, no reading for the key, no setting back. 8 bands read a frame before, 0 now. The menus still show 47.6 a second, because that is the game's pace |
+| **Analog steering** (4) | In: the left stick steers through the game's own joystick path (`PDSetKeysFromJoystick` fills `gJoy_array`), by how far it is pushed, with the game's squared response; the d-pad still steers as keys; `C2_MISTER_ANALOG=0` for the stick as keys. Checked with a scripted stick (`stick <x> <ms>` in the input script): at -70 of 127 the game set a curvature of 0.0737 of 0.2899, the square of the stick's share. Not felt by hand yet. Rumble: not done |
+| **Report the race list upstream** (6) | Not possible as an issue: the Carpocalypse2 repository has issues switched off. A pull request with a fix would be the only way |
+| **Cutscenes** (7) | **They cannot play, with or without `-NOCUTSCENES`.** Three things in upstream's code: its program loop never comes by the opening film (it starts in the main screen); the film library's adapter tested libsmacker's results the wrong way round, so no film ever opened (fixed here, `libsmacker_adapter.c`); and once it opens, the player fails: on the SS1 a black screen at 15 pictures a second with a decode warning for every frame, then the game ends; on the 64-bit PC the heap is damaged. It has no sound yet either (upstream's own note). `C2_INTRO=1` runs the film at the start for whoever takes it further; without it nothing changes |
+
+Found on the way:
+
+- **A race could freeze for good.** 26 s into a driven race the game stood still and could not be left (the test's
+  watchdog ended it). A profile showed 70 % of the time in `TeleportOpponentToNearestSafeLocation`,
+  `TopUpRandomRoute` and `rand`: the walk along random road sections that looks for a place out of the player's
+  view never found one. The walk now gives up after 20,000 steps and says so in the log with its distances
+  (`opponent.c`). Not seen again in the two races after it; the cause is not found.
+- **Random numbers out of range where `RAND_MAX` is not Windows' 0x7fff** (upstream): `FRandomBetween` gave up to
+  twice the range asked for, the sound library's two `S3FRandomBetween` up to 65,538 times (`rand()` over 32767
+  as it is). Both fixed (`utility.c`, `s3/src/audio.c`). Whether the freeze above came from this is not known.
+- **A standing car's race is over in 15 to 100 s** (the game's "post race", which upstream has not written:
+  `DoPostRace` is a stub, and the menu comes back). Three other stubs are reached in every race:
+  `ProcessPursueAndTwat`, `ProcessGetNearPlayer` (opponents' behaviours) and `ConditionallyNoteSkid`.
+- On the 64-bit PC the race crashes at the first bent car (`crush.c`, offsets written for 32-bit pointers): only
+  the PC test bed, as the note in `tests/race.txt` says.
+
 ### Recommendations
 
-1. **Play it by hand** first: steering feel (digital now), the triggers, sound and music by ear, a whole race, the
-   pad in every menu. Nothing below matters more.
-2. **Fewer draws.** 400 to 680 a frame is the cost to attack: each is a call into the driver, a state snapshot and a
-   wake-up of its thread. Merging groups of one material into one draw (BRender hands over a model group by group) and
-   skipping state calls that change nothing would cut the game thread's share and the driver's.
-3. **The 2D layer at half size**, as Carmageddon 1's `DETHRACE_GL1_HUD_LOWRES` does: it brought that game from 55 to
-   60. Here it would help the menus most (they repaint all of it every frame).
-4. **Analog steering and rumble** through the hybrid library, as the other ports have.
-5. **The frame limiter** sleeps to 60 a second and vertical sync is on as well; with both, a frame that just misses
+1. **Play it by hand** first: steering feel with the stick, the triggers, sound and music by ear, a whole race,
+   the pad in every menu. Nothing below matters more.
+2. **The triangles, not the draws.** A frame costs by its triangle count (the table above), on the game's thread
+   and the driver's alike. What is left to try: the game's own detail settings (its yon distance and car detail
+   levels in `OPTIONS.TXT`), and a profile of a wide view (the profile of the evening before was of a light one).
+3. **Rumble** through the hybrid library, as the other ports have.
+4. **The frame limiter** sleeps to 60 a second and vertical sync is on as well; with both, a frame that just misses
    falls to the next refresh. Once races hold 60, keep only the vertical sync.
-6. **The smeared race names and the dim car picture** in the race list: an upstream fault; worth reporting to
-   Carpocalypse2 with the two pictures.
-7. **Cutscenes** are off (`-NOCUTSCENES`) because they were never tried; try them (`C2_CUTSCENES=1`).
-8. **The collection's OSD lines** (cheats, volumes) and a permanent entry in
-   `pinedra/cores.d/boomer_shooter_collection.txt` with a picture for the launcher.
-9. **A fixed scene for measuring**: a replay or a scripted drive with fixed steps, so that two builds can be compared
-   to a tenth of a millisecond, as Dethrace's `bench.txt` does.
-10. The remaining 64-bit faults on the PC only matter for testing there; the qemu test bed covers the ARM build.
+5. **The stubs** above (`DoPostRace` first: what the player sees when a race ends) are upstream's to write; a race
+   that ends drops to the menu without its summary until then.
+6. **The collection's OSD lines** (cheats, volumes) and a permanent entry in
+   `pinedra/cores.d/boomer_shooter_collection.txt` with a picture for the launcher (`build-tools/install_on_ss1.sh`
+   does the entry; not run yet: it waits for the play by hand).
+7. **A fixed scene for measuring**: `C2_GL1_BATCH_AB` shows the way (a switch flipped inside one race); a scripted
+   drive with fixed steps would let two builds be compared, as Dethrace's `bench.txt` does.
+8. The films, if anyone wants them: see the table.
 
 Dethrace (the Carmageddon port in `games/Carmageddon`) does not play this game; Carmageddon II is a different
 executable on a later BRender. No data and no binaries of this game are in the repository. The Carpocalypse2 source

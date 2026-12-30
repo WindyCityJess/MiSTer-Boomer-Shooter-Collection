@@ -103,6 +103,7 @@ static unsigned char core_keys[512]; /* by scancode: the core's keyboard */
 static unsigned char script_keys[NUM_KEYS];
 static unsigned char key_was_down[NUM_KEYS];
 static uint32_t script_pad;
+static int script_stick; /* the left stick's x from a script, -128 .. 127; 0: the pad's own */
 
 static char char_buffer[20];
 static int char_count;
@@ -119,6 +120,7 @@ static int mouse_initialized;
  *   <t> key <key> <hold_ms>     press a key: its number in the game's key list, or enter, esc, up, down,
  *                               left, right, space, kp8, kp2, kp4, kp6
  *   <t> pad <bits> <hold_ms>    press pad buttons (the joystick word, hexadecimal)
+ *   <t> stick <x> <hold_ms>     push the left stick sideways (-128 .. 127)
  *   <t> shot                    a screenshot of the next frame (C2_MISTER_OUT)
  *   <t> term                    SIGTERM to the game itself (the Pinedra driver's way to end it)
  *   <t> quit                    exit at once
@@ -191,6 +193,9 @@ static void load_script(const char* path) {
         } else if (strcmp(cmd, "pad") == 0 && n >= 3) {
             ev->cmd = 2;
             ev->arg = (uint32_t)strtoul(a1, NULL, 16);
+        } else if (strcmp(cmd, "stick") == 0 && n >= 3) {
+            ev->cmd = 7;
+            ev->arg = (uint32_t)atoi(a1);
         } else if (strcmp(cmd, "shot") == 0) {
             ev->cmd = 4;
         } else if (strcmp(cmd, "term") == 0) {
@@ -231,6 +236,12 @@ static void script_do(int cmd, uint32_t arg) {
     case 6:
         printf("mister: script: quit\n");
         exit(0);
+    case 7:
+        script_stick = (int)arg;
+        break;
+    case 8:
+        script_stick = 0;
+        break;
     }
 }
 
@@ -252,7 +263,7 @@ static void run_script(void) {
         }
         script_pos++;
         script_do(ev->cmd, ev->arg);
-        if (ev->cmd == 0 || ev->cmd == 2) {
+        if (ev->cmd == 0 || ev->cmd == 2 || ev->cmd == 7) {
             for (i = 0; i < sizeof(script_release) / sizeof(script_release[0]); i++) {
                 if (script_release[i].cmd == 0) {
                     script_release[i].cmd = ev->cmd + 1;
@@ -361,6 +372,21 @@ static int racing(void) {
     return gProgram_state.racing && !gInterface_within_race_mode;
 }
 
+/* the left stick's x as the core gives it (-128 .. 127), and whether it was ever pushed (a pad with a stick) */
+static int stick_x, stick_seen;
+
+#define STICK_DEAD 12 /* of 128: the stick at rest */
+
+static int analog_steering(void) {
+    static int on = -1;
+
+    if (on < 0) {
+        const char* env = getenv("C2_MISTER_ANALOG");
+        on = env == NULL || atoi(env) != 0;
+    }
+    return on;
+}
+
 static void read_core(unsigned char* down) {
     static latch pause_latch, ok_latch, back_latch;
     mh_input in;
@@ -400,10 +426,18 @@ static void read_core(unsigned char* down) {
         MH_ReadTriggers(&left, &right);
     }
     joy = in.joystick[0] | script_pad;
-    if (in.analog_lx[0] < -STICK_THRESHOLD) {
-        joy |= MH_JOY_LEFT;
-    } else if (in.analog_lx[0] > STICK_THRESHOLD) {
-        joy |= MH_JOY_RIGHT;
+    /* the left stick: in a race it steers by how far it is pushed (PDSetKeysFromJoystick, below) once it has been
+     * moved at all; as left and right keys in the menus, and in a race with C2_MISTER_ANALOG=0 */
+    stick_x = script_stick != 0 ? script_stick : in.analog_lx[0];
+    if (stick_x < -STICK_THRESHOLD || stick_x > STICK_THRESHOLD) {
+        stick_seen = 1;
+    }
+    if (!(racing() && analog_steering() && stick_seen)) {
+        if (stick_x < -STICK_THRESHOLD) {
+            joy |= MH_JOY_LEFT;
+        } else if (stick_x > STICK_THRESHOLD) {
+            joy |= MH_JOY_RIGHT;
+        }
     }
     /* The menus' OK and Back. On the SS1 the pad's A, read as the library's Menu OK (MH_MenuButtonsPressed: the
      * physical button, from Linux), confirmed the skill dialog back to the race list instead of into the race,
@@ -717,6 +751,39 @@ tU32 PDGetJoystickButtonStates(void) {
     return 0;
 }
 
+/*
+ * Called at every poll after the game has reset its joystick array (SetJoystickArrays: all -1, no joystick). The
+ * game's own analog steering reads entries 0 (left) and 1 (right), 0 .. 65535, and sets the wheels to the square
+ * of that share of the full lock (ControlCar4), unless a steering key is down (PollCarControls): so the stick
+ * steers by how far it is pushed and the d-pad still steers as keys. At rest both are 0: the wheels straight.
+ */
 void PDSetKeysFromJoystick(int* keys) {
+    int amount;
+
     (void)keys;
+    if (!racing() || !analog_steering() || !stick_seen) {
+        return;
+    }
+    amount = stick_x < 0 ? -stick_x : stick_x;
+    amount = amount <= STICK_DEAD ? 0 : (amount - STICK_DEAD) * 65535 / (127 - STICK_DEAD);
+    if (amount > 65535) {
+        amount = 65535;
+    }
+    gJoy_array[0] = stick_x < 0 ? amount : 0;
+    gJoy_array[1] = stick_x > 0 ? amount : 0;
+    /* C2_MISTER_STATS: what the stick gives and what the game made of it (the car's curvature of the last frame) */
+    if (amount > 0) {
+        static int stats = -1;
+        static uint32_t last;
+        uint32_t now = MiSTer_Millis();
+
+        if (stats < 0) {
+            stats = getenv("C2_MISTER_STATS") != NULL;
+        }
+        if (stats && now - last >= 500) {
+            last = now;
+            printf("mister: stick %d: left %d, right %d of 65535; the car's curvature %.4f of %.4f\n", stick_x, gJoy_array[0],
+                gJoy_array[1], gProgram_state.current_car.curvature, gProgram_state.current_car.maxcurve);
+        }
+    }
 }

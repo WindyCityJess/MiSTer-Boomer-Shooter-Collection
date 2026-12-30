@@ -1,0 +1,19 @@
+# Input script for the SS1 (C2_MISTER_SCRIPT): into the first race, then driving with the left stick: accelerate,
+# and the stick pushed a little, half and fully to each side, so that the log's "stick" lines show the game's
+# curvature following it. Times by frames.
+f60 key enter 300
+f120 key enter 300
+f180 key enter 300
+f400 key kp8 60000
+f600 stick -30 1500
+f800 stick -70 1500
+f1000 stick -127 1500
+f1200 stick 30 1500
+f1400 stick 70 1500
+f1600 stick 127 1500
+f1900 stick -50 3000
+f2300 stick 50 3000
+f2800 stick -90 2000
+f3200 stick 90 2000
+f3700 stick -40 4000
+f4300 stick 40 4000

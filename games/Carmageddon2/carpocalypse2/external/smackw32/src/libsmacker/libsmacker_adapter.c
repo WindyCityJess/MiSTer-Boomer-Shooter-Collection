@@ -137,11 +137,13 @@ HSMACK SMACK_STDCALL SmackOpen(const char* path, unsigned int uFlags, unsigned i
     frame_count = 0;
     us_per_frame = 0.0;
     frame_number = 0;
-    if (!smk_info_all(s, &frame_number, &frame_count, &us_per_frame)) {
+    /* (WindyCityJess, 2026-12-29: libsmacker's smk_info_* give 0 when they succeed; these two tests were the
+     * other way round, and no film ever opened) */
+    if (smk_info_all(s, &frame_number, &frame_count, &us_per_frame) != 0) {
         smk_close(s);
         return NULL;
     }
-    if (!smk_info_video(s, &width, &height, NULL)) {
+    if (smk_info_video(s, &width, &height, NULL) != 0) {
         smk_close(s);
         return NULL;
     }
