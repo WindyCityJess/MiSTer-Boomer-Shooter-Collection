@@ -18,6 +18,7 @@ delivery = "download"
 [[game]]
 title = "Carmageddon"
 platform = ["PC"]
+categories = ["Racing, flying & sports"]
 developers = ["Stainless Games"]
 publishers = ["Sales Curve Interactive", "Interplay Productions"]
 year = 1997
@@ -106,6 +107,7 @@ prerequisites = "your copy (Carmageddon Max Pack: GOG, Steam)"
 id = "splatpack"
 title = "Carmageddon Splat Pack"
 platform = ["PC"]
+categories = ["Racing, flying & sports"]
 developers = []
 publishers = []
 year = 1997

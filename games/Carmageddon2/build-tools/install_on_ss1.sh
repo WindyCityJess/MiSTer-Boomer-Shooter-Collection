@@ -9,6 +9,8 @@
 HERE=$(cd "$(dirname "$0")" && pwd)
 # the collection's own copy of the Pinedra core when it is on the card, else Pinedra Collection's
 PND_RBFDIR=; [ -f "/media/fat/pinedra/config/bsc/Pinedra Collection.rbf" ] && PND_RBFDIR=bsc/
+# the 125 MHz copy where it is there: the one Carmageddon's entry loads and the one this port was measured on
+PND_RBF="Pinedra Collection"; [ -f "/media/fat/pinedra/config/${PND_RBFDIR}Pinedra Collection 125.rbf" ] && PND_RBF="Pinedra Collection 125"
 grep -qx MENU /tmp/CORENAME || { echo "not at the menu"; exit 1; }
 ps | grep -v grep | grep -q -e update_all -e downloader -e ucf.py -e pinedra_setup && { echo "an update is running"; exit 1; }
 G=/media/fat/games/dnk/Carmageddon2
@@ -25,7 +27,7 @@ fi
 chmod +x "$B/Carmageddon2"
 tr -d '\r' < "$HERE/pinedra_run.sh" > "$B/run.sh" && chmod +x "$B/run.sh"
 M=$(d=$(ls -d "/media/fat/_Pinedra Collection" "/media/fat/_Other/_Pinedra Collection" 2> /dev/null | head -1); if [ -n "$d" ]; then mkdir -p "$d/_Boomer Shooter Collection" && echo "$d/_Boomer Shooter Collection"; else echo /media/fat/_Other; fi)
-printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR"'Pinedra Collection</rbf>\n  <setname same_dir="1">%s</setname>\n</mistergamedescription>\n' "$NAME" > "$M/$NAME.mgl"
+printf '<mistergamedescription>\n  <rbf>pinedra/config/'"$PND_RBFDIR$PND_RBF"'</rbf>\n  <setname same_dir="1">%s</setname>\n</mistergamedescription>\n' "$NAME" > "$M/$NAME.mgl"
 grep -q "^$NAME|" "$CORES" 2> /dev/null || echo "$NAME|$B/run.sh" >> "$CORES"
 [ -f "$MAP" ] && [ ! -e "/media/fat/config/inputs/${NAME}_input_2dc8_6006_v3.map" ] && cp "$MAP" "/media/fat/config/inputs/${NAME}_input_2dc8_6006_v3.map"
 if [ -f "$HERE/carmageddon_ii.png" ]; then
