@@ -150,9 +150,21 @@ static unsigned long long* vfp_registers(ucontext_t* uc) {
     return NULL;
 }
 
-static int fix_unaligned_vfp(ucontext_t* uc) {
-    unsigned long* r = &uc->uc_mcontext.arm_r0;
+static int fix_unaligned_vfp_at(ucontext_t* uc, unsigned long pc, void* fault_address);
+
+/* Where the faulting instruction is: user-mode qemu reports it as the pc. The MiSTer's kernel (alignment fix-up
+ * mode) has already stepped the pc past the instruction when it finds that it cannot do a VFP access itself, and
+ * sends the signal with the pc after it: seen on the SS1, 2026-12-29 ("signal 7 at pc 0xc0480", the VLDR at
+ * 0xc047c). Both are tried; the one whose address is the signal's own and is not aligned is the instruction. */
+static int fix_unaligned_vfp(ucontext_t* uc, void* fault_address) {
     unsigned long pc = uc->uc_mcontext.arm_pc;
+
+    /* at the pc itself any unaligned VLDR/VSTR is the one; the instruction before must match the signal's address */
+    return fix_unaligned_vfp_at(uc, pc, NULL) || (fault_address != NULL && fix_unaligned_vfp_at(uc, pc - 4, fault_address));
+}
+
+static int fix_unaligned_vfp_at(ucontext_t* uc, unsigned long pc, void* fault_address) {
+    unsigned long* r = &uc->uc_mcontext.arm_r0;
     int thumb = (uc->uc_mcontext.arm_cpsr & 0x20) != 0;
     unsigned long long* fp = vfp_registers(uc);
     uint32_t insn, base, offset, address;
@@ -181,6 +193,9 @@ static int fix_unaligned_vfp(ucontext_t* uc) {
     offset = (insn & 0xff) << 2;
     base = rn == 15 ? ((uint32_t)pc + (thumb ? 4 : 8)) & ~3u : (uint32_t)r[rn];
     address = (insn & (1u << 23)) ? base + offset : base - offset;
+    if ((address & 3) == 0 || (fault_address != NULL && (uint32_t)(uintptr_t)fault_address != address)) {
+        return 0;   /* not the access that faulted */
+    }
     if (is_double) {
         int reg = d << 4 | vd;
 
@@ -207,7 +222,7 @@ static int fix_unaligned_vfp(ucontext_t* uc) {
 
 static void on_bus(int sig, siginfo_t* si, void* ctx) {
 #if defined(__arm__)
-    if (fix_unaligned_vfp(ctx)) {
+    if (fix_unaligned_vfp(ctx, si != NULL ? si->si_addr : NULL)) {
         return;
     }
 #endif

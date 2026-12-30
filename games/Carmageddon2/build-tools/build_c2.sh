@@ -129,7 +129,7 @@ arm_check() {
         cmake --install "$W/dl/SDL/build-arm" > /dev/null
     fi
     cmake -S "$SRCDIR" -B "$W/build-arm" -G Ninja -DCMAKE_BUILD_TYPE="$TYPE" -DCMAKE_TOOLCHAIN_FILE="$TC" \
-        -DCMAKE_C_FLAGS="-mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-pie" -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -g" \
+        -DCMAKE_C_FLAGS="-mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fsigned-char -fno-pie" -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -g" \
         -DCMAKE_EXE_LINKER_FLAGS="-no-pie -shared-libgcc -Wl,--allow-shlib-undefined" \
         -DCMAKE_C_STANDARD_LIBRARIES="-ldl" \
         -DCARPOCALYPSE2_PLATFORM=SDL3 -DSDL3_DIR="$T/sdl3-arm/lib/cmake/SDL3" \
@@ -202,7 +202,7 @@ pinedra() {
     sdl2_config "$W/cmake-arm" "$R/sdl2/include;$R/sdl2/include/SDL2" "$R/lib/libSDL2-2.0.so.0"
     # -shared-libgcc: no static unwinder next to the MiSTer's libgcc_s (games/UnrealTournament/PINEDRA.md, "The d8 crash")
     cmake -S "$SRCDIR" -B "$OUT" -G Ninja -DCMAKE_BUILD_TYPE="$TYPE" -DCMAKE_TOOLCHAIN_FILE="$TC" \
-        -DCMAKE_C_FLAGS="-mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fno-pie -idirafter $GLINC -I$R/include" \
+        -DCMAKE_C_FLAGS="-mcpu=cortex-a9 -mfpu=neon -mfloat-abi=hard -fsigned-char -fno-pie -idirafter $GLINC -I$R/include" \
         -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O2 -g" \
         -DCMAKE_EXE_LINKER_FLAGS="-no-pie -shared-libgcc -Wl,--allow-shlib-undefined" -DCMAKE_SKIP_RPATH=ON \
         -DCARPOCALYPSE2_PLATFORM=MISTER -DMISTER_HYBRID_HPS="$W/hybrid/hps" \

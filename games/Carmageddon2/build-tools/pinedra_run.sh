@@ -27,5 +27,7 @@ C2_ARGS=-NOCUTSCENES
 # C2_MISTER_FPS=0, C2_GL1_TRACK=0, C2_GL1_SORT=0, C2_GL1_MIPMAPS=0, C2_GL1_FILTER=nearest, C2_GL1_FOG=0
 [ -f "$G/pinedra/env.sh" ] && . "$G/pinedra/env.sh"
 [ "$C2_CUTSCENES" = 1 ] && C2_ARGS=
-exec nice -n -20 taskset 0x03 env -u HOME -u XDG_DATA_HOME "$G/pinedra/Carmageddon2" $C2_ARGS \
+# no raised priority: at nice -20 the first trial left the MiSTer with no idle time at all, its main program at 40 %
+# and logins timing out (2026-12-29). C2_NICE in pinedra/env.sh for a test
+exec nice -n ${C2_NICE:-0} env -u HOME -u XDG_DATA_HOME "$G/pinedra/Carmageddon2" $C2_ARGS \
     > /tmp/carmageddon2_pinedra.log 2>&1
