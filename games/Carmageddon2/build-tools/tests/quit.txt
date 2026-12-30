@@ -1,0 +1,7 @@
+# Input script for run_mister.sh: the way the Pinedra driver ends the game. In the main menu the game gets SIGTERM
+# (as when the core is taken away); it must leave through its own exit within 3 seconds, exit code 0, with
+# DATA/OPTIONS.TXT written anew.
+9000 shot
+11000 key down 200
+12000 shot
+13000 term

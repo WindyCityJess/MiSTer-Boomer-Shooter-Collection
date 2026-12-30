@@ -101,7 +101,12 @@ void StoredSDL3GPURENDRenderGroup(br_geometry_stored* self, br_renderer* rendere
      * light exists; the game driver leaves it black. */
     BrVector4Set(&model.clear_colour, 0.0f, 0.0f, 0.0f, 0.0f);
 
-#if defined(BREND_DRIVER_GL)
+#if defined(BREND_DRIVER_GL) && defined(BRENDER_GL1)
+    /* the fixed-function path (glrend/gl1rend.c): the uniform block as fixed-function state */
+    (void)hVideo;
+    (void)screen;
+    GL1_RenderGroup(self, renderer, groupinfo, &model);
+#elif defined(BREND_DRIVER_GL)
     {
 #if DEBUG
         { /* Check that sceneBegin() actually did it's shit. */

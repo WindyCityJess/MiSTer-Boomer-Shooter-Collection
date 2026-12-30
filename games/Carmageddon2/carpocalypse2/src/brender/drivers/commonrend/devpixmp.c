@@ -23,7 +23,10 @@
  * (Re)create the renderbuffers and attach them to the framebuffer.
  */
 br_error BREND_FN(DevicePixelmap, RecreateRenderBuffers)(br_device_pixelmap* self) {
-#if defined(BREND_DRIVER_GL)
+#if defined(BREND_DRIVER_GL) && defined(BRENDER_GL1)
+    /* the fixed-function path (glrend/gl1rend.c): no framebuffer objects; the back buffer is the window's */
+    (void)self;
+#elif defined(BREND_DRIVER_GL)
     /* port: from BRender 1.4 glrend (the copy we got from upstream had this stubbed out).
      * Colour targets are RGBA8 and depth is DEPTH_COMPONENT24: both are renderable on
      * GL 3.2 core and GLES 3.0. */

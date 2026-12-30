@@ -59,6 +59,15 @@ typedef struct br_buffer_stored {
     br_uint_32 palette_revision;
     struct br_device_clut *palette_pointer;
 
+#ifdef BRENDER_GL1
+    /* the fixed-function path (gl1rend.c): the texture has an alpha channel of its own (ARGB 4444); what it was
+     * uploaded and last drawn with */
+    br_boolean gl1_alpha;
+    br_boolean gl1_mipmaps;
+    GLint gl1_min_filter;
+    GLint gl1_mag_filter;
+#endif
+
 } br_buffer_stored;
 
 #endif

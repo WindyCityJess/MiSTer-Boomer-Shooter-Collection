@@ -64,7 +64,15 @@ if(WIN32)
 endif()
 if(NOT CARPOCALYPSE2_MATCHING)
     list(APPEND CARPOCALYPSE2_PLATFORM_CHOICES "SDL3")
+    # The MiSTer (games/Carmageddon2/PINEDRA.md): SDL2 for the window and its OpenGL context (on the MiSTer the
+    # Pinedra GPU core's runtime), the collection's hybrid library for the pad, the keyboard and the sound.
+    # Needs -DMISTER_HYBRID_HPS=<Hybrid_MiSTer/hps>. With -DBRENDER_GL1=ON glrend draws with fixed-function
+    # OpenGL 1.x (src/brender/drivers/glrend/gl1rend.c). WindyCityJess, 2026-12-29
+    list(APPEND CARPOCALYPSE2_PLATFORM_CHOICES "MISTER")
 endif()
+option(BRENDER_GL1 "glrend: fixed-function OpenGL 1.x instead of GL 3.2 / GLES 3.0 shaders (the MISTER platform)" OFF)
+set(BRENDER_GL1_LIBRARY "" CACHE FILEPATH "libGL for BRENDER_GL1 (default: find_library GL)")
+set(MISTER_HYBRID_HPS "" CACHE PATH "Hybrid_MiSTer/hps, the collection's hybrid library (the MISTER platform)")
 if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
     set(CARPOCALYPSE2_PLATFORM_DEFAULT "WIN32")
 else()

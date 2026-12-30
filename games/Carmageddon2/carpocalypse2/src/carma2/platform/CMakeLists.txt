@@ -91,6 +91,54 @@ elseif(CARPOCALYPSE2_PLATFORM_SDL3)
         # though Apple's linker cannot interpose fopen()/open().
         target_sources(c2_platform PRIVATE sdl3/sdl3_casefix.c)
     endif()
+elseif(CARPOCALYPSE2_PLATFORM_MISTER)
+    # The MiSTer on the Pinedra GPU core (games/Carmageddon2/PINEDRA.md): an SDL2 OpenGL window, glrend, the
+    # collection's hybrid library (MH_*) on its Pinedra bridge for the pad, the keyboard, the OSD and the sound.
+    # The same code builds for a PC (Mesa, the system's SDL2) to test it. WindyCityJess, 2026-12-29
+    if(NOT MISTER_HYBRID_HPS)
+        message(FATAL_ERROR "CARPOCALYPSE2_PLATFORM=MISTER needs -DMISTER_HYBRID_HPS=<Hybrid_MiSTer/hps>")
+    endif()
+    find_package(SDL2 CONFIG REQUIRED)
+    file(GLOB MISTER_HYBRID_SOURCES "${MISTER_HYBRID_HPS}/*.c")
+    add_library(c2_mister_hybrid STATIC
+        ${MISTER_HYBRID_SOURCES}
+        "${MISTER_HYBRID_HPS}/../pinedra/mister_pinedra_gl.c"
+    )
+    target_include_directories(c2_mister_hybrid PUBLIC "${MISTER_HYBRID_HPS}")
+    target_compile_definitions(c2_mister_hybrid PUBLIC MISTER_PINEDRA)
+    target_compile_options(c2_mister_hybrid PRIVATE -w)
+    if(BRENDER_GL1_LIBRARY)
+        set(C2_MISTER_GL_LIBRARY "${BRENDER_GL1_LIBRARY}")
+    else()
+        find_library(C2_MISTER_GL_LIBRARY NAMES GL REQUIRED)
+    endif()
+    target_link_libraries(c2_mister_hybrid PUBLIC "${C2_MISTER_GL_LIBRARY}" rt pthread m ${CMAKE_DL_LIBS})
+
+    target_sources(c2_platform_brender PRIVATE
+        mister/mister_br_platform.c
+    )
+    target_sources(c2_platform PRIVATE
+        mister/mister_main.c
+        mister/mister_sys.c
+        mister/mister_video.c
+        mister/mister_input.c
+        mister/mister_audio.c
+        mister/mister_net.c
+        mister/mister.h
+        sdl3/sdl3_ssdx.c
+        sdl3/sdl3_ssdx.h
+        sdl3/sdl3_casefix.c
+    )
+    target_compile_definitions(c2_platform PRIVATE CARPOCALYPSE2_PLATFORM_MISTER)
+    if(BRENDER_GL1)
+        target_compile_definitions(c2_platform PRIVATE BRENDER_GL1)
+    endif()
+    target_link_libraries(c2_platform PRIVATE
+        SDL2::SDL2
+        c2_mister_hybrid
+        BRender::Drivers::GLRend
+        BRender::ddi
+    )
 else()
     message(FATAL_ERROR "Unsupported platform")
 endif()
@@ -153,7 +201,7 @@ target_link_libraries(carpocalypse2 PRIVATE
 if(MSVC)
     target_link_options(carpocalypse2 PRIVATE "-MAP:$<TARGET_FILE_DIR:carpocalypse2>/$<TARGET_FILE_BASE_NAME:carpocalypse2>.map")
 endif()
-if(CARPOCALYPSE2_PLATFORM_SDL3 AND UNIX AND NOT APPLE)
+if((CARPOCALYPSE2_PLATFORM_SDL3 OR CARPOCALYPSE2_PLATFORM_MISTER) AND UNIX AND NOT APPLE)
     # Interpose fopen() with a case-insensitive resolver; the game requests its
     # data files in Windows-style casing (see sdl3/sdl3_casefix.c). That file
     # compiles its __wrap_* half only where CARPOCALYPSE2_CASEFIX_WRAP is set,

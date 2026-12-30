@@ -606,6 +606,12 @@ br_geometry_stored* BREND_FN(GeometryStored, Allocate)(br_geometry_v1_model* gv1
      * that lifetime rather than accumulating under the geometry factory. */
     self->groups = BrResAllocate(self, sizeof(gl_groupinfo) * model->ngroups, BR_MEMORY_OBJECT_DATA);
 
+#ifdef BRENDER_GL1
+    /* the fixed-function path (glrend/gl1rend.c): the copies stay in memory, drawn with client arrays */
+    self->gl_primitive = GL_TRIANGLES;
+    GL1_GeometryBuild(self, model, total_vertices, total_faces);
+    return (br_geometry_stored*)self;
+#endif
     glBindVertexArray(0);
 
     self->gl_primitive = GL_TRIANGLES;
@@ -642,6 +648,10 @@ void StoredGLUseEdges(br_geometry_stored* self) {
     br_size_t faces = 0, max_edges = 0, count;
     br_uint_8* scratch;
     br_uint_16* indices;
+#ifdef BRENDER_GL1
+    /* (edges as lines: not in the fixed-function path; the model is drawn as triangles) */
+    return;
+#endif
     for (br_uint_16 g = 0; g < self->model->ngroups; ++g) {
         const struct v11group* group = &self->model->groups[g];
         faces += group->nfaces;
@@ -672,10 +682,12 @@ static void BREND_CMETHOD_DECL(BREND_CLASS(br_geometry_stored), free)(br_object*
 #endif
     ObjectContainerRemove(self->gv1model->renderer_facility, (br_object*)self);
 
+#ifndef BRENDER_GL1 /* (the fixed-function path's copies are resources of the object) */
     glDeleteVertexArrays(1, &self->gl_vao);
     glDeleteBuffers(1, &self->gl_vbo_posn);
     glDeleteBuffers(1, &self->gl_vbo);
     glDeleteBuffers(1, &self->gl_ibo);
+#endif
     BrResFreeNoCallback(self);
 }
 #else

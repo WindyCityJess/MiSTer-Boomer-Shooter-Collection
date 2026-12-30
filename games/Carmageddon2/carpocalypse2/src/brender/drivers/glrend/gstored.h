@@ -52,6 +52,19 @@ typedef struct gl_groupinfo {
     br_renderer_state_stored* default_state;
 } gl_groupinfo;
 
+#ifdef BRENDER_GL1
+/*
+ * The fixed-function path (gl1rend.c): a group's copy of its vertices, vertex colours and 16-bit indices in
+ * memory, drawn with client arrays (gl_groupinfo's offset points at it)
+ */
+typedef struct gl1_group {
+    const fmt_vertex* vertices;
+    const br_colour* colours; /* NULL: the group has none */
+    const br_uint_16* indices;
+    int nvertices;
+} gl1_group;
+#endif
+
 #ifdef BR_GEOMETRY_STORED_PRIVATE
 
 #include "gstored_base.h"
@@ -69,6 +82,9 @@ typedef struct br_geometry_stored {
     GLenum gl_primitive;
 
     gl_groupinfo* groups;
+#ifdef BRENDER_GL1
+    gl1_group* gl1_groups;
+#endif
 } br_geometry_stored;
 
 void StoredGLUseEdges(br_geometry_stored* self);

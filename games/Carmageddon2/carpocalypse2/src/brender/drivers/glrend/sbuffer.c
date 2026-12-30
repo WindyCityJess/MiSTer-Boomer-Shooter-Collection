@@ -73,6 +73,10 @@ static br_error updateMemory(br_buffer_stored* self, br_pixelmap* pm) {
     GLsizeiptr elem_bytes;
     br_error r;
 
+#ifdef BRENDER_GL1
+    /* the fixed-function path (gl1rend.c): every texture as RGBA 8888, converted on the CPU */
+    return GL1_UpdateTexture(self, pm);
+#endif
     /*
      * The pixelmap is a plain BRender memory pixelmap. Make sure that the pixels can be accessed
      */
@@ -219,6 +223,9 @@ br_error BREND_CMETHOD_DECL(BREND_CLASS(br_buffer_stored_), update)(struct br_bu
 void BREND_CMETHOD_DECL(BREND_CLASS(br_buffer_stored_), free)(br_object* _self) {
     br_buffer_stored* self = (br_buffer_stored*)_self;
 
+#ifdef BRENDER_GL1
+    GL1_TextureDeleted(self->gl_tex);
+#endif
     glDeleteTextures(1, &self->gl_tex);
     self->gl_tex = 0;
 

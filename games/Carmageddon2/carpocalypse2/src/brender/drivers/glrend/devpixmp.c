@@ -68,6 +68,11 @@ static struct br_tv_template_entry devicePixelmapTemplateEntries[] = {
  * kept commented out for reference.
  */
 void BREND_FN(DevicePixelmap, DeleteResources)(br_device_pixelmap* self) {
+#ifdef BRENDER_GL1
+    /* the fixed-function path (gl1rend.c): the back and depth buffers are the window's, nothing to delete */
+    (void)self;
+    return;
+#endif
     if (self->use_type == BRT_DEPTH) {
 #ifdef __vita__
         glDeleteRenderbuffers(1, &self->asDepth.glDepth);
@@ -440,6 +445,13 @@ br_error BR_CMETHOD(br_device_pixelmap_gl, text)(br_device_pixelmap* self, br_po
     int count;
     const unsigned char* s;
 
+#ifdef BRENDER_GL1
+    /* BRender's built-in fonts on a device pixelmap: a shader's work, not in the fixed-function path (gl1rend.c).
+     * The game draws its text with its own fonts into the back buffer's pixels. */
+    (void)point;
+    (void)colour;
+    return BRE_OK;
+#endif
     if (self->screen == NULL)
         return BRE_FAIL;
 

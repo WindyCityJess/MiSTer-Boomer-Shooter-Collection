@@ -54,7 +54,13 @@ br_error DevicePixelmapGLBindFramebuffer(GLenum target, br_device_pixelmap *pm)
             return BRE_FAIL;
     }
 
+#ifdef BRENDER_GL1
+    /* the fixed-function path: no framebuffer objects, the window's back buffer is the target */
+    (void)target;
+    (void)fbo;
+#else
     glBindFramebuffer(target, fbo);
+#endif
     GL_CHECK_ERROR();
     return BRE_OK;
 }

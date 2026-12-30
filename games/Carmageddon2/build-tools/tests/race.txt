@@ -1,0 +1,12 @@
+# Input script for run_mister.sh (the MiSTer platform's C2_MISTER_SCRIPT): the main menu, then the first race.
+# <time in ms, or f<frames>> <command>; see mister_input.c, load_script.
+# On a 64-bit PC the game crashes at the first car damage a few seconds into the race (PINEDRA.md): the shots
+# come before that, and nobody drives.
+9000 shot
+12000 key enter 200
+16000 key enter 200
+20000 key enter 200
+23000 shot
+25000 shot
+27000 shot
+29000 shot

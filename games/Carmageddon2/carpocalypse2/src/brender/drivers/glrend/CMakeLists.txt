@@ -108,6 +108,16 @@ set_target_properties(glrend-headers PROPERTIES
         FOLDER "BRender/Drivers"
         )
 
+# The fixed-function path (BRENDER_GL1, gl1rend.c; games/Carmageddon2/PINEDRA.md): OpenGL 1.x for the Pinedra GPU
+# core on the MiSTer. No glad (gl1/glad/glad.h in its place, the functions from libGL), no shaders, no buffer or
+# framebuffer objects: gl1rend.c has what those files gave the driver. WindyCityJess, 2026-12-29
+if(BRENDER_GL1)
+        list(REMOVE_ITEM GLREND_FILES glad.c quad.c backbuf.c)
+        list(REMOVE_ITEM RENDERER_FILES v1model.c transparency.c)
+        list(REMOVE_ITEM VIDEO_FILES shader_brender.c shader_default.c shader_text.c video.c)
+        list(APPEND GLREND_FILES gl1rend.c gl1/glad/glad.h)
+endif()
+
 add_library(glrend
         ${GLREND_FILES}
         ${RENDERER_FILES}
@@ -125,6 +135,14 @@ add_library(glrend
 brender_common_target_setup(glrend BREND_DRIVER_GL GL gl "glrend")
 target_link_libraries(glrend PUBLIC glrend-headers PRIVATE brender-static c2_hooks)
 target_compile_definitions(glrend PRIVATE BASED_FLOAT=1 BASED_FIXED=0)
+if(BRENDER_GL1)
+        target_compile_definitions(glrend PUBLIC BRENDER_GL1)
+        target_include_directories(glrend BEFORE PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/gl1")
+        if(NOT BRENDER_GL1_LIBRARY)
+                find_library(BRENDER_GL1_LIBRARY NAMES GL REQUIRED)
+        endif()
+        target_link_libraries(glrend PUBLIC "${BRENDER_GL1_LIBRARY}" m)
+endif()
 target_include_directories(glrend PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/compat" "${CMAKE_CURRENT_SOURCE_DIR}/../ddi" "${CMAKE_CURRENT_SOURCE_DIR}/../.." "${CMAKE_CURRENT_SOURCE_DIR}/../../include/brender")
 
 set_target_properties(glrend PROPERTIES

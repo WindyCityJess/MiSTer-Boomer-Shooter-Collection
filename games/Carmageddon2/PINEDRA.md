@@ -1,9 +1,10 @@
 # Carmageddon II: Carpocalypse Now on the Pinedra GPU core
 
-Status (2026-12-29, WindyCityJess): **a workable route exists and its first stage is done on the PC.** The game is
-not on the MiSTer yet: nothing here has touched the SS1, and there is no Pinedra binary. What exists is a
-verified starting point (an open decompilation that builds, runs on the PC up to the first race, and
-cross-compiles for the MiSTer's CPU) and the plan from there.
+Status (2026-12-29, WindyCityJess): **there is a Pinedra binary, ready for a first try on the SS1, and untried
+there.** Nothing here has touched the SS1. On the PC the same code (the MiSTer platform with BRender's `glrend` on
+a new fixed-function path) draws the menus and the first race on Mesa, and the ARM binary itself runs a whole race
+under a user-mode qemu with stand-in libraries (no picture there). See "The Pinedra build" below; the sections
+before it are the research that led here, as written before the build existed.
 
 Dethrace (the Carmageddon port in `games/Carmageddon`) does not play this game; Carmageddon II is a different
 executable on a later BRender. No data and no binaries of this game are in the repository. The Carpocalypse2 source
@@ -156,12 +157,139 @@ this game draws more at 640 x 480. Worth it only as a check of the platform laye
   builds it, from a copy in `~/carma2-work/src`; `C2_SRC=upstream` builds the clone). The port's changes go into
   this copy.
 
+## The Pinedra build (2026-12-29)
+
+Stages 1 to 4 of the plan above are done on the PC; stage 5 (the SS1) is not started.
+
+### What is where
+
+| File (under `carpocalypse2/`) | |
+|---|---|
+| `src/carma2/platform/mister/mister_main.c` | the start, the clocks, the end (SIGTERM), a crash line for the log, the unaligned float fix-up (below) |
+| `.../mister_video.c` | the SDL2 window and OpenGL context, glrend's callbacks, the swap (frame limit, the hybrid library's overlay, screenshots) |
+| `.../mister_input.c` | keyboard, pad and mouse from the hybrid library (`MH_ReadInput`), SDL's keyboard on a PC, the test script |
+| `.../mister_audio.c` | the S3 sound engine's back end: a mixer of its own at 44.1 kHz, the Ogg music decoded as it plays, to `MH_AudioWrite` (the MiSTer) or SDL2 (a PC) |
+| `.../mister_sys.c`, `mister_net.c`, `mister_br_platform.c`, `mister.h` | the game's system functions (files, time, the screen's set-up); no network |
+| `src/brender/drivers/glrend/gl1rend.c` | the fixed-function path: state, draws, textures, the sorted pass, the back buffer and its 2D overlay |
+| `src/brender/drivers/glrend/gl1/glad/glad.h` | GL 1.x headers in glad's place |
+| `#ifdef BRENDER_GL1` in `glrend/devpmglf.c`, `devpixmp.c`, `sbuffer.c`, `sbuffer.h`, `gstored.h`, `drv_ip.h`, `util.c`, `CMakeLists.txt` and `commonrend/modelrender.c`, `renderer.c`, `gstored.c`, `devpixmp.c` | where the shader build's objects (programs, VAOs, buffers, FBOs) give way |
+| `CMakeLists.txt`, `src/carma2/platform/CMakeLists.txt`, `external/smackw32/CMakeLists.txt` | `CARPOCALYPSE2_PLATFORM=MISTER`, `BRENDER_GL1`, `MISTER_HYBRID_HPS`; libsmacker for the films on this platform too |
+| `src/carma2/common/crush.c` | one argument widened (`FUN_004358a0`'s `int` that carries a pointer): no change on 32 bits |
+
+Nothing of this is compiled into the SDL3 build (`build_c2.sh host` builds and runs as before).
+
+### The platform
+
+- **The end.** The Pinedra driver sends SIGTERM when the core is taken away and gives the program 3 seconds.
+  The handler only notes it; the game leaves through its own `QuitGame()` the next time it services the system
+  or polls its keys, so `DATA/OPTIONS.TXT` and the saved games are written. A timer ends the program after 2.5 s
+  if the game did not get there (a long load). The window's close and a core that stops answering
+  (`MH_CheckAlive`) go the same way. Tested on the PC (`tests/quit.txt`): exit by itself in under a second,
+  exit code 0, `OPTIONS.TXT` written anew; the same at the end of the qemu run, out of a race.
+- **The pad.** The buttons in the order of `MISTER_HYBRID_JN="B,Y,A,X,L,Select,R,Start"`: accelerate, brake,
+  handbrake, change view, repair, recover, map, pause (as the Dethrace core has them). In a race each presses
+  the key the game has bound to that control (`gKey_mapping`, whatever the player made it), the triggers
+  accelerate and brake, the left stick steers; in the menus the d-pad and stick are the cursor keys, Menu OK
+  (and Start) is Return, Menu Back is Escape. Steering is digital for now.
+- **A press that is not missed.** Pause, Menu OK and Menu Back stay pressed until the game has had two whole
+  frames with them (or 300 ms where no frames are swapped, so that the game's wait-for-release loops end).
+- **Sound.** Up to 64 voices with pitch, volume, pan and loops; the music streams from `MUSIC/TrackNN.ogg`
+  (platform/sdl3 decodes a whole track into memory first, about 50 MB).
+- **Unaligned floats.** The decompiled code reads floats at odd addresses (collision shapes in byte buffers).
+  On ARMv7 a VFP load or store of an address that is not a multiple of 4 faults, and the kernel's fix-up does
+  integer accesses only: the first build died of SIGBUS in `PlaneValue()` (physics.c) while the first race
+  loaded. The platform's SIGBUS handler now does such an access itself (decodes the VLDR/VSTR, moves the value,
+  goes on). In the qemu run there were about 180 of them, all while loading, none in the race; the log's frame
+  rate line counts them (`C2_MISTER_STATS=1`). **Whether the MiSTer's kernel delivers these faults the same way
+  as qemu is not verified.**
+
+### The fixed-function path
+
+The shared code fills the shader's uniform block (`shader_data_model`) as for the shader build; `gl1rend.c`
+turns the block into fixed-function state (the table at its top): texture x primary color by `GL_COMBINE`, the
+color key as alpha 0 on black with the alpha test, texture alpha (ARGB 4444) by the combiner's alpha, linear fog
+(`GL_LINEAR`, the game's own distances), environment maps per vertex on the CPU, clip planes by `glClipPlane`,
+culling with BRender's clockwise front faces, the depth offset by `glPolygonOffset`, blended groups kept for a
+sorted pass after the opaque ones. Models are drawn with client arrays from a copy made when BRender prepares
+them (where the shader build fills buffer objects). All textures go up as RGBA 8888 converted on the CPU.
+
+The back buffer is the window's (no framebuffer objects, one to one at 640 x 480). The game's 2D (HUD, menus,
+text) goes into a 565 overlay that is magenta where nothing is, drawn over the picture in 64 x 64 tiles before
+any GPU work on the buffer; a tile's texture is defined anew only when its pixels changed. The game flushes about
+30 times a frame in a race, so the overlay's rows are write-tracked (read-only after a flush, the first write
+faults and notes the band): a race reads 4 of 8 bands a frame.
+
+Not in this path: depth clamp (the sky's far band may clip at some angles), BRender's built-in font text on the
+screen (the game uses its own fonts), wireframe, copies between back buffers (the game makes none).
+
+### Building and testing on the PC
+
+```sh
+games/Carmageddon2/build-tools/build_c2.sh mister-host   # the platform with glrend's shaders (Mesa, core profile)
+games/Carmageddon2/build-tools/build_c2.sh mister-gl1    # the platform with the fixed-function path (Mesa, compatibility)
+games/Carmageddon2/build-tools/build_c2.sh pinedra       # -> ~/carma2-work/build-pinedra/Carmageddon2 (ARM, stripped)
+games/Carmageddon2/build-tools/run_mister.sh build-mister-gl1 45 gl1                      # tests/race.txt under Xvfb
+games/Carmageddon2/build-tools/run_mister.sh build-mister-gl1 40 quit tests/quit.txt      # SIGTERM in the menu
+games/Carmageddon2/build-tools/qemu_test.sh 480 qemu                                      # the ARM binary under qemu
+```
+
+| Check | Result |
+|---|---|
+| `pinedra` | 2.6 MB stripped; NEEDED libm, libSDL2-2.0, librt, libpthread, libdl, libGL, libgcc_s, libc; newest symbol GLIBC_2.27; libgcc_s `GCC_3.5`; no static unwinder; 52 GL functions called, all in the Pinedra driver's stub; no RPATH |
+| `mister-gl1`, `tests/race.txt` | Mesa llvmpipe, "4.5 (Compatibility Profile)": the menu and the first race as the shader build draws them (track, cars, sky, the HUD with its translucent panels, the map); 35 to 50 fps on the PC where the shader build has 4 to 14. A race frame: about 500 draws, 4,500 to 5,900 triangles, 2 texture uploads, 17 overlay tiles |
+| `mister-gl1`, `tests/quit.txt` | above |
+| `mister-host` | the same menu with the shaders: the platform by itself is right |
+| `qemu_test.sh`, `tests/qemu_race.txt` | the ARM binary, qemu-arm 8.2 (fetched as a .deb and unpacked, no system package), an SDL2 and a libGL that do nothing: loads, the menus, the first race driven for about 2,600 frames with steering (`ConditionallyNoteSkid`, `ProcessPursueAndTwat` reached), to the end of the race (`DoPostRace`), then SIGTERM and a clean exit, code 0. No picture and no sound in this run |
+| the 64-bit PC builds | still crash at the first car damage a few seconds into a race (one such fault is fixed in `crush.c`, the next is inside `FUN_00435960`): PC pictures of a race are of its first seconds only |
+
+**A 32-bit x86 build was not possible** without system packages (no 32-bit C library, Mesa or SDL2 in WSL), so
+the 32-bit test bed is the ARM binary under qemu: it proves the game's code, not the picture.
+
+### To try on the SS1 (nothing below is done)
+
+1. The data: `DATA/` and `MUSIC/` (the GOG installer's `app/DATA`, and `app/music` renamed to `MUSIC`; about
+   305 MB; `build_c2.sh data` unpacks them to `~/carma2-work/gog/app`) into `/media/fat/games/dnk/Carmageddon2/`.
+   `DATA` must be writable. Not into the repository.
+2. The binary `~/carma2-work/build-pinedra/Carmageddon2` to `/media/fat/games/dnk/Carmageddon2/pinedra/Carmageddon2`
+   and `build-tools/pinedra_run.sh` to `.../pinedra/run.sh` (both executable).
+3. The line `Carmageddon II (Pinedra)|/media/fat/games/dnk/Carmageddon2/pinedra/run.sh` in
+   `/media/fat/pinedra/cores.d/boomer_shooter_collection.txt`, and the menu entry
+   `_Other/Carmageddon II (Pinedra).mgl` as a copy of `_Other/Carmageddon (Pinedra).mgl` with that set name.
+4. Start it; the log is `/tmp/carmageddon2_pinedra.log`. For a first look add to
+   `/media/fat/games/dnk/Carmageddon2/pinedra/env.sh`: `export C2_MISTER_STATS=1 C2_GL1_STATS=300 PND_STATS=60`.
+   By hand (Pinedra Collection's core loaded under a set name its daemon does not know, as for Carmageddon):
+   `cd /media/fat/games/dnk/Carmageddon2 && LD_LIBRARY_PATH=/media/fat/pinedra/lib PND_CPU_MHZ=1000
+   MISTER_HYBRID_JN="B,Y,A,X,L,Select,R,Start" nice -n -20 taskset 0x03 env -u HOME -u XDG_DATA_HOME
+   pinedra/Carmageddon2 -NOCUTSCENES`.
+
+What to look for first: whether it starts at all (the unaligned float fix-up, above); the menus' picture; the
+frame rate in the first race and the `gl1:` line (draws, uploads, bands); the pad in the menus and in a race;
+sound and music; loading the menu core while it runs (the log must say `asked to quit` and `OPTIONS.TXT` must
+have a new time).
+
+### Open
+
+- Everything on the SS1: nothing is measured or seen there.
+- The frame rate: a race is about 500 draw calls a frame (Carmageddon has about 100), each a few state changes
+  into the driver; 2 textures are converted and uploaded with mipmaps every frame (animated maps).
+  `C2_GL1_MIPMAPS=0` and `C2_GL1_SORT=0` are there to measure with.
+- The films (Smacker, libsmacker) are not tested on this platform: `pinedra_run.sh` starts with `-NOCUTSCENES`
+  until `C2_CUTSCENES=1` is set.
+- Analog steering, rumble, the collection's OSD lines (cheats, volumes) and the widescreen field of view are not
+  wired; the game's own options menu sets volumes.
+- The pad mapping, the triggers and sound were not exercised by hand anywhere; the PC tests press keys.
+- The Pinedra driver's fog is per vertex; large road triangles will fog a little differently from the shader.
+
 ## Files
 
 | File | |
 |---|---|
-| `build-tools/build_c2.sh` | `deps`, `src`, `data`, `host`, `arm-check` (above); work folder `~/carma2-work` |
-| `build-tools/run_host.sh` | runs the PC build under Xvfb, presses keys, takes screenshots |
+| `build-tools/build_c2.sh` | `deps`, `src`, `data`, `host`, `arm-check`, `mister-host`, `mister-gl1`, `pinedra`; work folder `~/carma2-work` |
+| `build-tools/vendor_c2.sh` | copies the pinned upstream into `carpocalypse2/` |
+| `build-tools/pinedra_run.sh` | the start script for the MiSTer (a draft, installed nowhere) |
+| `build-tools/run_mister.sh`, `tests/race.txt`, `tests/quit.txt`, `ppm2png.py` | a PC build of the MiSTer platform under Xvfb with an input script; its screenshots as PNG |
+| `build-tools/qemu_test.sh`, `tests/qemu_race.txt` | the ARM binary under a user-mode qemu with stand-in libraries |
+| `build-tools/run_host.sh` | runs the SDL3 PC build under Xvfb, presses keys, takes screenshots |
 | `build-tools/xkeys.py`, `build-tools/xwd2png.py` | key presses by XTest; Xvfb's framebuffer to PNG (no packages needed) |
 
 ---

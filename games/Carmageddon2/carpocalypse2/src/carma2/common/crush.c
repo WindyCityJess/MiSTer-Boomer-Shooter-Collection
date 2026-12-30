@@ -85,7 +85,7 @@ extern int gMin_split_damage;
 extern int gMax_split_damage;
 extern br_actor* gSmashable_noncar_shrapnel_actors[100];
 extern intptr_t C2_HOOK_CDECL MakeCarModelsMaterialsDoubleSided(br_actor* pActor, void* pArg);
-int C2_HOOK_FAKE_THISCALL FUN_004358a0(br_actor* pActor, int pArg2, tCar_spec** ppCar);
+int C2_HOOK_FAKE_THISCALL FUN_004358a0(br_actor* pActor, intptr_t pArg2 /* a br_vector3*: int lost its upper half on 64-bit (WindyCityJess, 2026-12-29) */, tCar_spec** ppCar);
 int C2_HOOK_CDECL PredicateSpamPanel(br_actor* pActor, tCar_spec* pCar);
 
 // GLOBAL: CARMA2_HW 0x006796bc
@@ -11851,7 +11851,7 @@ void C2_HOOK_FASTCALL FUN_0043b250(tCar_spec* pCar, tPhysics_object* pObject) {
 #pragma auto_inline(off)
 
 // FUNCTION: CARMA2_HW 0x004358a0
-int C2_HOOK_FAKE_THISCALL FUN_004358a0(br_actor* pActor, int pArg2, tCar_spec** ppCar) {
+int C2_HOOK_FAKE_THISCALL FUN_004358a0(br_actor* pActor, intptr_t pArg2 /* a br_vector3*: int lost its upper half on 64-bit (WindyCityJess, 2026-12-29) */, tCar_spec** ppCar) {
     tUser_crush_data* user_crush_data;
     br_actor** piVar2;
     int i;

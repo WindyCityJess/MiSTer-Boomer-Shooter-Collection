@@ -196,6 +196,20 @@ struct br_device_clut* DeviceClutGLAllocate(br_device* dev, char* identifier);
 
 
 
+#ifdef BRENDER_GL1
+/*
+ * gl1rend.c: the fixed-function path (OpenGL 1.x; the Pinedra GPU core on the MiSTer)
+ */
+void GL1_Begin(br_device_pixelmap* screen);
+br_error GL1_UpdateTexture(br_buffer_stored* buf, br_pixelmap* pm);
+void GL1_TextureDeleted(GLuint tex);
+void GL1_GeometryBuild(br_geometry_stored* self, const struct v11model* model, size_t total_vertices, size_t total_faces);
+void GL1_RenderGroup(br_geometry_stored* self, br_renderer* renderer, const gl_groupinfo* groupinfo, shader_data_model* model);
+void GL1_SceneBegin(br_renderer* self, br_device_pixelmap* colour_target);
+void GL1_SceneEnd(br_renderer* self);
+void GL1_FrameEnd(void);
+#endif
+
 #define GL_CHECK_ERROR() GL_AssertOrWarnIfError(__FILE__,__LINE__);
 
 #ifdef __cplusplus

@@ -1,0 +1,18 @@
+# Input script for qemu_test.sh (the ARM binary under qemu, no picture): the first race with driving, long enough
+# for collisions and car damage (which crash the 64-bit PC build), the pause menu, then the Pinedra driver's way
+# to end the game. Times by frames (f<n>): emulated, the game loads for longer.
+f60 key enter 300
+f120 key enter 300
+f180 key enter 300
+# accelerate (the keypad's 8 in the default key map) with some steering, into whatever is ahead
+f400 key kp8 20000
+f700 key kp4 1500
+f1000 key kp6 2500
+f1400 key kp4 2500
+f1800 key kp2 3000
+f2100 key kp8 20000
+f2500 key kp6 3000
+# the pause menu by Escape, and back
+f3000 key esc 300
+f3120 key esc 300
+f3300 term

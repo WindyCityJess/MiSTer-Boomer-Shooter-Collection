@@ -118,7 +118,11 @@ static void BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), sceneBegin)(br_renderer
     BREND_FN(State, Reset)(&self->state.cache);
     BREND_FN(State, UpdateScene)(&self->state.cache, self->state.current);
 
-#if defined(BREND_DRIVER_GL)
+#if defined(BREND_DRIVER_GL) && defined(BRENDER_GL1)
+    /* the fixed-function path (glrend/gl1rend.c): the 2D drawn so far, the viewport, the clip planes */
+    (void)hVideo;
+    GL1_SceneBegin(self, colour_target);
+#elif defined(BREND_DRIVER_GL)
     {
         extern int g_wireframe_mode;
 
@@ -326,7 +330,10 @@ static void BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), sceneBegin)(br_renderer
 }
 
 static void BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), sceneEnd)(br_renderer* self) {
-#if defined(BREND_DRIVER_GL)
+#if defined(BREND_DRIVER_GL) && defined(BRENDER_GL1)
+    GL1_SceneEnd(self);
+    self->has_begun = 0;
+#elif defined(BREND_DRIVER_GL)
     GLFlushTransparent(self);
     glDisable(GL_CULL_FACE);
     glDisable(GL_DEPTH_TEST);
@@ -810,7 +817,7 @@ static br_error BREND_CMETHOD_DECL(BREND_CLASS(br_renderer), frameBegin)(br_rend
      * uncovered band at the world horizon (black against the cleared framebuffer). Depth
      * clamping disables far-plane clipping and clamps depth instead, so the horizon band
      * always rasterizes (clamped to max depth, staying behind terrain). */
-#ifndef __vita__
+#if !defined(__vita__) && !defined(BRENDER_GL1) /* (GL 3.2; not in the fixed-function path) */
     glEnable(GL_DEPTH_CLAMP);
 #endif
     /* port: the game clears its back/depth buffers itself (rectangleFill on the FBO) */

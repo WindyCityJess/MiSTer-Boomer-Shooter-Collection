@@ -129,7 +129,15 @@ static void SetupFullScreenRectGeometry(br_device_pixelmap* self) {
 }
 
 void RenderFullScreenTextureToFrameBuffer(br_device_pixelmap* self, GLuint textureId, GLuint fb, int flipVertically, int discardPurplePixels) {
-
+#ifdef BRENDER_GL1
+    /* (a shader's work; nothing calls it in the fixed-function path) */
+    (void)self;
+    (void)textureId;
+    (void)fb;
+    (void)flipVertically;
+    (void)discardPurplePixels;
+    return;
+#endif
     int x, y;
     float width_m, height_m;
     DevicePixelmapGLGetViewport(self, &x, &y, &width_m, &height_m);
@@ -229,6 +237,26 @@ br_device_pixelmap* DevicePixelmapGLAllocateFront(br_device* dev, br_output_faci
     BrLogPrintf("GLREND: OpenGL Vendor   = %s\n", self->asFront.gl_vendor);
     BrLogPrintf("GLREND: OpenGL Renderer = %s\n", self->asFront.gl_renderer);
 
+#ifdef BRENDER_GL1
+    /* the fixed-function path (gl1rend.c): OpenGL 1.3 for the texture environment, no extension list by index,
+     * no shaders, no vertex array objects */
+    if (GLVersion.major < 1 || (GLVersion.major == 1 && GLVersion.minor < 3)) {
+        BR_FATAL2("GLREND: Got OpenGL %d.%d context, expected 1.3", GLVersion.major, GLVersion.minor);
+        goto cleanup_context;
+    }
+    self->asFront.gl_num_extensions = 0;
+    self->asFront.gl_extensions = BrResAllocate(self, sizeof(char*), BR_MEMORY_DRIVER);
+    self->asFront.gl_extensions[0] = NULL;
+    VIDEO_Open(&self->asFront.video, pt.vertex_shader, pt.fragment_shader);
+    self->asFront.tex_white = DeviceGLBuildWhiteTexture();
+    self->asFront.tex_checkerboard = DeviceGLBuildCheckerboardTexture();
+    self->asFront.num_refs = 0;
+    self->asFront.render_scale = 1;
+    GL1_Begin(self);
+    ObjectContainerAddFront(self->output_facility, (br_object*)self);
+    GL_CHECK_ERROR();
+    return self;
+#endif
 #ifndef __vita__
     if (GLVersion.major < 3 || (GLVersion.major == 3 && GLVersion.minor < 1)) {
         BR_FATAL2("GLREND: Got OpenGL %d.%d context, expected 3.1", GLVersion.major, GLVersion.minor);
@@ -323,6 +351,15 @@ br_error BR_CMETHOD_DECL(br_device_pixelmap_glf, doubleBuffer)(br_device_pixelma
 
     // ensure all dirty pixel writes have been flushed
     BrPixelmapFlush((br_pixelmap*)src);
+
+#ifdef BRENDER_GL1
+    /* the fixed-function path (gl1rend.c): the back buffer is the window's, so the frame is there already */
+    DevicePixelmapGLSwapBuffers(self);
+    GL1_FrameEnd();
+    BrRendererFrameBegin();
+    GL_CHECK_ERROR();
+    return BRE_OK;
+#endif
 
     /* port: draw the back buffer's FBO texture to the window (FBO rows are bottom-up) */
     {
