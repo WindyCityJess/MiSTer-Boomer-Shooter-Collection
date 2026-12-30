@@ -11148,7 +11148,11 @@ void C2_HOOK_FASTCALL MakeEmBleed(tPedestrian* pPed, tU32 pTime) {
                     DoSpurt(bone_matrix, &pPed->character->personality->bones[i].field_0x20, &bone_look, &object->v);
                 }
                 other_bone_index = pPed->character->personality->form->bones[0].indices[i];
-                if (pPed->character->field_0xc & gPow2_array[other_bone_index]) {
+                /* On the MiSTer a race died here twice (SIGSEGV at this line, addresses 0x8a8886f0 and 0x6c,
+                 * 2026-12-29): the bone's collision record was not there. Such a bone bleeds from the body's own
+                 * velocity, as one without the flag does. WindyCityJess */
+                if ((pPed->character->field_0xc & gPow2_array[other_bone_index])
+                    && pPed->character->personality->form[0].boned_physicing[pPed->character->field_0x6].collision_infos[other_bone_index] != NULL) {
                     bone_v = &pPed->character->personality->form[0].boned_physicing[pPed->character->field_0x6].collision_infos[other_bone_index]->v;
                     if (pPed->field_0x0c->field_0x23[i] == 0) {
                         continue;

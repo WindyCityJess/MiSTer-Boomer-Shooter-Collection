@@ -66,6 +66,11 @@ typedef struct br_buffer_stored {
     br_boolean gl1_mipmaps;
     GLint gl1_min_filter;
     GLint gl1_mag_filter;
+    /* what the last upload held (a hash of the converted texels, their size) and how often it was uploaded: the same
+     * picture is not sent again, and one that changes often goes up without mipmaps (gl1rend.c, upload_rgba) */
+    br_uint_32 gl1_hash;
+    br_uint_16 gl1_w, gl1_h;
+    br_uint_32 gl1_uploads;
 #endif
 
 } br_buffer_stored;

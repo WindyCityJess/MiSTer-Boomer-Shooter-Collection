@@ -1,10 +1,95 @@
 # Carmageddon II: Carpocalypse Now on the Pinedra GPU core
 
-Status (2026-12-29, WindyCityJess): **there is a Pinedra binary, ready for a first try on the SS1, and untried
-there.** Nothing here has touched the SS1. On the PC the same code (the MiSTer platform with BRender's `glrend` on
-a new fixed-function path) draws the menus and the first race on Mesa, and the ARM binary itself runs a whole race
-under a user-mode qemu with stand-in libraries (no picture there). See "The Pinedra build" below; the sections
-before it are the research that led here, as written before the build existed.
+Status (2026-12-29 evening, WindyCityJess): **it runs on the SS1.** Menus, a race with traffic, pedestrians and car
+damage, the pad, the pause menu, the sound device and a clean exit were seen there; a race draws 40 to 50 pictures
+a second (60 in light scenes), the menus 47.6. Not yet played by hand. "On the SS1" below has what was found, fixed
+and measured, and what to do next. "The Pinedra build" describes the code; the sections before it are the research
+that led here, as written before the build existed.
+
+## On the SS1 (2026-12-29)
+
+Installed as `games/dnk/Carmageddon2` (`DATA/`, `MUSIC/`, `pinedra/Carmageddon2`, `pinedra/run.sh` =
+`build-tools/pinedra_run.sh`, `pinedra/env.sh` for test switches), started from `_Other/Carmageddon II (Pinedra).mgl`
+on the collection's core copy, through a line in `pinedra/cores.d/convention_test.txt` (not yet in the collection's
+own list). Program a2a97a3e.
+
+### What it took
+
+| Found on the SS1 | Fix |
+|---|---|
+| The first race died while loading: `signal 7 at pc 0xc0480` | The handler for the game's unaligned float loads looked at the pc. The MiSTer's kernel has already stepped past the VLDR when it sends SIGBUS (user-mode qemu has not): the handler tries the pc and the instruction before it (`mister_main.c`) |
+| A race died after a few seconds in `MakeEmBleed` (`pedestrn.c`), twice, with a wild and a null pointer | `-fsigned-char` for the ARM builds (the game was written where `char` is signed) and a check for a bone without a collision record |
+| At `nice -20` on both cores the MiSTer had no idle time, its main program at 40 %, logins timed out; an interrupted test then needed a power cycle | `pinedra_run.sh` starts it at normal priority, without `taskset` |
+| The pad's A confirmed the skill dialog back to the race list, never into a race (the keyboard's Return and the pad's Start did) | The menus go by the core's own buttons, as the race does: A takes, B goes back, Start takes too (`mister_input.c`; `C2_MISTER_MENUBUTTONS=1` for the library's Menu OK / Back besides). Why the library's Menu OK did that is not found |
+
+Seen after that, with a scripted pad (`qol_test/vpad.py`): A, A from the race list into a race; Start opens the
+race's menu; the game leaves with "asked to quit" and writes `OPTIONS.TXT` when the core is changed (status 75,
+which the daemon notes as its core going away). Zero unaligned float accesses a frame in a race, 1 to 5 while loading.
+
+### How it looks against the real game
+
+Reference pictures: Steam's ten screenshots of the game (`store.steampowered.com/app/282030`) and StrategyWiki's
+start screen and race (`CIICN_Screenshot_Start.jpg`, `CIICN_Screenshot_Race.jpg`).
+
+- **The race** matches: the blue translucent panels at the top (checkpoint and lap, credits, the timer, wasted and
+  kills), the speedometer top left, the damage diagram top right, the opponent bar at the bottom, the map bottom
+  right, smoke, the town. At 640 x 480 where Steam's pictures are 1280 x 960.
+- **The race list** has the right layout and the right teal background. Two things differ from StrategyWiki's
+  picture of the original: the race names that are not selected are smeared where the original shows them crisp, and
+  the car's picture is dim. Both are the same in upstream's own shader renderer on the PC (`mister-host`), so they
+  come with Carpocalypse2, not with the fixed-function path or the Pinedra driver.
+
+### Measured
+
+The standing start of the first race and driving through the town (`C2_MISTER_STATS=1 C2_GL1_STATS=120
+PND_STATS=60`, the processor at 1000 MHz):
+
+| | |
+|---|---|
+| Race, pictures a second | 40 to 50 over 2-second intervals (38 lowest, 60 in light scenes); one run's mean 41.1, another's 49.0 |
+| Race, a frame | 400 to 680 draws, 3,200 to 5,700 triangles (Carmageddon 1: about 100 draws, 760 triangles) |
+| Race, time | 20 to 25 ms a frame; the game's thread is the limit (the driver's thread 7 to 14 ms, the GPU core 6 to 10 ms, no waiting for either) |
+| Menus | 47.6 a second, 21 ms a frame, also bound by the game's thread: a menu rewrites the whole 640 x 480 2D layer every frame (8 bands read, 80 tiles compared and drawn) |
+| Machine | no idle time while it runs: the game's thread fills one core, the driver's thread and MiSTer's main program the other |
+
+The sampling profiler on a race (30 s, both threads) is flat: `memcpy` 7.4 %, `memcmp` 2.6 %, the Pinedra driver's
+draw recording and geometry about 20 % in pieces of 1 to 2.5 %, `GL1_RenderGroup` 2.2 %, `GLBackFlushOverlay` 2.1 %,
+`MungePedestrians` 1.3 %, the kernel's thread switches about 5 %; the game's own code a third of all samples in a
+long tail. No single function to fix.
+
+### Streamlined
+
+- **The same picture is not uploaded again.** A race sent two textures of 64 x 64 every frame, each with mipmaps
+  made by the driver, because the game marks maps as updated whether they changed or not. A hash of the converted
+  texels is kept with the texture: now 0.04 to 0.2 uploads a frame, 1.8 to 2 found the same and not sent
+  (`C2_GL1_SAME=0` for the old way).
+- **A map that keeps changing goes up without mipmaps** after its fourth upload (`C2_GL1_DYNMIP=1` with them); the log
+  names such maps with the statistics on.
+- Priority and the fault handler, above.
+
+The frame rate did not move beyond what two runs differ by anyway (the traffic is not the same twice): this took
+work out of every frame, it did not find the missing 10 ms.
+
+### Recommendations
+
+1. **Play it by hand** first: steering feel (digital now), the triggers, sound and music by ear, a whole race, the
+   pad in every menu. Nothing below matters more.
+2. **Fewer draws.** 400 to 680 a frame is the cost to attack: each is a call into the driver, a state snapshot and a
+   wake-up of its thread. Merging groups of one material into one draw (BRender hands over a model group by group) and
+   skipping state calls that change nothing would cut the game thread's share and the driver's.
+3. **The 2D layer at half size**, as Carmageddon 1's `DETHRACE_GL1_HUD_LOWRES` does: it brought that game from 55 to
+   60. Here it would help the menus most (they repaint all of it every frame).
+4. **Analog steering and rumble** through the hybrid library, as the other ports have.
+5. **The frame limiter** sleeps to 60 a second and vertical sync is on as well; with both, a frame that just misses
+   falls to the next refresh. Once races hold 60, keep only the vertical sync.
+6. **The smeared race names and the dim car picture** in the race list: an upstream fault; worth reporting to
+   Carpocalypse2 with the two pictures.
+7. **Cutscenes** are off (`-NOCUTSCENES`) because they were never tried; try them (`C2_CUTSCENES=1`).
+8. **The collection's OSD lines** (cheats, volumes) and a permanent entry in
+   `pinedra/cores.d/boomer_shooter_collection.txt` with a picture for the launcher.
+9. **A fixed scene for measuring**: a replay or a scripted drive with fixed steps, so that two builds can be compared
+   to a tenth of a millisecond, as Dethrace's `bench.txt` does.
+10. The remaining 64-bit faults on the PC only matter for testing there; the qemu test bed covers the ARM build.
 
 Dethrace (the Carmageddon port in `games/Carmageddon`) does not play this game; Carmageddon II is a different
 executable on a later BRender. No data and no binaries of this game are in the repository. The Carpocalypse2 source

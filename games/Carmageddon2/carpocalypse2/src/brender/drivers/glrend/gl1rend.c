@@ -171,10 +171,12 @@ static struct {
     int fog;     /* C2_GL1_FOG=0: none */
     int stats;   /* C2_GL1_STATS=n: a line every n frames */
     int queue;   /* C2_GL1_SORT=0: blended groups drawn where they come */
+    int skip_same;     /* C2_GL1_SAME=0: a map marked updated is sent again even with the same picture */
+    int dynamic_nomip; /* C2_GL1_DYNMIP=1: a map that keeps changing gets mipmaps at every upload */
 } cfg;
 
 static struct {
-    br_uint_32 frames, draws, triangles, uploads, queued, env_groups;
+    br_uint_32 frames, draws, triangles, uploads, same, queued, env_groups;
     br_uint_32 flushes, tiles_drawn, tiles_defined, bands_read;
 } stats;
 
@@ -330,6 +332,10 @@ void GL1_Begin(br_device_pixelmap* screen) {
     cfg.stats = env != NULL ? atoi(env) : 0;
     env = getenv("C2_GL1_SORT");
     cfg.queue = env == NULL || atoi(env) != 0;
+    env = getenv("C2_GL1_SAME");
+    cfg.skip_same = env == NULL || atoi(env) != 0;
+    env = getenv("C2_GL1_DYNMIP");
+    cfg.dynamic_nomip = env == NULL || atoi(env) == 0;
 
     BrLogPrintf("GLREND: fixed-function path (GL 1.x): mipmaps %s, glGenerateMipmap %s\n", cfg.mipmaps ? "on" : "off",
         p_glGenerateMipmap ? "yes" : "no (GL_GENERATE_MIPMAP)");
@@ -372,7 +378,46 @@ void GL1_Begin(br_device_pixelmap* screen) {
  * since; 565 and ARGB 4444 when BRender hands them over. Maps without an alpha
  * of their own get alpha 0 where they are black, for the colour key.
  */
+/* a hash of the texels, four bytes at a time (FNV-1a over words: fast, and a miss only costs an upload) */
+static br_uint_32 texel_hash(const br_uint_8* rgba, size_t n_pixels) {
+    const br_uint_32* p = (const br_uint_32*)rgba;
+    br_uint_32 h = 2166136261u;
+    size_t i;
+
+    for (i = 0; i < n_pixels; i++) {
+        h = (h ^ p[i]) * 16777619u;
+    }
+    return h;
+}
+
 static void upload_rgba(br_buffer_stored* buf, const br_uint_8* rgba, int w, int h) {
+    int mipmaps = cfg.mipmaps;
+
+    /* Streamlined after the first measurements on the SS1 (2026-12-29: two uploads of about 60 KB every frame of a
+     * race, each with its mipmaps made by the driver):
+     * - the same picture as the texture already holds is not sent again (the game marks its maps updated every
+     *   frame, changed or not). C2_GL1_SAME=0: always sent.
+     * - a map that has changed more than a few times is one the game animates: it goes up without mipmaps, which
+     *   the driver would make anew each time. C2_GL1_DYNMIP=1: with them. */
+    if (cfg.skip_same || cfg.dynamic_nomip) {
+        br_uint_32 hash = texel_hash(rgba, (size_t)w * h);
+
+        if (cfg.skip_same && buf->gl_tex != 0 && buf->gl1_uploads != 0 && buf->gl1_hash == hash && buf->gl1_w == w && buf->gl1_h == h) {
+            stats.same++;
+            return;
+        }
+        buf->gl1_hash = hash;
+        buf->gl1_w = (br_uint_16)w;
+        buf->gl1_h = (br_uint_16)h;
+    }
+    buf->gl1_uploads++;
+    if (cfg.dynamic_nomip && buf->gl1_uploads > 4) {
+        mipmaps = 0;
+    }
+    if (cfg.stats > 0 && buf->gl1_uploads == 40) {
+        BrLogPrintf("GLREND: gl1: a map that keeps changing: '%s' %dx%d\n",
+            buf->source != NULL && buf->source->identifier != NULL ? buf->source->identifier : "?", w, h);
+    }
     if (buf->gl_tex == 0) {
         glGenTextures(1, &buf->gl_tex);
     }
@@ -382,14 +427,14 @@ static void upload_rgba(br_buffer_stored* buf, const br_uint_8* rgba, int w, int
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
-    if (cfg.mipmaps && p_glGenerateMipmap == NULL) {
-        glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, GL_TRUE);
+    if (p_glGenerateMipmap == NULL) {
+        glTexParameteri(GL_TEXTURE_2D, GL_GENERATE_MIPMAP, mipmaps ? GL_TRUE : GL_FALSE);
     }
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
-    if (cfg.mipmaps && p_glGenerateMipmap != NULL) {
+    if (mipmaps && p_glGenerateMipmap != NULL) {
         p_glGenerateMipmap(GL_TEXTURE_2D);
     }
-    buf->gl1_mipmaps = cfg.mipmaps;
+    buf->gl1_mipmaps = mipmaps;
     buf->gl1_min_filter = GL_LINEAR;
     buf->gl1_mag_filter = GL_LINEAR;
     stats.uploads++;
@@ -1471,9 +1516,9 @@ void GL1_FrameEnd(void) {
     if (cfg.stats > 0 && ++stats.frames >= (br_uint_32)cfg.stats) {
         float n = (float)stats.frames;
 
-        BrLogPrintf("GLREND: gl1: a frame: %.1f draws (%.1f sorted, %.1f with environment maps), %.0f triangles, %.2f uploads; "
+        BrLogPrintf("GLREND: gl1: a frame: %.1f draws (%.1f sorted, %.1f with environment maps), %.0f triangles, %.2f uploads (%.2f the same, not sent); "
                     "overlay: %.1f flushes, %.1f bands read, %.1f tiles drawn, %.2f defined\n",
-            stats.draws / n, stats.queued / n, stats.env_groups / n, stats.triangles / n, stats.uploads / n,
+            stats.draws / n, stats.queued / n, stats.env_groups / n, stats.triangles / n, stats.uploads / n, stats.same / n,
             stats.flushes / n, stats.bands_read / n, stats.tiles_drawn / n, stats.tiles_defined / n);
         memset(&stats, 0, sizeof(stats));
     }

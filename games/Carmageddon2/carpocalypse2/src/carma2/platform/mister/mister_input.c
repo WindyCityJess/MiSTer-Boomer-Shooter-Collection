@@ -405,8 +405,25 @@ static void read_core(unsigned char* down) {
     } else if (in.analog_lx[0] > STICK_THRESHOLD) {
         joy |= MH_JOY_RIGHT;
     }
-    if (MH_IsOpen()) {
-        MH_MenuButtonsPressed(in.osd_status, joy, &menu_ok, &menu_back);
+    /* The menus' OK and Back. On the SS1 the pad's A, read as the library's Menu OK (MH_MenuButtonsPressed: the
+     * physical button, from Linux), confirmed the skill dialog back to the race list instead of into the race,
+     * where the keyboard's Return and the pad's Start went on (2026-12-29); what else that press carried is not
+     * known. So the menus go by the core's own buttons as the race does: A (the handbrake's button) takes, B (the
+     * accelerator's) goes back. C2_MISTER_MENUBUTTONS=1: the library's buttons besides, as before. */
+    {
+        static int library_buttons = -1;
+
+        if (library_buttons < 0) {
+            const char* env = getenv("C2_MISTER_MENUBUTTONS");
+            library_buttons = env != NULL && atoi(env) != 0;
+        }
+        if (library_buttons && MH_IsOpen()) {
+            MH_MenuButtonsPressed(in.osd_status, joy, &menu_ok, &menu_back);
+        }
+        if (!racing()) {
+            menu_ok = menu_ok || (joy & JOY_HANDBRAKE) != 0;
+            menu_back = menu_back || (joy & JOY_ACCELERATE) != 0;
+        }
     }
     menu_ok = latched(&ok_latch, menu_ok || (joy & JOY_MENU_OK) != 0);
     menu_back = latched(&back_latch, menu_back || (joy & JOY_MENU_BACK) != 0);
